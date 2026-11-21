@@ -5,8 +5,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .diagnostics import CompilerError, Diagnostic
+from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
 from .mermaid import to_mermaid
+from .rules import RulesExtractor
+from .source import MAX_SOURCE_BYTES, ingest_source
 from .validate import MAX_ARTIFACT_BYTES, load_artifact
 
 
@@ -34,11 +37,53 @@ def _report(code: int, *diagnostics: Diagnostic) -> int:
     return code
 
 
+def _extract(args: argparse.Namespace) -> int:
+    if (args.extractor == "replay") != (args.response is not None):
+        return _report(
+            2,
+            Diagnostic(
+                "EXTRACT_OPTIONS",
+                "--response is required with replay and only allowed with replay.",
+            ),
+        )
+    if args.input == "-":
+        data = sys.stdin.buffer.read(MAX_SOURCE_BYTES + 1)
+    else:
+        with Path(args.input).open("rb") as stream:
+            data = stream.read(MAX_SOURCE_BYTES + 1)
+    source = ingest_source("selection", data)
+    if args.extractor == "replay":
+        with args.response.open("rb") as stream:
+            result = extract(
+                source, ReplayExtractor(stream.read(MAX_PROPOSAL_BYTES + 1))
+            )
+    else:
+        result = extract(source, RulesExtractor())
+    artifact = result.artifact
+    payload = (artifact.model_dump_json() + "\n").encode("utf-8")
+    if len(payload) > MAX_ARTIFACT_BYTES:
+        raise CompilerError(
+            Diagnostic("RESOURCE_LIMIT", "Extracted artifact exceeds 1 MiB.")
+        )
+    _publish(((args.output, payload),))
+    sys.stdout.write(_json({"output": str(args.output), "status": artifact.status}))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="yuho", description="Inspect and diagram source grounded semantic ASTs."
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    extraction = commands.add_parser(
+        "extract", help="propose and validate an interpretation of raw text"
+    )
+    extraction.add_argument("input", help="raw UTF-8 file or - for stdin")
+    extraction.add_argument("--extractor", choices=("rules", "replay"), required=True)
+    extraction.add_argument(
+        "--response", type=Path, help="versioned proposal for replay"
+    )
+    extraction.add_argument("--output", type=Path, required=True)
     for name, help_text in (
         ("validate", "check an artifact"),
         ("inspect", "show interpreted nodes, links and source evidence"),
@@ -54,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "extract":
+            return _extract(args)
         with args.artifact.open("rb") as stream:
             validated = load_artifact(stream.read(MAX_ARTIFACT_BYTES + 1))
         artifact = validated.artifact

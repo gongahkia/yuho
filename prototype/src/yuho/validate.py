@@ -71,7 +71,7 @@ def _reject_constant(value: str) -> object:
     raise ValueError(f"Nonstandard JSON constant {value}.")
 
 
-def load_artifact(data: bytes) -> ValidatedArtifact:
+def decode_document_json(data: bytes) -> object:
     if len(data) > MAX_ARTIFACT_BYTES:
         raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Artifact exceeds 1 MiB."))
     try:
@@ -92,6 +92,11 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
     except ValueError as error:
         raise CompilerError(Diagnostic("JSON_INVALID", str(error))) from None
     _check_json_depth(fields)
+    return fields
+
+
+def load_artifact(data: bytes) -> ValidatedArtifact:
+    fields = decode_document_json(data)
     if (
         isinstance(fields, dict)
         and "schema_version" in fields
@@ -104,7 +109,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         )
     # JSON mode strictly checks scalars while accepting JSON arrays for immutable tuples.
     try:
-        artifact = Artifact.model_validate_json(text)
+        artifact = Artifact.model_validate_json(data)
     except ValidationError as error:
         raise CompilerError(
             *(

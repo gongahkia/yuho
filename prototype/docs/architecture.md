@@ -42,6 +42,6 @@ npm install --prefix "$parser_dir" --no-save --no-package-lock mermaid@11.12.2 j
 YUHO_MERMAID_TEST_PREFIX="$parser_dir" uv run --locked pytest -q
 ```
 
-A later extractor can call `ingest_source`, construct a typed `Artifact`, and call `validate_artifact`. An extractor that emits artifact JSON can enter through `load_artifact`. Both entry points reach the same structural checks. Keep candidate generation, source segmentation, provider metadata and accuracy evaluation outside the semantic models. Review the chosen issue scope and evidence granularity on unfamiliar prose before broadening the schema.
+The [extraction foundation](extraction.md) adds a separate versioned proposal contract and resolves candidates into this same semantic AST. Manually authored artifacts continue to enter through `load_artifact`. Keep candidate generation, source segmentation, provider metadata and accuracy evaluation outside the semantic models.
 
 See [the AST contract](ast-schema.md) for the JSON fields and limits.

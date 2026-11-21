@@ -1,0 +1,429 @@
+import re
+from bisect import bisect_right
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from pydantic import ValidationError
+
+from .ast import SCHEMA_VERSION, Artifact
+from .diagnostics import CompilerError, Diagnostic
+from .source import Anchor, Record, Source, recover_span
+from .validate import (
+    MAX_ANCHORS,
+    MAX_LINKS,
+    MAX_NODES,
+    ValidatedArtifact,
+    decode_document_json,
+    validate_artifact,
+)
+
+ProposalVersion = Literal["yuho.extraction-proposal/v1"]
+PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
+MAX_PROPOSAL_BYTES = 256 * 1024
+MAX_SEGMENTS = 128
+Kind = Literal[
+    "atom",
+    "all",
+    "any",
+    "not",
+    "effect",
+    "conditional",
+    "qualified",
+    "definition",
+    "exception",
+    "subject_to",
+    "reference",
+    "issue",
+]
+Role = Literal[
+    "mentions",
+    "member",
+    "operand",
+    "when",
+    "then",
+    "otherwise",
+    "qualifies",
+    "modifier",
+    "exception_when",
+    "exception_to",
+    "subject_to",
+    "refers_to",
+]
+
+
+class Evidence(Record):
+    segment: str
+    excerpt: str
+
+
+class ProposedNode(Record):
+    id: str
+    kind: Kind
+    evidence: tuple[Evidence, ...]
+    value: str | None
+    reason: str | None
+    term: tuple[Evidence, ...]
+    meaning: tuple[Evidence, ...]
+
+
+class ProposedLink(Record):
+    owner: str
+    to: str
+    role: Role
+    evidence: tuple[Evidence, ...]
+
+
+class ExtractionProposal(Record):
+    schema_version: ProposalVersion
+    source_sha256: str
+    roots: tuple[str, ...]
+    nodes: tuple[ProposedNode, ...]
+    links: tuple[ProposedLink, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Segment:
+    id: str
+    start: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Selection:
+    source: Source
+    segments: tuple[Segment, ...]
+
+
+class Extractor(Protocol):
+    def propose(self, selection: Selection) -> ExtractionProposal: ...
+
+
+def prepare_selection(source: Source) -> Selection:
+    if not source.text.strip():
+        raise CompilerError(
+            Diagnostic(
+                "EMPTY_SELECTION", "Select some text to interpret.", source_id=source.id
+            )
+        )
+    segments = [Segment("s0", 0, source.text)]
+    offset = 0
+    for line in source.text.splitlines(keepends=True):
+        if line.strip() and line != source.text and len(segments) < MAX_SEGMENTS:
+            segments.append(Segment(f"s{len(segments)}", offset, line))
+        offset += len(line.encode("utf-8"))
+    return Selection(source, tuple(segments))
+
+
+def load_proposal(data: bytes) -> ExtractionProposal:
+    if len(data) > MAX_PROPOSAL_BYTES:
+        raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Proposal exceeds 256 KiB."))
+    fields = decode_document_json(data)
+    if isinstance(fields, dict) and fields.get("schema_version") != PROPOSAL_VERSION:
+        raise CompilerError(
+            Diagnostic("PROPOSAL_VERSION", f"Expected {PROPOSAL_VERSION}.")
+        )
+    try:
+        return ExtractionProposal.model_validate_json(data)
+    except ValidationError as error:
+        raise CompilerError(
+            *(
+                Diagnostic("PROPOSAL_SCHEMA", e["msg"], e["loc"])
+                for e in error.errors(include_input=False, include_url=False)
+            )
+        ) from None
+
+
+@dataclass(frozen=True, slots=True)
+class ReplayExtractor:
+    data: bytes
+
+    def propose(self, selection: Selection) -> ExtractionProposal:
+        return load_proposal(self.data)
+
+
+def extract(source: Source, extractor: Extractor) -> ValidatedArtifact:
+    selection = prepare_selection(source)
+    return ground_proposal(selection, extractor.propose(selection))
+
+
+# Each role maps to a field in the existing AST. Singleton roles cannot be overwritten.
+_ROLE_FIELDS: dict[Kind, dict[Role, tuple[str, bool]]] = {
+    "atom": {"mentions": ("references", True)},
+    "effect": {"mentions": ("references", True)},
+    "definition": {"mentions": ("references", True)},
+    "all": {"member": ("members", True)},
+    "any": {"member": ("members", True)},
+    "not": {"operand": ("operand", False)},
+    "conditional": {
+        "when": ("condition", False),
+        "then": ("then", False),
+        "otherwise": ("otherwise", False),
+    },
+    "qualified": {"qualifies": ("target", False), "modifier": ("modifiers", True)},
+    "exception": {
+        "exception_when": ("condition", False),
+        "exception_to": ("target", False),
+    },
+    "subject_to": {"subject_to": ("reference", False)},
+    "reference": {"refers_to": ("target", False)},
+}
+_VALUE_FIELDS = {
+    "effect": "mode",
+    "definition": "mode",
+    "reference": "resolution",
+    "issue": "status",
+}
+
+
+def ground_proposal(
+    selection: Selection, proposal: ExtractionProposal
+) -> ValidatedArtifact:
+    source = selection.source
+    if proposal.source_sha256 != source.sha256:
+        raise CompilerError(
+            Diagnostic(
+                "PROPOSAL_SOURCE",
+                "Proposal digest does not match this selection.",
+                source_id=source.id,
+            )
+        )
+    if (
+        len(proposal.nodes) > MAX_NODES
+        or len(proposal.roots) > MAX_NODES
+        or len(proposal.links) > MAX_LINKS
+    ):
+        raise CompilerError(
+            Diagnostic("RESOURCE_LIMIT", "Proposal has too many nodes, roots or links.")
+        )
+
+    segments = {segment.id: segment for segment in selection.segments}
+    original = source.original_bytes()
+    anchor_count = 0
+
+    def resolve(items: tuple[Evidence, ...], node_id: str) -> tuple[Anchor, ...]:
+        nonlocal anchor_count
+        anchor_count += len(items)
+        if anchor_count > MAX_ANCHORS:
+            raise CompilerError(
+                Diagnostic("RESOURCE_LIMIT", "Proposal has too many evidence spans.")
+            )
+        anchors = []
+        for item in items:
+            segment = segments.get(item.segment)
+            if segment is None or not item.excerpt.strip():
+                raise _failure(
+                    "EVIDENCE_INVALID",
+                    "Evidence requires a known segment and nonblank exact excerpt.",
+                    node_id,
+                    source.id,
+                )
+            index = segment.text.find(item.excerpt)
+            if index < 0:
+                raise _failure(
+                    "EVIDENCE_NOT_FOUND",
+                    f"Exact excerpt is absent from segment {segment.id}.",
+                    node_id,
+                    source.id,
+                )
+            if segment.text.find(item.excerpt, index + 1) >= 0:
+                raise _failure(
+                    "EVIDENCE_AMBIGUOUS",
+                    f"Excerpt has multiple matches in segment {segment.id}. Use a narrower segment or a longer excerpt.",
+                    node_id,
+                    source.id,
+                )
+            start = segment.start + len(segment.text[:index].encode("utf-8"))
+            expected = item.excerpt.encode("utf-8")
+            anchor = Anchor(source_id=source.id, start=start, end=start + len(expected))
+            if recover_span(source.id, original, anchor) != expected:
+                raise _failure(
+                    "EVIDENCE_INVALID",
+                    "Segment does not agree with original bytes.",
+                    node_id,
+                    source.id,
+                )
+            anchors.append(anchor)
+        return tuple(anchors)
+
+    kinds: dict[str, Kind] = {}
+    nodes: dict[str, dict[str, object]] = {}
+    for node in proposal.nodes:
+        if node.id in nodes:
+            raise _failure("PROPOSAL_NODE", "Duplicate proposed node ID.", node.id)
+        if (node.value is not None) != (node.kind in _VALUE_FIELDS) or (
+            node.reason is not None
+        ) != (node.kind == "issue"):
+            raise _failure(
+                "PROPOSAL_NODE",
+                "Node has missing or inapplicable value or reason.",
+                node.id,
+            )
+        if node.kind != "definition" and (node.term or node.meaning):
+            raise _failure(
+                "PROPOSAL_NODE",
+                "Only a definition can supply term or meaning evidence.",
+                node.id,
+            )
+        row: dict[str, object] = {
+            "id": node.id,
+            "kind": node.kind,
+            "anchors": resolve(node.evidence, node.id),
+        }
+        if node.value is not None:
+            row[_VALUE_FIELDS[node.kind]] = node.value
+        if node.kind == "issue":
+            row["reason"] = node.reason
+        if node.kind == "definition":
+            row.update(
+                term=resolve(node.term, node.id), meaning=resolve(node.meaning, node.id)
+            )
+        if node.kind in ("all", "any", "qualified"):
+            row["modifiers" if node.kind == "qualified" else "members"] = ()
+        kinds[node.id], nodes[node.id] = node.kind, row
+
+    repeated: dict[tuple[str, str], list[dict[str, object]]] = {}
+    relation_evidence: dict[str, list[Anchor]] = {}
+    for link in proposal.links:
+        role = (
+            _ROLE_FIELDS.get(kinds[link.owner], {}).get(link.role)
+            if link.owner in kinds
+            else None
+        )
+        if role is None or link.to not in nodes:
+            raise _failure(
+                "PROPOSAL_LINK",
+                f"Invalid endpoints or role for {link.role} link.",
+                link.owner,
+            )
+        field, many = role
+        anchors = resolve(link.evidence, link.owner)
+        relation_evidence.setdefault(link.role, []).extend(anchors)
+        value: dict[str, object] = {"to": link.to, "anchors": anchors}
+        if many:
+            repeated.setdefault((link.owner, field), []).append(value)
+        elif field in nodes[link.owner]:
+            raise _failure(
+                "PROPOSAL_LINK", f"Duplicate singleton role {link.role}.", link.owner
+            )
+        else:
+            nodes[link.owner][field] = value
+    for (owner, field), links in repeated.items():
+        nodes[owner][field] = tuple(links)
+
+    issues = [
+        node
+        for node in proposal.nodes
+        if node.kind == "issue" and node.id in proposal.roots
+    ]
+    has_statements = any(
+        kinds.get(root) not in (None, "issue") for root in proposal.roots
+    )
+    status = (
+        ("partial" if issues else "interpreted")
+        if has_statements
+        else (
+            "ambiguous"
+            if any(node.value == "ambiguous" for node in issues)
+            else "unsupported"
+        )
+    )
+    try:
+        artifact = Artifact.model_validate(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "sources": (source,),
+                "status": status,
+                "roots": proposal.roots,
+                "nodes": tuple(nodes.values()),
+            }
+        )
+    except ValidationError as error:
+        raise CompilerError(
+            *(
+                Diagnostic("PROPOSAL_AST", e["msg"], e["loc"])
+                for e in error.errors(include_input=False, include_url=False)
+            )
+        ) from None
+    result = validate_artifact(artifact)
+    _check_qualifiers(result, relation_evidence)
+    return result
+
+
+_QUALIFIERS = re.compile(
+    r"\b(only\s+if|if|unless|subject\s+to|provided\s+that|except|otherwise|however)\b",
+    re.IGNORECASE,
+)
+_CUE_ROLES = {
+    "if": ("when", "exception_when"),
+    "unless": ("exception_to",),
+    "subject to": ("subject_to",),
+    "except": ("exception_to",),
+    "otherwise": ("otherwise",),
+    "provided that": ("when", "exception_to", "subject_to"),
+}
+_BACKWARD_QUALIFIER = re.compile(
+    rb"(?:this\s+(?:rule|requirement|section|subsection|provision)|"
+    rb"provided\s+that|unless|except|otherwise|however)\b",
+    re.IGNORECASE,
+)
+
+
+def _check_qualifiers(
+    result: ValidatedArtifact, evidence: dict[str, list[Anchor]]
+) -> None:
+    source = result.artifact.sources[0]
+    withheld = tuple(
+        anchor
+        for node in result.artifact.nodes
+        if node.kind == "issue"
+        for anchor in node.anchors
+    )
+    raw = source.original_bytes()
+    boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
+    previous_char = previous_byte = 0
+    for cue in _QUALIFIERS.finditer(source.text):
+        word = " ".join(cue[0].lower().split())
+        start = previous_byte + len(
+            source.text[previous_char : cue.start()].encode("utf-8")
+        )
+        end = start + len(cue[0].encode("utf-8"))
+        previous_char, previous_byte = cue.end(), end
+        covering = [
+            anchor for anchor in withheld if anchor.start <= start and end <= anchor.end
+        ]
+        if covering:
+            if result.artifact.status == "partial":
+                # A physical line break alone cannot close the scope of a proviso.
+                index = bisect_right(boundaries, start)
+                left, right = boundaries[index - 1 : index + 1]
+                if index > 1 and _BACKWARD_QUALIFIER.match(raw[left:right].lstrip()):
+                    left = boundaries[index - 2]
+                sentence = raw[left:right]
+                left += len(sentence) - len(sentence.lstrip())
+                right -= len(sentence) - len(sentence.rstrip())
+                if not any(a.start <= left and right <= a.end for a in covering):
+                    raise _failure(
+                        "WITHHELD_QUALIFIER_SCOPE",
+                        "Withhold the unresolved qualifier and the text it may affect.",
+                        source_id=source.id,
+                    )
+            continue
+        if any(
+            a.start <= start and end <= a.end
+            for role in _CUE_ROLES.get(word, ())
+            for a in evidence.get(role, ())
+        ):
+            continue
+        raise _failure(
+            "UNACCOUNTED_QUALIFIER",
+            f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",
+            source_id=source.id,
+        )
+
+
+def _failure(
+    code: str, message: str, node_id: str | None = None, source_id: str | None = None
+) -> CompilerError:
+    return CompilerError(
+        Diagnostic(code, message, node_id=node_id, source_id=source_id)
+    )

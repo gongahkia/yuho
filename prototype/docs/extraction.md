@@ -1,0 +1,44 @@
+# Semantic extraction foundation
+
+T2A reads a UTF-8 selection and proposes a T1 semantic artifact. The `rules` and `replay` commands are offline. Ambiguity and unsupported text can be successful results. Invalid evidence, an invalid AST, or a provider error are failures and publish no artifact.
+
+```sh
+cd prototype
+uv sync --locked --python 3.12
+printf '%s\n' 'If a licence expires, the holder must return it.' |
+  uv run --locked yuho extract - --extractor rules --output rule.json
+uv run --locked yuho extract tests/fixtures/extraction/partial.txt \
+  --extractor replay --response tests/fixtures/extraction/partial.proposal.json \
+  --output partial.json
+uv run --locked yuho inspect partial.json
+uv run --locked yuho render rule.json --output rule.mmd
+```
+
+`.txt`, `.yh` and stdin use the same raw English pipeline. `--output` must name a new file. `extract` writes a `yuho.semantic-ast/v1` JSON artifact. The usual `validate`, `inspect`, and `render` commands work on it. Exit status 0 includes abstention. Exit status 1 indicates invalid extraction input or an invalid proposal. Exit status 2 indicates usage or file errors.
+
+## Proposal boundary
+
+`yuho.extract.Extractor.propose(selection)` returns an `ExtractionProposal`. `extract(source, extractor)` prepares the selection, invokes the extractor once, grounds the proposal and returns a `ValidatedArtifact`. `prepare_selection` exposes `s0` for the exact selection and up to 127 additional nonblank line slices when there are multiple lines. Lines preserve indentation and newline bytes. No rules infer a legal relationship just from those boundaries. There is no implicit surrounding document or resolved external content.
+
+The serialized `yuho.extraction-proposal/v1` has a source SHA-256, root IDs, a flat node table and a flat link table. A node has `id`, `kind`, `evidence`, `value`, `reason`, `term`, and `meaning`. A link has `owner`, `to`, `role`, and `evidence`. Each evidence item has a `segment` and an exact `excerpt`. The schema requires all fields. Inapplicable scalar fields are `null` and inapplicable evidence arrays are empty. See the [partial replay example](../tests/fixtures/extraction/partial.proposal.json) and the exported `ExtractionProposal.model_json_schema()`.
+
+Grounding finds exactly one match per excerpt in its chosen segment, verifies the recovered original bytes, and creates zero-based UTF-8 byte anchors. Choose a narrower segment or a longer excerpt when the phrase repeats. A changed source digest, unknown segment, invented quote, ambiguous occurrence, invalid link role or duplicate singleton link fails locally. Role mapping generates the existing typed AST fields, then T1 validates containment, reference targets, source digest, anchoring and the interpretation state. The proposal never becomes a second legal AST.
+
+An additional extraction check looks for a short list of explicit qualification cues. For example, `unless` requires matching exception relationship evidence or a withheld region. A blanket node span cannot account for it. `provided that` can be supported by several roles and the check does not assign one. When a partial result withholds a qualifier, it must cover its punctuation-delimited sentence, even across a newline. A sentence beginning with an explicit backward cue such as `This requirement` also requires withholding the preceding sentence when a qualifier in it is unresolved. These are conservative lexical checks. They can flag quoted words or tricky punctuation, and they cannot detect every missing or misattached condition.
+
+## Deterministic coverage
+
+The rules baseline handles one small template at a time and abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text. Mixed connectors, ambiguous `may not`, relative-clause ambiguity, unfamiliar draft structure and compound provisos lead to abstention. The rules baseline does not split multiple independent statements. Replay can represent partial output by retaining independent roots and withholding the entire affected statement.
+
+## OpenAI adapter and offline tests
+
+The optional `openai` extra supplies the official SDK. `OpenAIExtractor` receives a caller-provided SDK client and model. The CLI exposes only rules and replay. The adapter uses Responses Structured Outputs with the flat, closed proposal schema and the packaged [versioned prompt](../src/yuho/extraction-prompt-v1.txt). It passes selections as data, provides no tools, requests `store=false`, caps the source payload at 16 KiB and output at 4,096 tokens, and sets a 15-second SDK timeout. SDK retries default to zero and can be explicitly raised to one for transient errors. Refusals, incomplete responses, malformed outputs and grounding errors do not trigger a repair request.
+
+```sh
+uv sync --locked --python 3.12 --extra openai
+env -u OPENAI_API_KEY uv run --offline --locked --extra openai pytest -q
+```
+
+The provider tests use the actual SDK with an in-process mock transport and a dummy test credential. Install the optional extra before the offline run. Without it, only the optional provider tests are skipped. The [Mermaid test setup](architecture.md#tests-and-extension-point) also works for extracted artifacts.
+
+Before enabling a live trial, confirm schema and model compatibility, approved source transfer and retention, model and retry choices, and a small explicit budget. Synthetic fixtures exercise pass boundaries and regression behavior. They do not estimate accuracy on unfamiliar legislation. Grounded evidence can still support a structurally valid but incorrect interpretation. Source context selection and comparison against reviewed interpretations remain separate work.

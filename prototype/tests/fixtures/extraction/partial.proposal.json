@@ -1,0 +1,39 @@
+{
+  "schema_version": "yuho.extraction-proposal/v1",
+  "source_sha256": "37b9d6b5bff0ccc02440fc7fe83af0114e46e462688199f7e521a0046588a087",
+  "roots": [
+    "copy",
+    "withheld"
+  ],
+  "nodes": [
+    {
+      "id": "copy",
+      "kind": "effect",
+      "evidence": [
+        {
+          "segment": "s1",
+          "excerpt": "An operator may keep a copy"
+        }
+      ],
+      "value": "permit",
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "withheld",
+      "kind": "issue",
+      "evidence": [
+        {
+          "segment": "s2",
+          "excerpt": "The clerk must file a notice provided that the authority agrees."
+        }
+      ],
+      "value": "unsupported",
+      "reason": "The complete duty and its proviso are withheld.",
+      "term": [],
+      "meaning": []
+    }
+  ],
+  "links": []
+}
