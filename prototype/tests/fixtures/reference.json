@@ -1,0 +1,99 @@
+{
+  "schema_version": "yuho.semantic-ast/v1",
+  "sources": [
+    {
+      "id": "selection",
+      "text": "Subject to section 4, the registrar may issue a permit.",
+      "sha256": "9bb6fcb15a7340832c0ab562221336c860ae53f0ac511a6bebb31ff63de48303",
+      "metadata": {
+        "jurisdiction": "Fictional",
+        "statute": "Synthetic Permits Act",
+        "provision": "5"
+      }
+    }
+  ],
+  "status": "interpreted",
+  "roots": [
+    "qualified"
+  ],
+  "nodes": [
+    {
+      "id": "qualified",
+      "kind": "qualified",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 55
+        }
+      ],
+      "target": {
+        "to": "issue",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 22,
+            "end": 54
+          }
+        ]
+      },
+      "modifiers": [
+        {
+          "to": "limit",
+          "anchors": [
+            {
+              "source_id": "selection",
+              "start": 0,
+              "end": 20
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "issue",
+      "kind": "effect",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 22,
+          "end": 54
+        }
+      ],
+      "mode": "permit"
+    },
+    {
+      "id": "limit",
+      "kind": "subject_to",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 20
+        }
+      ],
+      "reference": {
+        "to": "section_four",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 0,
+            "end": 20
+          }
+        ]
+      }
+    },
+    {
+      "id": "section_four",
+      "kind": "reference",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 11,
+          "end": 20
+        }
+      ],
+      "resolution": "outside_selection"
+    }
+  ]
+}

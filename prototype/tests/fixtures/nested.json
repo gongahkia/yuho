@@ -1,0 +1,194 @@
+{
+  "schema_version": "yuho.semantic-ast/v1",
+  "sources": [
+    {
+      "id": "selection",
+      "text": "A permit is required if the stall is open and at least one of these holds:\r\n(a) it sells food; or\r\n(b) it does not serve drinks.",
+      "sha256": "8925295e811bc5da355b80f066b1476aad9dd74d5df2c685bd95fff65849b006"
+    }
+  ],
+  "status": "interpreted",
+  "roots": [
+    "rule"
+  ],
+  "nodes": [
+    {
+      "id": "rule",
+      "kind": "conditional",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 128
+        }
+      ],
+      "condition": {
+        "to": "criteria",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 21,
+            "end": 41
+          }
+        ]
+      },
+      "then": {
+        "to": "permit",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 0,
+            "end": 23
+          }
+        ]
+      }
+    },
+    {
+      "id": "criteria",
+      "kind": "all",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 24,
+          "end": 73
+        }
+      ],
+      "members": [
+        {
+          "to": "open",
+          "anchors": [
+            {
+              "source_id": "selection",
+              "start": 24,
+              "end": 45
+            }
+          ]
+        },
+        {
+          "to": "alternatives",
+          "anchors": [
+            {
+              "source_id": "selection",
+              "start": 42,
+              "end": 73
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "open",
+      "kind": "atom",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 24,
+          "end": 41
+        }
+      ]
+    },
+    {
+      "id": "alternatives",
+      "kind": "any",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 46,
+          "end": 73
+        },
+        {
+          "source_id": "selection",
+          "start": 80,
+          "end": 97
+        },
+        {
+          "source_id": "selection",
+          "start": 103,
+          "end": 127
+        }
+      ],
+      "members": [
+        {
+          "to": "food",
+          "anchors": [
+            {
+              "source_id": "selection",
+              "start": 76,
+              "end": 97
+            }
+          ]
+        },
+        {
+          "to": "no_drinks",
+          "anchors": [
+            {
+              "source_id": "selection",
+              "start": 95,
+              "end": 127
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "food",
+      "kind": "atom",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 80,
+          "end": 93
+        }
+      ]
+    },
+    {
+      "id": "no_drinks",
+      "kind": "not",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 111,
+          "end": 127
+        }
+      ],
+      "operand": {
+        "to": "drinks",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 106,
+            "end": 127
+          }
+        ]
+      }
+    },
+    {
+      "id": "drinks",
+      "kind": "atom",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 99,
+          "end": 105
+        },
+        {
+          "source_id": "selection",
+          "start": 115,
+          "end": 127
+        }
+      ]
+    },
+    {
+      "id": "permit",
+      "kind": "effect",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 20
+        }
+      ],
+      "mode": "require"
+    }
+  ]
+}

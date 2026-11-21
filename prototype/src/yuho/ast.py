@@ -1,0 +1,139 @@
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from .source import Anchor, Identifier, Record, Source
+
+SCHEMA_VERSION = "yuho.semantic-ast/v1"
+Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
+Mode = Literal["require", "prohibit", "permit", "state"]
+
+
+class Link(Record):
+    to: Identifier
+    anchors: tuple[Anchor, ...]
+
+
+class LocatedNode(Record):
+    id: Identifier
+    anchors: tuple[Anchor, ...]
+
+
+class Atom(LocatedNode):
+    kind: Literal["atom"]
+    references: tuple[Link, ...] = ()
+
+
+class All(LocatedNode):
+    kind: Literal["all"]
+    members: tuple[Link, ...]
+
+
+class Any(LocatedNode):
+    kind: Literal["any"]
+    members: tuple[Link, ...]
+
+
+class Not(LocatedNode):
+    kind: Literal["not"]
+    operand: Link
+
+
+class Effect(LocatedNode):
+    kind: Literal["effect"]
+    mode: Mode
+    references: tuple[Link, ...] = ()
+
+
+class Conditional(LocatedNode):
+    kind: Literal["conditional"]
+    condition: Link
+    then: Link
+    otherwise: Link | None = None
+
+
+class Qualified(LocatedNode):
+    kind: Literal["qualified"]
+    target: Link
+    modifiers: tuple[Link, ...]
+
+
+class Definition(LocatedNode):
+    kind: Literal["definition"]
+    mode: Literal["means", "includes", "excludes"]
+    term: tuple[Anchor, ...]
+    meaning: tuple[Anchor, ...]
+    references: tuple[Link, ...] = ()
+
+
+class ExceptionModifier(LocatedNode):
+    kind: Literal["exception"]
+    condition: Link
+    target: Link
+
+
+class SubjectTo(LocatedNode):
+    kind: Literal["subject_to"]
+    reference: Link
+
+
+class Reference(LocatedNode):
+    kind: Literal["reference"]
+    resolution: Literal["local", "outside_selection", "unresolved"]
+    target: Link | None = None
+
+
+class Issue(LocatedNode):
+    kind: Literal["issue"]
+    status: Literal["ambiguous", "unsupported"]
+    reason: Annotated[str, Field(min_length=1, max_length=240)]
+
+
+Node = Annotated[
+    Atom | All | Any | Not | Effect | Conditional | Qualified | Definition
+    | ExceptionModifier | SubjectTo | Reference | Issue,
+    Field(discriminator="kind"),
+]
+
+
+class Artifact(Record):
+    schema_version: Literal[SCHEMA_VERSION]
+    sources: tuple[Source, ...]
+    status: Interpretation
+    roots: tuple[Identifier, ...]
+    nodes: tuple[Node, ...]
+
+
+TESTS = (Atom, All, Any, Not)
+STATEMENTS = (Effect, Conditional, Qualified, Definition)
+
+
+def containment(node: Node) -> tuple[tuple[str, Link], ...]:
+    match node:
+        case Atom(references=refs) | Effect(references=refs) | Definition(references=refs):
+            return tuple(("mentions", ref) for ref in refs)
+        case All(members=members) | Any(members=members):
+            return tuple(("member", member) for member in members)
+        case Not(operand=operand):
+            return (("operand", operand),)
+        case Conditional(condition=condition, then=then, otherwise=otherwise):
+            base = (("when", condition), ("then", then))
+            return base if otherwise is None else (*base, ("otherwise", otherwise))
+        case Qualified(target=target, modifiers=modifiers):
+            return (("qualifies", target), *(("modifier", modifier) for modifier in modifiers))
+        case ExceptionModifier(condition=condition):
+            return (("exception_when", condition),)
+        case SubjectTo(reference=reference):
+            return (("subject_to", reference),)
+        case _:
+            return ()
+
+
+def cross_links(node: Node) -> tuple[tuple[str, Link], ...]:
+    match node:
+        case ExceptionModifier(target=target):
+            return (("exception_to", target),)
+        case Reference(target=target) if target is not None:
+            return (("refers_to", target),)
+        case _:
+            return ()

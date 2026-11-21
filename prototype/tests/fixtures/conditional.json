@@ -1,0 +1,75 @@
+{
+  "schema_version": "yuho.semantic-ast/v1",
+  "sources": [
+    {
+      "id": "selection",
+      "text": "If a licence expires, the holder must return it.",
+      "sha256": "fe252dd22fa5b25bc5d73a177aa30f2063214e1d38592e6c1e5943f00933c1fb"
+    }
+  ],
+  "status": "interpreted",
+  "roots": [
+    "rule"
+  ],
+  "nodes": [
+    {
+      "id": "rule",
+      "kind": "conditional",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 48
+        }
+      ],
+      "condition": {
+        "to": "expiry",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 0,
+            "end": 20
+          }
+        ]
+      },
+      "then": {
+        "to": "return",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 0,
+            "end": 2
+          },
+          {
+            "source_id": "selection",
+            "start": 22,
+            "end": 47
+          }
+        ]
+      }
+    },
+    {
+      "id": "expiry",
+      "kind": "atom",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 3,
+          "end": 20
+        }
+      ]
+    },
+    {
+      "id": "return",
+      "kind": "effect",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 22,
+          "end": 47
+        }
+      ],
+      "mode": "require"
+    }
+  ]
+}

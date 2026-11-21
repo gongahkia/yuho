@@ -1,0 +1,43 @@
+{
+  "schema_version": "yuho.semantic-ast/v1",
+  "sources": [
+    {
+      "id": "selection",
+      "text": "“Café” means a place that serves tea.",
+      "sha256": "1eaf4275acc83f90971bc2c87a0487130027ea1e866c655a59bb7ec64f1b382d",
+      "metadata": {}
+    }
+  ],
+  "status": "interpreted",
+  "roots": [
+    "definition"
+  ],
+  "nodes": [
+    {
+      "id": "definition",
+      "kind": "definition",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 42
+        }
+      ],
+      "mode": "means",
+      "term": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 11
+        }
+      ],
+      "meaning": [
+        {
+          "source_id": "selection",
+          "start": 18,
+          "end": 41
+        }
+      ]
+    }
+  ]
+}

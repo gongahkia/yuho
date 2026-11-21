@@ -1,0 +1,56 @@
+{
+  "schema_version": "yuho.semantic-ast/v1",
+  "sources": [
+    {
+      "id": "selection",
+      "text": "1. An operator may keep a copy.\n2. A permit is required for traders or contractors who operate after dusk.\n3. This Part applies with the necessary modifications.",
+      "sha256": "52f9e3440a8a3d6e23b5ee93510c5a2ba2848cdc33a22dfb77f464850d99a764"
+    }
+  ],
+  "status": "partial",
+  "roots": [
+    "copy",
+    "ambiguous",
+    "unsupported"
+  ],
+  "nodes": [
+    {
+      "id": "copy",
+      "kind": "effect",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 3,
+          "end": 30
+        }
+      ],
+      "mode": "permit"
+    },
+    {
+      "id": "ambiguous",
+      "kind": "issue",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 32,
+          "end": 106
+        }
+      ],
+      "status": "ambiguous",
+      "reason": "The qualifier may apply to contractors alone or to both groups."
+    },
+    {
+      "id": "unsupported",
+      "kind": "issue",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 107,
+          "end": 161
+        }
+      ],
+      "status": "unsupported",
+      "reason": "The selection does not identify the modifications."
+    }
+  ]
+}

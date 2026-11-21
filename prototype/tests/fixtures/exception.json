@@ -1,0 +1,121 @@
+{
+  "schema_version": "yuho.semantic-ast/v1",
+  "sources": [
+    {
+      "id": "selection",
+      "text": "An operator must display a permit unless the event is exempt. The clerk may keep a copy.",
+      "sha256": "553c80100b53e1f612f37474b5df05cc09d62e7c76a9699b3e5959d6201e8c7e"
+    }
+  ],
+  "status": "interpreted",
+  "roots": [
+    "qualified",
+    "copy"
+  ],
+  "nodes": [
+    {
+      "id": "qualified",
+      "kind": "qualified",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 60
+        }
+      ],
+      "target": {
+        "to": "display",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 0,
+            "end": 33
+          }
+        ]
+      },
+      "modifiers": [
+        {
+          "to": "unless",
+          "anchors": [
+            {
+              "source_id": "selection",
+              "start": 34,
+              "end": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "display",
+      "kind": "effect",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 0,
+          "end": 33
+        }
+      ],
+      "mode": "require"
+    },
+    {
+      "id": "unless",
+      "kind": "exception",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 34,
+          "end": 60
+        }
+      ],
+      "condition": {
+        "to": "exempt",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 34,
+            "end": 60
+          }
+        ]
+      },
+      "target": {
+        "to": "display",
+        "anchors": [
+          {
+            "source_id": "selection",
+            "start": 0,
+            "end": 33
+          },
+          {
+            "source_id": "selection",
+            "start": 34,
+            "end": 40
+          }
+        ]
+      }
+    },
+    {
+      "id": "exempt",
+      "kind": "atom",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 41,
+          "end": 60
+        }
+      ]
+    },
+    {
+      "id": "copy",
+      "kind": "effect",
+      "anchors": [
+        {
+          "source_id": "selection",
+          "start": 62,
+          "end": 87
+        }
+      ],
+      "mode": "permit"
+    }
+  ]
+}
