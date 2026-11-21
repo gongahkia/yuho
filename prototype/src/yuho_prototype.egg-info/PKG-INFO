@@ -1,6 +1,0 @@
-Metadata-Version: 2.4
-Name: yuho-prototype
-Version: 0.1.0
-Summary: Source grounded semantic AST validation and Mermaid generation
-Requires-Python: >=3.12
-Requires-Dist: pydantic<3,>=2.11

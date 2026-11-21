@@ -4,7 +4,8 @@ from pydantic import Field
 
 from .source import Anchor, Identifier, Record, Source
 
-SCHEMA_VERSION = "yuho.semantic-ast/v1"
+SchemaVersion = Literal["yuho.semantic-ast/v1"]
+SCHEMA_VERSION: SchemaVersion = "yuho.semantic-ast/v1"
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -90,14 +91,24 @@ class Issue(LocatedNode):
 
 
 Node = Annotated[
-    Atom | All | Any | Not | Effect | Conditional | Qualified | Definition
-    | ExceptionModifier | SubjectTo | Reference | Issue,
+    Atom
+    | All
+    | Any
+    | Not
+    | Effect
+    | Conditional
+    | Qualified
+    | Definition
+    | ExceptionModifier
+    | SubjectTo
+    | Reference
+    | Issue,
     Field(discriminator="kind"),
 ]
 
 
 class Artifact(Record):
-    schema_version: Literal[SCHEMA_VERSION]
+    schema_version: SchemaVersion
     sources: tuple[Source, ...]
     status: Interpretation
     roots: tuple[Identifier, ...]
@@ -110,7 +121,11 @@ STATEMENTS = (Effect, Conditional, Qualified, Definition)
 
 def containment(node: Node) -> tuple[tuple[str, Link], ...]:
     match node:
-        case Atom(references=refs) | Effect(references=refs) | Definition(references=refs):
+        case (
+            Atom(references=refs)
+            | Effect(references=refs)
+            | Definition(references=refs)
+        ):
             return tuple(("mentions", ref) for ref in refs)
         case All(members=members) | Any(members=members):
             return tuple(("member", member) for member in members)
@@ -120,7 +135,10 @@ def containment(node: Node) -> tuple[tuple[str, Link], ...]:
             base = (("when", condition), ("then", then))
             return base if otherwise is None else (*base, ("otherwise", otherwise))
         case Qualified(target=target, modifiers=modifiers):
-            return (("qualifies", target), *(("modifier", modifier) for modifier in modifiers))
+            return (
+                ("qualifies", target),
+                *(("modifier", modifier) for modifier in modifiers),
+            )
         case ExceptionModifier(condition=condition):
             return (("exception_when", condition),)
         case SubjectTo(reference=reference):

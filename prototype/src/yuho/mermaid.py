@@ -27,10 +27,16 @@ def escape_label(text: str) -> str:
 def to_mermaid(graph: DiagramGraph) -> str:
     ids = {n.id for n in graph.nodes}
     all_ids = [n.id for n in graph.nodes] + [e.id for e in graph.edges]
-    if len(set(all_ids)) != len(all_ids) or any(not _ID.fullmatch(key) for key in all_ids):
-        raise CompilerError(Diagnostic("GRAPH_ID", "Mermaid requires unique, safe graph IDs."))
+    if len(set(all_ids)) != len(all_ids) or any(
+        not _ID.fullmatch(key) for key in all_ids
+    ):
+        raise CompilerError(
+            Diagnostic("GRAPH_ID", "Mermaid requires unique, safe graph IDs.")
+        )
     if any(e.source not in ids or e.target not in ids for e in graph.edges):
-        raise CompilerError(Diagnostic("GRAPH_ENDPOINT", "A diagram edge names a missing node."))
+        raise CompilerError(
+            Diagnostic("GRAPH_ENDPOINT", "A diagram edge names a missing node.")
+        )
     lines = ["flowchart TD"]
     lines.extend(f'    {node.id}["{escape_label(node.label)}"]' for node in graph.nodes)
     lines.extend(

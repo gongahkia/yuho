@@ -37,7 +37,11 @@ class Source(Record):
         try:
             return self.text.encode("utf-8")
         except UnicodeEncodeError:
-            raise CompilerError(Diagnostic("SOURCE_UTF8", "Source text is not valid UTF-8.", source_id=self.id)) from None
+            raise CompilerError(
+                Diagnostic(
+                    "SOURCE_UTF8", "Source text is not valid UTF-8.", source_id=self.id
+                )
+            ) from None
 
     def recover_bytes(self, anchor: Anchor) -> bytes:
         return recover_span(self.id, self.original_bytes(), anchor)
@@ -46,30 +50,53 @@ class Source(Record):
         return self.recover_bytes(anchor).decode("utf-8")
 
 
-def ingest_source(source_id: str, data: bytes, metadata: SourceMetadata | None = None) -> Source:
+def ingest_source(
+    source_id: str, data: bytes, metadata: SourceMetadata | None = None
+) -> Source:
     if len(data) > MAX_SOURCE_BYTES:
-        raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Source exceeds 128 KiB.", source_id=source_id))
+        raise CompilerError(
+            Diagnostic("RESOURCE_LIMIT", "Source exceeds 128 KiB.", source_id=source_id)
+        )
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
-        raise CompilerError(Diagnostic(
-            "SOURCE_UTF8", f"Invalid UTF-8 at byte {error.start}.", source_id=source_id,
-        )) from None
-    return Source(id=source_id, text=text, sha256=sha256(data).hexdigest(), metadata=metadata)
+        raise CompilerError(
+            Diagnostic(
+                "SOURCE_UTF8",
+                f"Invalid UTF-8 at byte {error.start}.",
+                source_id=source_id,
+            )
+        ) from None
+    return Source(
+        id=source_id, text=text, sha256=sha256(data).hexdigest(), metadata=metadata
+    )
 
 
 def recover_span(source_id: str, data: bytes, anchor: Anchor) -> bytes:
     if anchor.source_id != source_id:
-        raise CompilerError(Diagnostic("SOURCE_ID", "Anchor names a different source.", source_id=anchor.source_id))
+        raise CompilerError(
+            Diagnostic(
+                "SOURCE_ID",
+                "Anchor names a different source.",
+                source_id=anchor.source_id,
+            )
+        )
     start, end = anchor.start, anchor.end
     if not 0 <= start <= end <= len(data):
-        raise CompilerError(Diagnostic(
-            "SPAN_RANGE", f"Byte range [{start}, {end}) is outside a source of {len(data)} bytes or reversed.",
-            source_id=source_id,
-        ))
+        raise CompilerError(
+            Diagnostic(
+                "SPAN_RANGE",
+                f"Byte range [{start}, {end}) is outside a source of {len(data)} bytes or reversed.",
+                source_id=source_id,
+            )
+        )
     # An interior UTF-8 code point boundary cannot be a continuation byte.
     if any(i < len(data) and data[i] & 0xC0 == 0x80 for i in (start, end)):
-        raise CompilerError(Diagnostic(
-            "SPAN_BOUNDARY", f"Byte range [{start}, {end}) splits a UTF-8 code point.", source_id=source_id,
-        ))
+        raise CompilerError(
+            Diagnostic(
+                "SPAN_BOUNDARY",
+                f"Byte range [{start}, {end}) splits a UTF-8 code point.",
+                source_id=source_id,
+            )
+        )
     return data[start:end]

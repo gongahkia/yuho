@@ -1,0 +1,47 @@
+# Compiler foundation
+
+Yuho validates a manually authored interpretation of exact UTF-8 bytes and projects it into a Mermaid flowchart with a source map. The validator checks the artifact's schema and internal consistency. A legally incorrect interpretation can still satisfy those checks.
+
+## Local use
+
+From `prototype/`, use Python 3.12 or later. This project has its own environment and does not use the legacy build.
+
+```sh
+uv sync --locked --python 3.12
+uv run --locked yuho validate tests/fixtures/conditional.json
+uv run --locked yuho inspect tests/fixtures/exception.json
+uv run --locked yuho render tests/fixtures/exception.json --output example.mmd
+uv run --locked pytest -q
+```
+
+The distribution is named `yuho-prototype`. The `yuho` command above runs inside the Python environment. `validate` and `inspect` write JSON to stdout. `render` writes the diagram and defaults to `OUTPUT.map.json` for the source map. Use `--source-map PATH` to choose a different path. Both files must be new. On an output error Yuho removes files it created during that call. The two files are not published as one filesystem transaction.
+
+Exit codes are 0 for success, 1 for an invalid artifact, and 2 for CLI usage or file errors. Compiler failures include a diagnostic code, message and, when available, a field path and source or node ID. A valid `partial`, `ambiguous` or `unsupported` artifact can be inspected and rendered successfully.
+
+## Passes
+
+| Pass | Boundary |
+| --- | --- |
+| Source | `source.ingest_source` decodes UTF-8 without newline or Unicode normalization. The immutable `Source` retains text, a digest and optional metadata. `recover_bytes` and `recover_text` operate on half-open byte ranges. |
+| Decode | `validate.load_artifact` checks size, JSON structure, duplicate keys, version and strict tagged types. `Artifact.model_json_schema()` exports the Pydantic schema. |
+| Validate | `validate.validate_artifact` checks typed records for source evidence, ownership, cycles, limits and interpretation contracts. Most independent errors are collected. Missing prerequisite structure and resource limits stop the relevant work. |
+| Project | `graph.project` visits containment in declared root and operand order. Cross links become edges without expanding their targets. `graph.source_map` identifies the originating AST node and evidence for every emitted node and edge. |
+| Serialize | `mermaid.to_mermaid` emits a fixed flowchart form with escaped labels, safe IDs and native edge IDs. Display labels longer than 160 characters end with a visible ellipsis. The source map still contains their complete ranges. |
+
+The Mermaid view makes guard and consequence roles explicit. For example, a conditional has a `when` edge and a `then` edge. The chart gets an `otherwise` edge only when that relationship is supplied in the AST. An exception points to its exact target. An external reference is shown as an external reference, without an invented expansion.
+
+The AST and graph are separate because a rendering choice should not change the interpretation. The projection is currently close to a one-to-one mapping. There is no need for an optimizer, a separate legal IR or an execution engine. The graph carries source records by reference for map generation. The serialized map has source IDs, digests and optional metadata. Recover exact text from the original artifact with a matching digest.
+
+## Tests and extension point
+
+The six fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. The optional integration checks use Mermaid 11.12.2 to parse emitted diagrams and compare the parsed vertex and edge identities against their source maps. Node is needed only for these checks.
+
+```sh
+parser_dir=$(mktemp -d)
+npm install --prefix "$parser_dir" --no-save --no-package-lock mermaid@11.12.2 jsdom@27.4.0
+YUHO_MERMAID_TEST_PREFIX="$parser_dir" uv run --locked pytest -q
+```
+
+A later extractor can call `ingest_source`, construct a typed `Artifact`, and call `validate_artifact`. An extractor that emits artifact JSON can enter through `load_artifact`. Both entry points reach the same structural checks. Keep candidate generation, source segmentation, provider metadata and accuracy evaluation outside the semantic models. Review the chosen issue scope and evidence granularity on unfamiliar prose before broadening the schema.
+
+See [the AST contract](ast-schema.md) for the JSON fields and limits.
