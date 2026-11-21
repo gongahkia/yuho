@@ -1,0 +1,156 @@
+# T2B semantic extraction experiment
+
+Use `yuho experiment` to run a fixed manifest through T2A's proposal, grounding
+and validation path. Successful abstentions still produce graphs and diagrams.
+The run records technical admission separately from comparison with a reviewed
+interpretation.
+
+## Reproduce the offline smoke run
+
+Run these commands from the repository root. Use a fresh output directory for
+each run. The OpenAI extra is only necessary for SDK tests and live mode.
+
+```sh
+workdir=$(mktemp -d)
+uv run --project prototype --locked yuho experiment \
+  prototype/experiments/synthetic/manifest.json --mode rules \
+  --output "$workdir/rules"
+uv run --project prototype --locked yuho experiment \
+  prototype/experiments/synthetic/manifest.json --mode replay --cues both \
+  --output "$workdir/replay"
+uv run --project prototype --locked --extra openai pytest -q prototype/tests
+```
+
+The manifest includes six fictional provisions and one layout-only variant.
+Saved proposals include rules output and conversions of human-authored T1 ASTs.
+The conditional has a provisional annotation. The examples exercise the
+compiler and runner. They provide no estimate of statutory extraction accuracy
+or of whether line cues help an OpenAI model.
+
+The report root contains the exact manifest, prompt, proposal JSON Schema,
+settings, `report.json`, and `summary.md`. Per-run-entry directories use
+`CASE/VARIANT/MODE_OR_MODEL/CUE`. They contain source bytes, retained proposal
+JSON, a validated AST, Mermaid, source map and the entry's `result.json` where
+available. The report records SHA-256 hashes and paths. A nonzero exit reports
+a preflight or operational failure. The JSON results distinguish provider,
+schema/conversion, grounding, structural AST and rendering failures. Source
+preflight failures abort the entire manifest before sending it. Semantic
+differences and abstentions do not cause a failing exit code.
+
+## Manifest and reference format
+
+Use `prototype/experiments/synthetic/manifest.json` as the example of
+`yuho.experiment/v1`. Files are named by relative path and SHA-256 and must
+resolve inside the manifest directory. The manifest records:
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `cases[].id`, `cases[].partition` | Experiment and case identities and fixed partition. The same case owns both layouts. |
+| `origin` | Source kind, Act, provision, locator, version/snapshot, capture date and method. Context beyond the exact selection is currently unsupported. |
+| `origin.approval` | Source-use and provider-transfer approvals. A transfer approval requires the reviewer, date and documented basis for the exact captured variants. |
+| `raw`, `layout` | Exact UTF-8 bytes and optional separate references and replay files. A layout edit may alter existing whitespace runs or leading and trailing whitespace. Changed words, punctuation and word boundaries fail preflight. |
+| `live` | Approved model IDs, budget in millionths of a US dollar, maximum requests and output token cap. Omit for offline-only manifests. |
+
+Freeze the manifest and review plans before seeing predictions. Keep the
+reference files separate from the extraction payload. A reference envelope
+(`yuho.experiment-reference/v1`) names the exact source digest, annotation AST
+file and digest, review status and optional notes. Valid statuses are
+`provisional`, `independently_reviewed`, `adjudicated` and `unresolved`.
+Scored statuses require a reviewer, review date and an attestation of
+independence from the predictions. Reviewers should record conditions,
+connectives, modalities, exceptions and their targets, scopes, definitions,
+references and any unresolved or materially ambiguous readings. Use Issue
+nodes in the AST and the envelope notes to capture the reviewer's uncertainty.
+Multiple approved alternative readings remain a manual adjudication case.
+Provisional and unresolved reviews never enter the scorer as gold.
+
+For a saved live response, place its `proposal.json` alongside the private
+manifest inputs, or in a subdirectory. Add its path and SHA-256 under the
+matching case variant's `replay.direct` or `replay.segmented`. Preserve the
+recorded cue mode. Run `--mode replay --cues direct` (or `segmented` or
+`both`) into a fresh directory. When comparing models, use a separate replay
+manifest for each model's proposals. Replay validates the same proposal bytes
+through the same compiler passes. Run timing records are expected to vary.
+
+## Scoring and comparison
+
+Version `yuho.experiment-scoring/v1` ignores generated node IDs and peer
+serialization order while preserving nesting, role labels, modalities and
+reference resolution. The scorer aligns anchor positions in the sequence of
+non-whitespace Unicode code points and compares normalized quoted wording. This
+also distinguishes repeated wording at different locations. Conditions, scopes,
+operator groups, modalities, attachments, definitions, effects and references
+are reported as missing and unexpected features. Different span choices or
+different logically equivalent formulae can require manual adjudication. The
+scorer does not apply Boolean algebra or adjudicate legal meaning.
+
+A reviewed exact match in a partial, ambiguous or unsupported case counts as
+correct abstention. Only an exact match with an interpreted result counts as a
+full interpretation match. An interpreted prediction with a scope, modality,
+condition, exception or other material difference is flagged at the provision
+level. These flags prompt adjudication and are not weighted into a single
+accuracy score. The comparison report also pairs raw and layout variants,
+direct and segmented inputs, and matched configurations across models. Pair
+agreement shows stability under the change, independently of correctness.
+
+## Live experiment
+
+Only use a locally approved private manifest. Keep its data, run directories
+and provider outputs outside public Git. The repository includes no approved
+real excerpts. Before a real run, record the legislative snapshot and rights
+review for acquisition, retention, and transmission of the exact bytes.
+Populate a first small manifest by hand from approved, bounded selections
+across at least three Singapore Acts. Cover a conditional, an ALL/ANY scope
+case, a proviso, a definition, a cross-reference and an incomplete selection.
+Review the applicable SSO terms and separate permissions first. This tranche
+does not collect statutory text. [Singapore Statutes Online terms](https://sso.agc.gov.sg/Terms-of-Use)
+
+Start with one reviewed selection and one manifest-approved model. For a raw
+selection and both cue settings, set the request cap to five. With a layout
+variant, set it to nine. The requested model's access check is shared across
+the cases in that run. The command needs the API key already configured in the
+environment and an explicit opt-in.
+
+```sh
+YUHO_ENABLE_LIVE=1 uv run --project prototype --locked --extra openai \
+  yuho experiment /path/to/private/approved-manifest.json \
+  --mode openai --live --model gpt-6.1-terra --cues both \
+  --output /path/to/private/new-smoke-output
+```
+
+Both cues use the same prompt, proposal schema, model and selected source.
+`direct` supplies only the full selection, `s0`. `segmented` adds exact
+physical line slices from the unchanged T2A segmenter. The provider receives
+the source digest and segments. Source metadata, gold annotations and local
+paths are kept local.
+
+Live mode requires `--live` and `YUHO_ENABLE_LIVE=1`, documented source
+approval, an approved model and a fresh output directory. A private marker
+claims the experiment ID once in the manifest directory. The run journal
+records each reservation before the request. Keep both files if the run
+fails or is interrupted. A later experiment needs separately approved
+settings. These controls bound this experiment and do not replace provider
+billing controls.
+
+The SDK checks model access and uses the free Responses input-count endpoint
+with the same prompt, selection, strict schema and truncation setting used for
+generation. It sends generation to the OpenAI API host with `store=false`
+and Standard tier. There are no tools or automatic retries. Every HTTP attempt
+counts toward the limit. The runner caps counted input at 32,768 tokens and
+adds 512 input tokens of headroom to the reservation. Output is reserved to
+the configured cap including reasoning tokens. The bound reserves the
+published 12-hour cache-write rate and a 10% regional margin. An uncertain
+charge after timeout stays held. Missing or inconsistent generation usage,
+tier or model halts additional requests. Token-derived estimates use published
+Standard rates and reported cached tokens. Responses do not supply an
+invoice amount. [OpenAI token counting and usage](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens)
+
+Standard short-context rates verified on 2026-11-21 are US$1 / US$5 per million
+input/output tokens for `gpt-6.1-terra` and US$2 / US$10 for
+`gpt-6.2-sol`. Both models list Structured Outputs support. The implemented
+price snapshot expires after 30 days. Review and refresh it before a later
+run. Access and support for this exact proposal schema in the authorised
+project still require a smoke request. A model access check or token count
+alone cannot establish live generation compatibility.
+[GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)

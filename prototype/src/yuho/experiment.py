@@ -1,0 +1,472 @@
+"""Run and report one fixed experiment over exact manifest selections."""
+
+import argparse
+import json
+import os
+from collections import Counter
+from contextlib import ExitStack
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+from importlib.resources import files
+from itertools import combinations
+from pathlib import Path
+from time import perf_counter
+from typing import Any
+
+from .diagnostics import CompilerError
+from .experiment_inputs import (
+    SEGMENTATION_VERSIONS,
+    Cue,
+    Manifest,
+    Mode,
+    PreparedCase,
+    experiment_error,
+    load_record,
+    prepare_cases,
+    read_bounded,
+    selection_for,
+)
+from .experiment_score import SCORING_VERSION, Meaning, compare, differences, meaning
+from .extract import (
+    MAX_PROPOSAL_BYTES,
+    PROPOSAL_VERSION,
+    ExtractionProposal,
+    ground_proposal,
+    load_proposal,
+)
+from .graph import project, source_map
+from .mermaid import to_mermaid
+from .rules import RulesExtractor
+from .validate import MAX_ARTIFACT_BYTES
+
+REPORT_VERSION = "yuho.experiment-report/v1"
+
+
+@dataclass(frozen=True)
+class Settings:
+    mode: Mode
+    cues: tuple[Cue, ...]
+    models: tuple[str, ...] = ()
+    live: bool = False
+
+
+def add_command(commands: Any) -> None:
+    parser = commands.add_parser(
+        "experiment", help="run a versioned extraction experiment"
+    )
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("--mode", required=True, choices=("rules", "replay", "openai"))
+    parser.add_argument("--cues", choices=("direct", "segmented", "both"))
+    parser.add_argument("--model", action="append", default=[])
+    parser.add_argument("--live", action="store_true")
+    parser.add_argument("--output", type=Path, required=True)
+
+
+def command(args: argparse.Namespace) -> int:
+    mode: Mode = args.mode
+    cues: tuple[Cue, ...] = ("segmented",)
+    if args.cues == "both" or (args.cues is None and mode == "openai"):
+        cues = ("direct", "segmented")
+    elif args.cues == "direct":
+        cues = ("direct",)
+    if mode == "rules" and cues != ("segmented",):
+        raise experiment_error(
+            "EXPERIMENT_OPTIONS", "Rules use the unchanged T2A segmentation."
+        )
+    report = run(
+        args.manifest, args.output, Settings(mode, cues, tuple(args.model), args.live)
+    )
+    print(f"{args.output / 'summary.md'}")
+    return 1 if report["counts"].get("operational_failure") else 0
+
+
+def json_bytes(value: object) -> bytes:
+    return (
+        json.dumps(value, ensure_ascii=True, indent=2, sort_keys=True) + "\n"
+    ).encode()
+
+
+def publish(root: Path, path: Path, data: bytes) -> dict[str, str]:
+    with path.open("xb") as stream:
+        stream.write(data)
+    return {
+        "path": path.relative_to(root).as_posix(),
+        "sha256": sha256(data).hexdigest(),
+    }
+
+
+def _claim_live_run(claim: Path, output: Path, manifest_digest: str) -> None:
+    # The experiment identifier is single-use in its private manifest directory.
+    try:
+        fd = os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise experiment_error(
+            "LIVE_ALREADY_STARTED", "This experiment ID already has a live run claim."
+        ) from None
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(
+            json_bytes(
+                {"manifest_sha256": manifest_digest, "output": str(output.resolve())}
+            )
+        )
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _ground_stage(error: CompilerError) -> str:
+    codes = {diagnostic.code for diagnostic in error.diagnostics}
+    if any(code.startswith("EVIDENCE_") for code in codes) or codes & {
+        "PROPOSAL_SOURCE",
+        "UNACCOUNTED_QUALIFIER",
+        "WITHHELD_QUALIFIER_SCOPE",
+    }:
+        return "source_grounding"
+    if any(code.startswith("PROPOSAL_") for code in codes) or "RESOURCE_LIMIT" in codes:
+        return "schema_conversion"
+    return "ast_validation"
+
+
+def _diagnose(row: dict[str, Any], stage: str, error: CompilerError) -> None:
+    row.update(
+        outcome="operational_failure",
+        failed_stage=stage,
+        diagnostics=[asdict(item) for item in error.diagnostics],
+    )
+
+
+def _compile(
+    root: Path,
+    directory: Path,
+    row: dict[str, Any],
+    entry: PreparedCase,
+    cue: Cue,
+    payload: bytes,
+) -> Meaning | None:
+    stages = row["technical"]
+    files_written = row["artifacts"]
+    if len(payload) <= MAX_PROPOSAL_BYTES:
+        files_written["proposal"] = publish(root, directory / "proposal.json", payload)
+    try:
+        proposal = load_proposal(payload)
+    except CompilerError as error:
+        stages["proposal_schema"] = False
+        _diagnose(row, "schema_conversion", error)
+        return None
+    stages["proposal_schema"] = True
+    try:
+        valid = ground_proposal(selection_for(entry.source, cue), proposal)
+        data = (valid.artifact.model_dump_json() + "\n").encode("utf-8")
+        if len(data) > MAX_ARTIFACT_BYTES:
+            raise experiment_error(
+                "EXPERIMENT_SIZE", "Extracted AST exceeds the T1 artifact byte limit."
+            )
+    except CompilerError as error:
+        stage = _ground_stage(error)
+        if stage == "source_grounding":
+            stages["grounding"] = False
+        if stage == "ast_validation":
+            stages["grounding"], stages["ast"] = True, False
+        _diagnose(row, stage, error)
+        return None
+    stages["grounding"], stages["ast"] = True, True
+    row["ast_status"] = valid.artifact.status
+    files_written["ast"] = publish(root, directory / "ast.json", data)
+    try:
+        graph = project(valid)
+        rendered = to_mermaid(graph).encode("utf-8")
+    except CompilerError as error:
+        stages["mermaid"] = False
+        _diagnose(row, "mermaid_rendering", error)
+        return None
+    stages["mermaid"] = True
+    files_written["mermaid"] = publish(root, directory / "diagram.mmd", rendered)
+    files_written["source_map"] = publish(
+        root, directory / "source-map.json", json_bytes(source_map(graph))
+    )
+    prediction = meaning(valid)
+    row["semantic"] = compare(meaning(entry.gold) if entry.gold else None, prediction)
+    row["outcome"] = (
+        "interpreted" if prediction.status == "interpreted" else "abstention"
+    )
+    return prediction
+
+
+def _pair(
+    left: dict[str, Any], right: dict[str, Any], meanings: dict[str, Meaning]
+) -> dict[str, Any]:
+    a, b = meanings.get(left["id"]), meanings.get(right["id"])
+    changes = differences(a, b) if a is not None and b is not None else None
+    return {
+        "left": left["id"],
+        "right": right["id"],
+        "ast_structure_agreement": (a.tree == b.tree and not changes)
+        if a and b
+        else None,
+        "interpretation_status": [left["ast_status"], right["ast_status"]],
+        "technical": [left["technical"], right["technical"]],
+        "differences": changes,
+        "latency_ms": [left["provider_latency_ms"], right["provider_latency_ms"]],
+        "reported_token_cost_estimate_microusd": [
+            row["provider"].get("reported_token_cost_estimate_microusd")
+            for row in (left, right)
+        ],
+    }
+
+
+def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]:
+    from .experiment_live import Budget, authorize, open_client, send
+
+    raw_manifest = read_bounded(manifest_path, 128 * 1024)
+    manifest = load_record(Manifest, raw_manifest)
+    is_openai = settings.mode == "openai"
+    if not is_openai and (settings.live or settings.models):
+        raise experiment_error(
+            "EXPERIMENT_OPTIONS",
+            "Live and model settings are only allowed in OpenAI mode.",
+        )
+    if not settings.cues or len(set(settings.cues)) != len(settings.cues):
+        raise experiment_error("EXPERIMENT_OPTIONS", "Choose distinct cue settings.")
+    if settings.mode == "rules" and settings.cues != ("segmented",):
+        raise experiment_error(
+            "EXPERIMENT_OPTIONS", "Rules use the unchanged T2A segmentation."
+        )
+    if len(set(settings.models)) != len(settings.models):
+        raise experiment_error("LIVE_MODEL", "Requested model IDs must be distinct.")
+    entries = prepare_cases(manifest_path, manifest, settings.mode, settings.cues)
+    live_settings = (
+        authorize(
+            live=settings.live,
+            settings=manifest.live,
+            models=settings.models,
+            cases=entries,
+        )
+        if is_openai
+        else None
+    )
+
+    plan = [
+        (
+            entry,
+            model,
+            cue,
+            Path(entry.case.id) / entry.variant / (model or settings.mode) / cue,
+        )
+        for entry in entries
+        for model in (settings.models if is_openai else (None,))
+        for cue in settings.cues
+    ]
+    prepared = {}
+    claim = manifest_path.resolve().parent / f".yuho-live-{manifest.id}.json"
+    if is_openai:
+        if claim.exists():
+            raise experiment_error(
+                "LIVE_ALREADY_STARTED",
+                "This experiment ID already has a live run claim.",
+            )
+        try:
+            from .openai_extractor import prepare_request
+        except ImportError:
+            raise experiment_error(
+                "LIVE_DEPENDENCY", "Install Yuho's optional openai extra."
+            ) from None
+        for entry, _, cue, _ in plan:
+            key = (entry.source.sha256, cue)
+            if key not in prepared:
+                prepared[key] = prepare_request(selection_for(entry.source, cue))
+
+    output.mkdir(mode=0o700)
+    for _, _, _, relative in plan:
+        (output / relative).mkdir(parents=True)
+    prompt = files("yuho").joinpath("extraction-prompt-v1.txt").read_bytes()
+    manifest_artifact = publish(output, output / "manifest.json", raw_manifest)
+    provenance = {
+        "prompt_version": "yuho.extraction-prompt/v1",
+        "proposal_version": PROPOSAL_VERSION,
+        "scoring_version": SCORING_VERSION,
+        "rules_version": "yuho.rules-baseline/v1",
+        "settings": asdict(settings),
+        "manifest": manifest_artifact,
+        "prompt": publish(output, output / "prompt.txt", prompt),
+        "schema": publish(
+            output,
+            output / "proposal-schema.json",
+            json_bytes(ExtractionProposal.model_json_schema()),
+        ),
+    }
+    publish(output, output / "run-settings.json", json_bytes(provenance))
+    if live_settings:
+        _claim_live_run(claim, output, manifest_artifact["sha256"])
+    budget = (
+        Budget(live_settings, output / "request-journal.jsonl")
+        if live_settings
+        else None
+    )
+    rows = []
+    predictions = {}
+    access: dict[str, str | None] = {}
+    with ExitStack() as stack:
+        client = stack.enter_context(open_client()) if budget else None
+        for entry, model, cue, relative in plan:
+            directory = output / relative
+            row: dict[str, Any] = {
+                "id": relative.as_posix(),
+                "case": entry.case.id,
+                "variant": entry.variant,
+                "partition": entry.case.partition,
+                "source_sha256": entry.source.sha256,
+                "source": entry.case.origin.model_dump(mode="json"),
+                "mode": settings.mode,
+                "model": model,
+                "cue": cue,
+                "segmentation_version": SEGMENTATION_VERSIONS[cue],
+                "reference_review": entry.reference.status if entry.reference else None,
+                "reviewed_reference": entry.gold is not None,
+                "ast_status": None,
+                "diagnostics": [],
+                "failed_stage": None,
+                "semantic": None,
+                "replay": settings.mode == "replay",
+                "technical": {
+                    "source": True,
+                    "provider_response": None,
+                    "proposal_schema": None,
+                    "grounding": None,
+                    "ast": None,
+                    "mermaid": None,
+                },
+                "provider": {},
+                "provider_latency_ms": None,
+                "provider_total_latency_ms": None,
+                "artifacts": {
+                    "source": publish(
+                        output, directory / "source.txt", entry.source.original_bytes()
+                    )
+                },
+            }
+            if entry.gold is not None:
+                row["reference_ast_sha256"] = (
+                    entry.reference.annotation.sha256
+                    if entry.reference and entry.reference.annotation
+                    else None
+                )
+            rows.append(row)
+            started = perf_counter()
+            try:
+                if budget is not None and model is not None:
+                    payload = send(
+                        client,
+                        budget,
+                        model,
+                        row["id"],
+                        prepared[(entry.source.sha256, cue)],
+                        row["provider"],
+                        access,
+                    )
+                    row["technical"]["provider_response"] = True
+                elif settings.mode == "replay":
+                    payload = entry.replay[cue]
+                else:
+                    proposal = RulesExtractor().propose(
+                        selection_for(entry.source, cue)
+                    )
+                    payload = (proposal.model_dump_json() + "\n").encode("utf-8")
+            except CompilerError as error:
+                if budget is not None:
+                    row["technical"]["provider_response"] = False
+                _diagnose(
+                    row, "provider_response" if budget else "schema_conversion", error
+                )
+            else:
+                prediction = _compile(output, directory, row, entry, cue, payload)
+                if prediction is not None:
+                    predictions[row["id"]] = prediction
+            row["extract_and_compile_latency_ms"] = round(
+                (perf_counter() - started) * 1000, 3
+            )
+            if row["provider"].get("requests"):
+                requests = row["provider"]["requests"]
+                row["provider_total_latency_ms"] = round(
+                    sum(r["latency_ms"] for r in requests), 3
+                )
+                row["provider_latency_ms"] = next(
+                    (r["latency_ms"] for r in requests if r["stage"] == "generation"),
+                    None,
+                )
+            publish(output, directory / "result.json", json_bytes(row))
+
+    indexed = {(r["case"], r["variant"], r["model"], r["cue"]): r for r in rows}
+    pairs: dict[str, list] = {
+        "raw_vs_layout": [],
+        "direct_vs_segmented": [],
+        "model_vs_model": [],
+    }
+    for (case, variant, model, cue), row in indexed.items():
+        if (
+            variant == "raw"
+            and (mate := indexed.get((case, "layout", model, cue))) is not None
+        ):
+            pairs["raw_vs_layout"].append(_pair(row, mate, predictions))
+        if (
+            cue == "direct"
+            and (mate := indexed.get((case, variant, model, "segmented"))) is not None
+        ):
+            pairs["direct_vs_segmented"].append(_pair(row, mate, predictions))
+    for first, second in combinations(settings.models, 2):
+        for (case, variant, model, cue), row in indexed.items():
+            if model == first:
+                pairs["model_vs_model"].append(
+                    _pair(row, indexed[case, variant, second, cue], predictions)
+                )
+    live_summary = budget.summary() if budget else None
+    if live_summary is not None:
+        live_summary["reported_token_cost_estimate_microusd"] = sum(
+            row["provider"].get("reported_token_cost_estimate_microusd", 0)
+            for row in rows
+        )
+    report = {
+        "schema_version": REPORT_VERSION,
+        "experiment": manifest.id,
+        "provenance": provenance,
+        "budget": live_summary,
+        "counts": dict(Counter(row["outcome"] for row in rows)),
+        "rows": rows,
+        "comparisons": pairs,
+    }
+    publish(output, output / "report.json", json_bytes(report))
+    publish(output, output / "summary.md", _summary(report).encode("utf-8"))
+    return report
+
+
+def _summary(report: dict[str, Any]) -> str:
+    lines = [
+        f"# Yuho experiment {report['experiment']}",
+        "",
+        "| Selection / configuration | Outcome | Failed stage | Diagnostics / semantic differences | Provider ms / estimated µUSD | Diagram |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in report["rows"]:
+        semantic = row["semantic"] or {}
+        codes = [diagnostic["code"] for diagnostic in row["diagnostics"]]
+        differences_found = list(semantic.get("differences") or {})
+        findings = [*codes, *differences_found]
+        if semantic and not row["reviewed_reference"]:
+            findings.append("no reviewed oracle")
+        if semantic.get("critical_errors"):
+            findings.append("manual review of critical differences")
+        artifact = row["artifacts"].get("mermaid")
+        link = f"[Mermaid]({artifact['path']})" if artifact else "—"
+        cost = row["provider"].get("reported_token_cost_estimate_microusd", "—")
+        latency = (
+            row["provider_latency_ms"]
+            if row["provider_latency_ms"] is not None
+            else "—"
+        )
+        lines.append(
+            f"| {row['id']} | {row['ast_status'] or row['outcome']} | {row['failed_stage'] or '—'} | {', '.join(findings) or '—'} | {latency} / {cost} | {link} |"
+        )
+    lines += [
+        "",
+        "Pair comparisons record agreement in structure and scope. Reviewed references are required for semantic scores.",
+        "",
+    ]
+    return "\n".join(lines)

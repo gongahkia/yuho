@@ -4,6 +4,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from . import experiment
 from .diagnostics import CompilerError, Diagnostic
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
@@ -75,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="yuho", description="Inspect and diagram source grounded semantic ASTs."
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    experiment.add_command(commands)
     extraction = commands.add_parser(
         "extract", help="propose and validate an interpretation of raw text"
     )
@@ -99,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "experiment":
+            return experiment.command(args)
         if args.command == "extract":
             return _extract(args)
         with args.artifact.open("rb") as stream:

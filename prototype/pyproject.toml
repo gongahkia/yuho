@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = ["pydantic>=2.11,<3"]
 
 [project.optional-dependencies]
-openai = ["openai>=2,<3"]
+openai = ["openai>=2.54,<3"]
 
 [project.scripts]
 yuho = "yuho.cli:main"

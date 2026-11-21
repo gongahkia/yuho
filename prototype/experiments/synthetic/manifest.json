@@ -1,0 +1,224 @@
+{
+  "schema_version": "yuho.experiment/v1",
+  "id": "synthetic_smoke",
+  "cases": [
+    {
+      "id": "conditional",
+      "partition": "smoke",
+      "origin": {
+        "kind": "synthetic",
+        "act": "Fictional Licensing Act",
+        "provision": "conditional",
+        "locator": "urn:yuho:synthetic:conditional",
+        "snapshot": "T1 synthetic fixture",
+        "captured_on": "2026-11-21",
+        "capture_method": "local synthetic fixture",
+        "approval": {
+          "source_use": true,
+          "provider_transfer": false
+        }
+      },
+      "raw": {
+        "source": {
+          "path": "conditional.txt",
+          "sha256": "fe252dd22fa5b25bc5d73a177aa30f2063214e1d38592e6c1e5943f00933c1fb"
+        },
+        "replay": {
+          "direct": {
+            "path": "conditional.proposal.json",
+            "sha256": "964152e0d0b3c958a8286e1b5ceca182627e8313992f369758aea7c1584d1af6"
+          },
+          "segmented": {
+            "path": "conditional.proposal.json",
+            "sha256": "964152e0d0b3c958a8286e1b5ceca182627e8313992f369758aea7c1584d1af6"
+          }
+        },
+        "reference": {
+          "path": "conditional.reference.json",
+          "sha256": "94260ad257614e38b5d496ac8142731be23678f7bb07f7936cfdb2d4f8244ae5"
+        }
+      },
+      "layout": {
+        "source": {
+          "path": "conditional-layout.txt",
+          "sha256": "bf6b938490622ae38543ae8d5ba0140ed6f4abd8cb1108f8d568422269ff63b7"
+        },
+        "replay": {
+          "direct": {
+            "path": "conditional-layout.proposal.json",
+            "sha256": "74f0f4716ae7d59367a3b1182508ce442012f7a69b1e130cf2140d7c3d1f7a33"
+          },
+          "segmented": {
+            "path": "conditional-layout.proposal.json",
+            "sha256": "74f0f4716ae7d59367a3b1182508ce442012f7a69b1e130cf2140d7c3d1f7a33"
+          }
+        }
+      }
+    },
+    {
+      "id": "nested",
+      "partition": "smoke",
+      "origin": {
+        "kind": "synthetic",
+        "act": "Fictional Market Act",
+        "provision": "nested",
+        "locator": "urn:yuho:synthetic:nested",
+        "snapshot": "T1 synthetic fixture",
+        "captured_on": "2026-11-21",
+        "capture_method": "local synthetic fixture",
+        "approval": {
+          "source_use": true,
+          "provider_transfer": false
+        }
+      },
+      "raw": {
+        "source": {
+          "path": "nested.txt",
+          "sha256": "8925295e811bc5da355b80f066b1476aad9dd74d5df2c685bd95fff65849b006"
+        },
+        "replay": {
+          "segmented": {
+            "path": "nested.proposal.json",
+            "sha256": "ea334d72d953e681497e2ab6572ef9c41a68e3e963141c0802e26fc56f11dc66"
+          },
+          "direct": {
+            "path": "nested-direct.proposal.json",
+            "sha256": "66b4cac75a0845d222bd86b930cfd541fba8b0410df22576bfb325b3e1d79176"
+          }
+        }
+      }
+    },
+    {
+      "id": "exception",
+      "partition": "smoke",
+      "origin": {
+        "kind": "synthetic",
+        "act": "Fictional Records Act",
+        "provision": "exception",
+        "locator": "urn:yuho:synthetic:exception",
+        "snapshot": "T1 synthetic fixture",
+        "captured_on": "2026-11-21",
+        "capture_method": "local synthetic fixture",
+        "approval": {
+          "source_use": true,
+          "provider_transfer": false
+        }
+      },
+      "raw": {
+        "source": {
+          "path": "exception.txt",
+          "sha256": "553c80100b53e1f612f37474b5df05cc09d62e7c76a9699b3e5959d6201e8c7e"
+        },
+        "replay": {
+          "direct": {
+            "path": "exception.proposal.json",
+            "sha256": "09a03de28f0a1610111b47edc55afeb0f53ded472a383b7d9ddd2c07948e3e8e"
+          },
+          "segmented": {
+            "path": "exception.proposal.json",
+            "sha256": "09a03de28f0a1610111b47edc55afeb0f53ded472a383b7d9ddd2c07948e3e8e"
+          }
+        }
+      }
+    },
+    {
+      "id": "definition",
+      "partition": "smoke",
+      "origin": {
+        "kind": "synthetic",
+        "act": "Fictional Licensing Act",
+        "provision": "definition",
+        "locator": "urn:yuho:synthetic:definition",
+        "snapshot": "T1 synthetic fixture",
+        "captured_on": "2026-11-21",
+        "capture_method": "local synthetic fixture",
+        "approval": {
+          "source_use": true,
+          "provider_transfer": false
+        }
+      },
+      "raw": {
+        "source": {
+          "path": "definition.txt",
+          "sha256": "1eaf4275acc83f90971bc2c87a0487130027ea1e866c655a59bb7ec64f1b382d"
+        },
+        "replay": {
+          "direct": {
+            "path": "definition.proposal.json",
+            "sha256": "45b687e9db61d834af593cd370e98697cc64193188f987f7d550cfcf58e4ff1d"
+          },
+          "segmented": {
+            "path": "definition.proposal.json",
+            "sha256": "45b687e9db61d834af593cd370e98697cc64193188f987f7d550cfcf58e4ff1d"
+          }
+        }
+      }
+    },
+    {
+      "id": "reference",
+      "partition": "smoke",
+      "origin": {
+        "kind": "synthetic",
+        "act": "Fictional Market Act",
+        "provision": "reference",
+        "locator": "urn:yuho:synthetic:reference",
+        "snapshot": "T1 synthetic fixture",
+        "captured_on": "2026-11-21",
+        "capture_method": "local synthetic fixture",
+        "approval": {
+          "source_use": true,
+          "provider_transfer": false
+        }
+      },
+      "raw": {
+        "source": {
+          "path": "reference.txt",
+          "sha256": "9bb6fcb15a7340832c0ab562221336c860ae53f0ac511a6bebb31ff63de48303"
+        },
+        "replay": {
+          "direct": {
+            "path": "reference.proposal.json",
+            "sha256": "7d2f5d85f01a4d47b14d88b6c8607c773ffbe510f4cc7e091467267350001fe3"
+          },
+          "segmented": {
+            "path": "reference.proposal.json",
+            "sha256": "7d2f5d85f01a4d47b14d88b6c8607c773ffbe510f4cc7e091467267350001fe3"
+          }
+        }
+      }
+    },
+    {
+      "id": "partial",
+      "partition": "smoke",
+      "origin": {
+        "kind": "synthetic",
+        "act": "Fictional Records Act",
+        "provision": "partial",
+        "locator": "urn:yuho:synthetic:partial",
+        "snapshot": "T1 synthetic fixture",
+        "captured_on": "2026-11-21",
+        "capture_method": "local synthetic fixture",
+        "approval": {
+          "source_use": true,
+          "provider_transfer": false
+        }
+      },
+      "raw": {
+        "source": {
+          "path": "partial.txt",
+          "sha256": "52f9e3440a8a3d6e23b5ee93510c5a2ba2848cdc33a22dfb77f464850d99a764"
+        },
+        "replay": {
+          "direct": {
+            "path": "partial-direct.proposal.json",
+            "sha256": "ce74987e8c793844368bf312f54b6dfb8a21a84b44518ffadf02045bb7a237e0"
+          },
+          "segmented": {
+            "path": "partial.proposal.json",
+            "sha256": "613a3d9513b72335c8714598c363dae13500198f27c45eef472aa761b0f1ccef"
+          }
+        }
+      }
+    }
+  ]
+}

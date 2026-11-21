@@ -1,0 +1,10 @@
+{
+  "schema_version": "yuho.experiment-reference/v1",
+  "source_sha256": "fe252dd22fa5b25bc5d73a177aa30f2063214e1d38592e6c1e5943f00933c1fb",
+  "status": "provisional",
+  "annotation": {
+    "path": "conditional.reference-ast.json",
+    "sha256": "1304845979ccea8e712c320fbbcf00b87d12953a342e323bbe194c0eb865a05f"
+  },
+  "notes": "Human-authored T1 synthetic fixture. Independent review has not been recorded."
+}

@@ -452,7 +452,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "openai", marker = "extra == 'openai'", specifier = ">=2,<3" },
+    { name = "openai", marker = "extra == 'openai'", specifier = ">=2.54,<3" },
     { name = "pydantic", specifier = ">=2.11,<3" },
 ]
 provides-extras = ["openai"]
