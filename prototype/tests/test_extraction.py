@@ -246,6 +246,16 @@ def test_missing_qualifier_is_detected_even_with_broad_statement_anchor():
         "The signature must meet the specified requirements (including, if applicable, a requirement for security).",
         "The penalty is for the offence which would have been committed if the facts had differed.",
         "The person may rely on a defence that would be available to the association if it were charged.",
+        "The salary excludes any allowance however described.",
+        "Members may participate whether as an officer of the union or otherwise.",
+        "The order does not affect any rights the owner may otherwise have.",
+        "The applicant must disclose whether the person is subject to any other subsisting injunction.",
+        "The amount equals the wages they would have earned, if they had not been dismissed.",
+        "The amount reflects the value the goods would have if they conformed to the contract.",
+        (
+            "An order may issue whether or not there is any likelihood of irreparable harm to a consumer —\n"
+            "  (i) if the supplier acts; or\n  (ii) if the agent acts."
+        ),
     ],
 )
 def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
@@ -315,6 +325,18 @@ def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
             "otherwise",
         ),
         ("The application will otherwise be dismissed.", None, "otherwise"),
+        ("The salary excludes any allowance however described.", "allowance however", "however"),
+        (
+            "The owner may participate whether as an officer or otherwise. Otherwise, pay the fee.",
+            None,
+            "otherwise",
+        ),
+        (
+            "An order may issue whether or not there is any likelihood of irreparable harm to a consumer —\n"
+            "  (i) if the supplier acts; or\n  (ii) if the agent acts.",
+            "if the agent acts",
+            "if",
+        ),
         (
             "The fee is specified in the regulations, if any party objects.",
             None,
@@ -421,11 +443,17 @@ def test_embedded_if_describes_an_antecedent(test):
         _replay(text, _payload(text, [statement]))
 
 
-def test_subsection_override_needs_evidence_on_the_exception_target():
+@pytest.mark.parametrize("plural", [False, True])
+def test_subsection_override_needs_evidence_on_the_exception_target(plural):
     main = "Subsection (1) does not apply to an employee."
-    override = "However, subsection (2) does not apply"
     condition = "an officer of the sender"
-    text = f"{main}\n{override} to {condition}."
+    if plural:
+        condition = "if a claim was lodged by an officer of the sender"
+        override = f"However, {condition} —\n  (a) subsections (2), (2A) and (2B) do not apply"
+        text = f"{main}\n{override} to the claim."
+    else:
+        override = "However, subsection (2) does not apply"
+        text = f"{main}\n{override} to {condition}."
     nodes = [
         _proposed_node("rule", "qualified", main),
         _proposed_node("employee", "effect", main, value="state"),
@@ -451,6 +479,42 @@ def test_subsection_override_needs_evidence_on_the_exception_target():
     links[-1]["evidence"] = [{"segment": "s0", "excerpt": condition}]
     with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*'however'"):
         _replay(text, proposal)
+
+
+@pytest.mark.parametrize("backed_by_negation", [False, True])
+def test_otherwise_than_as_provided_requires_a_grounded_negation(backed_by_negation):
+    exclusion = "otherwise than as provided by this Act"
+    text = f"If the employee is absent {exclusion}, the deduction applies."
+    rule, condition, effect = (
+        _proposed_node("rule", "conditional", text),
+        _proposed_node("condition", "atom", "as provided by this Act"),
+        _proposed_node("deduction", "effect", "the deduction applies", value="state"),
+    )
+    nodes = [rule, condition, effect]
+    edges = [("rule", "then", "deduction", "the deduction applies")]
+    if backed_by_negation:
+        nodes.append(_proposed_node("exclusion", "not", exclusion))
+        edges += [
+            ("rule", "when", "exclusion", "If the employee is absent"),
+            ("exclusion", "operand", "condition", exclusion),
+        ]
+    else:
+        edges.append(("rule", "when", "condition", "If the employee is absent"))
+    links = [
+        {
+            "owner": owner,
+            "role": role,
+            "to": target,
+            "evidence": [{"segment": "s0", "excerpt": excerpt}],
+        }
+        for owner, role, target, excerpt in edges
+    ]
+    proposal = _payload(text, nodes, links=links)
+    if backed_by_negation:
+        assert _replay(text, proposal).artifact.status == "interpreted"
+    else:
+        with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*'otherwise'"):
+            _replay(text, proposal)
 
 
 @pytest.mark.parametrize(

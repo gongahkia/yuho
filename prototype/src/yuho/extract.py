@@ -30,7 +30,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v7"
+GROUNDING_VERSION = "yuho.source-grounding/v8"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -494,12 +494,30 @@ _EMBEDDED_CUES = tuple(
         r"\bwould not (?P<cue>otherwise) be visible\b",
         r"\bwill (?P<cue>otherwise) be the consequence of\b",
         r"\bhas (?P<cue>otherwise) indicated to\b",
+        r"\bhas (?P<cue>otherwise) consented in writing\b",
+        r"\bmay (?P<cue>otherwise) have\b",
+        r"\bwould (?P<cue>otherwise) be entitled\b",
+        r"\band (?P<cue>otherwise) as (?:it|the court) thinks just\b",
+        r"\bis (?P<cue>subject to) any other subsisting injunction\b",
+        r"\bwhether(?: [\w’'-]+){1,16} or (?P<cue>otherwise)(?=[,;.)])",
+        r"\ballowance (?P<cue>however) described\b",
+        r"\b(?P<cue>otherwise) than exclusively in the course of\b",
         r"\b(?:by personation|specific|whether as to costs) or (?P<cue>otherwise)\b(?=[,;)])",
         r"\b(?:is|shall(?: not)? be) (?P<cue>subject to) (?:such provision|punishment|any (?:civil or criminal )?liability)\b",
         r", (?P<cue>if) taken as a whole, \w+",
         r"\bincluding, (?P<cue>if) applicable, a requirement\b",
         r"\bspecified in the regulations, (?P<cue>if) any(?=[.;,)]|$)",
         r"\bwhich(?: it)? would have been(?: committed)? (?P<cue>if) \w+(?: \w+){0,4} had \w+",
+        r"\bwould have earned, (?P<cue>if) \w+(?: \w+){0,4} had not been dismissed\b",
+        r"\bwould have (?P<cue>if) \w+ conformed to the (?:applicable )?contract\b",
+        (
+            r"\bthere is any likelihood of irreparable harm to [^\r\n—]+—"
+            r"\r?\n[ ]+\(i\) (?P<cue>if) [^\r\n;]+;"
+        ),
+        (
+            r"\bthere is any likelihood of irreparable harm to [^\r\n—]+—"
+            r"\r?\n[ ]+\(i\) if [^\r\n;]+; or\r?\n[ ]+\(ii\) (?P<cue>if) \w+"
+        ),
         r"\bwould be available to the \w+(?: \w+){0,4} (?P<cue>if) it were charged\b",
         r"\beven (?P<cue>if) that person does not live in that household\b",
         r"\brelating to extradition, or (?P<cue>otherwise), liable\b",
@@ -522,8 +540,15 @@ _EMBEDDED_TEST_CUES = (
     ),
     re.compile(r"\bwhich, (?P<cue>if) it occurs, will\b", re.IGNORECASE),
 )
+_NEGATED_EXCEPTION_TEST = re.compile(
+    r"\botherwise than as provided by\b", re.IGNORECASE
+)
 _EXCEPTION_OVERRIDE = re.compile(
-    r"\b(?P<cue>however), subsection[^\S\r\n]+\(\d+[a-z]?\) does not apply\b",
+    r"\b(?P<cue>however), (?:"
+    r"subsection[^\S\r\n]+\(\d+[a-z]?\) does not apply|"
+    r"if [^.\r\n]{1,300}—\r?\n[ ]+\([a-z]\) subsections[^\S\r\n]+"
+    r"(?:\(\d+[a-z]?\),[^\S\r\n]+)*\(\d+[a-z]?\) and \(\d+[a-z]?\) do not apply"
+    r")\b",
     re.IGNORECASE,
 )
 _EXCEPTION_OTHERWISE = (
@@ -638,6 +663,19 @@ def _check_qualifiers(
             for target, operand in negative_exceptions
         ):
             continue
+        if word == "otherwise" and (
+            exclusion := _NEGATED_EXCEPTION_TEST.match(source.text, cue.start())
+        ):
+            exclusion_end = start + len(exclusion[0].encode("utf-8"))
+            if any(
+                anchor.source_id == source.id
+                and anchor.start <= start
+                and exclusion_end <= anchor.end
+                for node in result.artifact.nodes
+                if isinstance(node, Not)
+                for anchor in node.operand.anchors
+            ):
+                continue
         # an embedded expression must be grounded in a leaf clause
         if match := embedded_cues.get(cue.start()):
             embedded, test_only = match
