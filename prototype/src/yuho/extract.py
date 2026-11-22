@@ -21,7 +21,7 @@ from .validate import (
 ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
-PROMPT_VERSION = "yuho.extraction-prompt/v3"
+PROMPT_VERSION = "yuho.extraction-prompt/v4"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
