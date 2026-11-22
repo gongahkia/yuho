@@ -305,7 +305,7 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
     predictions = {}
     access: dict[str, str | None] = {}
     with ExitStack() as stack:
-        client = stack.enter_context(open_client()) if budget else None
+        client = None
         for entry, model, cue, relative in plan:
             directory = output / relative
             row: dict[str, Any] = {
@@ -353,6 +353,10 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
             started = perf_counter()
             try:
                 if budget is not None and model is not None:
+                    if client is None:
+                        row["provider"]["stage"] = "client_setup"
+                        budget.check(reserve=0)
+                        client = stack.enter_context(open_client())
                     payload = send(
                         client,
                         budget,
@@ -376,6 +380,20 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
                 _diagnose(
                     row, "provider_response" if budget else "schema_conversion", error
                 )
+            except (Exception, KeyboardInterrupt, SystemExit) as error:
+                if budget is None:
+                    raise
+                budget.halted = True
+                row["technical"]["provider_response"] = False
+                row["provider"]["exception_type"] = type(error).__name__
+                interrupted = isinstance(error, (KeyboardInterrupt, SystemExit))
+                code = "LIVE_INTERRUPTED" if interrupted else "LIVE_UNEXPECTED"
+                message = (
+                    "Live experiment was interrupted."
+                    if interrupted
+                    else "An unexpected local error stopped the live experiment."
+                )
+                _diagnose(row, "provider_response", experiment_error(code, message))
             else:
                 prediction = _compile(output, directory, row, entry, cue, payload)
                 if prediction is not None:
@@ -385,11 +403,15 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
             )
             if row["provider"].get("requests"):
                 requests = row["provider"]["requests"]
-                row["provider_total_latency_ms"] = round(
-                    sum(r["latency_ms"] for r in requests), 3
-                )
+                latencies = [r["latency_ms"] for r in requests if "latency_ms" in r]
+                if latencies:
+                    row["provider_total_latency_ms"] = round(sum(latencies), 3)
                 row["provider_latency_ms"] = next(
-                    (r["latency_ms"] for r in requests if r["stage"] == "generation"),
+                    (
+                        r.get("latency_ms")
+                        for r in requests
+                        if r["stage"] == "generation"
+                    ),
                     None,
                 )
             publish(output, directory / "result.json", json_bytes(row))
@@ -419,9 +441,15 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
                 )
     live_summary = budget.summary() if budget else None
     if live_summary is not None:
-        live_summary["reported_token_cost_estimate_microusd"] = sum(
-            row["provider"].get("reported_token_cost_estimate_microusd", 0)
+        estimates = [
+            row["provider"]["reported_token_cost_estimate_microusd"]
             for row in rows
+            if "reported_token_cost_estimate_microusd" in row["provider"]
+        ]
+        live_summary["reported_token_cost_estimate_microusd"] = (
+            None
+            if not estimates and live_summary["manual_reconciliation_required"]
+            else sum(estimates)
         )
     report = {
         "schema_version": REPORT_VERSION,
@@ -461,9 +489,18 @@ def _summary(report: dict[str, Any]) -> str:
             if row["provider_latency_ms"] is not None
             else "—"
         )
+        stage = row["failed_stage"] or "—"
+        if stage == "provider_response" and row["provider"].get("stage"):
+            stage += f" / {row['provider']['stage']}"
         lines.append(
-            f"| {row['id']} | {row['ast_status'] or row['outcome']} | {row['failed_stage'] or '—'} | {', '.join(findings) or '—'} | {latency} / {cost} | {link} |"
+            f"| {row['id']} | {row['ast_status'] or row['outcome']} | {stage} | {', '.join(findings) or '—'} | {latency} / {cost} | {link} |"
         )
+    budget = report["budget"]
+    if budget and budget["manual_reconciliation_required"]:
+        lines += [
+            "",
+            f"Manual reconciliation required. Unreconciled reservation: {budget['unreconciled_microusd']} µUSD.",
+        ]
     lines += [
         "",
         "Pair comparisons record agreement in structure and scope. Reviewed references are required for semantic scores.",

@@ -88,6 +88,7 @@ class Budget:
         self.journal = journal
         self.requests = 0
         self.held = 0
+        self.unreconciled: dict[int, int] = {}
         self.halted = False
 
     def record(self, event: dict[str, Any]) -> None:
@@ -99,8 +100,7 @@ class Budget:
     def check(self, *, reserve: int, requests: int = 1) -> None:
         if self.halted:
             raise experiment_error(
-                "LIVE_HALTED",
-                "Live requests halted after inconsistent billing metadata.",
+                "LIVE_HALTED", "Further live requests are halted for this run."
             )
         if self.requests + requests > self.settings.max_requests:
             raise experiment_error(
@@ -116,6 +116,8 @@ class Budget:
         self.check(reserve=amount)
         self.requests += 1
         self.held += amount
+        if amount:
+            self.unreconciled[self.requests] = amount
         self.record(
             {
                 "event": "reserved",
@@ -130,30 +132,42 @@ class Budget:
 
     def reconcile(
         self, request: int, reserved: int, upper: int, *, consistent: bool
-    ) -> None:
-        self.halted = not consistent or upper > reserved
-        if not self.halted:
-            self.held += upper - reserved
+    ) -> bool:
+        reconciled = consistent and upper <= reserved
+        held = self.held + upper - reserved if reconciled else self.held
         self.record(
             {
-                "event": "reconciled",
+                "event": "reconciled" if reconciled else "reconciliation_failed",
                 "request": request,
                 "usage_upper_microusd": upper,
-                "remaining_hold_microusd": self.held,
-                "halted": self.halted,
+                "remaining_hold_microusd": held,
+                "accounting_reconciled": reconciled,
+                "halted": not reconciled,
             }
         )
+        self.halted = not reconciled
+        if reconciled:
+            self.held = held
+            del self.unreconciled[request]
+        return reconciled
 
     def summary(self) -> dict[str, Any]:
         return {
             "budget_microusd": self.settings.budget_microusd,
             "upper_cost_held_microusd": self.held,
+            "unreconciled_microusd": sum(self.unreconciled.values()),
+            "manual_reconciliation_required": bool(self.unreconciled),
             "remaining_microusd": None
             if self.halted
             else self.settings.budget_microusd - self.held,
             "request_limit": self.settings.max_requests,
             "requests": self.requests,
             "halted": self.halted,
+            "additional_requests_permitted": (
+                not self.halted
+                and self.requests < self.settings.max_requests
+                and self.held < self.settings.budget_microusd
+            ),
             "pricing_as_of": PRICE_DATE.isoformat(),
             "standard_prices_mills_per_million": {
                 model: asdict(price) for model, price in PRICES.items()
@@ -204,41 +218,61 @@ def send(
     details: dict[str, Any],
     access: dict[str, str | None],
 ) -> bytes:
-    from openai import APIError
+    from openai import APIError, APIStatusError
 
     from .openai_extractor import proposal_bytes, provider_error
 
     price = PRICES[model]
     max_output = budget.settings.max_output_tokens
     conservative = _upper_cost(price, INPUT_HEADROOM, max_output)
+    details["stage"] = "preflight"
+    budget.check(reserve=conservative, requests=2 + (model not in access))
     if model in access and access[model] is not None:
         raise experiment_error(
             "LIVE_MODEL_ACCESS", f"Model access check failed for {model}."
         )
-    budget.check(reserve=conservative, requests=2 + (model not in access))
     client = client.with_options(max_retries=0, timeout=15.0)
     records: list[dict[str, Any]] = details.setdefault("requests", [])
 
     def attempt[T](
         stage: str, operation: Callable[[], T], reserve: int = 0
     ) -> tuple[int, T]:
+        details["stage"] = stage
+        started = perf_counter()
         number = budget.reserve(stage, model, case, reserve)
         record: dict[str, Any] = {
             "request": number,
             "stage": stage,
             "reserved_microusd": reserve,
+            "outcome": "unknown",
+            "provider_outcome_known": False,
+            "accounting_reconciled": False if reserve else None,
         }
         records.append(record)
-        started = perf_counter()
         try:
             result = operation()
         except APIError as error:
             record["outcome"] = "provider_error"
+            record["provider_outcome_known"] = isinstance(error, APIStatusError)
+            record["exception_type"] = type(error).__name__
             raise provider_error(error) from None
+        except BaseException as error:
+            # Preserve only the exception class in the record. The caller handles
+            # ordinary failures and interruptions, and other termination propagates.
+            record["exception_type"] = type(error).__name__
+            if isinstance(error, (KeyboardInterrupt, SystemExit)):
+                record["outcome"] = "interrupted"
+            elif isinstance(error, Exception):
+                record["outcome"] = "local_error"
+            budget.halted = True
+            raise
         else:
             record["outcome"] = "received"
+            record["provider_outcome_known"] = True
             return number, result
         finally:
+            if reserve and record["outcome"] != "received":
+                budget.halted = True
             record["latency_ms"] = round((perf_counter() - started) * 1000, 3)
             budget.record({"event": "outcome", **record})
 
@@ -307,7 +341,7 @@ def send(
         details["reported_token_cost_estimate_microusd"] = _standard_cost(
             price, usage.input_tokens, usage.output_tokens, cached
         )
-    budget.reconcile(
+    reconciled = budget.reconcile(
         number,
         reserve,
         _upper_cost(price, usage.input_tokens, usage.output_tokens),
@@ -320,7 +354,8 @@ def send(
             and usage.total_tokens == usage.input_tokens + usage.output_tokens
         ),
     )
-    if budget.halted:
+    records[-1]["accounting_reconciled"] = reconciled
+    if not reconciled:
         raise experiment_error(
             "LIVE_USAGE",
             "Provider usage, model or tier differs from the approved bounds.",

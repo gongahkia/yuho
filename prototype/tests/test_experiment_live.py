@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from yuho import experiment_live
+from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.experiment import Settings, run
 
@@ -13,6 +14,10 @@ httpx = pytest.importorskip("httpx")
 
 MODEL = "gpt-6.1-terra"
 FIXTURES = Path(__file__).resolve().parents[1] / "experiments" / "synthetic"
+
+
+class UnknownTermination(BaseException):
+    pass
 
 
 @pytest.fixture
@@ -87,13 +92,31 @@ def _mock(
     response_model=MODEL,
     model_status=200,
     count_status=200,
+    generation_status=200,
+    fault=None,
 ):
     calls = []
+
+    class FailedDecode(httpx.Response):
+        def json(self, **kwargs):
+            raise RuntimeError("mock-key-do-not-log Authorization: Bearer test")
 
     def handler(req):
         body = json.loads(req.content) if req.content else {}
         calls.append((req.method, req.url.path, body))
         if "/models/" in req.url.path:
+            stage = "model_access"
+        elif req.url.path.endswith("/input_tokens"):
+            stage = "input_count"
+        else:
+            stage = "generation"
+        if fault == (stage, "local_error"):
+            return FailedDecode(200, json={})
+        if fault == (stage, "interrupted"):
+            raise KeyboardInterrupt("mock-key-do-not-log Authorization: Bearer test")
+        if fault == (stage, "unknown"):
+            raise UnknownTermination()
+        if stage == "model_access":
             if model_status != 200:
                 return httpx.Response(
                     model_status, json={"error": {"message": "mock-key-do-not-log"}}
@@ -107,7 +130,7 @@ def _mock(
                     "owned_by": "test",
                 },
             )
-        if req.url.path.endswith("/input_tokens"):
+        if stage == "input_count":
             if count_status != 200:
                 return httpx.Response(
                     count_status, json={"error": {"message": "incompatible schema"}}
@@ -118,6 +141,10 @@ def _mock(
             )
         if error == "timeout":
             raise httpx.ReadTimeout("mock timeout", request=req)
+        if generation_status != 200:
+            return httpx.Response(
+                generation_status, json={"error": {"message": "mock-key-do-not-log"}}
+            )
         return httpx.Response(
             200, json=_response(proposal, status=status, response_model=response_model)
         )
@@ -132,6 +159,125 @@ def _mock(
 
     monkeypatch.setattr(experiment_live, "open_client", client)
     return calls
+
+
+def _journal(path):
+    return [
+        json.loads(line)
+        for line in (path / "request-journal.jsonl").read_text().splitlines()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stage", "outcome", "exception_type", "code", "requests"),
+    [
+        ("model_access", "local_error", "RuntimeError", "LIVE_UNEXPECTED", 1),
+        ("input_count", "local_error", "RuntimeError", "LIVE_UNEXPECTED", 2),
+        ("generation", "local_error", "RuntimeError", "LIVE_UNEXPECTED", 3),
+        ("generation", "interrupted", "KeyboardInterrupt", "LIVE_INTERRUPTED", 3),
+    ],
+)
+def test_unexpected_live_failures_are_reported(
+    live_case,
+    tmp_path,
+    monkeypatch,
+    capsys,
+    stage,
+    outcome,
+    exception_type,
+    code,
+    requests,
+):
+    save, _, proposal = live_case
+    calls = _mock(monkeypatch, proposal, fault=(stage, outcome))
+    path = tmp_path / "out"
+    manifest = save()
+    assert (
+        main(
+            [
+                "experiment",
+                str(manifest),
+                "--mode",
+                "openai",
+                "--live",
+                "--model",
+                MODEL,
+                "--cues",
+                "both",
+                "--output",
+                str(path),
+            ]
+        )
+        == 1
+    )
+    budget = json.loads((path / "report.json").read_bytes())["budget"]
+    rows = json.loads((path / "report.json").read_bytes())["rows"]
+    assert len(calls) == budget["requests"] == requests
+    assert rows[0]["outcome"] == "operational_failure"
+    assert rows[0]["failed_stage"] == "provider_response"
+    assert rows[0]["provider"]["stage"] == stage
+    assert rows[0]["diagnostics"][0]["code"] == code
+    assert rows[1]["diagnostics"][0]["code"] == "LIVE_HALTED"
+    assert budget["additional_requests_permitted"] is False
+    assert budget["manual_reconciliation_required"] == (stage == "generation")
+
+    events = _journal(path)
+    outcomes = [event for event in events if event["event"] == "outcome"]
+    assert len(outcomes) == requests
+    assert [event["outcome"] for event in outcomes] == ["received"] * (requests - 1) + [
+        outcome
+    ]
+    record = outcomes[-1]
+    assert record["exception_type"] == exception_type
+    assert record["provider_outcome_known"] is False
+    if stage == "generation":
+        assert record["accounting_reconciled"] is False
+        assert budget["reported_token_cost_estimate_microusd"] is None
+        assert (
+            budget["unreconciled_microusd"]
+            == budget["upper_cost_held_microusd"]
+            == record["reserved_microusd"]
+            > 0
+        )
+        assert all(event["event"] != "reconciled" for event in events)
+    else:
+        assert record["accounting_reconciled"] is None
+        assert budget["unreconciled_microusd"] == 0
+
+    result = path / rows[0]["id"] / "result.json"
+    assert json.loads(result.read_bytes()) == rows[0]
+    captured = capsys.readouterr()
+    assert not captured.err and "summary.md" in captured.out
+    for file in (
+        result,
+        path / "report.json",
+        path / "summary.md",
+        path / "request-journal.jsonl",
+    ):
+        assert "mock-key-do-not-log" not in file.read_text()
+        assert "Authorization:" not in file.read_text()
+    assert (manifest.parent / ".yuho-live-synthetic_smoke.json").is_file()
+
+
+def test_unknown_termination_keeps_the_journal_and_claim(
+    live_case, tmp_path, monkeypatch
+):
+    save, _, proposal = live_case
+    calls = _mock(monkeypatch, proposal, fault=("generation", "unknown"))
+    output = tmp_path / "out"
+    manifest = save()
+    settings = Settings("openai", ("direct",), (MODEL,), True)
+    with pytest.raises(UnknownTermination):
+        run(manifest, output, settings)
+    reservation, outcome = _journal(output)[-2:]
+    assert reservation["event"] == "reserved" and reservation["microusd"] > 0
+    assert (
+        outcome["outcome"] == "unknown" and outcome["provider_outcome_known"] is False
+    )
+    assert outcome["reserved_microusd"] == reservation["microusd"]
+    with pytest.raises(CompilerError, match="LIVE_ALREADY_STARTED"):
+        run(manifest, tmp_path / "another", settings)
+    assert len(calls) == 3
 
 
 @pytest.mark.parametrize(
@@ -209,6 +355,15 @@ def test_sdk_preflight_and_generation_wire_and_usage(live_case, tmp_path, monkey
     assert row["provider"]["usage"]["output_tokens_details"]["reasoning_tokens"] == 30
     assert row["provider"]["reported_token_cost_estimate_microusd"] == 1205
     assert report["budget"]["upper_cost_held_microusd"] > 1205
+    assert report["budget"]["unreconciled_microusd"] == 0
+    assert report["budget"]["manual_reconciliation_required"] is False
+    generation = row["provider"]["requests"][-1]
+    assert generation["outcome"] == "received"
+    assert generation["provider_outcome_known"] and generation["accounting_reconciled"]
+    events = _journal(tmp_path / "out")
+    assert [
+        event["event"] for event in events if event["request"] == generation["request"]
+    ] == ["reserved", "outcome", "reconciled"]
     assert "mock-key-do-not-log" not in (tmp_path / "out" / "report.json").read_text()
 
 
@@ -268,11 +423,31 @@ def test_timeout_retains_cost_and_never_retries(live_case, tmp_path, monkeypatch
     assert (
         report["budget"]["upper_cost_held_microusd"] == record["reserved_microusd"] > 0
     )
-    events = [
-        json.loads(line)
-        for line in (path / "request-journal.jsonl").read_text().splitlines()
-    ]
+    assert record["provider_outcome_known"] is False
+    assert record["accounting_reconciled"] is False
+    assert report["budget"]["manual_reconciliation_required"]
+    assert report["budget"]["additional_requests_permitted"] is False
+    assert report["budget"]["reported_token_cost_estimate_microusd"] is None
+    events = _journal(path)
     assert events[-2]["event"] == "reserved" and events[-1]["event"] == "outcome"
+
+
+def test_generation_http_error_retains_reservation(live_case, tmp_path, monkeypatch):
+    save, _, proposal = live_case
+    calls = _mock(monkeypatch, proposal, generation_status=500)
+    output = tmp_path / "out"
+    report = run(
+        save(), output, Settings("openai", ("direct", "segmented"), (MODEL,), True)
+    )
+    row = report["rows"][0]
+    outcome = _journal(output)[-1]
+    assert len(calls) == 3
+    assert row["diagnostics"][0]["code"] == "PROVIDER_ERROR"
+    assert outcome["outcome"] == "provider_error" and outcome["provider_outcome_known"]
+    assert outcome["accounting_reconciled"] is False
+    assert report["budget"]["unreconciled_microusd"] == outcome["reserved_microusd"] > 0
+    assert "mock-key-do-not-log" not in (output / "report.json").read_text()
+    assert "mock-key-do-not-log" not in (output / "request-journal.jsonl").read_text()
 
 
 def test_experiment_id_cannot_send_again_to_a_different_output_after_timeout(
@@ -320,3 +495,34 @@ def test_unapproved_returned_model_halts_future_calls(live_case, tmp_path, monke
     assert report["budget"]["remaining_microusd"] is None
     assert report["rows"][0]["diagnostics"][0]["code"] == "LIVE_USAGE"
     assert report["rows"][1]["diagnostics"][0]["code"] == "LIVE_HALTED"
+    events = _journal(tmp_path / "out")
+    assert events[-1]["event"] == "reconciliation_failed"
+    assert events[-1]["accounting_reconciled"] is False
+    assert (
+        report["budget"]["unreconciled_microusd"] == events[-2]["reserved_microusd"] > 0
+    )
+
+
+def test_local_failure_after_provider_response_keeps_hold(
+    live_case, tmp_path, monkeypatch
+):
+    save, _, proposal = live_case
+    calls = _mock(monkeypatch, proposal)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("mock-key-do-not-log")
+
+    monkeypatch.setattr(openai.types.responses.ResponseUsage, "model_dump", fail)
+    output = tmp_path / "out"
+    report = run(
+        save(), output, Settings("openai", ("direct", "segmented"), (MODEL,), True)
+    )
+    assert len(calls) == 3
+    row = report["rows"][0]
+    assert row["diagnostics"][0]["code"] == "LIVE_UNEXPECTED"
+    outcome = _journal(output)[-1]
+    assert outcome["outcome"] == "received" and outcome["provider_outcome_known"]
+    assert outcome["accounting_reconciled"] is False
+    assert report["budget"]["manual_reconciliation_required"]
+    assert report["budget"]["unreconciled_microusd"] == outcome["reserved_microusd"] > 0
+    assert "mock-key-do-not-log" not in (output / "report.json").read_text()

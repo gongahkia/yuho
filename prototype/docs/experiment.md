@@ -154,3 +154,45 @@ project still require a smoke request. A model access check or token count
 alone cannot establish live generation compatibility.
 [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
 [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
+
+## Interrupted live runs
+
+The journal records each reservation before the corresponding request. Its
+outcome event records `received`, `provider_error`, `local_error`,
+`interrupted` or `unknown`. An HTTP error can establish that the provider
+returned an error without establishing whether generation incurred a charge.
+A timeout leaves the provider outcome unknown. Exception records contain the
+exception class and omit exception messages and request headers.
+
+When the runner can continue writing files, an unexpected local error or
+handled interruption writes the failure to `result.json`, `report.json` and
+`summary.md`. The CLI exits nonzero. These failures halt further requests.
+A generation reservation without verified reconciliation also halts further
+requests and remains held. The report distinguishes a known provider response,
+reconciled accounting and a charge that needs manual reconciliation. A sudden
+process termination or a journal write failure can leave only a reservation or
+an incomplete record. Treat that reservation as potentially charged.
+
+Keep the original journal, output directory and single-use claim. Review
+provider usage or billing records privately before authorising another run.
+Until the records resolve the original T2C reservation, carry forward the full
+26,730 µUSD (US$0.02673). With no other charges or holds, this leaves 473,270
+µUSD under the cumulative T2C cap and 1,973,270 µUSD under the T2B cap. Deduct
+any other settled or uncertain amounts from the applicable cap as well.
+
+After approving a separate attempt, copy the original manifest to a new
+filename in the same private directory. Give the copy a fresh ID, such as
+`t2c_fictional_permit_second`, and set `live.budget_microusd` at or below the
+smaller remaining allowance. Keep the same approved fixture and model, the
+three-request limit and the 4,096 output-token limit. With credentials
+configured locally, the resulting command is:
+
+```sh
+YUHO_ENABLE_LIVE=1 uv run --project prototype --locked --extra openai \
+  yuho experiment prototype/out/t2c-smoke/manifest-t2c-second.json \
+  --mode openai --live --model gpt-6.1-terra --cues direct \
+  --output prototype/out/t2c-smoke/live-direct-second
+```
+
+The runner enforces the new manifest's reduced allowance. Accounting across
+distinct experiment IDs remains a maintainer responsibility.
