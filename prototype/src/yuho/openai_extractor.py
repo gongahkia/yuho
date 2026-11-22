@@ -6,7 +6,13 @@ from openai.types.responses import Response, ResponseTextConfigParam
 
 from .diagnostics import CompilerError, Diagnostic
 from .extract import PROMPT_VERSION as PROMPT_VERSION
-from .extract import ExtractionProposal, Selection, extraction_prompt, load_proposal
+from .extract import (
+    CompactExtractionProposal,
+    ExtractionProposal,
+    Selection,
+    extraction_prompt,
+    load_proposal,
+)
 
 MAX_INPUT_BYTES = 16 * 1024
 MAX_OUTPUT_TOKENS = 4096
@@ -38,9 +44,9 @@ def prepare_request(selection: Selection) -> PreparedRequest:
         text={
             "format": {
                 "type": "json_schema",
-                "name": "yuho_extraction_proposal_v1",
+                "name": "yuho_extraction_proposal_v2",
                 "strict": True,
-                "schema": ExtractionProposal.model_json_schema(),
+                "schema": CompactExtractionProposal.model_json_schema(),
             }
         },
     )

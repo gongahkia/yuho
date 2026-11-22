@@ -20,7 +20,8 @@ from .validate import (
 
 ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
-PROMPT_VERSION = "yuho.extraction-prompt/v2"
+COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
+PROMPT_VERSION = "yuho.extraction-prompt/v3"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -87,6 +88,32 @@ class ExtractionProposal(Record):
     links: tuple[ProposedLink, ...]
 
 
+class CompactNode(Record):
+    id: str
+    kind: Kind
+    evidence: tuple[int, ...]
+    value: str | None
+    reason: str | None
+    term: tuple[int, ...]
+    meaning: tuple[int, ...]
+
+
+class CompactLink(Record):
+    owner: str
+    to: str
+    role: Role
+    evidence: tuple[int, ...]
+
+
+class CompactExtractionProposal(Record):
+    schema_version: Literal["yuho.extraction-proposal/v2"]
+    source_sha256: str
+    roots: tuple[str, ...]
+    evidence: tuple[Evidence, ...]
+    nodes: tuple[CompactNode, ...]
+    links: tuple[CompactLink, ...]
+
+
 @dataclass(frozen=True, slots=True)
 class Segment:
     id: str
@@ -129,11 +156,20 @@ def load_proposal(data: bytes) -> ExtractionProposal:
     if len(data) > MAX_PROPOSAL_BYTES:
         raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Proposal exceeds 256 KiB."))
     fields = decode_document_json(data)
-    if isinstance(fields, dict) and fields.get("schema_version") != PROPOSAL_VERSION:
+    version = fields.get("schema_version") if isinstance(fields, dict) else None
+    if isinstance(fields, dict) and version not in (
+        PROPOSAL_VERSION,
+        COMPACT_PROPOSAL_VERSION,
+    ):
         raise CompilerError(
-            Diagnostic("PROPOSAL_VERSION", f"Expected {PROPOSAL_VERSION}.")
+            Diagnostic(
+                "PROPOSAL_VERSION",
+                f"Expected {PROPOSAL_VERSION} or {COMPACT_PROPOSAL_VERSION}.",
+            )
         )
     try:
+        if version == COMPACT_PROPOSAL_VERSION:
+            return _expand_proposal(CompactExtractionProposal.model_validate_json(data))
         return ExtractionProposal.model_validate_json(data)
     except ValidationError as error:
         raise CompilerError(
@@ -142,6 +178,61 @@ def load_proposal(data: bytes) -> ExtractionProposal:
                 for e in error.errors(include_input=False, include_url=False)
             )
         ) from None
+
+
+def _expand_proposal(proposal: CompactExtractionProposal) -> ExtractionProposal:
+    table = proposal.evidence
+    reference_count = 0
+    if len(table) > MAX_ANCHORS:
+        raise CompilerError(
+            Diagnostic("RESOURCE_LIMIT", "Proposal has too many evidence items.")
+        )
+
+    def resolve(indices: tuple[int, ...]) -> tuple[Evidence, ...]:
+        nonlocal reference_count
+        reference_count += len(indices)
+        if reference_count > MAX_ANCHORS:
+            raise CompilerError(
+                Diagnostic("RESOURCE_LIMIT", "Proposal has too many evidence spans.")
+            )
+        result = []
+        for index in indices:
+            if not 0 <= index < len(table):
+                raise CompilerError(
+                    Diagnostic(
+                        "PROPOSAL_EVIDENCE_INDEX",
+                        f"Evidence index {index} is outside the proposal evidence table.",
+                    )
+                )
+            result.append(table[index])
+        return tuple(result)
+
+    return ExtractionProposal(
+        schema_version=PROPOSAL_VERSION,
+        source_sha256=proposal.source_sha256,
+        roots=proposal.roots,
+        nodes=tuple(
+            ProposedNode(
+                id=node.id,
+                kind=node.kind,
+                evidence=resolve(node.evidence),
+                value=node.value,
+                reason=node.reason,
+                term=resolve(node.term),
+                meaning=resolve(node.meaning),
+            )
+            for node in proposal.nodes
+        ),
+        links=tuple(
+            ProposedLink(
+                owner=link.owner,
+                to=link.to,
+                role=link.role,
+                evidence=resolve(link.evidence),
+            )
+            for link in proposal.links
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)

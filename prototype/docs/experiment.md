@@ -146,6 +146,11 @@ physical line slices from the unchanged T2A segmenter. The provider receives
 the source digest and segments. Source metadata, gold annotations and local
 paths are kept local.
 
+Live runs request the compact `yuho.extraction-proposal/v2` schema and
+archive it alongside the prompt. Its shared evidence table reduces repeated
+quotations. The replay loader accepts prior expanded proposals and the
+current compact form. Both go through the same source grounding and scoring.
+
 Live mode requires `--live` and `YUHO_ENABLE_LIVE=1`, documented source
 approval, an approved model and a fresh output directory. A private marker
 claims the experiment ID once in the manifest directory. The run journal

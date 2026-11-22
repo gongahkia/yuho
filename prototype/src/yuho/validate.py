@@ -42,7 +42,7 @@ _TARGET_TYPES = {
     "otherwise": STATEMENTS,
     "qualifies": STATEMENTS,
     "exception_to": STATEMENTS,
-    "refers_to": STATEMENTS,
+    "refers_to": (*STATEMENTS, *TESTS),
     "modifier": (ExceptionModifier, SubjectTo),
     "mentions": (Reference,),
     "subject_to": (Reference,),

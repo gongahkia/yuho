@@ -19,7 +19,7 @@ An anchor is `{ "source_id": "selection", "start": 0, "end": 2 }` for bytes `[0,
 | `exception` | `condition`, `target` | Owns its condition. Its non-owning `target` must match the enclosing `qualified` node's target. |
 | `subject_to` | `reference` | Owns one reference. The enclosing qualification determines its scope. |
 | `definition` | `mode`, `term`, `meaning`, optional `references` | `means`, `includes` or `excludes`. The term and meaning have their own nonempty anchor lists. |
-| `reference` | `resolution`, optional `target` | The written reference is recoverable from its anchors. `local` requires a link to a statement. `outside_selection` and `unresolved` omit the target. |
+| `reference` | `resolution`, optional `target` | The written reference is recoverable from its anchors. `local` requires a link to a test or statement. `outside_selection` and `unresolved` omit the target. |
 | `issue` | `status`, `reason` | Root marking a withheld region as `ambiguous` or `unsupported`, with a short human readable reason |
 
 Tests are `atom`, `all`, `any`, `not`. Statements are `effect`, `conditional`, `qualified`, `definition`. Reference mentions are separate owned nodes. Their optional local target links are non-owning. References can be circular without creating a traversal cycle.

@@ -124,6 +124,66 @@ def _replay(text, payload):
     return extract(_source(text), ReplayExtractor(json.dumps(payload).encode()))
 
 
+def test_replay_local_reference_to_condition_in_both_formats():
+    condition = "the fee is paid"
+    mention = "that condition"
+    effect = f"the registrar must record {mention}"
+    text = f"If {condition}, {effect}."
+    nodes = [
+        _proposed_node("rule", "conditional", text),
+        _proposed_node("fee", "atom", condition),
+        _proposed_node("record", "effect", effect, value="require"),
+        _proposed_node("reference", "reference", mention, value="local"),
+    ]
+    links = [
+        {
+            "owner": owner,
+            "to": target,
+            "role": role,
+            "evidence": [{"segment": "s0", "excerpt": wording}],
+        }
+        for owner, target, role, wording in (
+            ("rule", "fee", "when", f"If {condition}"),
+            ("rule", "record", "then", effect),
+            ("record", "reference", "mentions", mention),
+            ("reference", "fee", "refers_to", mention),
+        )
+    ]
+    expanded = _payload(text, nodes, links=links)
+    expected = _replay(text, expanded)
+    graph = project(expected)
+    assert [
+        (edge.source, edge.target) for edge in graph.edges if edge.kind == "refers_to"
+    ] == [("n_reference", "n_fee")]
+
+    compact = json.loads(json.dumps(expanded))
+    compact["schema_version"] = "yuho.extraction-proposal/v2"
+    compact["evidence"] = [
+        {"segment": "s0", "excerpt": wording}
+        for wording in (text, condition, effect, mention, f"If {condition}")
+    ]
+    for row, index in zip(
+        compact["nodes"] + compact["links"], (0, 1, 2, 3, 4, 2, 3, 3)
+    ):
+        row["evidence"] = [index]
+    assert _replay(text, compact).artifact == expected.artifact
+
+    compact["links"][-1]["to"] = "reference"
+    with pytest.raises(CompilerError, match="LINK_KIND"):
+        _replay(text, compact)
+
+
+@pytest.mark.parametrize("index", [-1, 1])
+def test_compact_proposal_rejects_out_of_range_evidence(index):
+    text = "The registrar must issue a pass."
+    node = _proposed_node("effect", "effect", text, value="require")
+    table, node["evidence"] = node["evidence"], [index]
+    payload = _payload(text, [node])
+    payload.update(schema_version="yuho.extraction-proposal/v2", evidence=table)
+    with pytest.raises(CompilerError, match="PROPOSAL_EVIDENCE_INDEX"):
+        _replay(text, payload)
+
+
 def test_unicode_crlf_and_segment_disambiguation():
     text = "Café may open.\r\n  Café may open.\r\n"
     node = _proposed_node("permit", "effect", "Café may open", value="permit")

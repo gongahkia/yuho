@@ -350,7 +350,13 @@ def test_sdk_preflight_and_generation_wire_and_usage(live_case, tmp_path, monkey
         "max_output_tokens": 1200,
     }
     assert generation[2]["text"]["format"]["strict"]
-    assert report["provenance"]["prompt_version"] == "yuho.extraction-prompt/v2"
+    assert report["provenance"]["prompt_version"] == "yuho.extraction-prompt/v3"
+    assert report["provenance"]["proposal_version"] == "yuho.extraction-proposal/v2"
+    assert generation[2]["text"]["format"]["name"] == "yuho_extraction_proposal_v2"
+    assert (
+        json.loads((tmp_path / "out" / "proposal-schema.json").read_bytes())
+        == (generation[2]["text"]["format"]["schema"])
+    )
     prompt = (tmp_path / "out" / "prompt.txt").read_bytes()
     assert (
         prompt

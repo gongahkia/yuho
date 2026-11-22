@@ -27,9 +27,11 @@ from .experiment_inputs import (
 )
 from .experiment_score_v2 import SCORING_VERSION, compare
 from .extract import (
+    COMPACT_PROPOSAL_VERSION,
     MAX_PROPOSAL_BYTES,
     PROMPT_VERSION,
     PROPOSAL_VERSION,
+    CompactExtractionProposal,
     ExtractionProposal,
     extraction_prompt,
     ground_proposal,
@@ -281,7 +283,7 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
     manifest_artifact = publish(output, output / "manifest.json", raw_manifest)
     provenance = {
         "prompt_version": PROMPT_VERSION,
-        "proposal_version": PROPOSAL_VERSION,
+        "proposal_version": COMPACT_PROPOSAL_VERSION if is_openai else PROPOSAL_VERSION,
         "scoring_version": SCORING_VERSION,
         "rules_version": "yuho.rules-baseline/v1",
         "settings": asdict(settings),
@@ -290,7 +292,11 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
         "schema": publish(
             output,
             output / "proposal-schema.json",
-            json_bytes(ExtractionProposal.model_json_schema()),
+            json_bytes(
+                CompactExtractionProposal.model_json_schema()
+                if is_openai
+                else ExtractionProposal.model_json_schema()
+            ),
         ),
     }
     publish(output, output / "run-settings.json", json_bytes(provenance))

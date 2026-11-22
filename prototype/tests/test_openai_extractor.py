@@ -3,7 +3,7 @@ import json
 
 import pytest
 from yuho.diagnostics import CompilerError
-from yuho.extract import ExtractionProposal, extract
+from yuho.extract import CompactExtractionProposal, extract
 from yuho.source import ingest_source
 
 httpx = pytest.importorskip("httpx")
@@ -39,9 +39,10 @@ def _text(text):
 def _proposal(text, *, excerpt=None):
     return json.dumps(
         {
-            "schema_version": "yuho.extraction-proposal/v1",
+            "schema_version": "yuho.extraction-proposal/v2",
             "source_sha256": hashlib.sha256(text.encode()).hexdigest(),
             "roots": ["issue"],
+            "evidence": [{"segment": "s0", "excerpt": excerpt or text}],
             "nodes": [
                 {
                     "id": "issue",
@@ -50,7 +51,7 @@ def _proposal(text, *, excerpt=None):
                     "reason": "This is not an interpretable provision.",
                     "term": [],
                     "meaning": [],
-                    "evidence": [{"segment": "s0", "excerpt": excerpt or text}],
+                    "evidence": [0],
                 }
             ],
             "links": [],
@@ -68,7 +69,7 @@ def _adapter(handler, *, retry=False):
 
 
 def test_schema_uses_closed_required_provider_subset():
-    schema = ExtractionProposal.model_json_schema()
+    schema = CompactExtractionProposal.model_json_schema()
     assert schema["type"] == "object" and "anyOf" not in schema
     pending = [schema]
     while pending:
@@ -96,7 +97,8 @@ def test_real_sdk_wire_request_isolated_by_mock_transport():
         assert json.loads(body["input"])["segments"] == [{"id": "s0", "text": text}]
         assert body["text"]["format"]["strict"] is True
         assert (
-            body["text"]["format"]["schema"] == ExtractionProposal.model_json_schema()
+            body["text"]["format"]["schema"]
+            == CompactExtractionProposal.model_json_schema()
         )
         assert body["store"] is False and body["max_output_tokens"] == MAX_OUTPUT_TOKENS
         assert "tools" not in body
