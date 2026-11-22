@@ -79,6 +79,31 @@ Test blocks lower to atoms, `all`, `any`, and `not`. Group mixed connectives wit
 
 This pass supports `IF`, `REQUIRE`, `PERMIT`, `PROHIBIT`, and `STATE` statements. Other statement forms report `REVIEW_LOWERING`. Run `pytest -q tests/test_review_compiler.py` with the private fixture manifest to check the semantic tree shapes of the four reviewed drafts.
 
+### Qualify a statement
+
+Write each qualifier immediately after its statement at the same indentation. Align a qualifier with an effect to limit that effect. Align it with an entire `IF` after its last branch to limit the complete rule, including each consequence introduced by `AND`. To qualify an individual `AND` consequence, align the qualifier with the statement inside `AND`.
+
+`UNLESS` adds an exception using the written test. `ONLY IF` adds an exception when the test fails, preserving the other conditions on the statement. `SUBJECT TO` takes one reference in prose. Yuho preserves its wording and marks its target unresolved.
+
+```text
+IF
+  An application is filed
+THEN
+  IF
+    The application is complete
+  THEN
+    PERMIT
+      Issue the licence
+    ONLY IF
+      The fee is paid
+  UNLESS
+    Processing is suspended
+SUBJECT TO
+  Section 4 of the Licensing Regulations
+```
+
+The fee condition qualifies the permission. The suspension qualifies the inner rule. Section 4 qualifies the outer rule.
+
 ## Tests and extension point
 
 The six fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. The optional integration checks use Mermaid 11.12.2 to parse emitted diagrams and compare the parsed vertex and edge identities against their source maps. Node is needed only for these checks.

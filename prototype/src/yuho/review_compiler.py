@@ -8,10 +8,14 @@ from .ast import (
     Atom,
     Conditional,
     Effect,
+    ExceptionModifier,
     Link,
     Mode,
     Node,
     Not,
+    Qualified,
+    Reference,
+    SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
 from .review_parser import (
@@ -31,6 +35,8 @@ _MODES: dict[str, Mode] = {
     "STATE": "state",
 }
 _CONNECTIVES = frozenset({"AND", "OR"})
+_QUALIFIERS = frozenset({"UNLESS", "ONLY IF", "SUBJECT TO"})
+_PHRASE_OPERATORS = COMPARISON_KEYWORDS | _CONNECTIVES
 _GROUPING = {
     "Both of the following hold": "AND",
     "All of the following": "AND",
@@ -59,27 +65,59 @@ def _span(first: Anchor, last: Anchor) -> Anchor:
     return Anchor(source_id=first.source_id, start=first.start, end=last.end)
 
 
+def _test_span(body: tuple[ReviewNode, ...]) -> Anchor:
+    last = body[-1]
+    while isinstance(last, ReviewLine) and last.children:
+        last = last.children[-1]
+    return _span(_anchor(body[0]), _anchor(last))
+
+
 def _test_operator(node: ReviewNode) -> str | None:
     if isinstance(node, ReviewLine) and node.keyword in _CONNECTIVES:
         return node.keyword
     return None
 
 
-def _phrase_span(body: tuple[ReviewNode, ...], anchor: Anchor) -> Anchor:
+def _phrase_span(
+    body: tuple[ReviewNode, ...], anchor: Anchor, *, allow_operators: bool = True
+) -> Anchor:
     """Keep the written wording, including options and bounds, in one span."""
     pending = list(reversed(body))
     last = anchor
+    operators = _PHRASE_OPERATORS if allow_operators else frozenset()
     while pending:
         item = pending.pop()
         if not isinstance(item, ReviewLine) or (
-            item.keyword is not None
-            and item.keyword not in COMPARISON_KEYWORDS
-            and item.keyword not in _CONNECTIVES
+            item.keyword is not None and item.keyword not in operators
         ):
-            raise _error(item, "Expected prose, a connective, or a comparison here.")
+            message = (
+                "Expected prose, a connective, or a comparison here."
+                if allow_operators
+                else "Expected one reference in prose."
+            )
+            raise _error(item, message)
         last = item.anchor
         pending.extend(reversed(item.children))
     return _span(anchor, last)
+
+
+def _statement_groups(
+    body: tuple[ReviewNode, ...],
+) -> list[tuple[ReviewNode, list[ReviewLine]]]:
+    groups: list[tuple[ReviewNode, list[ReviewLine]]] = []
+    for node in body:
+        if not isinstance(node, ReviewLine) or node.keyword not in _QUALIFIERS:
+            groups.append((node, []))
+            continue
+        if not groups:
+            raise _error(
+                node, "A qualifier needs a preceding statement at this indentation."
+            )
+        statement, qualifiers = groups[-1]
+        if isinstance(statement, ReviewLine) and statement.keyword == "AND":
+            raise _error(node, "Align the qualifier with its statement inside AND.")
+        qualifiers.append(node)
+    return groups
 
 
 class _Lowerer:
@@ -196,9 +234,9 @@ class _Lowerer:
     def branches(self, head: ReviewLine) -> tuple[Link, ...]:
         if not head.children:
             raise _error(head, "Expected a consequence.")
-        first, *rest = head.children
-        results = list(self.statement(first))
-        for item in rest:
+        (first, qualifiers), *rest = _statement_groups(head.children)
+        results = list(self.statement(first, qualifiers))
+        for item, _ in rest:
             if not isinstance(item, ReviewLine) or item.keyword != "AND":
                 raise _error(item, "Use AND for an additional consequence.")
             for result in self.branches(item):
@@ -207,7 +245,70 @@ class _Lowerer:
                 )
         return tuple(results)
 
-    def statement(self, node: ReviewNode) -> tuple[Link, ...]:
+    def modifier(self, node: ReviewLine, target: Link) -> Link:
+        cue = (node.anchor,)
+        if node.keyword == "SUBJECT TO":
+            if not node.children:
+                raise _error(node, "Expected an indented reference.")
+            wording = _phrase_span(
+                node.children, _anchor(node.children[0]), allow_operators=False
+            )
+            reference = self._add(
+                Reference(
+                    id=self._id(),
+                    kind="reference",
+                    anchors=(wording,),
+                    resolution="unresolved",
+                )
+            )
+            return self._add(
+                SubjectTo(
+                    id=self._id(),
+                    kind="subject_to",
+                    anchors=cue,
+                    reference=Link(to=reference.to, anchors=(*cue, wording)),
+                )
+            )
+        test = self.test(node.children)
+        condition = Link(to=test.to, anchors=(_test_span(node.children),))
+        if node.keyword == "ONLY IF":
+            condition = self._add(
+                Not(id=self._id(), kind="not", anchors=cue, operand=condition)
+            )
+        return self._add(
+            ExceptionModifier(
+                id=self._id(),
+                kind="exception",
+                anchors=cue,
+                condition=condition,
+                target=Link(to=target.to, anchors=cue),
+            )
+        )
+
+    def statement(
+        self, node: ReviewNode, qualifiers: list[ReviewLine]
+    ) -> tuple[Link, ...]:
+        targets = self.unqualified_statement(node)
+        if not qualifiers:
+            return targets
+        qualified = []
+        cues = tuple(qualifier.anchor for qualifier in qualifiers)
+        for target in targets:
+            modifiers = tuple(self.modifier(qualifier, target) for qualifier in qualifiers)
+            qualified.append(
+                self._add(
+                    Qualified(
+                        id=self._id(),
+                        kind="qualified",
+                        anchors=cues,
+                        target=target,
+                        modifiers=modifiers,
+                    )
+                )
+            )
+        return tuple(qualified)
+
+    def unqualified_statement(self, node: ReviewNode) -> tuple[Link, ...]:
         if isinstance(node, ReviewLine):
             if node.keyword is None or node.keyword not in _MODES:
                 raise _error(node, "Expected IF, REQUIRE, PERMIT, PROHIBIT, or STATE.")
@@ -252,7 +353,11 @@ class _Lowerer:
 
 def compile_review(syntax: ReviewSyntax) -> ValidatedArtifact:
     lowerer = _Lowerer()
-    roots = tuple(rule.to for node in syntax.roots for rule in lowerer.statement(node))
+    roots = tuple(
+        rule.to
+        for node, qualifiers in _statement_groups(syntax.roots)
+        for rule in lowerer.statement(node, qualifiers)
+    )
     artifact = Artifact(
         schema_version=SCHEMA_VERSION,
         sources=(syntax.source,),
