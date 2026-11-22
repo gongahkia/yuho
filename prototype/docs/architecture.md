@@ -32,9 +32,26 @@ The Mermaid view makes guard and consequence roles explicit. For example, a cond
 
 The AST and graph are separate because a rendering choice should not change the interpretation. The projection is currently close to a one-to-one mapping. There is no need for an optimizer, a separate legal IR or an execution engine. The graph carries source records by reference for map generation. The serialized map has source IDs, digests and optional metadata. Recover exact text from the original artifact with a matching digest.
 
-## Comparison words in IF/THEN review notation
+## Indentation in IF/THEN review notation
 
-Write a comparison as a measured quantity, a comparison phrase and a threshold with its unit. Keep the relevant period or scope explicit.
+Put each syntax keyword on its own line and indent its body by two spaces. Dedent to close the block. This applies to every keyword, including `IF`, `THEN`, `AND`, `OR`, `UNLESS` and comparison phrases. A multiword phrase such as `NO MORE THAN` is one keyword. Capitalized names and acronyms are ordinary text.
+
+```text
+IF
+  The application requests
+    MORE THAN
+      3 permits
+  AND
+    The applicant holds
+      NO MORE THAN
+        2 active permits
+THEN
+  Review the application
+```
+
+### Comparison words in IF/THEN review notation
+
+Name the measured quantity above the comparison keyword. Put the threshold, including its unit and applicable period, one level below the keyword.
 
 | Phrase | Meaning | Equivalent source wording |
 | --- | --- | --- |
@@ -44,7 +61,7 @@ Write a comparison as a measured quantity, a comparison phrase and a threshold w
 | `AT LEAST` | `>=` | at least, no less than, not less than |
 | `EXACTLY` | `=` | exactly, equal to |
 
-Read each phrase as a single comparison. Preserve whether the threshold belongs in a condition or a consequence and keep the governing permission or obligation explicit. For example, `NO MORE THAN 40 hours in one week` includes 40 hours, and `LESS THAN 40 hours in one week` excludes it. A limit in one week and a limit over any continuous two-week period have different scopes. The current compiler retains comparison wording in source anchors. These phrases are a convention for human review.
+Preserve whether the threshold belongs in a condition or a consequence and keep the governing permission or obligation explicit. At a threshold of 40 hours, `NO MORE THAN` includes 40 hours and `LESS THAN` excludes it. A limit in one week and a limit over any continuous two-week period have different scopes. The current compiler retains comparison wording in source anchors. This indentation is a convention for human review.
 
 ## Tests and extension point
 
