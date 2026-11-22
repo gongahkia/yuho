@@ -30,7 +30,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v6"
+GROUNDING_VERSION = "yuho.source-grounding/v7"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -526,11 +526,18 @@ _EXCEPTION_OVERRIDE = re.compile(
     r"\b(?P<cue>however), subsection[^\S\r\n]+\(\d+[a-z]?\) does not apply\b",
     re.IGNORECASE,
 )
-_EXCEPTION_OTHERWISE = re.compile(
-    r"\b(?P<unless>unless)[^\S\r\n]+"
-    r"(?P<context>(?:(?!unless\b|otherwise\b|if\b)\w+[^\S\r\n]+){0,16}"
-    r"(?P<cue>otherwise)\b(?:[^\S\r\n]+(?!unless\b|otherwise\b|if\b)\w+)?)",
-    re.IGNORECASE,
+_EXCEPTION_OTHERWISE = (
+    re.compile(
+        r"\b(?P<trigger>unless)[^\S\r\n]+"
+        r"(?P<context>(?:(?!unless\b|otherwise\b|if\b)\w+[^\S\r\n]+){0,16}"
+        r"(?P<cue>otherwise)\b(?:[^\S\r\n]+(?!unless\b|otherwise\b|if\b)\w+)?)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bin any case (?P<trigger>not) "
+        r"(?P<context>(?P<cue>otherwise) punishable by this Code)\b",
+        re.IGNORECASE,
+    ),
 )
 _BACKWARD_QUALIFIER = re.compile(
     rb"(?:this\s+(?:rule|requirement|section|subsection|provision)|"
@@ -550,7 +557,8 @@ def _check_qualifiers(
     }
     exception_cues = {
         match.start("cue"): match
-        for match in _EXCEPTION_OTHERWISE.finditer(source.text)
+        for pattern in _EXCEPTION_OTHERWISE
+        for match in pattern.finditer(source.text)
         if match["context"] != match["cue"]
     }
     exceptions = [
@@ -659,10 +667,10 @@ def _check_qualifiers(
             ):
                 continue
         if nested := exception_cues.get(cue.start()):
-            unless_start = start - len(
-                source.text[nested.start() : cue.start()].encode("utf-8")
+            trigger_start = start - len(
+                source.text[nested.start("trigger") : cue.start()].encode("utf-8")
             )
-            unless_end = unless_start + len(nested["unless"].encode("utf-8"))
+            trigger_end = trigger_start + len(nested["trigger"].encode("utf-8"))
             context_start = start - len(
                 source.text[nested.start("context") : cue.start()].encode("utf-8")
             )
@@ -673,7 +681,7 @@ def _check_qualifiers(
             if any(
                 any(
                     a.source_id == source.id
-                    and a.start <= unless_start <= unless_end <= a.end
+                    and a.start <= trigger_start <= trigger_end <= a.end
                     for a in node.target.anchors
                 )
                 and any(

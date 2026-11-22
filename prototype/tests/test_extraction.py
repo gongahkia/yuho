@@ -499,6 +499,54 @@ def test_otherwise_inside_unless_needs_evidence_on_that_exception(
             _replay(text, proposal)
 
 
+@pytest.mark.parametrize("missing", [None, "trigger", "condition", "exception"])
+def test_otherwise_punishable_requires_the_same_scoped_exception(missing):
+    effect = "The court must impose a penalty"
+    trigger = "in any case not otherwise punishable by this Code"
+    condition = "otherwise punishable by this Code"
+    text = f"{effect} {trigger}."
+    if missing == "exception":
+        nodes = [_proposed_node("rule", "effect", text, value="require")]
+        links = []
+    else:
+        nodes = [
+            _proposed_node("rule", "qualified", text),
+            _proposed_node("penalty", "effect", effect, value="require"),
+            _proposed_node("exception", "exception", trigger),
+            _proposed_node("other_punishment", "atom", condition),
+        ]
+        links = [
+            {
+                "owner": owner,
+                "role": role,
+                "to": target,
+                "evidence": [{"segment": "s0", "excerpt": excerpt}],
+            }
+            for owner, role, target, excerpt in (
+                ("rule", "qualifies", "penalty", effect),
+                ("rule", "modifier", "exception", trigger),
+                (
+                    "exception",
+                    "exception_when",
+                    "other_punishment",
+                    "punishable by this Code" if missing == "condition" else condition,
+                ),
+                (
+                    "exception",
+                    "exception_to",
+                    "penalty",
+                    condition if missing == "trigger" else trigger,
+                ),
+            )
+        ]
+    proposal = _payload(text, nodes, links=links)
+    if missing is None:
+        assert _replay(text, proposal).artifact.status == "interpreted"
+    else:
+        with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*otherwise"):
+            _replay(text, proposal)
+
+
 @pytest.mark.parametrize(
     ("text", "topic"),
     [
