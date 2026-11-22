@@ -351,7 +351,7 @@ def test_sdk_preflight_and_generation_wire_and_usage(live_case, tmp_path, monkey
     }
     assert "reasoning" not in count[2]
     assert generation[2]["text"]["format"]["strict"]
-    assert report["provenance"]["prompt_version"] == "yuho.extraction-prompt/v4"
+    assert report["provenance"]["prompt_version"] == "yuho.extraction-prompt/v5"
     assert report["provenance"]["proposal_version"] == "yuho.extraction-proposal/v2"
     assert generation[2]["text"]["format"]["name"] == "yuho_extraction_proposal_v2"
     assert (
