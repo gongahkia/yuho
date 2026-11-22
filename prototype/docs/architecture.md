@@ -63,6 +63,14 @@ Name the measured quantity above the comparison keyword. Put the threshold, incl
 
 Preserve whether the threshold belongs in a condition or a consequence and keep the governing permission or obligation explicit. At a threshold of 40 hours, `NO MORE THAN` includes 40 hours and `LESS THAN` excludes it. A limit in one week and a limit over any continuous two-week period have different scopes. The current compiler retains comparison wording in source anchors. This indentation is a convention for human review.
 
+### Parse review notation
+
+`yuho parse example.yh` reads the indented notation and writes a `yuho.review-syntax/v1` JSON tree. Use `yuho parse -` to read stdin. The parser groups an `IF` with its aligned `THEN` and optional `ELSE`. It preserves nested keyword blocks and prose, together with the exact input digest and UTF-8 byte ranges. The syntax tree is the input for later semantic analysis.
+
+Use two spaces for each indentation level. Blank lines can separate sections and blocks. Only a recognized keyword on its own line opens a keyword block. Each keyword needs an indented body. `AND` and `OR` need a preceding item at their indentation. The parser reports syntax errors with a one-based source line number.
+
+Set `YUHO_REVIEW_FIXTURES_MANIFEST` to the private approved fixture manifest when running `pytest -q tests/test_review_parser.py`. This checks fixture bytes against the freeze record and compares the parsed keyword counts and conditional depths to the reviewed displays.
+
 ## Tests and extension point
 
 The six fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. The optional integration checks use Mermaid 11.12.2 to parse emitted diagrams and compare the parsed vertex and edge identities against their source maps. Node is needed only for these checks.

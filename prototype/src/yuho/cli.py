@@ -10,6 +10,7 @@ from .enrich import enrich
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
 from .mermaid import to_mermaid
+from .review_parser import parse_review
 from .rules import RulesExtractor
 from .source import MAX_SOURCE_BYTES, ingest_source
 from .validate import MAX_ARTIFACT_BYTES, load_artifact
@@ -39,6 +40,13 @@ def _report(code: int, *diagnostics: Diagnostic) -> int:
     return code
 
 
+def _read_source(input_path: str) -> bytes:
+    if input_path == "-":
+        return sys.stdin.buffer.read(MAX_SOURCE_BYTES + 1)
+    with Path(input_path).open("rb") as stream:
+        return stream.read(MAX_SOURCE_BYTES + 1)
+
+
 def _extract(args: argparse.Namespace) -> int:
     if (args.extractor == "replay") != (args.response is not None):
         return _report(
@@ -48,12 +56,7 @@ def _extract(args: argparse.Namespace) -> int:
                 "--response is required with replay and only allowed with replay.",
             ),
         )
-    if args.input == "-":
-        data = sys.stdin.buffer.read(MAX_SOURCE_BYTES + 1)
-    else:
-        with Path(args.input).open("rb") as stream:
-            data = stream.read(MAX_SOURCE_BYTES + 1)
-    source = ingest_source("selection", data)
+    source = ingest_source("selection", _read_source(args.input))
     if args.extractor == "replay":
         with args.response.open("rb") as stream:
             result = extract(
@@ -78,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     experiment.add_command(commands)
+    review = commands.add_parser("parse", help="parse indented IF/THEN review notation")
+    review.add_argument("input", help="review notation in a UTF-8 file or - for stdin")
     extraction = commands.add_parser(
         "extract", help="propose and validate an interpretation of raw text"
     )
@@ -108,6 +113,10 @@ def main(argv: list[str] | None = None) -> int:
             return experiment.command(args)
         if args.command == "extract":
             return _extract(args)
+        if args.command == "parse":
+            syntax = parse_review(_read_source(args.input))
+            sys.stdout.write(syntax.model_dump_json(indent=2) + "\n")
+            return 0
         with args.artifact.open("rb") as stream:
             validated = load_artifact(stream.read(MAX_ARTIFACT_BYTES + 1))
         artifact = validated.artifact
