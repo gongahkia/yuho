@@ -135,9 +135,11 @@ billing controls.
 The SDK checks model access and uses the free Responses input-count endpoint
 with the same prompt, selection, strict schema and truncation setting used for
 generation. It sends generation to the OpenAI API host with `store=false`
-and Standard tier. There are no tools or automatic retries. Every HTTP attempt
-counts toward the limit. The runner caps counted input at 32,768 tokens and
-adds 512 input tokens of headroom to the reservation. Output is reserved to
+and Standard tier. Model lookup and token counting use 15-second timeouts.
+Generation uses a 120-second read timeout and 15 seconds each for connection,
+write and pool acquisition. There are no tools or automatic retries. Every
+HTTP attempt counts toward the limit. The runner caps counted input at 32,768
+tokens and adds 512 input tokens of headroom to the reservation. Output is reserved to
 the configured cap including reasoning tokens. The bound reserves the
 published 12-hour cache-write rate and a 10% regional margin. An uncertain
 charge after timeout stays held. Missing or inconsistent generation usage,
@@ -161,8 +163,9 @@ The journal records each reservation before the corresponding request. Its
 outcome event records `received`, `provider_error`, `local_error`,
 `interrupted` or `unknown`. An HTTP error can establish that the provider
 returned an error without establishing whether generation incurred a charge.
-A timeout leaves the provider outcome unknown. Exception records contain the
-exception class and omit exception messages and request headers.
+A timeout reports `PROVIDER_TIMEOUT` and leaves the provider outcome unknown.
+Exception records contain the exception class and omit exception messages and
+request headers.
 
 When the runner can continue writing files, an unexpected local error or
 handled interruption writes the failure to `result.json`, `report.json` and
@@ -173,25 +176,25 @@ reconciled accounting and a charge that needs manual reconciliation. A sudden
 process termination or a journal write failure can leave only a reservation or
 an incomplete record. Treat that reservation as potentially charged.
 
-Keep the original journal, output directory and single-use claim. Review
+Keep both historical journals, output directories and single-use claims. Review
 provider usage or billing records privately before authorising another run.
-Until the records resolve the original T2C reservation, carry forward the full
-26,730 µUSD (US$0.02673). With no other charges or holds, this leaves 473,270
-µUSD under the cumulative T2C cap and 1,973,270 µUSD under the T2B cap. Deduct
-any other settled or uncertain amounts from the applicable cap as well.
+Until the records resolve the two T2C reservations of 26,730 µUSD each, carry
+forward the full 53,460 µUSD (US$0.05346). With no other charges or holds, this
+leaves 446,540 µUSD under the cumulative T2C cap and 1,946,540 µUSD under the
+T2B cap. Deduct any other settled or uncertain amounts from the applicable cap.
 
 After approving a separate attempt, copy the original manifest to a new
 filename in the same private directory. Give the copy a fresh ID, such as
-`t2c_fictional_permit_second`, and set `live.budget_microusd` at or below the
-smaller remaining allowance. Keep the same approved fixture and model, the
-three-request limit and the 4,096 output-token limit. With credentials
-configured locally, the resulting command is:
+`t2c_fictional_permit_third`, and set `live.budget_microusd` at or below the
+smaller remaining allowance of 446,540 µUSD. Keep the same approved fixture and
+model, the three-request limit and the 4,096 output-token limit. With
+credentials configured locally, use the command below.
 
 ```sh
 YUHO_ENABLE_LIVE=1 uv run --project prototype --locked --extra openai \
-  yuho experiment prototype/out/t2c-smoke/manifest-t2c-second.json \
+  yuho experiment prototype/out/t2c-smoke/manifest-t2c-third.json \
   --mode openai --live --model gpt-6.1-terra --cues direct \
-  --output prototype/out/t2c-smoke/live-direct-second
+  --output prototype/out/t2c-smoke/live-direct-third
 ```
 
 The runner enforces the new manifest's reduced allowance. Accounting across

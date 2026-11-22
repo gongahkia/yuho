@@ -28,6 +28,8 @@ PRICES = {
 }
 MAX_COUNTED_TOKENS = 32_768
 INPUT_HEADROOM = 512
+PREFLIGHT_TIMEOUT_SECONDS = 15.0
+GENERATION_READ_TIMEOUT_SECONDS = 120.0
 
 
 def authorize(
@@ -202,7 +204,7 @@ def open_client() -> Any:
     return OpenAI(
         base_url="https://api.openai.com/v1",
         max_retries=0,
-        timeout=15.0,
+        timeout=PREFLIGHT_TIMEOUT_SECONDS,
         http_client=DefaultHttpxClient(trust_env=False, follow_redirects=False),
         _strict_response_validation=True,
     )
@@ -218,6 +220,7 @@ def send(
     details: dict[str, Any],
     access: dict[str, str | None],
 ) -> bytes:
+    from httpx import Timeout
     from openai import APIError, APIStatusError
 
     from .openai_extractor import proposal_bytes, provider_error
@@ -231,7 +234,7 @@ def send(
         raise experiment_error(
             "LIVE_MODEL_ACCESS", f"Model access check failed for {model}."
         )
-    client = client.with_options(max_retries=0, timeout=15.0)
+    client = client.with_options(max_retries=0, timeout=PREFLIGHT_TIMEOUT_SECONDS)
     records: list[dict[str, Any]] = details.setdefault("requests", [])
 
     def attempt[T](
@@ -306,7 +309,13 @@ def send(
     number, response = attempt(
         "generation",
         lambda: client.responses.create(
-            **options, store=False, service_tier="default", max_output_tokens=max_output
+            **options,
+            store=False,
+            service_tier="default",
+            max_output_tokens=max_output,
+            timeout=Timeout(
+                PREFLIGHT_TIMEOUT_SECONDS, read=GENERATION_READ_TIMEOUT_SECONDS
+            ),
         ),
         reserve,
     )

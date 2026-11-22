@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from importlib.resources import files
 
-from openai import APIConnectionError, APIError, APIStatusError, OpenAI
+from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 from openai.types.responses import Response, ResponseTextConfigParam
 
 from .diagnostics import CompilerError, Diagnostic
@@ -84,8 +84,10 @@ class OpenAIExtractor:
 def provider_error(error: APIError) -> CompilerError:
     if isinstance(error, APIStatusError):
         return _error("PROVIDER_ERROR", f"OpenAI returned HTTP {error.status_code}.")
+    if isinstance(error, APITimeoutError):
+        return _error("PROVIDER_TIMEOUT", "OpenAI request timed out.")
     if isinstance(error, APIConnectionError):
-        return _error("PROVIDER_ERROR", "OpenAI connection or timeout failure.")
+        return _error("PROVIDER_ERROR", "OpenAI connection failure.")
     return _error("PROVIDER_ERROR", "OpenAI request failed.")
 
 

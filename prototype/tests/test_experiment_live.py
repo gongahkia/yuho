@@ -94,6 +94,7 @@ def _mock(
     count_status=200,
     generation_status=200,
     fault=None,
+    timeouts=None,
 ):
     calls = []
 
@@ -104,6 +105,8 @@ def _mock(
     def handler(req):
         body = json.loads(req.content) if req.content else {}
         calls.append((req.method, req.url.path, body))
+        if timeouts is not None:
+            timeouts.append(req.extensions["timeout"])
         if "/models/" in req.url.path:
             stage = "model_access"
         elif req.url.path.endswith("/input_tokens"):
@@ -140,7 +143,13 @@ def _mock(
                 json={"input_tokens": count_tokens, "object": "response.input_tokens"},
             )
         if error == "timeout":
-            raise httpx.ReadTimeout("mock timeout", request=req)
+            raise httpx.ReadTimeout(
+                "Authorization: Bearer mock-key-do-not-log", request=req
+            )
+        if error == "connection":
+            raise httpx.ConnectError(
+                "Authorization: Bearer mock-key-do-not-log", request=req
+            )
         if generation_status != 200:
             return httpx.Response(
                 generation_status, json={"error": {"message": "mock-key-do-not-log"}}
@@ -412,12 +421,34 @@ def test_budget_and_request_limits_before_sending(
     assert len(calls) == expected_calls
 
 
-def test_timeout_retains_cost_and_never_retries(live_case, tmp_path, monkeypatch):
+def test_generation_extends_only_the_read_timeout(live_case, tmp_path, monkeypatch):
     save, _, proposal = live_case
-    calls = _mock(monkeypatch, proposal, error="timeout")
+    timeouts = []
+    _mock(monkeypatch, proposal, timeouts=timeouts)
+    report = run(
+        save(), tmp_path / "out", Settings("openai", ("direct",), (MODEL,), True)
+    )
+    assert report["counts"] == {"interpreted": 1}
+    preflight = {"connect": 15.0, "read": 15.0, "write": 15.0, "pool": 15.0}
+    assert timeouts == [preflight, preflight, {**preflight, "read": 120.0}]
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "exception_type"),
+    [
+        ("timeout", "PROVIDER_TIMEOUT", "APITimeoutError"),
+        ("connection", "PROVIDER_ERROR", "APIConnectionError"),
+    ],
+)
+def test_transport_failure_retains_cost_and_never_retries(
+    live_case, tmp_path, monkeypatch, error, code, exception_type
+):
+    save, _, proposal = live_case
+    calls = _mock(monkeypatch, proposal, error=error)
     path = tmp_path / "out"
     report = run(save(), path, Settings("openai", ("direct",), (MODEL,), True))
     assert report["budget"]["requests"] == len(calls) == 3
+    assert report["rows"][0]["diagnostics"][0]["code"] == code
     record = report["rows"][0]["provider"]["requests"][-1]
     assert record["stage"] == "generation" and record["outcome"] == "provider_error"
     assert (
@@ -430,6 +461,13 @@ def test_timeout_retains_cost_and_never_retries(live_case, tmp_path, monkeypatch
     assert report["budget"]["reported_token_cost_estimate_microusd"] is None
     events = _journal(path)
     assert events[-2]["event"] == "reserved" and events[-1]["event"] == "outcome"
+    assert events[-1]["exception_type"] == exception_type
+    assert events[-1]["provider_outcome_known"] is False
+    assert events[-1]["accounting_reconciled"] is False
+    for file in ("report.json", "request-journal.jsonl", "summary.md"):
+        text = (path / file).read_text()
+        assert "mock-key-do-not-log" not in text
+        assert "Authorization:" not in text
 
 
 def test_generation_http_error_retains_reservation(live_case, tmp_path, monkeypatch):
