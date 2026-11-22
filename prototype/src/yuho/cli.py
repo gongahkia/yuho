@@ -10,6 +10,7 @@ from .enrich import enrich
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
 from .mermaid import to_mermaid
+from .review_compiler import compile_review
 from .review_parser import parse_review
 from .rules import RulesExtractor
 from .source import MAX_SOURCE_BYTES, ingest_source
@@ -83,6 +84,13 @@ def main(argv: list[str] | None = None) -> int:
     experiment.add_command(commands)
     review = commands.add_parser("parse", help="parse indented IF/THEN review notation")
     review.add_argument("input", help="review notation in a UTF-8 file or - for stdin")
+    compiler = commands.add_parser(
+        "compile", help="compile review notation to a semantic AST"
+    )
+    compiler.add_argument(
+        "input", help="review notation in a UTF-8 file or - for stdin"
+    )
+    compiler.add_argument("--output", type=Path, required=True)
     extraction = commands.add_parser(
         "extract", help="propose and validate an interpretation of raw text"
     )
@@ -116,6 +124,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "parse":
             syntax = parse_review(_read_source(args.input))
             sys.stdout.write(syntax.model_dump_json(indent=2) + "\n")
+            return 0
+        if args.command == "compile":
+            syntax = parse_review(_read_source(args.input))
+            result = compile_review(syntax)
+            payload = (result.artifact.model_dump_json() + "\n").encode("utf-8")
+            if len(payload) > MAX_ARTIFACT_BYTES:
+                raise CompilerError(
+                    Diagnostic("RESOURCE_LIMIT", "Compiled artifact exceeds 1 MiB.")
+                )
+            _publish(((args.output, payload),))
+            sys.stdout.write(
+                _json({"output": str(args.output), "status": result.artifact.status})
+            )
             return 0
         with args.artifact.open("rb") as stream:
             validated = load_artifact(stream.read(MAX_ARTIFACT_BYTES + 1))

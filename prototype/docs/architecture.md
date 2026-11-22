@@ -71,6 +71,14 @@ Use two spaces for each indentation level. Blank lines can separate sections and
 
 Set `YUHO_REVIEW_FIXTURES_MANIFEST` to the private approved fixture manifest when running `pytest -q tests/test_review_parser.py`. This checks fixture bytes against the freeze record and compares the parsed keyword counts and conditional depths to the reviewed displays.
 
+### Compile review notation
+
+`yuho compile example.yh --output example.ast.json` parses the notation and writes a validated `yuho.semantic-ast/v1` artifact. Use the existing `validate`, `inspect`, `render`, and `enrich` commands on that artifact. Its evidence spans refer to the authored notation. For the private fixtures, the freeze record links that notation to the reviewed statutory excerpts.
+
+Test blocks lower to atoms, `all`, `any`, and `not`. Group mixed connectives with indentation. An `IF` with multiple `AND` consequences produces one conditional per consequence, with the same written condition on each. Nested rules keep their own conditions. `ELSE` supports one statement per branch. Each effect retains its wording, including any alternatives or comparison bounds written inside it.
+
+This pass supports `IF`, `REQUIRE`, `PERMIT`, `PROHIBIT`, and `STATE` statements. Other statement forms report `REVIEW_LOWERING`. Run `pytest -q tests/test_review_compiler.py` with the private fixture manifest to check the semantic tree shapes of the four reviewed drafts.
+
 ## Tests and extension point
 
 The six fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. The optional integration checks use Mermaid 11.12.2 to parse emitted diagrams and compare the parsed vertex and edge identities against their source maps. Node is needed only for these checks.

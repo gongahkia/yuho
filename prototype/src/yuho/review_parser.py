@@ -8,7 +8,10 @@ from pydantic import Field
 from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Record, Source, ingest_source
 
-_KEYWORDS = frozenset(
+COMPARISON_KEYWORDS = frozenset(
+    {"MORE THAN", "NO MORE THAN", "LESS THAN", "AT LEAST", "EXACTLY"}
+)
+_KEYWORDS = COMPARISON_KEYWORDS | frozenset(
     {
         "IF",
         "THEN",
@@ -27,11 +30,6 @@ _KEYWORDS = frozenset(
         "INCLUDES",
         "EXCLUDES",
         "ISSUE",
-        "MORE THAN",
-        "NO MORE THAN",
-        "LESS THAN",
-        "AT LEAST",
-        "EXACTLY",
     }
 )
 _MAX_INDENT_DEPTH = 32
