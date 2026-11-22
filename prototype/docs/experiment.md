@@ -49,7 +49,7 @@ resolve inside the manifest directory. The manifest records:
 | `origin` | Source kind, Act, provision, locator, version/snapshot, capture date and method. Context beyond the exact selection is currently unsupported. |
 | `origin.approval` | Source-use and provider-transfer approvals. A transfer approval requires the reviewer, date and documented basis for the exact captured variants. |
 | `raw`, `layout` | Exact UTF-8 bytes and optional separate references and replay files. A layout edit may alter existing whitespace runs or leading and trailing whitespace. Changed words, punctuation and word boundaries fail preflight. |
-| `live` | Approved model IDs, budget in millionths of a US dollar, maximum requests and output token cap. Omit for offline-only manifests. |
+| `live` | Approved model IDs, budget in millionths of a US dollar, maximum requests, output token cap and optional `reasoning_effort`. Omit for offline-only manifests. |
 
 Freeze the manifest and review plans before seeing predictions. Keep the
 reference files separate from the extraction payload. A reference envelope
@@ -160,8 +160,9 @@ settings. These controls bound this experiment and do not replace provider
 billing controls.
 
 The SDK checks model access and uses the free Responses input-count endpoint
-with the same prompt, selection, strict schema and truncation setting used for
-generation. It sends generation to the OpenAI API host with `store=false`
+with the same prompt, selection, strict schema, truncation and reasoning effort
+used for generation. Omitting `reasoning_effort` uses the provider default.
+It sends generation to the OpenAI API host with `store=false`
 and Standard tier. Model lookup and token counting use 15-second timeouts.
 Generation uses a 120-second read timeout and 15 seconds each for connection,
 write and pool acquisition. There are no tools or automatic retries. Every

@@ -288,13 +288,17 @@ def send(
             )
         access[model] = None
 
-    options = {
+    options: dict[str, Any] = {
         "model": model,
         "instructions": request.instructions,
         "input": request.input,
         "text": request.text,
         "truncation": "disabled",
     }
+    effort = budget.settings.reasoning_effort
+    if effort is not None:
+        options["reasoning"] = {"effort": effort}
+        details["requested_reasoning_effort"] = effort
     _, count = attempt(
         "input_count", lambda: client.responses.input_tokens.count(**options)
     )
@@ -324,6 +328,8 @@ def send(
         provider_status=response.status,
         service_tier=response.service_tier,
     )
+    if effort is not None and response.reasoning is not None:
+        details["returned_reasoning_effort"] = response.reasoning.effort
     usage = response.usage
     if usage is None:
         budget.halted = True

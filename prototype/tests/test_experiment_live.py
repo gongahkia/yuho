@@ -349,6 +349,7 @@ def test_sdk_preflight_and_generation_wire_and_usage(live_case, tmp_path, monkey
         "service_tier": "default",
         "max_output_tokens": 1200,
     }
+    assert "reasoning" not in count[2]
     assert generation[2]["text"]["format"]["strict"]
     assert report["provenance"]["prompt_version"] == "yuho.extraction-prompt/v3"
     assert report["provenance"]["proposal_version"] == "yuho.extraction-proposal/v2"
@@ -388,6 +389,29 @@ def test_sdk_preflight_and_generation_wire_and_usage(live_case, tmp_path, monkey
         event["event"] for event in events if event["request"] == generation["request"]
     ] == ["reserved", "outcome", "reconciled"]
     assert "mock-key-do-not-log" not in (tmp_path / "out" / "report.json").read_text()
+
+
+def test_reasoning_effort_reaches_count_and_generation(
+    live_case, tmp_path, monkeypatch
+):
+    save, manifest, proposal = live_case
+    model = "gpt-6.2-sol"
+    manifest["live"].update(
+        approved_models=[model],
+        max_requests=3,
+        max_output_tokens=4096,
+        reasoning_effort="low",
+    )
+    calls = _mock(monkeypatch, proposal, response_model=model)
+    report = run(
+        save(), tmp_path / "out", Settings("openai", ("direct",), (model,), True)
+    )
+
+    _, count, generation = calls
+    assert count[2]["reasoning"] == generation[2]["reasoning"] == {"effort": "low"}
+    assert generation[2]["max_output_tokens"] == 4096
+    assert report["rows"][0]["provider"]["requested_reasoning_effort"] == "low"
+    assert report["counts"] == {"interpreted": 1}
 
 
 @pytest.mark.parametrize(
