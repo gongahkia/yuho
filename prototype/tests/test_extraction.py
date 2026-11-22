@@ -277,6 +277,72 @@ def test_embedded_cue_handling_still_requires_evidence_for_legal_scope(
         _replay(text, _payload(text, [node]))
 
 
+@pytest.mark.parametrize(
+    ("condition", "cite_condition"),
+    [
+        ("otherwise provided by written law", True),
+        ("the authority orders otherwise", True),
+        ("otherwise provided by written law", False),
+    ],
+)
+def test_otherwise_inside_unless_needs_evidence_on_that_exception(
+    condition, cite_condition
+):
+    action = "The café must file a notice"
+    text = f"{action} unless {condition}."
+    nodes = [
+        _proposed_node("rule", "qualified", text),
+        _proposed_node("file", "effect", action, value="require"),
+        _proposed_node("exception", "exception", condition),
+        _proposed_node("test", "atom", condition),
+    ]
+    links = [
+        {
+            "owner": owner,
+            "role": role,
+            "to": target,
+            "evidence": [{"segment": "s0", "excerpt": excerpt}],
+        }
+        for owner, role, target, excerpt in (
+            ("rule", "qualifies", "file", action),
+            ("rule", "modifier", "exception", "unless"),
+            ("exception", "exception_to", "file", "unless"),
+            (
+                "exception",
+                "exception_when",
+                "test",
+                condition if cite_condition else "provided by written law",
+            ),
+        )
+    ]
+    proposal = _payload(text, nodes, links=links)
+    if cite_condition:
+        assert _replay(text, proposal).artifact.status == "interpreted"
+    else:
+        with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*otherwise"):
+            _replay(text, proposal)
+
+
+@pytest.mark.parametrize(
+    ("text", "topic"),
+    [
+        (
+            "The clerk must report information on any subject to any public servant.",
+            True,
+        ),
+        ("The clerk must report information subject to section 2.", False),
+    ],
+)
+def test_subject_as_noun_does_not_supply_a_qualification(text, topic):
+    node = _proposed_node("file", "effect", text, value="require")
+    proposal = _payload(text, [node])
+    if topic:
+        assert _replay(text, proposal).artifact.status == "interpreted"
+    else:
+        with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*subject to"):
+            _replay(text, proposal)
+
+
 def test_invalid_endpoint_and_duplicate_singleton_roles():
     text = "If a licence expires, the holder must return it."
     source = _source(text)

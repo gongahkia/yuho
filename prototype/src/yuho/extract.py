@@ -6,7 +6,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field, ValidationError
 
-from .ast import SCHEMA_VERSION, Artifact, Atom, Definition, Effect
+from .ast import SCHEMA_VERSION, Artifact, Atom, Definition, Effect, ExceptionModifier
 from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Record, Source, recover_span
 from .validate import (
@@ -22,7 +22,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v2"
+GROUNDING_VERSION = "yuho.source-grounding/v3"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -470,6 +470,17 @@ _EMBEDDED_CUES = re.compile(
     r"(?P<cue>if|otherwise)\b[^\S\r\n]+\w+",
     re.IGNORECASE,
 )
+_SUBJECT_NOUN = re.compile(
+    r"\bon[^\S\r\n]+any[^\S\r\n]+(?P<cue>subject[^\S\r\n]+to)"
+    r"[^\S\r\n]+any[^\S\r\n]+public[^\S\r\n]+(?:servant|officer)\b",
+    re.IGNORECASE,
+)
+_EXCEPTION_OTHERWISE = re.compile(
+    r"\b(?P<unless>unless)[^\S\r\n]+"
+    r"(?P<context>(?:(?!unless\b|otherwise\b|if\b)\w+[^\S\r\n]+){0,16}"
+    r"(?P<cue>otherwise)\b(?:[^\S\r\n]+(?!unless\b|otherwise\b|if\b)\w+)?)",
+    re.IGNORECASE,
+)
 _BACKWARD_QUALIFIER = re.compile(
     rb"(?:this\s+(?:rule|requirement|section|subsection|provision)|"
     rb"provided\s+that|unless|except|otherwise|however)\b",
@@ -482,8 +493,18 @@ def _check_qualifiers(
 ) -> None:
     source = result.artifact.sources[0]
     embedded_cues = {
-        match.start("cue"): match for match in _EMBEDDED_CUES.finditer(source.text)
+        match.start("cue"): match
+        for pattern in (_EMBEDDED_CUES, _SUBJECT_NOUN)
+        for match in pattern.finditer(source.text)
     }
+    exception_cues = {
+        match.start("cue"): match
+        for match in _EXCEPTION_OTHERWISE.finditer(source.text)
+        if match["context"] != match["cue"]
+    }
+    exceptions = [
+        node for node in result.artifact.nodes if isinstance(node, ExceptionModifier)
+    ]
     clause_anchors = [
         anchor
         for node in result.artifact.nodes
@@ -548,6 +569,32 @@ def _check_qualifiers(
             )
             if any(
                 a.start <= phrase_start and phrase_end <= a.end for a in clause_anchors
+            ):
+                continue
+        if nested := exception_cues.get(cue.start()):
+            unless_start = start - len(
+                source.text[nested.start() : cue.start()].encode("utf-8")
+            )
+            unless_end = unless_start + len(nested["unless"].encode("utf-8"))
+            context_start = start - len(
+                source.text[nested.start("context") : cue.start()].encode("utf-8")
+            )
+            context_end = end + len(
+                source.text[cue.end() : nested.end()].encode("utf-8")
+            )
+            # both spans must belong to the same explicitly modeled exception
+            if any(
+                any(
+                    a.source_id == source.id
+                    and a.start <= unless_start <= unless_end <= a.end
+                    for a in node.target.anchors
+                )
+                and any(
+                    a.source_id == source.id
+                    and a.start <= context_start <= context_end <= a.end
+                    for a in node.condition.anchors
+                )
+                for node in exceptions
             ):
                 continue
         raise _failure(
