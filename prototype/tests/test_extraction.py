@@ -237,6 +237,15 @@ def test_missing_qualifier_is_detected_even_with_broad_statement_anchor():
         "The fee (if any) must be paid.",
         "The number must be disclosed (whether by caller identity or otherwise).",
         "The authority may accept payment otherwise than by way of cheque.",
+        "The special procedure applies where it is expressly provided that a notice may issue.",
+        "A service includes work offered or provided that involves repairs.",
+        "The person receives the amount they would otherwise have been entitled to.",
+        "A provider shall not be subject to any civil or criminal liability.",
+        "The effect of the statement is, if taken as a whole, misleading.",
+        "The notice must comply with the conditions specified in the regulations, if any.",
+        "The signature must meet the specified requirements (including, if applicable, a requirement for security).",
+        "The penalty is for the offence which would have been committed if the facts had differed.",
+        "The person may rely on a defence that would be available to the association if it were charged.",
     ],
 )
 def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
@@ -288,6 +297,28 @@ def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
             "The record must be capable of being subject to control.",
             "being subject to control",
             "subject to",
+        ),
+        (
+            "The registrar may issue a pass, provided that the fee is paid.",
+            None,
+            "provided that",
+        ),
+        (
+            "The registrar may act, subject to any restriction in section 4.",
+            None,
+            "subject to",
+        ),
+        ("The records must be considered even if information is missing.", None, "if"),
+        (
+            "The person receives the amount they would otherwise have been entitled to.",
+            "they would otherwise",
+            "otherwise",
+        ),
+        ("The application will otherwise be dismissed.", None, "otherwise"),
+        (
+            "The fee is specified in the regulations, if any party objects.",
+            None,
+            "if",
         ),
     ],
 )

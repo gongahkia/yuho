@@ -22,7 +22,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v4"
+GROUNDING_VERSION = "yuho.source-grounding/v5"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -479,13 +479,28 @@ _EMBEDDED_CUES = tuple(
         r"\((?P<cue>if) any\)",
         r"\(whether by \w+(?: \w+)* or (?P<cue>otherwise)\)",
         r"\b(?P<cue>otherwise) than by way of \w+",
+        r"\bit is expressly (?P<cue>provided that) \w+",
+        r"\boffered or (?P<cue>provided that) involves\b",
+        r"\bwould (?P<cue>otherwise) have been (?:liable|entitled)\b",
+        r"\bwould not (?P<cue>otherwise) be visible\b",
+        r"\bwill (?P<cue>otherwise) be the consequence of\b",
+        r"\bhas (?P<cue>otherwise) indicated to\b",
+        r"\b(?:by personation|specific|whether as to costs) or (?P<cue>otherwise)\b(?=[,;)])",
+        r"\b(?:is|shall(?: not)? be) (?P<cue>subject to) (?:such provision|punishment|any (?:civil or criminal )?liability)\b",
+        r", (?P<cue>if) taken as a whole, \w+",
+        r"\bincluding, (?P<cue>if) applicable, a requirement\b",
+        r"\bspecified in the regulations, (?P<cue>if) any(?=[.;,)]|$)",
+        r"\bwhich(?: it)? would have been(?: committed)? (?P<cue>if) \w+(?: \w+){0,4} had \w+",
+        r"\bwould be available to the \w+(?: \w+){0,4} (?P<cue>if) it were charged\b",
     )
 )
 _EMBEDDED_TEST_CUES = (
     re.compile(r"\bwould, (?P<cue>if) done in \w+(?: \w+){0,3}, \w+", re.IGNORECASE),
     re.compile(
-        r"\bor provides for certain consequences (?P<cue>if) \w+", re.IGNORECASE
+        r"\bor (?:which )?provides for (?:certain )?consequences (?P<cue>if) \w+",
+        re.IGNORECASE,
     ),
+    re.compile(r"\bpenis, (?P<cue>if) (?:[A-Z] is )?a man(?=[,)])", re.IGNORECASE),
 )
 _EXCEPTION_OVERRIDE = re.compile(
     r"\b(?P<cue>however), subsection[^\S\r\n]+\(\d+[a-z]?\) does not apply\b",
