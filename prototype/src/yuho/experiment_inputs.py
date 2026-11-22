@@ -98,7 +98,7 @@ class LiveSettings(Record):
     approved_models: tuple[ModelID, ...] = Field(min_length=1, max_length=2)
     budget_microusd: int = Field(gt=0, le=2_000_000)
     max_requests: int = Field(ge=3, le=100)
-    max_output_tokens: int = Field(ge=256, le=4096)
+    max_output_tokens: int = Field(ge=256, le=8192)
     reasoning_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
 
 

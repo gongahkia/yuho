@@ -391,15 +391,16 @@ def test_sdk_preflight_and_generation_wire_and_usage(live_case, tmp_path, monkey
     assert "mock-key-do-not-log" not in (tmp_path / "out" / "report.json").read_text()
 
 
+@pytest.mark.parametrize("output_cap", [4096, 8192])
 def test_reasoning_effort_reaches_count_and_generation(
-    live_case, tmp_path, monkeypatch
+    live_case, tmp_path, monkeypatch, output_cap
 ):
     save, manifest, proposal = live_case
     model = "gpt-6.2-sol"
     manifest["live"].update(
         approved_models=[model],
         max_requests=3,
-        max_output_tokens=4096,
+        max_output_tokens=output_cap,
         reasoning_effort="low",
     )
     calls = _mock(monkeypatch, proposal, response_model=model)
@@ -409,9 +410,20 @@ def test_reasoning_effort_reaches_count_and_generation(
 
     _, count, generation = calls
     assert count[2]["reasoning"] == generation[2]["reasoning"] == {"effort": "low"}
-    assert generation[2]["max_output_tokens"] == 4096
+    assert generation[2]["max_output_tokens"] == output_cap
     assert report["rows"][0]["provider"]["requested_reasoning_effort"] == "low"
     assert report["counts"] == {"interpreted": 1}
+
+
+def test_output_cap_above_8192_fails_before_provider_access(
+    live_case, tmp_path, monkeypatch
+):
+    save, manifest, proposal = live_case
+    manifest["live"]["max_output_tokens"] = 8193
+    calls = _mock(monkeypatch, proposal)
+    with pytest.raises(CompilerError, match="less than or equal to 8192"):
+        run(save(), tmp_path / "out", Settings("openai", ("direct",), (MODEL,), True))
+    assert not calls
 
 
 @pytest.mark.parametrize(
