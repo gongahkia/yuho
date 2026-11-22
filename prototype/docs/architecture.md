@@ -32,6 +32,20 @@ The Mermaid view makes guard and consequence roles explicit. For example, a cond
 
 The AST and graph are separate because a rendering choice should not change the interpretation. The projection is currently close to a one-to-one mapping. There is no need for an optimizer, a separate legal IR or an execution engine. The graph carries source records by reference for map generation. The serialized map has source IDs, digests and optional metadata. Recover exact text from the original artifact with a matching digest.
 
+## Comparison words in IF/THEN review notation
+
+Write a comparison as a measured quantity, a comparison phrase and a threshold with its unit. Keep the relevant period or scope explicit.
+
+| Phrase | Meaning | Equivalent source wording |
+| --- | --- | --- |
+| `MORE THAN` | `>` | more than, exceeds |
+| `NO MORE THAN` | `<=` | no more than, not more than, at most |
+| `LESS THAN` | `<` | less than, fewer than |
+| `AT LEAST` | `>=` | at least, no less than, not less than |
+| `EXACTLY` | `=` | exactly, equal to |
+
+Read each phrase as a single comparison. Preserve whether the threshold belongs in a condition or a consequence and keep the governing permission or obligation explicit. For example, `NO MORE THAN 40 hours in one week` includes 40 hours, and `LESS THAN 40 hours in one week` excludes it. A limit in one week and a limit over any continuous two-week period have different scopes. The current compiler retains comparison wording in source anchors. These phrases are a convention for human review.
+
 ## Tests and extension point
 
 The six fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. The optional integration checks use Mermaid 11.12.2 to parse emitted diagrams and compare the parsed vertex and edge identities against their source maps. Node is needed only for these checks.
