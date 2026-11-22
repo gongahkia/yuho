@@ -22,7 +22,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v3"
+GROUNDING_VERSION = "yuho.source-grounding/v4"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -465,14 +465,30 @@ _CUE_ROLES = {
     "otherwise": ("otherwise",),
     "provided that": ("when", "exception_to", "subject_to"),
 }
-_EMBEDDED_CUES = re.compile(
-    r"\b(?:as[^\S\r\n]+(?=if\b)|or[^\S\r\n]+(?=otherwise\b))"
-    r"(?P<cue>if|otherwise)\b[^\S\r\n]+\w+",
-    re.IGNORECASE,
+_EMBEDDED_CUES = tuple(
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"\bas[^\S\r\n]+(?P<cue>if)\b[^\S\r\n]+\w+",
+        r"\bor[^\S\r\n]+(?P<cue>otherwise)\b[^\S\r\n]+\w+",
+        (
+            r"\bon[^\S\r\n]+any[^\S\r\n]+(?P<cue>subject[^\S\r\n]+to)"
+            r"[^\S\r\n]+any[^\S\r\n]+public[^\S\r\n]+(?:servant|officer)\b"
+        ),
+        r"\btransfer or (?P<cue>subject to) any charge\b",
+        r"\bcapable of being (?P<cue>subject to) control\b",
+        r"\((?P<cue>if) any\)",
+        r"\(whether by \w+(?: \w+)* or (?P<cue>otherwise)\)",
+        r"\b(?P<cue>otherwise) than by way of \w+",
+    )
 )
-_SUBJECT_NOUN = re.compile(
-    r"\bon[^\S\r\n]+any[^\S\r\n]+(?P<cue>subject[^\S\r\n]+to)"
-    r"[^\S\r\n]+any[^\S\r\n]+public[^\S\r\n]+(?:servant|officer)\b",
+_EMBEDDED_TEST_CUES = (
+    re.compile(r"\bwould, (?P<cue>if) done in \w+(?: \w+){0,3}, \w+", re.IGNORECASE),
+    re.compile(
+        r"\bor provides for certain consequences (?P<cue>if) \w+", re.IGNORECASE
+    ),
+)
+_EXCEPTION_OVERRIDE = re.compile(
+    r"\b(?P<cue>however), subsection[^\S\r\n]+\(\d+[a-z]?\) does not apply\b",
     re.IGNORECASE,
 )
 _EXCEPTION_OTHERWISE = re.compile(
@@ -493,8 +509,8 @@ def _check_qualifiers(
 ) -> None:
     source = result.artifact.sources[0]
     embedded_cues = {
-        match.start("cue"): match
-        for pattern in (_EMBEDDED_CUES, _SUBJECT_NOUN)
+        match.start("cue"): (match, pattern in _EMBEDDED_TEST_CUES)
+        for pattern in (*_EMBEDDED_CUES, *_EMBEDDED_TEST_CUES)
         for match in pattern.finditer(source.text)
     }
     exception_cues = {
@@ -506,7 +522,7 @@ def _check_qualifiers(
         node for node in result.artifact.nodes if isinstance(node, ExceptionModifier)
     ]
     clause_anchors = [
-        anchor
+        (anchor, isinstance(node, Atom))
         for node in result.artifact.nodes
         for anchor in (
             node.meaning
@@ -559,8 +575,9 @@ def _check_qualifiers(
             for a in evidence.get(role, ())
         ):
             continue
-        # a comparison or coordinated expression can be part of one cited clause
-        if embedded := embedded_cues.get(cue.start()):
+        # an embedded expression must be grounded in a leaf clause
+        if match := embedded_cues.get(cue.start()):
+            embedded, test_only = match
             phrase_start = start - len(
                 source.text[embedded.start() : cue.start()].encode("utf-8")
             )
@@ -568,7 +585,22 @@ def _check_qualifiers(
                 source.text[cue.end() : embedded.end()].encode("utf-8")
             )
             if any(
-                a.start <= phrase_start and phrase_end <= a.end for a in clause_anchors
+                a.start <= phrase_start
+                and phrase_end <= a.end
+                and (is_test or not test_only)
+                for a, is_test in clause_anchors
+            ):
+                continue
+        if word == "however" and (
+            override := _EXCEPTION_OVERRIDE.match(source.text, cue.start())
+        ):
+            phrase_end = start + len(override[0].encode("utf-8"))
+            if any(
+                anchor.source_id == source.id
+                and anchor.start <= start
+                and phrase_end <= anchor.end
+                for node in exceptions
+                for anchor in node.target.anchors
             ):
                 continue
         if nested := exception_cues.get(cue.start()):

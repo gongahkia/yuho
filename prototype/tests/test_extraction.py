@@ -232,6 +232,11 @@ def test_missing_qualifier_is_detected_even_with_broad_statement_anchor():
     [
         "The café must treat the application as if it were complete.",
         "The registrar may copy or otherwise reproduce the record.",
+        "The registrar may transfer or subject to any charge the property.",
+        "The record must be capable of being subject to control.",
+        "The fee (if any) must be paid.",
+        "The number must be disclosed (whether by caller identity or otherwise).",
+        "The authority may accept payment otherwise than by way of cheque.",
     ],
 )
 def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
@@ -267,6 +272,23 @@ def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
             None,
             "if",
         ),
+        (
+            "The record must be capable of being subject to control subject to section 4.",
+            None,
+            "subject to",
+        ),
+        ("The notice applies if any owner objects.", None, "if"),
+        ("The record was subject to a charge.", None, "subject to"),
+        (
+            "The regulation provides for certain consequences if the applicant fails to file.",
+            None,
+            "if",
+        ),
+        (
+            "The record must be capable of being subject to control.",
+            "being subject to control",
+            "subject to",
+        ),
     ],
 )
 def test_embedded_cue_handling_still_requires_evidence_for_legal_scope(
@@ -275,6 +297,74 @@ def test_embedded_cue_handling_still_requires_evidence_for_legal_scope(
     node = _proposed_node("act", "effect", excerpt or text, value="require")
     with pytest.raises(CompilerError, match=rf"UNACCOUNTED_QUALIFIER.*'{cue}'"):
         _replay(text, _payload(text, [node]))
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        "The rule requires filing or provides for certain consequences if filing is omitted",
+        "The conduct would, if done in Singapore, involve an offence",
+    ],
+)
+def test_embedded_if_describes_an_antecedent(test):
+    effect = "the Registrar may act"
+    text = f"Where {test}, {effect}."
+    nodes = [
+        _proposed_node("rule", "conditional", text),
+        _proposed_node("test", "atom", test),
+        _proposed_node("act", "effect", effect, value="permit"),
+    ]
+    links = [
+        {
+            "owner": "rule",
+            "role": role,
+            "to": target,
+            "evidence": [{"segment": "s0", "excerpt": excerpt}],
+        }
+        for role, target, excerpt in (
+            ("when", "test", "Where"),
+            ("then", "act", effect),
+        )
+    ]
+    assert (
+        _replay(text, _payload(text, nodes, links=links)).artifact.status
+        == "interpreted"
+    )
+    statement = _proposed_node("act", "effect", text, value="permit")
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*'if'"):
+        _replay(text, _payload(text, [statement]))
+
+
+def test_subsection_override_needs_evidence_on_the_exception_target():
+    main = "Subsection (1) does not apply to an employee."
+    override = "However, subsection (2) does not apply"
+    condition = "an officer of the sender"
+    text = f"{main}\n{override} to {condition}."
+    nodes = [
+        _proposed_node("rule", "qualified", main),
+        _proposed_node("employee", "effect", main, value="state"),
+        _proposed_node("exception", "exception", override),
+        _proposed_node("officer", "atom", condition),
+    ]
+    links = [
+        {
+            "owner": owner,
+            "role": role,
+            "to": target,
+            "evidence": [{"segment": "s0", "excerpt": excerpt}],
+        }
+        for owner, role, target, excerpt in (
+            ("rule", "qualifies", "employee", main),
+            ("rule", "modifier", "exception", override),
+            ("exception", "exception_when", "officer", condition),
+            ("exception", "exception_to", "employee", override),
+        )
+    ]
+    proposal = _payload(text, nodes, links=links)
+    assert _replay(text, proposal).artifact.status == "interpreted"
+    links[-1]["evidence"] = [{"segment": "s0", "excerpt": condition}]
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*'however'"):
+        _replay(text, proposal)
 
 
 @pytest.mark.parametrize(
