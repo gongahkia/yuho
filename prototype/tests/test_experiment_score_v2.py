@@ -1,0 +1,176 @@
+import json
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+from yuho.experiment_score_v2 import compare
+from yuho.extract import ReplayExtractor, extract
+from yuho.validate import load_artifact
+
+FIXTURES = Path(__file__).with_name("fixtures") / "extraction"
+
+
+@pytest.fixture
+def reference():
+    data = (FIXTURES / "t2c-permit-reference.json").read_bytes()
+    assert (
+        sha256(data).hexdigest()
+        == "9292a30788bf22831f292e46607467de4b3a34cb87a7a0d70e75bad928dd7d56"
+    )
+    return load_artifact(data)
+
+
+@pytest.fixture
+def edited(reference):
+    document = reference.artifact.model_dump(mode="json")
+    return document, {node["id"]: node for node in document["nodes"]}
+
+
+def _score(reference, document):
+    return compare(reference, load_artifact(json.dumps(document).encode()))
+
+
+def test_exact_fourth_model_proposal_has_evidence_differences_only(reference):
+    data = (FIXTURES / "t2c-fourth.proposal.json").read_bytes()
+    assert (
+        sha256(data).hexdigest()
+        == "8aae25fc34d5dc2011af7b2f4e47970c400739ebdd72da0806935e75957c832c"
+    )
+    actual = extract(reference.artifact.sources[0], ReplayExtractor(data))
+    score = compare(reference, actual)
+    assert score["legacy_v1"]["critical_errors"] == [
+        "condition",
+        "operator_scope",
+        "scope",
+    ]
+    assert score["topology_match"] is True
+    assert score["evidence_match"] is score["exact_match"] is False
+    assert score["critical_errors"] == [] and score["manual_adjudication"]
+    assert set(score["differences"]) == {"source_evidence"}
+    evidence = score["differences"]["source_evidence"]
+    assert {row["prediction_node"] for row in evidence["nodes"]} == {
+        "n1",
+        "n5",
+        "n6",
+        "n7",
+        "n9",
+    }
+    assert len(evidence["links"]) == 9
+
+
+def test_split_anchor_keeps_topology_but_fails_exact_evidence(reference, edited):
+    document, nodes = edited
+    nodes["open"]["anchors"] = [
+        {"source_id": "selection", "start": 42, "end": 51},
+        {"source_id": "selection", "start": 52, "end": 59},
+    ]
+    score = _score(reference, document)
+    assert score["topology_match"] is True
+    assert score["evidence_match"] is score["full_interpretation_match"] is False
+    assert set(score["differences"]) == {"source_evidence"}
+
+
+def test_imprecise_atomic_evidence_requires_adjudication(reference, edited):
+    document, nodes = edited
+    nodes["open"]["anchors"][0]["end"] = 51  # "the stall" omits the predicate.
+    score = _score(reference, document)
+    assert score["topology_match"] is True
+    assert score["evidence_match"] is score["exact_match"] is False
+    assert score["manual_adjudication"]
+
+
+def test_wrong_operator_is_critical_with_the_same_node_anchors(reference, edited):
+    document, nodes = edited
+    nodes["conditions"]["kind"] = "any"
+    score = _score(reference, document)
+    assert score["topology_match"] is False
+    assert "operator_scope" in score["critical_errors"]
+
+
+def test_same_shape_with_regrouped_operands_changes_topology(reference, edited):
+    document, nodes = edited
+    nodes["conditions"]["members"][0]["to"] = "food"
+    nodes["sales"]["members"][0]["to"] = "open"
+    score = _score(reference, document)
+    assert score["topology_match"] is False
+    assert score["critical_errors"] == ["operator_scope"]
+    assert not score["differences"]["topology"]["shape"]
+
+
+def test_wrong_exception_target_is_critical_with_exact_grounding(reference, edited):
+    document, nodes = edited
+    document["roots"] = ["qualified_permit"]
+    nodes["rule"]["then"]["to"] = "permit"
+    nodes["qualified_permit"]["target"]["to"] = "rule"
+    nodes["emergency_exception"]["target"]["to"] = "rule"
+    score = _score(reference, document)
+    assert score["topology_match"] is False
+    assert "attachment" in score["critical_errors"]
+    assert "source_evidence" not in score["differences"]
+
+
+def test_missing_condition_is_critical(reference, edited):
+    document, nodes = edited
+    document["nodes"].remove(nodes["open"])
+    document["nodes"].remove(nodes["conditions"])
+    nodes["rule"]["condition"]["to"] = "sales"
+
+    score = _score(reference, document)
+    assert score["topology_match"] is False
+    assert "condition" in score["critical_errors"]
+    assert [
+        node["node"] for node in score["differences"]["material"]["possible_omissions"]
+    ] == ["open"]
+
+
+def test_invented_condition_is_critical_even_when_quote_is_present(reference, edited):
+    document, nodes = edited
+    evidence = [{"source_id": "selection", "start": 0, "end": 38}]
+    invented = {"kind": "atom", "id": "invented", "anchors": evidence}
+    document["nodes"].append(invented)
+    nodes["conditions"]["members"].append({"to": "invented", "anchors": evidence})
+
+    score = _score(reference, document)
+    assert score["topology_match"] is False
+    assert "condition" in score["critical_errors"]
+    assert [
+        node["node"] for node in score["differences"]["material"]["possible_inventions"]
+    ] == ["invented"]
+
+
+def test_ambiguous_shared_evidence_is_not_matched_by_node_order(reference, edited):
+    document, nodes = edited
+    for key in ("food", "drinks"):
+        nodes[key]["anchors"] = nodes["sales"]["anchors"]
+    score = _score(reference, document)
+    assert score["topology_match"] is None
+    assert score["manual_adjudication"] and not score["exact_match"]
+    assert {
+        node["node"]
+        for node in score["differences"]["unresolved"]["unpaired"]["prediction"]
+    } == {"food", "drinks"}
+
+
+@pytest.mark.parametrize("status", ["ambiguous", "unsupported"])
+def test_matching_withholding_is_correct_abstention(reference, edited, status):
+    document, nodes = edited
+    document["roots"] = ["gap"]
+    document["status"] = status
+    document["nodes"] = [
+        {
+            "id": "gap",
+            "kind": "issue",
+            "status": status,
+            "reason": "Independent synthetic withholding fixture.",
+            "anchors": nodes["rule"]["anchors"],
+        }
+    ]
+    withheld = load_artifact(json.dumps(document).encode())
+    match, missed = compare(withheld, withheld), compare(reference, withheld)
+    assert match["correct_abstention"] and match["exact_match"]
+    assert not match["full_interpretation_match"]
+    assert not missed["correct_abstention"]
+    assert missed["differences"]["unresolved"]["interpretation_status"] == [
+        "interpreted",
+        status,
+    ]

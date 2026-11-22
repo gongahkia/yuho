@@ -1,0 +1,258 @@
+{
+  "nodes": [
+    {
+      "anchors": [
+        {
+          "end": 200,
+          "source_id": "selection",
+          "start": 0
+        }
+      ],
+      "condition": {
+        "anchors": [
+          {
+            "end": 101,
+            "source_id": "selection",
+            "start": 39
+          }
+        ],
+        "to": "conditions"
+      },
+      "id": "rule",
+      "kind": "conditional",
+      "then": {
+        "anchors": [
+          {
+            "end": 38,
+            "source_id": "selection",
+            "start": 0
+          },
+          {
+            "end": 199,
+            "source_id": "selection",
+            "start": 103
+          }
+        ],
+        "to": "qualified_permit"
+      }
+    },
+    {
+      "anchors": [
+        {
+          "end": 101,
+          "source_id": "selection",
+          "start": 42
+        }
+      ],
+      "id": "conditions",
+      "kind": "all",
+      "members": [
+        {
+          "anchors": [
+            {
+              "end": 63,
+              "source_id": "selection",
+              "start": 42
+            }
+          ],
+          "to": "open"
+        },
+        {
+          "anchors": [
+            {
+              "end": 101,
+              "source_id": "selection",
+              "start": 60
+            }
+          ],
+          "to": "sales"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        {
+          "end": 59,
+          "source_id": "selection",
+          "start": 42
+        }
+      ],
+      "id": "open",
+      "kind": "atom"
+    },
+    {
+      "anchors": [
+        {
+          "end": 101,
+          "source_id": "selection",
+          "start": 64
+        }
+      ],
+      "id": "sales",
+      "kind": "any",
+      "members": [
+        {
+          "anchors": [
+            {
+              "end": 91,
+              "source_id": "selection",
+              "start": 80
+            }
+          ],
+          "to": "food"
+        },
+        {
+          "anchors": [
+            {
+              "end": 101,
+              "source_id": "selection",
+              "start": 92
+            }
+          ],
+          "to": "drinks"
+        }
+      ]
+    },
+    {
+      "anchors": [
+        {
+          "end": 79,
+          "source_id": "selection",
+          "start": 64
+        },
+        {
+          "end": 91,
+          "source_id": "selection",
+          "start": 87
+        }
+      ],
+      "id": "food",
+      "kind": "atom"
+    },
+    {
+      "anchors": [
+        {
+          "end": 79,
+          "source_id": "selection",
+          "start": 64
+        },
+        {
+          "end": 101,
+          "source_id": "selection",
+          "start": 95
+        }
+      ],
+      "id": "drinks",
+      "kind": "atom"
+    },
+    {
+      "anchors": [
+        {
+          "end": 38,
+          "source_id": "selection",
+          "start": 0
+        },
+        {
+          "end": 199,
+          "source_id": "selection",
+          "start": 103
+        }
+      ],
+      "id": "qualified_permit",
+      "kind": "qualified",
+      "modifiers": [
+        {
+          "anchors": [
+            {
+              "end": 199,
+              "source_id": "selection",
+              "start": 103
+            }
+          ],
+          "to": "emergency_exception"
+        }
+      ],
+      "target": {
+        "anchors": [
+          {
+            "end": 38,
+            "source_id": "selection",
+            "start": 0
+          }
+        ],
+        "to": "permit"
+      }
+    },
+    {
+      "anchors": [
+        {
+          "end": 38,
+          "source_id": "selection",
+          "start": 0
+        }
+      ],
+      "id": "permit",
+      "kind": "effect",
+      "mode": "require"
+    },
+    {
+      "anchors": [
+        {
+          "end": 199,
+          "source_id": "selection",
+          "start": 103
+        }
+      ],
+      "condition": {
+        "anchors": [
+          {
+            "end": 199,
+            "source_id": "selection",
+            "start": 135
+          }
+        ],
+        "to": "emergency"
+      },
+      "id": "emergency_exception",
+      "kind": "exception",
+      "target": {
+        "anchors": [
+          {
+            "end": 38,
+            "source_id": "selection",
+            "start": 0
+          },
+          {
+            "end": 139,
+            "source_id": "selection",
+            "start": 103
+          }
+        ],
+        "to": "permit"
+      }
+    },
+    {
+      "anchors": [
+        {
+          "end": 199,
+          "source_id": "selection",
+          "start": 140
+        }
+      ],
+      "id": "emergency",
+      "kind": "atom"
+    }
+  ],
+  "roots": [
+    "rule"
+  ],
+  "schema_version": "yuho.semantic-ast/v1",
+  "sources": [
+    {
+      "id": "selection",
+      "sha256": "336d49d03936a6df387c1e7b4bffb330591bc4ac844998d5eeab64ff4b684ace",
+      "text": "A stall operator must display a permit if the stall is open and the stall sells either food or drinks. This requirement does not apply when the stall is operating solely to provide emergency supplies."
+    }
+  ],
+  "status": "interpreted"
+}

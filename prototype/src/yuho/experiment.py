@@ -25,7 +25,7 @@ from .experiment_inputs import (
     read_bounded,
     selection_for,
 )
-from .experiment_score import SCORING_VERSION, Meaning, compare, differences, meaning
+from .experiment_score_v2 import SCORING_VERSION, compare
 from .extract import (
     MAX_PROPOSAL_BYTES,
     PROMPT_VERSION,
@@ -38,7 +38,7 @@ from .extract import (
 from .graph import project, source_map
 from .mermaid import to_mermaid
 from .rules import RulesExtractor
-from .validate import MAX_ARTIFACT_BYTES
+from .validate import MAX_ARTIFACT_BYTES, ValidatedArtifact
 
 REPORT_VERSION = "yuho.experiment-report/v1"
 
@@ -142,7 +142,7 @@ def _compile(
     entry: PreparedCase,
     cue: Cue,
     payload: bytes,
-) -> Meaning | None:
+) -> ValidatedArtifact | None:
     stages = row["technical"]
     files_written = row["artifacts"]
     if len(payload) <= MAX_PROPOSAL_BYTES:
@@ -184,28 +184,27 @@ def _compile(
     files_written["source_map"] = publish(
         root, directory / "source-map.json", json_bytes(source_map(graph))
     )
-    prediction = meaning(valid)
-    row["semantic"] = compare(meaning(entry.gold) if entry.gold else None, prediction)
+    row["semantic"] = compare(entry.gold, valid)
     row["outcome"] = (
-        "interpreted" if prediction.status == "interpreted" else "abstention"
+        "interpreted" if valid.artifact.status == "interpreted" else "abstention"
     )
-    return prediction
+    return valid
 
 
 def _pair(
-    left: dict[str, Any], right: dict[str, Any], meanings: dict[str, Meaning]
+    left: dict[str, Any],
+    right: dict[str, Any],
+    predictions: dict[str, ValidatedArtifact],
 ) -> dict[str, Any]:
-    a, b = meanings.get(left["id"]), meanings.get(right["id"])
-    changes = differences(a, b) if a is not None and b is not None else None
+    a, b = predictions.get(left["id"]), predictions.get(right["id"])
+    score = compare(a, b) if a is not None and b is not None else None
     return {
         "left": left["id"],
         "right": right["id"],
-        "ast_structure_agreement": (a.tree == b.tree and not changes)
-        if a and b
-        else None,
+        "ast_structure_agreement": score["topology_match"] if score else None,
         "interpretation_status": [left["ast_status"], right["ast_status"]],
         "technical": [left["technical"], right["technical"]],
-        "differences": changes,
+        "differences": score["differences"] if score else None,
         "latency_ms": [left["provider_latency_ms"], right["provider_latency_ms"]],
         "reported_token_cost_estimate_microusd": [
             row["provider"].get("reported_token_cost_estimate_microusd")

@@ -10,6 +10,7 @@ from yuho.diagnostics import CompilerError
 from yuho.experiment import Settings, run
 from yuho.experiment_inputs import Manifest, Reference, load_record
 from yuho.experiment_score import compare, meaning
+from yuho.experiment_score_v2 import compare as compare_v2
 from yuho.source import ingest_source
 from yuho.validate import load_artifact
 
@@ -178,7 +179,10 @@ def test_independent_review_metadata_and_matching_source_required(
         Settings("rules", ("segmented",)),
     )
     assert report["rows"][0]["reviewed_reference"]
-    assert report["rows"][0]["semantic"]["full_interpretation_match"]
+    semantic = report["rows"][0]["semantic"]
+    assert semantic["legacy_v1"]["full_interpretation_match"]
+    assert semantic["topology_match"] is True
+    assert semantic["evidence_match"] is semantic["full_interpretation_match"] is False
     case["layout"]["reference"] = case["raw"]["reference"]
     with pytest.raises(CompilerError, match="REFERENCE_SOURCE"):
         run(
@@ -216,6 +220,7 @@ def test_comparison_ignores_node_ids_and_commutes_peers(raw_artifact):
             node["members"].reverse()
     after = load_artifact(json.dumps(modified).encode())
     assert compare(meaning(before), meaning(after))["full_interpretation_match"]
+    assert compare_v2(before, after)["full_interpretation_match"]
 
 
 @pytest.mark.parametrize(

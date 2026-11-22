@@ -74,24 +74,46 @@ through the same compiler passes. Run timing records are expected to vary.
 
 ## Scoring and comparison
 
-Version `yuho.experiment-scoring/v1` ignores generated node IDs and peer
-serialization order while preserving nesting, role labels, modalities and
-reference resolution. The scorer aligns anchor positions in the sequence of
-non-whitespace Unicode code points and compares normalized quoted wording. This
-also distinguishes repeated wording at different locations. Conditions, scopes,
-operator groups, modalities, attachments, definitions, effects and references
-are reported as missing and unexpected features. Different span choices or
-different logically equivalent formulae can require manual adjudication. The
-scorer does not apply Boolean algebra or adjudicate legal meaning.
+`yuho.experiment-scoring/v2` reports topology and evidence separately. Each
+reviewed score includes `legacy_v1` for reproducibility. V1 embeds normalized
+leaf excerpts inside recursive scope signatures, so a different leaf span can
+produce differences in its ancestor scopes as well.
 
-A reviewed exact match in a partial, ambiguous or unsupported case counts as
-correct abstention. Only an exact match with an interpreted result counts as a
-full interpretation match. An interpreted prediction with a scope, modality,
-condition, exception or other material difference is flagged at the provision
-level. These flags prompt adjudication and are not weighted into a single
-accuracy score. The comparison report also pairs raw and layout variants,
-direct and segmented inputs, and matched configurations across models. Pair
-agreement shows stability under the change, independently of correctness.
+V2 compares the containment tree by kind, value and relationship role, then
+checks root membership and edges between aligned occurrences. Node IDs and
+peer serialization order do not affect the comparison. For source-aligned
+inputs, it pairs unique same-kind nodes with equal evidence coverage first.
+As a fallback, it allows a unique same-kind pair whose coverage is contained
+in the other's. Alignment uses source positions, so repeated wording at
+different places remains distinct. Ambiguous pairs stay unresolved. Coverage
+containment identifies a candidate correspondence for structural comparison.
+It supplies no judgment that the two excerpts express the same proposition.
+
+`topology_match` and `evidence_match` can be null if the relevant comparison
+is incomplete. Evidence compares original anchor groupings on paired nodes
+and links, including definition terms and meanings. V2 emits ranges as
+`[source index, start, end]` in non-whitespace Unicode code points. The source
+map still carries UTF-8 byte offsets. The topology and material categories
+flag changed operators, rerouted links, and possible omitted or invented
+meaning-bearing nodes. Evidence-only disagreements require manual
+adjudication and still fail exact match. A reviewer must decide whether a
+changed excerpt alters the proposition.
+
+Strict v2 exact match requires the v1 exact result plus complete topology and
+evidence agreement, including relationship evidence. A reviewed exact match
+in a partial, ambiguous or unsupported case counts as correct abstention.
+Only an exact match with an interpreted result counts as a full
+interpretation match. Provision-level flags prompt adjudication. The
+comparison report also pairs raw and layout variants, direct and segmented
+inputs, and matched configurations across models.
+
+The T2C fourth-run regression uses the exact fictional provider proposal
+from `live-direct-fourth` (SHA-256
+`8aae25fc34d5dc2011af7b2f4e47970c400739ebdd72da0806935e75957c832c`).
+Its independent reference is the manually specified T2C AST (SHA-256
+`9292a30788bf22831f292e46607467de4b3a34cb87a7a0d70e75bad928dd7d56`).
+These fixtures exercise evidence alignment and scope reporting on a saved
+result. They supply no measurement of accuracy on real statutes.
 
 ## Live experiment
 

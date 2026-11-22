@@ -28,7 +28,7 @@ class Meaning:
     features: dict[str, Counter]
 
 
-def meaning(validated: ValidatedArtifact) -> Meaning:
+def meaning(validated: ValidatedArtifact, *, include_wording: bool = True) -> Meaning:
     artifact = validated.artifact
     nodes = {node.id: node for node in artifact.nodes}
     sources = {src.id: src for src in artifact.sources}
@@ -55,6 +55,8 @@ def meaning(validated: ValidatedArtifact) -> Meaning:
         )
 
     def label(node: Node) -> tuple:
+        if not include_wording:
+            return ()
         match node:
             case Atom() | Effect() | Reference() | Issue():
                 return wording(node.anchors)
@@ -128,7 +130,13 @@ def meaning(validated: ValidatedArtifact) -> Meaning:
         for role, link in cross_links(node):
             target = nodes[link.to]
             # The target's anchored occurrence also distinguishes identical sibling clauses.
-            add("attachment", role, tree(node), tree(target), wording(target.anchors))
+            add(
+                "attachment",
+                role,
+                tree(node),
+                tree(target),
+                wording(target.anchors) if include_wording else (),
+            )
     return Meaning(artifact.status, roots, features)
 
 
