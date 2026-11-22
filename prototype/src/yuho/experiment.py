@@ -7,7 +7,6 @@ from collections import Counter
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from hashlib import sha256
-from importlib.resources import files
 from itertools import combinations
 from pathlib import Path
 from time import perf_counter
@@ -29,8 +28,10 @@ from .experiment_inputs import (
 from .experiment_score import SCORING_VERSION, Meaning, compare, differences, meaning
 from .extract import (
     MAX_PROPOSAL_BYTES,
+    PROMPT_VERSION,
     PROPOSAL_VERSION,
     ExtractionProposal,
+    extraction_prompt,
     ground_proposal,
     load_proposal,
 )
@@ -277,10 +278,10 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
     output.mkdir(mode=0o700)
     for _, _, _, relative in plan:
         (output / relative).mkdir(parents=True)
-    prompt = files("yuho").joinpath("extraction-prompt-v1.txt").read_bytes()
+    prompt = extraction_prompt().encode("utf-8")
     manifest_artifact = publish(output, output / "manifest.json", raw_manifest)
     provenance = {
-        "prompt_version": "yuho.extraction-prompt/v1",
+        "prompt_version": PROMPT_VERSION,
         "proposal_version": PROPOSAL_VERSION,
         "scoring_version": SCORING_VERSION,
         "rules_version": "yuho.rules-baseline/v1",

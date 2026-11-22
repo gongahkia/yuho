@@ -1,9 +1,10 @@
 import re
 from bisect import bisect_right
 from dataclasses import dataclass
+from importlib.resources import files
 from typing import Literal, Protocol
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from .ast import SCHEMA_VERSION, Artifact
 from .diagnostics import CompilerError, Diagnostic
@@ -19,6 +20,7 @@ from .validate import (
 
 ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
+PROMPT_VERSION = "yuho.extraction-prompt/v2"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -69,14 +71,18 @@ class ProposedNode(Record):
 class ProposedLink(Record):
     owner: str
     to: str
-    role: Role
+    role: Role = Field(
+        description="exception_to and refers_to are cross-links. All other roles contain the target."
+    )
     evidence: tuple[Evidence, ...]
 
 
 class ExtractionProposal(Record):
     schema_version: ProposalVersion
     source_sha256: str
-    roots: tuple[str, ...]
+    roots: tuple[str, ...] = Field(
+        description="IDs of statements or issues with no containing parent. Every other node has exactly one containing parent."
+    )
     nodes: tuple[ProposedNode, ...]
     links: tuple[ProposedLink, ...]
 
@@ -96,6 +102,11 @@ class Selection:
 
 class Extractor(Protocol):
     def propose(self, selection: Selection) -> ExtractionProposal: ...
+
+
+def extraction_prompt() -> str:
+    resource = PROMPT_VERSION.removeprefix("yuho.").replace("/", "-") + ".txt"
+    return files("yuho").joinpath(resource).read_bytes().decode("utf-8")
 
 
 def prepare_selection(source: Source) -> Selection:
@@ -316,7 +327,8 @@ def ground_proposal(
         if node.kind == "issue" and node.id in proposal.roots
     ]
     has_statements = any(
-        kinds.get(root) not in (None, "issue") for root in proposal.roots
+        kinds.get(root) in ("effect", "conditional", "qualified", "definition")
+        for root in proposal.roots
     )
     status = (
         ("partial" if issues else "interpreted")

@@ -1,0 +1,235 @@
+{
+  "schema_version": "yuho.extraction-proposal/v1",
+  "source_sha256": "336d49d03936a6df387c1e7b4bffb330591bc4ac844998d5eeab64ff4b684ace",
+  "roots": ["n1"],
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "exception",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "A stall operator must display a permit if the stall is open and the stall sells either food or drinks. This requirement does not apply when the stall is operating solely to provide emergency supplies."
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n2",
+      "kind": "conditional",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "A stall operator must display a permit if the stall is open and the stall sells either food or drinks."
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n3",
+      "kind": "all",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall is open and the stall sells either food or drinks"
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n4",
+      "kind": "atom",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall is open"
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n5",
+      "kind": "any",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall sells either food or drinks"
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n6",
+      "kind": "atom",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall sells either food"
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n7",
+      "kind": "atom",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall sells either food or drinks"
+        },
+        {
+          "segment": "s0",
+          "excerpt": "drinks"
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n8",
+      "kind": "effect",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "A stall operator must display a permit"
+        }
+      ],
+      "value": "require",
+      "reason": null,
+      "term": [],
+      "meaning": []
+    },
+    {
+      "id": "n9",
+      "kind": "atom",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall is operating solely to provide emergency supplies"
+        }
+      ],
+      "value": null,
+      "reason": null,
+      "term": [],
+      "meaning": []
+    }
+  ],
+  "links": [
+    {
+      "owner": "n1",
+      "to": "n9",
+      "role": "exception_when",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "This requirement does not apply when the stall is operating solely to provide emergency supplies."
+        }
+      ]
+    },
+    {
+      "owner": "n1",
+      "to": "n2",
+      "role": "exception_to",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "A stall operator must display a permit if the stall is open and the stall sells either food or drinks. This requirement does not apply when the stall is operating solely to provide emergency supplies."
+        }
+      ]
+    },
+    {
+      "owner": "n2",
+      "to": "n3",
+      "role": "when",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "if the stall is open and the stall sells either food or drinks"
+        }
+      ]
+    },
+    {
+      "owner": "n2",
+      "to": "n8",
+      "role": "then",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "A stall operator must display a permit if the stall is open and the stall sells either food or drinks."
+        }
+      ]
+    },
+    {
+      "owner": "n3",
+      "to": "n4",
+      "role": "member",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall is open and the stall sells either food or drinks"
+        }
+      ]
+    },
+    {
+      "owner": "n3",
+      "to": "n5",
+      "role": "member",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall is open and the stall sells either food or drinks"
+        }
+      ]
+    },
+    {
+      "owner": "n5",
+      "to": "n6",
+      "role": "member",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall sells either food or drinks"
+        },
+        {
+          "segment": "s0",
+          "excerpt": "food"
+        }
+      ]
+    },
+    {
+      "owner": "n5",
+      "to": "n7",
+      "role": "member",
+      "evidence": [
+        {
+          "segment": "s0",
+          "excerpt": "the stall sells either food or drinks"
+        },
+        {
+          "segment": "s0",
+          "excerpt": "drinks"
+        }
+      ]
+    }
+  ]
+}

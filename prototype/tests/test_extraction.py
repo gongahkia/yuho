@@ -181,6 +181,23 @@ def test_invalid_endpoint_and_duplicate_singleton_roles():
         _replay(text, payload)
 
 
+def test_live_exception_root_does_not_own_its_cross_link_target():
+    text = (
+        "A stall operator must display a permit if the stall is open and the stall sells either food or drinks. "
+        "This requirement does not apply when the stall is operating solely to provide emergency supplies."
+    )
+    data = (FIXTURES / "t2c-third.proposal.json").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == (
+        "3a92ab5a7117d32315b967cd54f87cb164cbd574be491ec39fc45ff274b5a43f"
+    )
+    with pytest.raises(CompilerError) as rejected:
+        extract(_source(text), ReplayExtractor(data))
+    assert [(d.code, d.node_id) for d in rejected.value.diagnostics] == [
+        ("ROOT_KIND", "n1"),
+        ("OWNERSHIP", "n2"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("separator", "remainder"),
     [

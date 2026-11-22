@@ -350,6 +350,14 @@ def test_sdk_preflight_and_generation_wire_and_usage(live_case, tmp_path, monkey
         "max_output_tokens": 1200,
     }
     assert generation[2]["text"]["format"]["strict"]
+    assert report["provenance"]["prompt_version"] == "yuho.extraction-prompt/v2"
+    prompt = (tmp_path / "out" / "prompt.txt").read_bytes()
+    assert (
+        prompt
+        == count[2]["instructions"].encode()
+        == generation[2]["instructions"].encode()
+    )
+    assert b"exception_to and refers_to are cross-links" in prompt
     assert "tools" not in generation[2]
     assert len(json.loads(count[2]["input"])["segments"]) == 1
     assert (

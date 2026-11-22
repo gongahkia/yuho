@@ -1,24 +1,15 @@
 import json
 from dataclasses import dataclass
-from importlib.resources import files
 
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 from openai.types.responses import Response, ResponseTextConfigParam
 
 from .diagnostics import CompilerError, Diagnostic
-from .extract import ExtractionProposal, Selection, load_proposal
+from .extract import PROMPT_VERSION as PROMPT_VERSION
+from .extract import ExtractionProposal, Selection, extraction_prompt, load_proposal
 
 MAX_INPUT_BYTES = 16 * 1024
 MAX_OUTPUT_TOKENS = 4096
-
-
-PROMPT_VERSION = "yuho.extraction-prompt/v1"
-
-
-def extraction_prompt() -> str:
-    return (
-        files("yuho").joinpath("extraction-prompt-v1.txt").read_text(encoding="utf-8")
-    )
 
 
 @dataclass(frozen=True, slots=True)
