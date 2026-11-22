@@ -7,7 +7,6 @@ import pytest
 from yuho.ast import All, Any, Conditional, Effect, ExceptionModifier, Not, Qualified
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
-from yuho.enrich import enrich
 from yuho.review_compiler import compile_review
 from yuho.review_parser import parse_review
 from yuho.validate import load_artifact
@@ -60,8 +59,11 @@ def test_review_lowering_preserves_compound_effects_and_guard_evidence():
         == "The café files its notice".encode()
     )
     effect = nodes[first.then.to]
-    assert "OR\r\n      A deposit" in source.recover_text(effect.anchors[0])
-    (quantity,) = enrich(artifact).quantities
+    cue, body = effect.anchors
+    assert source.recover_text(cue) == "REQUIRE"
+    assert "OR\r\n      A deposit" in source.recover_text(body)
+    (quantity,) = artifact.quantities
+    assert quantity.owner == effect.id
     assert (quantity.comparison, str(quantity.value), quantity.unit) == (
         "le",
         "20",
@@ -80,10 +82,140 @@ def test_review_lowering_keeps_explicit_else_and_comparison_test():
         )
     ).artifact
     assert _shapes(artifact) == (("if", "atom", "permit", "prohibit"),)
-    assert [(q.comparison, str(q.value)) for q in enrich(artifact).quantities] == [
+    assert [(q.comparison, str(q.value)) for q in artifact.quantities] == [
         ("ge", "10"),
         ("le", "20"),
     ]
+
+
+def test_review_compiles_counts_durations_and_time_windows():
+    raw = (
+        b"IF\n  The number of copies is\n    EXACTLY\n      three\n"
+        b"  AND\n    The work takes\n      LESS THAN\n"
+        b"        4 working days in any continuous period of 2 weeks\n"
+        b"  AND\n    The meeting lasts\n      MORE THAN\n        5 hours per day\n"
+        b"THEN\n  REQUIRE\n    A review in 2 months\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    copies, working, hours, months = artifact.quantities
+    assert [(str(q.value), q.unit, q.comparison) for q in artifact.quantities] == [
+        ("3", "number", "eq"),
+        ("4", "day", "lt"),
+        ("5", "hour", "gt"),
+        ("2", "month", None),
+    ]
+    (source,) = artifact.sources
+    assert working.unit_qualifier == "working"
+    assert working.period is not None
+    assert (working.period.value, working.period.unit, working.period.wording) == (
+        2,
+        "week",
+        "continuous",
+    )
+    assert source.recover_text(working.period.anchor) == (
+        "in any continuous period of 2 weeks"
+    )
+    assert hours.period is not None
+    assert (hours.period.value, hours.period.unit, hours.period.wording) == (
+        1,
+        "day",
+        "per",
+    )
+    nodes = {node.id: node for node in artifact.nodes}
+    assert all(nodes[q.owner].kind == "atom" for q in (copies, working, hours))
+    assert nodes[months.owner].kind == "effect"
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
+def test_review_compiles_indented_number_literals():
+    raw = (
+        b"IF\n  The copy count is\n    twenty-one\nTHEN\n  REQUIRE\n    1,502\n"
+        b"STATE\n  Section\n  20\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    assert [(str(q.value), q.unit, q.comparison) for q in artifact.quantities] == [
+        ("21", "number", None),
+        ("1502", "number", None),
+    ]
+    (source,) = artifact.sources
+    assert [source.recover_text(q.anchor) for q in artifact.quantities] == [
+        "twenty-one",
+        "1,502",
+    ]
+
+
+def _penalties(artifact):
+    penalties = []
+    for penalty in artifact.penalties:
+        sanctions = []
+        for sanction in penalty.sanctions:
+            bounded = tuple(
+                q
+                for q in artifact.quantities
+                if q.owner == penalty.owner
+                and q.anchor.source_id == sanction.anchor.source_id
+                and sanction.anchor.start
+                <= q.anchor.start
+                <= q.anchor.end
+                <= sanction.anchor.end
+            )
+            if len(bounded) == 1:
+                assert sanction.quantity_anchor == bounded[0].anchor
+            else:
+                assert sanction.quantity_anchor is None
+            sanctions.append(
+                (
+                    sanction.kind,
+                    sanction.life,
+                    tuple((str(q.value), q.unit, q.comparison) for q in bounded),
+                )
+            )
+        penalties.append((penalty.choice, tuple(sanctions)))
+    return tuple(penalties)
+
+
+def test_review_penalty_choice_and_effect_ownership():
+    raw = (
+        b"IF\n  The person is convicted\nTHEN\n"
+        b"  REQUIRE\n    Jail for life\n    AND\n      A fine\n"
+        b"        NO MORE THAN\n          $1,500.25\n"
+        b"  AND\n    REQUIRE\n      A report within three days\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    assert _penalties(artifact) == (
+        (
+            "both_required",
+            (
+                ("imprisonment", True, ()),
+                ("fine", False, (("1500.25", "dollar", "le"),)),
+            ),
+        ),
+    )
+    fine, report = artifact.quantities
+    assert fine.owner == artifact.penalties[0].owner
+    assert report.owner != fine.owner and report.unit == "day"
+    (source,) = artifact.sources
+    assert source.recover_text(artifact.penalties[0].sanctions[0].anchor) == (
+        "Jail for life"
+    )
+    assert source.recover_text(fine.anchor) == "NO MORE THAN\n          $1,500.25"
+    missing = artifact.model_copy(update={"penalties": ()})
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        load_artifact(missing.model_dump_json().encode())
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"REQUIRE\n  A fine\n  OR\n    Imprisonment\n",
+        b"STATE\n  The person shall be punished with a fine.\n  OR\n    Imprisonment\n",
+        b"REQUIRE\n  A fine\n    NO MORE THAN\n      10 days\n",
+        b"REQUIRE\n  Keep the fine print\n",
+        b"PROHIBIT\n  Imprisonment for two months\n",
+    ],
+)
+def test_review_penalties_require_a_complete_supported_sanction(raw):
+    assert compile_review(parse_review(raw)).artifact.penalties == ()
 
 
 def test_nested_qualifiers_bind_at_their_written_indentation():
@@ -226,15 +358,20 @@ def test_review_lowering_reports_unsupported_grouping(raw, message):
     assert rejected.value.diagnostics[0].code == "REVIEW_LOWERING"
 
 
-def test_compile_command_writes_existing_ast_format(tmp_path, capsys):
+def test_compile_command_writes_structured_ast(tmp_path, capsys):
     review = tmp_path / "rule.yh"
-    review.write_bytes(b"IF\n  Filed\nTHEN\n  STATE\n    Received\n")
+    review.write_bytes(b"IF\n  Convicted\nTHEN\n  REQUIRE\n    A fine of $200\n")
     output = tmp_path / "ast.json"
     argv = ["compile", str(review), "--output", str(output)]
     assert main(argv) == 0
     assert not capsys.readouterr().err
     saved = output.read_bytes()
-    assert _shapes(load_artifact(saved).artifact) == (("if", "atom", "state"),)
+    artifact = load_artifact(saved).artifact
+    assert artifact.schema_version == "yuho.semantic-ast/v2"
+    assert _shapes(artifact) == (("if", "atom", "require"),)
+    assert _penalties(artifact) == (
+        ("single", (("fine", False, (("200", "dollar", None),)),)),
+    )
     assert main(argv) == 2
     assert output.read_bytes() == saved
     assert (
@@ -279,10 +416,43 @@ def test_lower_frozen_review_fixtures():
     }
     fixtures = json.loads(manifest.read_bytes())["fixtures"]
     assert {record["id"] for record in fixtures} == expected.keys()
+    expected_penalties = {
+        "pc_s138": (
+            (
+                "one_or_both",
+                (("imprisonment", False, (("6", "month", "le"),)), ("fine", False, ())),
+            ),
+        ),
+        "pc_s399": (
+            (
+                "single",
+                (("imprisonment", False, (("3", "year", "ge"), ("10", "year", "le"))),),
+            ),
+        ),
+        "pdpa_s18": (),
+        "eta_s29": (
+            (
+                "one_or_both",
+                (
+                    ("fine", False, (("20000", "dollar", "le"),)),
+                    ("imprisonment", False, (("12", "month", "le"),)),
+                ),
+            ),
+        ),
+    }
     for record in fixtures:
+        case = record["id"]
         text = (manifest.parent / record["fixture"]).read_bytes()
         assert sha256(text).hexdigest() == record["fixture_sha256"]
         artifact = compile_review(parse_review(text)).artifact
         assert artifact.sources[0].original_bytes() == text
-        assert _shapes(artifact) == expected[record["id"]]
+        assert _shapes(artifact) == expected[case]
+        assert _penalties(artifact) == expected_penalties[case]
+        if case == "eta_s29":
+            nodes = {node.id: node for node in artifact.nodes}
+            conviction = nodes[nodes[artifact.roots[-1]].then.to]
+            assert isinstance(conviction, Conditional)
+            assert artifact.penalties[0].owner == conviction.then.to
+        if case == "pdpa_s18":
+            assert artifact.quantities == ()
         assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact

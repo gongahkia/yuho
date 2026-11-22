@@ -18,6 +18,7 @@ from .ast import (
     SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .enrich import enrich
 from .review_parser import (
     COMPARISON_KEYWORDS,
     ReviewConditional,
@@ -314,11 +315,11 @@ class _Lowerer:
                 raise _error(node, "Expected IF, REQUIRE, PERMIT, PROHIBIT, or STATE.")
             if not node.children:
                 raise _error(node, "Expected wording for the effect.")
-            evidence = _phrase_span(node.children, node.anchor)
+            evidence = _phrase_span(node.children, _anchor(node.children[0]))
             effect = Effect(
                 id=self._id(),
                 kind="effect",
-                anchors=(evidence,),
+                anchors=(node.anchor, evidence),
                 mode=_MODES[node.keyword],
             )
             return (self._add(effect),)
@@ -365,4 +366,4 @@ def compile_review(syntax: ReviewSyntax) -> ValidatedArtifact:
         roots=roots,
         nodes=tuple(lowerer.nodes),
     )
-    return validate_artifact(artifact)
+    return validate_artifact(enrich(artifact))

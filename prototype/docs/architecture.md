@@ -61,7 +61,7 @@ Name the measured quantity above the comparison keyword. Put the threshold, incl
 | `AT LEAST` | `>=` | at least, no less than, not less than |
 | `EXACTLY` | `=` | exactly, equal to |
 
-Preserve whether the threshold belongs in a condition or a consequence and keep the governing permission or obligation explicit. At a threshold of 40 hours, `NO MORE THAN` includes 40 hours and `LESS THAN` excludes it. A limit in one week and a limit over any continuous two-week period have different scopes. The current compiler retains comparison wording in source anchors. This indentation is a convention for human review.
+Preserve whether the threshold belongs in a condition or a consequence and keep the governing permission or obligation explicit. At a threshold of 40 hours, `NO MORE THAN` includes 40 hours and `LESS THAN` excludes it. A limit in one week and a limit over any continuous two-week period have different scopes. The compiler emits a quantity with the owning clause, comparator, value, unit and any explicit time window. It retains the exact wording in source anchors.
 
 ### Parse review notation
 
@@ -73,11 +73,36 @@ Set `YUHO_REVIEW_FIXTURES_MANIFEST` to the private approved fixture manifest whe
 
 ### Compile review notation
 
-`yuho compile example.yh --output example.ast.json` parses the notation and writes a validated `yuho.semantic-ast/v1` artifact. Use the existing `validate`, `inspect`, `render`, and `enrich` commands on that artifact. Its evidence spans refer to the authored notation. For the private fixtures, the freeze record links that notation to the reviewed statutory excerpts.
+`yuho compile example.yh --output example.ast.json` parses the notation and writes a validated `yuho.semantic-ast/v2` artifact with structured quantities and penalties. Use `validate`, `inspect`, and `render` on that artifact. Its evidence spans refer to the authored notation. For the private fixtures, the freeze record links that notation to the reviewed statutory excerpts.
 
 Test blocks lower to atoms, `all`, `any`, and `not`. Group mixed connectives with indentation. An `IF` with multiple `AND` consequences produces one conditional per consequence, with the same written condition on each. Nested rules keep their own conditions. `ELSE` supports one statement per branch. Each effect retains its wording, including any alternatives or comparison bounds written inside it.
 
 This pass supports `IF`, `REQUIRE`, `PERMIT`, `PROHIBIT`, and `STATE` statements. Other statement forms report `REVIEW_LOWERING`. Run `pytest -q tests/test_review_compiler.py` with the private fixture manifest to check the semantic tree shapes of the four reviewed drafts.
+
+### Write quantities and penalties
+
+Indent a bare number under its clause to declare it as a quantity. Numbers with units and explicitly compared numbers also lower to quantities. Use `per day` or `in any continuous period of 2 weeks` on the amount line to record the applicable time window.
+
+Write a sanction in the consequence it belongs to. Indent bounds under that sanction. Within a sanction, `AND` joins multiple bounds. Between two sanctions, `AND` requires both. To allow either sanction or both, write the two alternatives and an explicit `OR` branch containing `Both sanctions`.
+
+```text
+IF
+  The person is convicted
+THEN
+  REQUIRE
+    Imprisonment for a term
+      AT LEAST
+        3 months
+      AND
+        NO MORE THAN
+          6 months
+    OR
+      A fine
+        NO MORE THAN
+          $5,000
+    OR
+      Both sanctions
+```
 
 ### Qualify a statement
 

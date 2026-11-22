@@ -25,6 +25,13 @@ from .ast import (
     WindowWording,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .review_parser import (
+    COMPARISON_KEYWORDS,
+    REVIEW_SOURCE_ID,
+    ReviewConditional,
+    ReviewLine,
+    parse_review,
+)
 from .source import Anchor
 
 MAX_FACTS_PER_KIND = 2048
@@ -128,6 +135,18 @@ _PENALTY = re.compile(
     re.IGNORECASE,
 )
 _PENALTY_GLUE = re.compile(rb"[,\s]*(?:with[,\s]*)?", re.IGNORECASE)
+_REVIEW_PENALTY_LEAD = re.compile(
+    r".+\b(?:is\s+(?:also\s+)?liable(?:\s+on\s+conviction)?\s+to|"
+    r"shall\s+be\s+punished\s+with)\s*:?",
+    re.IGNORECASE,
+)
+_SANCTION_HEADING = re.compile(
+    r"(?:imprisonment|jail)(?:\s+for\s+a\s+term)?|(?:a\s+)?fine(?:\s+of)?",
+    re.IGNORECASE,
+)
+_INLINE_SANCTION = re.compile(_SANCTION, re.IGNORECASE)
+_DURATION_UNIT = re.compile(_DURATION)
+_REVIEW_JOIN = re.compile(rb"(?m)^ +(?:AND|OR) *\r?$")
 
 
 def source_offsets(text: str) -> list[int]:
@@ -173,6 +192,36 @@ def _period(
     )
 
 
+def _review_cue(effect: Effect, source_id: str, raw: bytes) -> Anchor | None:
+    if source_id != REVIEW_SOURCE_ID or len(effect.anchors) != 2:
+        return None
+    cue, body = effect.anchors
+    if cue.source_id == body.source_id == source_id and (
+        raw[cue.start:cue.end].rstrip(b" ") == effect.mode.upper().encode()
+    ):
+        return cue
+    return None
+
+
+def _indented_number(text: str, start: int, end: int) -> bool:
+    line_start = text.rfind("\n", 0, start) + 1
+    if line_start == start or text[line_start:start].strip(" "):
+        return False
+    line_end = text.find("\n", end)
+    if text[end:line_end if line_end >= 0 else len(text)].strip():
+        return False
+    previous_end = line_start
+    while previous_end and text[previous_end - 1] in "\r\n \t":
+        previous_end -= 1
+    if not previous_end:
+        return False
+    previous_start = text.rfind("\n", 0, previous_end) + 1
+    first_character = previous_start
+    while first_character < previous_end and text[first_character] == " ":
+        first_character += 1
+    return start - line_start > first_character - previous_start
+
+
 def infer_quantities(
     nodes: tuple[Node, ...], sources: dict[str, bytes]
 ) -> tuple[Quantity, ...]:
@@ -193,12 +242,17 @@ def infer_quantities(
             continue
         text = raw.decode("utf-8")
         offsets = source_offsets(text)
+        review = any(
+            isinstance(node, Effect) and _review_cue(node, source_id, raw)
+            for node in nodes
+        )
         consumed = 0
         for match in _MEASURE.finditer(text):
             if offsets[match.start()] < consumed:
                 continue
             if not any(match[name] for name in ("unit", "currency", "bound", "suffix")):
-                continue
+                if not review or not _indented_number(text, match.start(), match.end()):
+                    continue
             if match["bound"] and match["suffix"]:
                 continue
             if _COMPLEX_NUMBER.search(text[max(0, match.start() - 64) : match.start()]):
@@ -266,6 +320,203 @@ def _effect_spans(
     return spans
 
 
+def _sanction(
+    wording: str, part: Anchor, quantities: tuple[Quantity, ...]
+) -> Sanction:
+    kind = "fine" if wording.startswith(("fine", "a fine")) else "imprisonment"
+    return Sanction(
+        kind=kind,
+        anchor=part,
+        quantity_anchor=quantities[0].anchor if len(quantities) == 1 else None,
+        life=wording.split()[-1] == "life",
+    )
+
+
+def _quantities_in(
+    owner: str, span: Anchor, quantities: tuple[Quantity, ...]
+) -> tuple[Quantity, ...]:
+    return tuple(
+        quantity
+        for quantity in quantities
+        if quantity.owner == owner
+        and quantity.anchor.source_id == span.source_id
+        and span.start <= quantity.anchor.start <= quantity.anchor.end <= span.end
+    )
+
+
+def _review_sanction(
+    line: ReviewLine,
+    owner: str,
+    raw: bytes,
+    quantities: tuple[Quantity, ...],
+) -> Sanction | None:
+    spelling = line.text.strip().removesuffix(".").lower()
+    if line.keyword is not None:
+        return None
+    if not line.children:
+        if _INLINE_SANCTION.fullmatch(spelling):
+            return _sanction(
+                spelling, line.anchor, _quantities_in(owner, line.anchor, quantities)
+            )
+        return None
+    if not _SANCTION_HEADING.fullmatch(spelling):
+        return None
+    first, *more = line.children
+    bounds = [first]
+    for item in more:
+        if (
+            not isinstance(item, ReviewLine)
+            or item.keyword != "AND"
+            or len(item.children) != 1
+        ):
+            return None
+        bounds.append(item.children[0])
+
+    amounts = []
+    is_fine = spelling.startswith(("fine", "a fine"))
+    for bound in bounds:
+        if not isinstance(bound, ReviewLine):
+            return None
+        if bound.keyword in COMPARISON_KEYWORDS and len(bound.children) == 1:
+            value = bound.children[0]
+        elif bound.keyword is None and len(bounds) == 1:
+            value = bound
+        else:
+            return None
+        if (
+            not isinstance(value, ReviewLine)
+            or value.keyword is not None
+            or value.children
+        ):
+            return None
+        end = value.anchor.end
+        part = Anchor(source_id=line.anchor.source_id, start=bound.anchor.start, end=end)
+        values = _quantities_in(owner, part, quantities)
+        if len(values) != 1:
+            return None
+        (quantity,) = values
+        if quantity.anchor.start != part.start or raw[quantity.anchor.end:end].strip(
+            b" \t."
+        ):
+            return None
+        if is_fine:
+            if quantity.unit != "dollar":
+                return None
+        elif not _DURATION_UNIT.fullmatch(quantity.unit):
+            return None
+        amounts.append(quantity)
+    return _sanction(
+        spelling,
+        Anchor(source_id=line.anchor.source_id, start=line.anchor.start, end=end),
+        tuple(amounts),
+    )
+
+
+def _review_penalty(
+    effect: Effect,
+    line: ReviewLine,
+    raw: bytes,
+    quantities: tuple[Quantity, ...],
+) -> Penalty | None:
+    first, *joins = line.children
+    if not isinstance(first, ReviewLine):
+        return None
+    start = first.anchor.start
+    if (
+        not joins
+        and first.children
+        and _REVIEW_PENALTY_LEAD.fullmatch(first.text.strip())
+    ):
+        first, *joins = first.children
+        if not isinstance(first, ReviewLine):
+            return None
+    sanction = _review_sanction(first, effect.id, raw, quantities)
+    if sanction is None:
+        return None
+    sanctions = (sanction,)
+    choice: Literal["single", "both_required", "one_or_both"] = "single"
+    end = sanction.anchor.end
+    if joins:
+        second, *extra = joins
+        if not isinstance(second, ReviewLine) or len(second.children) != 1:
+            return None
+        (option,) = second.children
+        if not isinstance(option, ReviewLine):
+            return None
+        other = _review_sanction(option, effect.id, raw, quantities)
+        if other is None or sanction.kind == other.kind:
+            return None
+        sanctions += (other,)
+        if second.keyword == "AND" and not extra:
+            choice = "both_required"
+            end = other.anchor.end
+        elif second.keyword == "OR" and len(extra) == 1:
+            (both,) = extra
+            if (
+                not isinstance(both, ReviewLine)
+                or both.keyword != "OR"
+                or len(both.children) != 1
+            ):
+                return None
+            (wording,) = both.children
+            if (
+                not isinstance(wording, ReviewLine)
+                or wording.children
+                or wording.text.strip().removesuffix(".").lower()
+                not in {"both", "both sanctions"}
+            ):
+                return None
+            choice = "one_or_both"
+            end = wording.anchor.end
+        else:
+            return None
+    span = Anchor(source_id=line.anchor.source_id, start=start, end=end)
+    if effect.anchors != (line.anchor, span):
+        return None
+    return Penalty(owner=effect.id, anchor=span, choice=choice, sanctions=sanctions)
+
+
+def _review_penalties(
+    effects: list[Effect],
+    source_id: str,
+    raw: bytes,
+    quantities: tuple[Quantity, ...],
+) -> dict[str, Penalty | None]:
+    # Authored effects pin the keyword and body separately. Earlier effects
+    # with one source span still use the prose recognizer.
+    owners: dict[Anchor, list[Effect]] = {}
+    for effect in effects:
+        if cue := _review_cue(effect, source_id, raw):
+            owners.setdefault(cue, []).append(effect)
+    if not owners:
+        return {}
+    try:
+        syntax = parse_review(raw)
+    except CompilerError:
+        return {}
+    if syntax.source.id != source_id:
+        return {}
+    pending = list(reversed(syntax.roots))
+    penalties: dict[str, Penalty | None] = {}
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ReviewConditional):
+            if node.otherwise:
+                pending.append(node.otherwise)
+            pending.extend((node.then, node.condition))
+            continue
+        if node.children:
+            for effect in owners.get(node.anchor, []):
+                penalty = _review_penalty(effect, node, raw, quantities)
+                body = effect.anchors[1]
+                # A prose match must not turn one branch of an authored
+                # conjunction or alternative into a standalone penalty.
+                if penalty is not None or _REVIEW_JOIN.search(raw[body.start:body.end]):
+                    penalties[effect.id] = penalty
+            pending.extend(reversed(node.children))
+    return penalties
+
+
 def infer_penalties(
     nodes: tuple[Node, ...], sources: dict[str, bytes], quantities: tuple[Quantity, ...]
 ) -> tuple[Penalty, ...]:
@@ -281,6 +532,7 @@ def infer_penalties(
         ]
         if not owned:
             continue
+        review = _review_penalties(effects, source_id, raw, quantities)
         text = raw.decode("utf-8")
         offsets = source_offsets(text)
         for match in _PENALTY.finditer(text):
@@ -295,36 +547,23 @@ def infer_penalties(
                 end=offsets[match.end()],
             )
             for owner, (start, end) in owned:
-                if not (start <= anchor.start <= anchor.end <= end):
+                if owner in review or not (
+                    start <= anchor.start <= anchor.end <= end
+                ):
                     continue
                 sanctions: list[Sanction] = []
                 for group in ("first", "second"):
                     if not match[group]:
                         continue
                     wording = match[group].lower()
-                    kind: Literal["fine", "imprisonment"] = (
-                        "fine"
-                        if wording.startswith(("fine", "a fine"))
-                        else "imprisonment"
-                    )
                     part = Anchor(
                         source_id=source_id,
                         start=offsets[match.start(group)],
                         end=offsets[match.end(group)],
                     )
-                    values = [
-                        q.anchor
-                        for q in quantities
-                        if q.owner == owner
-                        and q.anchor.source_id == source_id
-                        and part.start <= q.anchor.start <= q.anchor.end <= part.end
-                    ]
                     sanctions.append(
-                        Sanction(
-                            kind=kind,
-                            anchor=part,
-                            quantity_anchor=values[0] if len(values) == 1 else None,
-                            life=wording.split()[-1] == "life",
+                        _sanction(
+                            wording, part, _quantities_in(owner, part, quantities)
                         )
                     )
                 if len({sanction.kind for sanction in sanctions}) != len(sanctions):
@@ -345,6 +584,12 @@ def infer_penalties(
                         else "single",
                     )
                 )
+        authored = [penalty for penalty in review.values() if penalty is not None]
+        if len(result) + len(authored) > MAX_FACTS_PER_KIND:
+            raise CompilerError(
+                Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
+            )
+        result.extend(authored)
     return tuple(result)
 
 

@@ -45,10 +45,11 @@ The view and `yuho.source-map/v1` use `n_<node-id>` for vertices and `e_<owner-i
 
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
 
-## Opt-in semantic AST v2 annotations
+## Semantic AST v2 annotations
 
-Run `yuho enrich input.json --output output.json` on a grounded artifact to add
-structured quantities and penalties offline. The v2 artifact has the same
+`yuho compile` emits structured quantities and penalties for authored notation.
+Run `yuho enrich input.json --output output.json` to add these annotations to
+an existing grounded artifact offline. The v2 artifact has the same
 sources, status, roots and nodes as v1, plus `quantities` and `penalties` arrays.
 Both versions work with `validate`, `inspect` and `render`. The graph and its
 source map still reflect the underlying nodes and links. The enrichment is
@@ -60,7 +61,8 @@ It records a decimal value serialized as a string, a unit, an optional
 comparison, an optional unit qualifier and an optional explicit period.
 The scanner recognizes digits, grouped and decimal amounts, simple English
 number words through ninety-nine, durations, person counts and dollar
-amounts. It recognizes explicit comparisons in conventional prefix forms
+amounts. An authored number on its own indented line can also be a quantity.
+The scanner recognizes explicit comparisons in conventional prefix forms
 and forms such as `two or more persons`. It distinguishes `per week`,
 `in one week` and `in any continuous period of two weeks`. A month stays a
 month. Section numbers, dates, ranges and fractions remain in their source
@@ -69,7 +71,9 @@ explicit comparator. Surrounding legal modality stays on the owning node.
 
 A penalty names its owning effect and provides the exact source span for the
 choice. Each sanction identifies `fine` or `imprisonment`, cites its own
-wording, and links to a recognized quantity by anchor when one is available.
+wording, and links to a recognized quantity by anchor when exactly one
+belongs to the sanction. For a sanction with two bounds, both quantity
+records share the penalty's owner and fall within the sanction's anchor.
 Life imprisonment carries `life: true`. `single` describes one stated
 sanction, `both_required` describes an explicit conjunction and
 `one_or_both` describes the explicit permission to select either sanction

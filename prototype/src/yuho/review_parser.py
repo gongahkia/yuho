@@ -8,6 +8,7 @@ from pydantic import Field
 from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Record, Source, ingest_source
 
+REVIEW_SOURCE_ID = "review"
 COMPARISON_KEYWORDS = frozenset(
     {"MORE THAN", "NO MORE THAN", "LESS THAN", "AT LEAST", "EXACTLY"}
 )
@@ -196,7 +197,7 @@ class _Parser:
 
 
 def parse_review(data: bytes) -> ReviewSyntax:
-    source = ingest_source("review", data)
+    source = ingest_source(REVIEW_SOURCE_ID, data)
     lines = _lines(data, source)
     if not lines:
         raise _error("REVIEW_EMPTY", "Expected review notation.", source, 1)
