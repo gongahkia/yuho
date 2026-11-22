@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -6,6 +7,7 @@ from .source import Anchor, Identifier, Record, Source
 
 SchemaVersion = Literal["yuho.semantic-ast/v1"]
 SCHEMA_VERSION: SchemaVersion = "yuho.semantic-ast/v1"
+ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v2"] = "yuho.semantic-ast/v2"
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -113,6 +115,57 @@ class Artifact(Record):
     status: Interpretation
     roots: tuple[Identifier, ...]
     nodes: tuple[Node, ...]
+
+
+DurationUnit = Literal["minute", "hour", "day", "week", "month", "year"]
+QuantityUnit = Literal[
+    "number", "person", "dollar", "minute", "hour", "day", "week", "month", "year"
+]
+Comparison = Literal["gt", "ge", "lt", "le", "eq"]
+UnitQualifier = Literal["business", "working", "calendar", "consecutive", "continuous"]
+WindowWording = Literal["in", "per", "continuous"]
+Magnitude = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=9)]
+
+
+class TimeWindow(Record):
+    value: Magnitude
+    unit: DurationUnit
+    wording: WindowWording
+    anchor: Anchor
+
+
+class Quantity(Record):
+    owner: Identifier
+    anchor: Anchor
+    value: Magnitude
+    unit: QuantityUnit
+    comparison: Comparison | None = None
+    unit_qualifier: UnitQualifier | None = None
+    period: TimeWindow | None = None
+
+
+class Sanction(Record):
+    kind: Literal["fine", "imprisonment"]
+    anchor: Anchor
+    quantity_anchor: Anchor | None = None
+    life: bool = False
+
+
+class Penalty(Record):
+    owner: Identifier
+    anchor: Anchor
+    choice: Literal["single", "both_required", "one_or_both"]
+    sanctions: tuple[Sanction, ...] = Field(min_length=1, max_length=2)
+
+
+class EnrichedArtifact(Record):
+    schema_version: Literal["yuho.semantic-ast/v2"]
+    sources: tuple[Source, ...]
+    status: Interpretation
+    roots: tuple[Identifier, ...]
+    nodes: tuple[Node, ...]
+    quantities: tuple[Quantity, ...] = Field(max_length=2048)
+    penalties: tuple[Penalty, ...] = Field(max_length=2048)
 
 
 TESTS = (Atom, All, Any, Not)

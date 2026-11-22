@@ -6,7 +6,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field, ValidationError
 
-from .ast import SCHEMA_VERSION, Artifact
+from .ast import SCHEMA_VERSION, Artifact, Atom, Definition, Effect
 from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Record, Source, recover_span
 from .validate import (
@@ -22,6 +22,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
+GROUNDING_VERSION = "yuho.source-grounding/v2"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -464,6 +465,11 @@ _CUE_ROLES = {
     "otherwise": ("otherwise",),
     "provided that": ("when", "exception_to", "subject_to"),
 }
+_EMBEDDED_CUES = re.compile(
+    r"\b(?:as[^\S\r\n]+(?=if\b)|or[^\S\r\n]+(?=otherwise\b))"
+    r"(?P<cue>if|otherwise)\b[^\S\r\n]+\w+",
+    re.IGNORECASE,
+)
 _BACKWARD_QUALIFIER = re.compile(
     rb"(?:this\s+(?:rule|requirement|section|subsection|provision)|"
     rb"provided\s+that|unless|except|otherwise|however)\b",
@@ -475,6 +481,21 @@ def _check_qualifiers(
     result: ValidatedArtifact, evidence: dict[str, list[Anchor]]
 ) -> None:
     source = result.artifact.sources[0]
+    embedded_cues = {
+        match.start("cue"): match for match in _EMBEDDED_CUES.finditer(source.text)
+    }
+    clause_anchors = [
+        anchor
+        for node in result.artifact.nodes
+        for anchor in (
+            node.meaning
+            if isinstance(node, Definition)
+            else node.anchors
+            if isinstance(node, (Atom, Effect))
+            else ()
+        )
+        if anchor.source_id == source.id
+    ]
     withheld = tuple(
         anchor
         for node in result.artifact.nodes
@@ -517,6 +538,18 @@ def _check_qualifiers(
             for a in evidence.get(role, ())
         ):
             continue
+        # a comparison or coordinated expression can be part of one cited clause
+        if embedded := embedded_cues.get(cue.start()):
+            phrase_start = start - len(
+                source.text[embedded.start() : cue.start()].encode("utf-8")
+            )
+            phrase_end = end + len(
+                source.text[cue.end() : embedded.end()].encode("utf-8")
+            )
+            if any(
+                a.start <= phrase_start and phrase_end <= a.end for a in clause_anchors
+            ):
+                continue
         raise _failure(
             "UNACCOUNTED_QUALIFIER",
             f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",

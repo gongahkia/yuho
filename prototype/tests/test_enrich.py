@@ -1,0 +1,206 @@
+from decimal import Decimal
+
+import pytest
+from yuho.ast import SCHEMA_VERSION, Artifact, Effect
+from yuho.cli import main
+from yuho.diagnostics import CompilerError
+from yuho.enrich import enrich
+from yuho.graph import project
+from yuho.mermaid import to_mermaid
+from yuho.source import Anchor, ingest_source
+from yuho.validate import load_artifact, validate_artifact
+
+
+def _artifact(text: str) -> Artifact:
+    raw = text.encode("utf-8")
+    return Artifact(
+        schema_version=SCHEMA_VERSION,
+        sources=(ingest_source("selection", raw),),
+        status="interpreted",
+        roots=("rule",),
+        nodes=(
+            Effect(
+                id="rule",
+                kind="effect",
+                mode="require",
+                anchors=(Anchor(source_id="selection", start=0, end=len(raw)),),
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("phrase", "value", "unit", "comparison", "qualifier"),
+    [
+        ("more than three hours", "3", "hour", "gt", None),
+        ("NO MORE THAN 3 hours", "3", "hour", "le", None),
+        ("twenty‑one months", "21", "month", None, None),
+        ("not less than two working days", "2", "day", "ge", "working"),
+        ("2 or more persons", "2", "person", "ge", None),
+        ("less than 2.5 years", "2.5", "year", "lt", None),
+        ("up to $1,500.25", "1500.25", "dollar", "le", None),
+        ("exactly four", "4", "number", "eq", None),
+    ],
+)
+def test_quantities_preserve_normalized_value_and_exact_evidence(
+    phrase, value, unit, comparison, qualifier
+):
+    base = _artifact(f"The café must record {phrase}.")
+    result = enrich(base)
+    (quantity,) = result.quantities
+    assert (
+        quantity.value,
+        quantity.unit,
+        quantity.comparison,
+        quantity.unit_qualifier,
+    ) == (
+        Decimal(value),
+        unit,
+        comparison,
+        qualifier,
+    )
+    assert quantity.owner == "rule"
+    assert base.sources[0].recover_text(quantity.anchor) == phrase
+    assert load_artifact(result.model_dump_json().encode()).artifact == result
+
+
+def test_explicit_continuous_window_and_weekly_limit_are_distinct():
+    result = enrich(
+        _artifact(
+            "The employer must schedule no more than 44 hours per week "
+            "and no more than 88 hours in any continuous period of 2 weeks."
+        )
+    )
+    weekly, continuous = result.quantities
+    assert weekly.period and continuous.period
+    assert (weekly.period.value, weekly.period.unit, weekly.period.wording) == (
+        1,
+        "week",
+        "per",
+    )
+    assert (
+        continuous.period.value,
+        continuous.period.unit,
+        continuous.period.wording,
+    ) == (
+        2,
+        "week",
+        "continuous",
+    )
+    assert result.sources[0].recover_text(continuous.period.anchor) == (
+        "in any continuous period of 2 weeks"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Section 23 applies.",
+        "The change starts on 1 June 2026.",
+        "The deadline is one hundred and two days.",
+        "The range is 2–5 years.",
+        "The range is three to five years.",
+        "The record uses a fraction of 1/2 hour.",
+    ],
+)
+def test_unsupported_forms_and_section_numbers_remain_untyped(text):
+    assert enrich(_artifact(text)).quantities == ()
+
+
+def test_enrichment_rejects_wrong_value_and_preserves_compiled_graph(tmp_path):
+    base = _artifact("The notice must be kept for at least three years.")
+    original = tmp_path / "original.json"
+    original.write_text(base.model_dump_json())
+    output = tmp_path / "typed.json"
+    assert main(["enrich", str(original), "--output", str(output)]) == 0
+    validated = load_artifact(output.read_bytes())
+    result = enrich(base)
+    assert validated.artifact == result
+    assert to_mermaid(project(validated)) == to_mermaid(
+        project(validate_artifact(base))
+    )
+    wrong = result.quantities[0].model_copy(update={"value": Decimal(4)})
+    with pytest.raises(CompilerError, match="QUANTITY_EVIDENCE"):
+        validate_artifact(result.model_copy(update={"quantities": (wrong,)}))
+
+
+def test_penalty_both_permission_keeps_distinct_options_and_quantity_anchors():
+    result = enrich(
+        _artifact(
+            "The person shall be punished with imprisonment for a term which may "
+            "extend to one year, or with a fine not exceeding $1,500, or with both."
+        )
+    )
+    (penalty,) = result.penalties
+    imprisonment, fine = penalty.sanctions
+    assert penalty.choice == "one_or_both"
+    assert (imprisonment.kind, fine.kind) == ("imprisonment", "fine")
+    amounts = {quantity.anchor: quantity for quantity in result.quantities}
+    assert imprisonment.quantity_anchor is not None and fine.quantity_anchor is not None
+    assert amounts[imprisonment.quantity_anchor].unit == "year"
+    assert amounts[fine.quantity_anchor].value == Decimal(1500)
+    assert result.sources[0].recover_text(penalty.anchor).endswith("or with both")
+    assert load_artifact(result.model_dump_json().encode()).artifact == result
+
+
+@pytest.mark.parametrize(
+    ("wording", "choice", "kinds", "life"),
+    [
+        ("imprisonment for life", "single", ("imprisonment",), True),
+        ("jail for two months", "single", ("imprisonment",), False),
+        ("a fine of $200", "single", ("fine",), False),
+        (
+            "imprisonment for one year and a fine",
+            "both_required",
+            ("imprisonment", "fine"),
+            False,
+        ),
+    ],
+)
+def test_explicit_penalty_choices(wording, choice, kinds, life):
+    (penalty,) = enrich(
+        _artifact(f"The person shall be punished with {wording}.")
+    ).penalties
+    assert penalty.choice == choice
+    assert tuple(s.kind for s in penalty.sanctions) == kinds
+    assert penalty.sanctions[0].life == life
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The clerk shall retain the fine print.",
+        "The person shall be punished with imprisonment for life or with fine.",
+        "The person shall be punished with imprisonment unless the court orders a fine.",
+        "The person shall be punished with fine; or in any other case with imprisonment.",
+        "The person shall be punished with imprisonment for life, or with imprisonment for two years, or with both.",
+    ],
+)
+def test_penalty_choices_do_not_invent_an_option_or_its_scope(text):
+    assert enrich(_artifact(text)).penalties == ()
+
+
+def test_penalty_requires_exact_evidence_across_its_choices():
+    text = "The person shall be punished with imprisonment for one year, or with fine, or with both."
+    base = _artifact(text)
+    node = base.nodes[0]
+    one = Anchor(
+        source_id="selection", start=text.index("shall"), end=text.index(" with")
+    )
+    rest = Anchor(
+        source_id="selection", start=text.index("imprisonment"), end=len(text)
+    )
+    split = base.model_copy(
+        update={"nodes": (node.model_copy(update={"anchors": (one, rest)}),)}
+    )
+    result = enrich(split)
+    (penalty,) = result.penalties
+    assert penalty.choice == "one_or_both"
+    forged = penalty.model_copy(update={"choice": "both_required"})
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        validate_artifact(result.model_copy(update={"penalties": (forged,)}))
+    absent = rest.model_copy(update={"end": text.index(", or with both")})
+    omitted = base.model_copy(
+        update={"nodes": (node.model_copy(update={"anchors": (one, absent)}),)}
+    )
+    assert enrich(omitted).penalties == ()

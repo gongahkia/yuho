@@ -227,6 +227,56 @@ def test_missing_qualifier_is_detected_even_with_broad_statement_anchor():
         _replay(text, _payload(text, [node]))
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The café must treat the application as if it were complete.",
+        "The registrar may copy or otherwise reproduce the record.",
+    ],
+)
+def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
+    node = _proposed_node("act", "effect", text, value="require")
+    assert _replay(text, _payload(text, [node])).artifact.status == "interpreted"
+
+
+@pytest.mark.parametrize(
+    ("text", "excerpt", "cue"),
+    [
+        (
+            "The café must treat the application as if it were complete.",
+            "The café must treat the application",
+            "if",
+        ),
+        (
+            "The café must treat the application as if it were complete unless it is withdrawn.",
+            None,
+            "unless",
+        ),
+        (
+            "The applicant must sign the record. Otherwise, the registrar must refuse it.",
+            None,
+            "otherwise",
+        ),
+        (
+            "The applicant must sign the record, or otherwise, the registrar must refuse it.",
+            None,
+            "otherwise",
+        ),
+        (
+            "If the form is invalid, the registrar may treat it as if it were unsigned.",
+            None,
+            "if",
+        ),
+    ],
+)
+def test_embedded_cue_handling_still_requires_evidence_for_legal_scope(
+    text, excerpt, cue
+):
+    node = _proposed_node("act", "effect", excerpt or text, value="require")
+    with pytest.raises(CompilerError, match=rf"UNACCOUNTED_QUALIFIER.*'{cue}'"):
+        _replay(text, _payload(text, [node]))
+
+
 def test_invalid_endpoint_and_duplicate_singleton_roles():
     text = "If a licence expires, the holder must return it."
     source = _source(text)

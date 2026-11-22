@@ -42,3 +42,40 @@ JSON input is capped at 1 MiB and 16 structural levels. Artifacts contain at mos
 The view and `yuho.source-map/v1` use `n_<node-id>` for vertices and `e_<owner-id>_<link-number>` for native Mermaid edges, ordered by containment traversal and link order. A map entry retains the originating AST ID and original evidence. An edge also has the precise kind, source and destination. Display escaping and label shortening do not change the byte ranges.
 
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
+
+## Opt-in semantic AST v2 annotations
+
+Run `yuho enrich input.json --output output.json` on a grounded artifact to add
+structured quantities and penalties offline. The v2 artifact has the same
+sources, status, roots and nodes as v1, plus `quantities` and `penalties` arrays.
+Both versions work with `validate`, `inspect` and `render`. The graph and its
+source map still reflect the underlying nodes and links. The enrichment is
+visible in the v2 JSON. Extraction and experiment scoring use the existing
+v1 contracts.
+
+A quantity names its owning node and the exact source span that supports it.
+It records a decimal value serialized as a string, a unit, an optional
+comparison, an optional unit qualifier and an optional explicit period.
+The scanner recognizes digits, grouped and decimal amounts, simple English
+number words through ninety-nine, durations, person counts and dollar
+amounts. It recognizes explicit comparisons in conventional prefix forms
+and forms such as `two or more persons`. It distinguishes `per week`,
+`in one week` and `in any continuous period of two weeks`. A month stays a
+month. Section numbers, dates, ranges and fractions remain in their source
+wording. A null comparison means the recognized wording contains no
+explicit comparator. Surrounding legal modality stays on the owning node.
+
+A penalty names its owning effect and provides the exact source span for the
+choice. Each sanction identifies `fine` or `imprisonment`, cites its own
+wording, and links to a recognized quantity by anchor when one is available.
+Life imprisonment carries `life: true`. `single` describes one stated
+sanction, `both_required` describes an explicit conjunction and
+`one_or_both` describes the explicit permission to select either sanction
+or both. A bare disjunction or a qualified alternative stays in the
+underlying effect without a structured penalty choice. `All` and `Any`
+continue to group tests. A condition requiring both of two tests uses
+`All` with two members.
+
+The validator recomputes both annotation arrays from existing clause evidence.
+Changing a value, bound, scope, sanction choice or source span fails validation
+when it disagrees with that evidence. Each array is limited to 2,048 records.

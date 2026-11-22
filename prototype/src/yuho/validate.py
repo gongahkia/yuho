@@ -6,6 +6,7 @@ from hashlib import sha256
 from pydantic import ValidationError
 
 from .ast import (
+    ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
     STATEMENTS,
     TESTS,
@@ -13,6 +14,7 @@ from .ast import (
     Any,
     Artifact,
     Definition,
+    EnrichedArtifact,
     ExceptionModifier,
     Issue,
     Node,
@@ -23,6 +25,7 @@ from .ast import (
     cross_links,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .enrich import infer_penalties, infer_quantities
 from .source import MAX_SOURCE_BYTES, Anchor, recover_span
 
 MAX_ARTIFACT_BYTES = 1024 * 1024
@@ -51,7 +54,7 @@ _TARGET_TYPES = {
 
 @dataclass(frozen=True, slots=True)
 class ValidatedArtifact:
-    artifact: Artifact
+    artifact: Artifact | EnrichedArtifact
 
 
 class _DuplicateKey(ValueError):
@@ -97,19 +100,25 @@ def decode_document_json(data: bytes) -> object:
 
 def load_artifact(data: bytes) -> ValidatedArtifact:
     fields = decode_document_json(data)
+    version = (
+        fields.get("schema_version") if isinstance(fields, dict) else SCHEMA_VERSION
+    )
     if (
         isinstance(fields, dict)
         and "schema_version" in fields
-        and fields["schema_version"] != SCHEMA_VERSION
+        and version not in (SCHEMA_VERSION, ENRICHED_SCHEMA_VERSION)
     ):
         raise CompilerError(
             Diagnostic(
-                "SCHEMA_VERSION", f"Expected {SCHEMA_VERSION}.", ("schema_version",)
+                "SCHEMA_VERSION",
+                f"Expected {SCHEMA_VERSION} or {ENRICHED_SCHEMA_VERSION}.",
+                ("schema_version",),
             )
         )
     # JSON mode strictly checks scalars while accepting JSON arrays for immutable tuples.
     try:
-        artifact = Artifact.model_validate_json(data)
+        model = EnrichedArtifact if version == ENRICHED_SCHEMA_VERSION else Artifact
+        artifact = model.model_validate_json(data)
     except ValidationError as error:
         raise CompilerError(
             *(
@@ -135,7 +144,7 @@ def _check_json_depth(fields: object) -> None:
             pending.extend((child, depth + 1) for child in children)
 
 
-def validate_artifact(artifact: Artifact) -> ValidatedArtifact:
+def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifact:
     if (
         len(artifact.sources) > MAX_SOURCES
         or len(artifact.nodes) > MAX_NODES
@@ -396,4 +405,23 @@ def validate_artifact(artifact: Artifact) -> ValidatedArtifact:
 
     if diagnostics:
         raise CompilerError(*diagnostics)
+    if isinstance(artifact, EnrichedArtifact):
+        if artifact.quantities != infer_quantities(artifact.nodes, sources):
+            raise CompilerError(
+                Diagnostic(
+                    "QUANTITY_EVIDENCE",
+                    "Quantity annotations must match the exact recognized source spans.",
+                    ("quantities",),
+                )
+            )
+        if artifact.penalties != infer_penalties(
+            artifact.nodes, sources, artifact.quantities
+        ):
+            raise CompilerError(
+                Diagnostic(
+                    "PENALTY_EVIDENCE",
+                    "Penalty annotations must match the exact recognized source spans.",
+                    ("penalties",),
+                )
+            )
     return ValidatedArtifact(artifact)

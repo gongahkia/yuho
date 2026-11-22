@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import experiment
 from .diagnostics import CompilerError, Diagnostic
+from .enrich import enrich
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
 from .mermaid import to_mermaid
@@ -90,11 +91,13 @@ def main(argv: list[str] | None = None) -> int:
         ("validate", "check an artifact"),
         ("inspect", "show interpreted nodes, links and source evidence"),
         ("render", "create a Mermaid diagram and its source map"),
+        ("enrich", "add structured annotations to a grounded AST"),
     ):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("artifact", type=Path)
-        if name == "render":
+        if name in {"render", "enrich"}:
             command.add_argument("--output", required=True, type=Path)
+        if name == "render":
             command.add_argument(
                 "--source-map", type=Path, help="defaults to OUTPUT.map.json"
             )
@@ -116,6 +119,24 @@ def main(argv: list[str] | None = None) -> int:
                         "schema_version": artifact.schema_version,
                         "status": artifact.status,
                         "diagnostics": [],
+                    }
+                )
+            )
+            return 0
+
+        if args.command == "enrich":
+            enriched = enrich(artifact)
+            payload = (enriched.model_dump_json() + "\n").encode("utf-8")
+            if len(payload) > MAX_ARTIFACT_BYTES:
+                raise CompilerError(
+                    Diagnostic("RESOURCE_LIMIT", "Artifact exceeds 1 MiB.")
+                )
+            _publish(((args.output, payload),))
+            sys.stdout.write(
+                _json(
+                    {
+                        "output": str(args.output),
+                        "schema_version": enriched.schema_version,
                     }
                 )
             )

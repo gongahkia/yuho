@@ -28,6 +28,7 @@ from .experiment_inputs import (
 from .experiment_score_v2 import SCORING_VERSION, compare
 from .extract import (
     COMPACT_PROPOSAL_VERSION,
+    GROUNDING_VERSION,
     MAX_PROPOSAL_BYTES,
     PROMPT_VERSION,
     PROPOSAL_VERSION,
@@ -283,6 +284,7 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
     manifest_artifact = publish(output, output / "manifest.json", raw_manifest)
     provenance = {
         "prompt_version": PROMPT_VERSION,
+        "grounding_version": GROUNDING_VERSION,
         "proposal_version": COMPACT_PROPOSAL_VERSION if is_openai else PROPOSAL_VERSION,
         "scoring_version": SCORING_VERSION,
         "rules_version": "yuho.rules-baseline/v1",

@@ -150,6 +150,8 @@ Live runs request the compact `yuho.extraction-proposal/v2` schema and
 archive it alongside the prompt. Its shared evidence table reduces repeated
 quotations. The replay loader accepts prior expanded proposals and the
 current compact form. Both go through the same source grounding and scoring.
+New reports record the grounding version alongside the prompt and scoring
+versions.
 
 Live mode requires `--live` and `YUHO_ENABLE_LIVE=1`, documented source
 approval, an approved model and a fresh output directory. A private marker
