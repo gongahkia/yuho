@@ -12,6 +12,7 @@ REVIEW_SOURCE_ID = "review"
 COMPARISON_KEYWORDS = frozenset(
     {"MORE THAN", "NO MORE THAN", "LESS THAN", "AT LEAST", "EXACTLY"}
 )
+GROUP_KEYWORDS = frozenset({"ANY", "ALL", "BOTH"})
 _KEYWORDS = COMPARISON_KEYWORDS | frozenset(
     {
         "IF",
@@ -75,7 +76,7 @@ def _error(code: str, message: str, source: Source, line: int) -> CompilerError:
     )
 
 
-def _lines(raw: bytes, source: Source) -> list[_Line]:
+def _lines(raw: bytes, source: Source, keywords: frozenset[str]) -> list[_Line]:
     lines = []
     offset = 0
     for number, original in enumerate(raw.splitlines(keepends=True), start=1):
@@ -102,7 +103,7 @@ def _lines(raw: bytes, source: Source) -> list[_Line]:
                 number,
                 depth,
                 text,
-                spelling if spelling in _KEYWORDS else None,
+                spelling if spelling in keywords else None,
                 Anchor(
                     source_id=source.id,
                     start=start + len(indentation),
@@ -196,9 +197,10 @@ class _Parser:
         return tuple(nodes)
 
 
-def parse_review(data: bytes) -> ReviewSyntax:
+def parse_review(data: bytes, *, explicit_groups: bool = True) -> ReviewSyntax:
     source = ingest_source(REVIEW_SOURCE_ID, data)
-    lines = _lines(data, source)
+    keywords = _KEYWORDS | GROUP_KEYWORDS if explicit_groups else _KEYWORDS
+    lines = _lines(data, source, keywords)
     if not lines:
         raise _error("REVIEW_EMPTY", "Expected review notation.", source, 1)
     return ReviewSyntax(source=source, roots=_Parser(source, lines).block(0))

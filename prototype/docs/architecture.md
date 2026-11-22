@@ -79,29 +79,45 @@ Test blocks lower to atoms, `all`, `any`, and `not`. Group mixed connectives wit
 
 This pass supports `IF`, `REQUIRE`, `PERMIT`, `PROHIBIT`, and `STATE` statements. Other statement forms report `REVIEW_LOWERING`. Run `pytest -q tests/test_review_compiler.py` with the private fixture manifest to check the semantic tree shapes of the four reviewed drafts.
 
+### Group tests with ANY, ALL and BOTH
+
+Put each member at the same indentation inside the group. `ANY` and `ALL` each accept two or more tests. `ANY` holds when at least one member holds. `ALL` requires every member. `BOTH` requires exactly two tests and both must hold. You can nest a group as one member of another group. The semantic AST records these as `any` or `all` nodes with separate member links and the written keyword as evidence.
+
+```text
+IF
+  ALL
+    An application is filed
+    ANY
+      The licence is current
+      BOTH
+        A renewal was filed
+        The authority granted an extension
+THEN
+  PERMIT
+    Entry
+```
+
 ### Write quantities and penalties
 
 Indent a bare number under its clause to declare it as a quantity. Numbers with units and explicitly compared numbers also lower to quantities. Use `per day` or `in any continuous period of 2 weeks` on the amount line to record the applicable time window.
 
-Write a sanction in the consequence it belongs to. Indent bounds under that sanction. Within a sanction, `AND` joins multiple bounds. Between two sanctions, `AND` requires both. To allow either sanction or both, write the two alternatives and an explicit `OR` branch containing `Both sanctions`.
+Write a sanction in the consequence it belongs to. Indent bounds under that sanction. Within a sanction, `AND` joins multiple bounds. Put one fine and one imprisonment sanction directly under `ANY` to allow either or both. Use `ALL` or `BOTH` to require both sanctions. The existing `AND` form and the `OR` form with a `Both sanctions` branch are also supported.
 
 ```text
 IF
   The person is convicted
 THEN
   REQUIRE
-    Imprisonment for a term
-      AT LEAST
-        3 months
-      AND
-        NO MORE THAN
-          6 months
-    OR
+    ANY
+      Imprisonment for a term
+        AT LEAST
+          3 months
+        AND
+          NO MORE THAN
+            6 months
       A fine
         NO MORE THAN
           $5,000
-    OR
-      Both sanctions
 ```
 
 ### Qualify a statement

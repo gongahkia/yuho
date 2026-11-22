@@ -27,9 +27,11 @@ from .ast import (
 from .diagnostics import CompilerError, Diagnostic
 from .review_parser import (
     COMPARISON_KEYWORDS,
+    GROUP_KEYWORDS,
     REVIEW_SOURCE_ID,
     ReviewConditional,
     ReviewLine,
+    ReviewNode,
     parse_review,
 )
 from .source import Anchor
@@ -193,10 +195,10 @@ def _period(
 
 
 def _review_cue(effect: Effect, source_id: str, raw: bytes) -> Anchor | None:
-    if source_id != REVIEW_SOURCE_ID or len(effect.anchors) != 2:
+    if source_id != REVIEW_SOURCE_ID or len(effect.anchors) not in (2, 3):
         return None
-    cue, body = effect.anchors
-    if cue.source_id == body.source_id == source_id and (
+    cue = effect.anchors[0]
+    if all(anchor.source_id == source_id for anchor in effect.anchors) and (
         raw[cue.start:cue.end].rstrip(b" ") == effect.mode.upper().encode()
     ):
         return cue
@@ -412,24 +414,74 @@ def _review_sanction(
     )
 
 
+def _review_choice_body(line: ReviewLine) -> tuple[ReviewNode, ...]:
+    if len(line.children) == 1:
+        (first,) = line.children
+        if (
+            isinstance(first, ReviewLine)
+            and first.children
+            and _REVIEW_PENALTY_LEAD.fullmatch(first.text.strip())
+        ):
+            return first.children
+    return line.children
+
+
+def review_penalty_group(line: ReviewLine) -> ReviewLine | None:
+    body = _review_choice_body(line)
+    if len(body) == 1:
+        (group,) = body
+        if isinstance(group, ReviewLine) and group.keyword in GROUP_KEYWORDS:
+            return group
+    return None
+
+
+def _review_group_penalty(
+    effect: Effect,
+    line: ReviewLine,
+    group: ReviewLine,
+    start: int,
+    raw: bytes,
+    quantities: tuple[Quantity, ...],
+) -> Penalty | None:
+    if len(group.children) != 2:
+        return None
+    sanctions = []
+    for child in group.children:
+        if not isinstance(child, ReviewLine):
+            return None
+        sanction = _review_sanction(child, effect.id, raw, quantities)
+        if sanction is None:
+            return None
+        sanctions.append(sanction)
+    first, second = sanctions
+    if first.kind == second.kind:
+        return None
+    span = Anchor(source_id=line.anchor.source_id, start=start, end=second.anchor.end)
+    if effect.anchors != (line.anchor, span, group.anchor):
+        return None
+    return Penalty(
+        owner=effect.id,
+        anchor=span,
+        choice="one_or_both" if group.keyword == "ANY" else "both_required",
+        sanctions=(first, second),
+    )
+
+
 def _review_penalty(
     effect: Effect,
     line: ReviewLine,
     raw: bytes,
     quantities: tuple[Quantity, ...],
 ) -> Penalty | None:
-    first, *joins = line.children
+    head = line.children[0]
+    if not isinstance(head, ReviewLine):
+        return None
+    start = head.anchor.start
+    if group := review_penalty_group(line):
+        return _review_group_penalty(effect, line, group, start, raw, quantities)
+    first, *joins = _review_choice_body(line)
     if not isinstance(first, ReviewLine):
         return None
-    start = first.anchor.start
-    if (
-        not joins
-        and first.children
-        and _REVIEW_PENALTY_LEAD.fullmatch(first.text.strip())
-    ):
-        first, *joins = first.children
-        if not isinstance(first, ReviewLine):
-            return None
     sanction = _review_sanction(first, effect.id, raw, quantities)
     if sanction is None:
         return None
@@ -482,16 +534,18 @@ def _review_penalties(
     raw: bytes,
     quantities: tuple[Quantity, ...],
 ) -> dict[str, Penalty | None]:
-    # Authored effects pin the keyword and body separately. Earlier effects
-    # with one source span still use the prose recognizer.
+    # A separately cited group cue distinguishes explicit groups from older
+    # artifacts where those words appeared as ordinary prose.
     owners: dict[Anchor, list[Effect]] = {}
+    explicit_groups = False
     for effect in effects:
         if cue := _review_cue(effect, source_id, raw):
             owners.setdefault(cue, []).append(effect)
+            explicit_groups |= len(effect.anchors) == 3
     if not owners:
         return {}
     try:
-        syntax = parse_review(raw)
+        syntax = parse_review(raw, explicit_groups=explicit_groups)
     except CompilerError:
         return {}
     if syntax.source.id != source_id:
@@ -511,7 +565,11 @@ def _review_penalties(
                 body = effect.anchors[1]
                 # A prose match must not turn one branch of an authored
                 # conjunction or alternative into a standalone penalty.
-                if penalty is not None or _REVIEW_JOIN.search(raw[body.start:body.end]):
+                if (
+                    len(effect.anchors) == 3
+                    or penalty is not None
+                    or _REVIEW_JOIN.search(raw[body.start:body.end])
+                ):
                     penalties[effect.id] = penalty
             pending.extend(reversed(node.children))
     return penalties

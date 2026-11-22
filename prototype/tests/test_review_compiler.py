@@ -2,6 +2,7 @@ import json
 import os
 from hashlib import sha256
 from pathlib import Path
+from textwrap import dedent, indent
 
 import pytest
 from yuho.ast import All, Any, Conditional, Effect, ExceptionModifier, Not, Qualified
@@ -144,6 +145,56 @@ def test_review_compiles_indented_number_literals():
     ]
 
 
+def test_explicit_groups_keep_nested_tests_and_their_evidence():
+    raw = (
+        "IF\r\n  An application is filed\r\n"
+        "THEN\r\n  IF\r\n    ALL\r\n      The café is open\r\n"
+        "      ANY\r\n        A licence is current\r\n        BOTH\r\n"
+        "          A renewal was filed\r\n          NOT\r\n            It was rejected\r\n"
+        "      The fee is\r\n        BOTH\r\n          AT LEAST\r\n            $10\r\n"
+        "          NO MORE THAN\r\n            $20\r\n"
+        "  THEN\r\n    PERMIT\r\n      Entry\r\n"
+        "  ELSE\r\n    PROHIBIT\r\n      Entry\r\n"
+    ).encode()
+    artifact = compile_review(parse_review(raw)).artifact
+    assert _shapes(artifact) == (
+        (
+            "if",
+            "atom",
+            (
+                "if",
+                (
+                    "all",
+                    "atom",
+                    ("any", "atom", ("all", "atom", ("not", "atom"))),
+                    ("all", "atom", "atom"),
+                ),
+                "permit",
+                "prohibit",
+            ),
+        ),
+    )
+    nodes = {node.id: node for node in artifact.nodes}
+    outer = nodes[artifact.roots[0]]
+    inner = nodes[outer.then.to]
+    tests = nodes[inner.condition.to]
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    assert source.recover_text(tests.anchors[0]) == "ALL"
+    alternative = nodes[tests.members[1].to]
+    assert source.recover_text(alternative.anchors[0]) == "ANY"
+    both = nodes[alternative.members[1].to]
+    assert source.recover_text(both.anchors[0]) == "BOTH"
+    assert source.recover_bytes(both.members[1].anchors[0]) == (
+        b"NOT\r\n            It was rejected"
+    )
+    fee = nodes[tests.members[2].to]
+    assert source.recover_text(fee.anchors[0]) == "BOTH"
+    assert [q.owner for q in artifact.quantities] == [member.to for member in fee.members]
+    assert [q.comparison for q in artifact.quantities] == ["ge", "le"]
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
 def _penalties(artifact):
     penalties = []
     for penalty in artifact.penalties:
@@ -202,6 +253,48 @@ def test_review_penalty_choice_and_effect_ownership():
     missing = artifact.model_copy(update={"penalties": ()})
     with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
         load_artifact(missing.model_dump_json().encode())
+
+
+@pytest.mark.parametrize(
+    ("keyword", "choice"),
+    [(b"ANY", "one_or_both"), (b"ALL", "both_required"), (b"BOTH", "both_required")],
+)
+def test_explicit_penalty_groups_bind_to_the_conviction_effect(keyword, choice):
+    raw = (
+        b"IF\n  An offence occurred\nTHEN\n  IF\n    The person was convicted\n"
+        b"  THEN\n    STATE\n      The person is liable to\n        "
+        + keyword
+        + b"\n          A fine\n            NO MORE THAN\n              $200\n"
+        b"          Imprisonment for two months\n"
+        b"  ELSE\n    STATE\n      The charge is dismissed\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    assert _penalties(artifact) == (
+        (
+            choice,
+            (
+                ("fine", False, (("200", "dollar", "le"),)),
+                ("imprisonment", False, (("2", "month", None),)),
+            ),
+        ),
+    )
+    nodes = {node.id: node for node in artifact.nodes}
+    conviction = nodes[nodes[artifact.roots[0]].then.to]
+    (penalty,) = artifact.penalties
+    assert penalty.owner == conviction.then.to
+    assert artifact.sources[0].recover_bytes(nodes[penalty.owner].anchors[-1]) == keyword
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        load_artifact(
+            artifact.model_copy(update={"penalties": ()}).model_dump_json().encode()
+        )
+
+
+def test_legacy_bare_both_penalty_still_validates():
+    raw = b"REQUIRE\n  A fine\n  OR\n    Imprisonment\n  OR\n    BOTH\n"
+    artifact = compile_review(parse_review(raw, explicit_groups=False)).artifact
+    (penalty,) = artifact.penalties
+    assert penalty.choice == "one_or_both"
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
 
 
 @pytest.mark.parametrize(
@@ -312,6 +405,34 @@ def test_rule_qualifier_covers_each_and_consequence():
     ("raw", "message"),
     [
         (
+            b"IF\n  ANY\n    Filed\nTHEN\n  STATE\n    Recorded\n",
+            "ANY needs at least two tests",
+        ),
+        (
+            b"IF\n  ALL\n    Filed\nTHEN\n  STATE\n    Recorded\n",
+            "ALL needs at least two tests",
+        ),
+        (
+            b"IF\n  BOTH\n    Filed\n    Signed\n    Paid\nTHEN\n  STATE\n    Recorded\n",
+            "BOTH needs exactly two tests",
+        ),
+        (
+            b"IF\n  ANY\n    Filed\n    Timely\n  Reviewed\nTHEN\n  STATE\n    Recorded\n",
+            "Use a connective after the test group",
+        ),
+        (
+            b"REQUIRE\n  BOTH\n    A fine\n    A fine of $200\n",
+            "one fine and one imprisonment",
+        ),
+        (
+            b"REQUIRE\n  ANY\n    A fine\n",
+            "one fine and one imprisonment",
+        ),
+        (
+            b"REQUIRE\n  BOTH\n    A report\n    The person shall be punished with jail.\n",
+            "one fine and one imprisonment",
+        ),
+        (
             b"UNLESS\n  The clerk objects\nSTATE\n  Recorded\n",
             "preceding statement at this indentation",
         ),
@@ -377,6 +498,44 @@ def test_compile_command_writes_structured_ast(tmp_path, capsys):
     assert (
         json.loads(capsys.readouterr().err)["diagnostics"][0]["code"] == "OUTPUT_EXISTS"
     )
+
+
+def _penalty_group_variant(text, artifact):
+    (penalty,) = artifact.penalties
+    first, second = penalty.sanctions
+    start = text.rfind(b"\n", 0, first.anchor.start) + 1
+    margin = text[start : first.anchor.start].decode("ascii")
+    members = []
+    for sanction in (first, second):
+        left = text.rfind(b"\n", 0, sanction.anchor.start) + 1
+        members.append(
+            indent(dedent(text[left : sanction.anchor.end].decode()), margin + "  ")
+        )
+    group = (margin + "ANY\n" + "\n".join(members)).encode()
+    return text[:start] + group + text[penalty.anchor.end :]
+
+
+def _nested_group_variant(text):
+    (rule,) = parse_review(text).roots
+    (negation,) = rule.condition.children
+    (joint,) = negation.children
+    *left, conjunction = joint.children
+    (alternatives,) = conjunction.children
+    first, disjunction = alternatives.children
+    (negated_alternative,) = disjunction.children
+    (test,) = negated_alternative.children
+    start = text.rfind(b"\n", 0, joint.anchor.start) + 1
+    margin = text[start : joint.anchor.start].decode("ascii")
+    lines = (
+        "BOTH",
+        "  " + " ".join(part.text for part in left),
+        "  ANY",
+        "    " + first.text,
+        "    " + negated_alternative.text,
+        "      " + test.text,
+    )
+    group = "".join(margin + line + "\n" for line in lines).encode()
+    return text[:start] + group + text[rule.then.anchor.start :]
 
 
 def test_lower_frozen_review_fixtures():
@@ -456,3 +615,16 @@ def test_lower_frozen_review_fixtures():
         if case == "pdpa_s18":
             assert artifact.quantities == ()
         assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+        if case == "pdpa_s18":
+            variant = _nested_group_variant(text)
+        elif case in {"pc_s138", "eta_s29"}:
+            variant = _penalty_group_variant(text, artifact)
+        else:
+            continue
+        explicit = compile_review(parse_review(variant)).artifact
+        assert _shapes(explicit) == expected[case]
+        assert _penalties(explicit) == expected_penalties[case]
+        assert [
+            (q.owner, q.value, q.comparison, q.unit) for q in explicit.quantities
+        ] == [(q.owner, q.value, q.comparison, q.unit) for q in artifact.quantities]
+        assert load_artifact(explicit.model_dump_json().encode()).artifact == explicit

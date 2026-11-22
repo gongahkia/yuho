@@ -79,8 +79,9 @@ sanction, `both_required` describes an explicit conjunction and
 `one_or_both` describes the explicit permission to select either sanction
 or both. A bare disjunction or a qualified alternative stays in the
 underlying effect without a structured penalty choice. `All` and `Any`
-continue to group tests. A condition requiring both of two tests uses
-`All` with two members.
+group tests. An authored `BOTH` condition uses `All` with exactly two members.
+An authored penalty group keeps the keyword on the owning effect's evidence
+and emits `one_or_both` for `ANY` or `both_required` for `ALL` and `BOTH`.
 
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation

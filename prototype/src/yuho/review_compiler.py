@@ -18,9 +18,10 @@ from .ast import (
     SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
-from .enrich import enrich
+from .enrich import enrich, review_penalty_group
 from .review_parser import (
     COMPARISON_KEYWORDS,
+    GROUP_KEYWORDS,
     ReviewConditional,
     ReviewLine,
     ReviewNode,
@@ -80,7 +81,11 @@ def _test_operator(node: ReviewNode) -> str | None:
 
 
 def _phrase_span(
-    body: tuple[ReviewNode, ...], anchor: Anchor, *, allow_operators: bool = True
+    body: tuple[ReviewNode, ...],
+    anchor: Anchor,
+    *,
+    allow_operators: bool = True,
+    penalty_group: ReviewLine | None = None,
 ) -> Anchor:
     """Keep the written wording, including options and bounds, in one span."""
     pending = list(reversed(body))
@@ -89,7 +94,9 @@ def _phrase_span(
     while pending:
         item = pending.pop()
         if not isinstance(item, ReviewLine) or (
-            item.keyword is not None and item.keyword not in operators
+            item.keyword is not None
+            and item.keyword not in operators
+            and item is not penalty_group
         ):
             message = (
                 "Expected prose, a connective, or a comparison here."
@@ -124,6 +131,7 @@ def _statement_groups(
 class _Lowerer:
     def __init__(self) -> None:
         self.nodes: list[Node] = []
+        self.penalty_groups: dict[str, ReviewLine] = {}
 
     def _id(self) -> str:
         if len(self.nodes) == MAX_NODES:
@@ -167,28 +175,65 @@ class _Lowerer:
             right = self.test(item.children, context)
             anchors.append(item.anchor)
             members.append(Link(to=right.to, anchors=(item.anchor, *right.anchors)))
+        return self.logical_test(connective, tuple(anchors), tuple(members))
+
+    def logical_test(
+        self,
+        connective: str,
+        anchors: tuple[Anchor, ...],
+        members: tuple[Link, ...],
+    ) -> Link:
         if connective == "AND":
             return self._add(
                 All(
                     id=self._id(),
                     kind="all",
-                    anchors=tuple(anchors),
-                    members=tuple(members),
+                    anchors=anchors,
+                    members=members,
                 )
             )
         return self._add(
             Any(
                 id=self._id(),
                 kind="any",
-                anchors=tuple(anchors),
-                members=tuple(members),
+                anchors=anchors,
+                members=members,
             )
         )
+
+    def explicit_test_group(
+        self, group: ReviewLine, context: tuple[Anchor, ...]
+    ) -> Link:
+        if group.keyword == "BOTH" and len(group.children) != 2:
+            raise _error(group, "BOTH needs exactly two tests.")
+        if len(group.children) < 2:
+            raise _error(group, f"{group.keyword} needs at least two tests.")
+        members = []
+        for child in group.children:
+            if (
+                context
+                and isinstance(child, ReviewLine)
+                and child.keyword in COMPARISON_KEYWORDS
+            ):
+                evidence = _phrase_span(child.children, child.anchor)
+                member = self._add(
+                    Atom(id=self._id(), kind="atom", anchors=(*context, evidence))
+                )
+            else:
+                member = self.test((child,), context)
+                evidence = _test_span((child,))
+            members.append(Link(to=member.to, anchors=(evidence,)))
+        connective = "OR" if group.keyword == "ANY" else "AND"
+        return self.logical_test(connective, (group.anchor,), tuple(members))
 
     def predicate(
         self, body: tuple[ReviewNode, ...], context: tuple[Anchor, ...]
     ) -> Link:
         first = body[0]
+        if isinstance(first, ReviewLine) and first.keyword in GROUP_KEYWORDS:
+            if len(body) != 1:
+                raise _error(body[1], "Use a connective after the test group.")
+            return self.explicit_test_group(first, context)
         if isinstance(first, ReviewLine) and first.keyword == "NOT":
             if len(body) != 1:
                 raise _error(body[1], "Use a connective after the NOT test.")
@@ -315,13 +360,21 @@ class _Lowerer:
                 raise _error(node, "Expected IF, REQUIRE, PERMIT, PROHIBIT, or STATE.")
             if not node.children:
                 raise _error(node, "Expected wording for the effect.")
-            evidence = _phrase_span(node.children, _anchor(node.children[0]))
+            group = review_penalty_group(node)
+            evidence = _phrase_span(
+                node.children, _anchor(node.children[0]), penalty_group=group
+            )
+            anchors = (node.anchor, evidence)
+            if group:
+                anchors += (group.anchor,)
             effect = Effect(
                 id=self._id(),
                 kind="effect",
-                anchors=(node.anchor, evidence),
+                anchors=anchors,
                 mode=_MODES[node.keyword],
             )
+            if group:
+                self.penalty_groups[effect.id] = group
             return (self._add(effect),)
 
         consequences = self.branches(node.then)
@@ -366,4 +419,11 @@ def compile_review(syntax: ReviewSyntax) -> ValidatedArtifact:
         roots=roots,
         nodes=tuple(lowerer.nodes),
     )
-    return validate_artifact(enrich(artifact))
+    enriched = enrich(artifact)
+    penalty_owners = {penalty.owner for penalty in enriched.penalties}
+    for owner, group in lowerer.penalty_groups.items():
+        if owner not in penalty_owners:
+            raise _error(
+                group, "A penalty group needs one fine and one imprisonment sanction."
+            )
+    return validate_artifact(enriched)
