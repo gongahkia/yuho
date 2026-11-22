@@ -55,6 +55,20 @@ class ReviewConditional(Record):
 ReviewNode = Annotated[ReviewLine | ReviewConditional, Field(discriminator="kind")]
 
 
+def is_source_reference(node: ReviewNode) -> bool:
+    return isinstance(node, ReviewLine) and node.text.strip() == "Source reference"
+
+
+def split_source_references(
+    body: tuple[ReviewNode, ...],
+) -> tuple[tuple[ReviewNode, ...], tuple[ReviewNode, ...]]:
+    start = next(
+        (index for index, node in enumerate(body) if is_source_reference(node)),
+        len(body),
+    )
+    return body[:start], body[start:]
+
+
 class ReviewSyntax(Record):
     schema_version: Literal["yuho.review-syntax/v1"] = "yuho.review-syntax/v1"
     source: Source

@@ -1,5 +1,9 @@
 """Lower authored review notation to the grounded semantic AST."""
 
+import re
+from dataclasses import dataclass
+from typing import Literal
+
 from .ast import (
     SCHEMA_VERSION,
     All,
@@ -7,6 +11,7 @@ from .ast import (
     Artifact,
     Atom,
     Conditional,
+    Definition,
     Effect,
     ExceptionModifier,
     Link,
@@ -26,6 +31,8 @@ from .review_parser import (
     ReviewLine,
     ReviewNode,
     ReviewSyntax,
+    is_source_reference,
+    split_source_references,
 )
 from .source import Anchor
 from .validate import MAX_NODES, ValidatedArtifact, validate_artifact
@@ -36,6 +43,11 @@ _MODES: dict[str, Mode] = {
     "PROHIBIT": "prohibit",
     "STATE": "state",
 }
+_DEFINITIONS: dict[str, Literal["means", "includes", "excludes"]] = {
+    "MEANS": "means",
+    "INCLUDES": "includes",
+    "EXCLUDES": "excludes",
+}
 _CONNECTIVES = frozenset({"AND", "OR"})
 _QUALIFIERS = frozenset({"UNLESS", "ONLY IF", "SUBJECT TO"})
 _PHRASE_OPERATORS = COMPARISON_KEYWORDS | _CONNECTIVES
@@ -45,13 +57,25 @@ _GROUPING = {
     "One of the following holds": "OR",
     "Any of the following": "OR",
 }
+_REFERENCE_TARGET = re.compile(r"Reference target [1-9][0-9]*")
 
 
-def _anchor(node: ReviewNode) -> Anchor:
+@dataclass(frozen=True, slots=True)
+class _Definition:
+    term: ReviewLine
+    clause: ReviewLine
+
+
+type _Statement = ReviewNode | _Definition
+
+
+def _anchor(node: _Statement) -> Anchor:
+    if isinstance(node, _Definition):
+        return node.term.anchor
     return node.condition.anchor if isinstance(node, ReviewConditional) else node.anchor
 
 
-def _error(node: ReviewNode, message: str) -> CompilerError:
+def _error(node: _Statement, message: str) -> CompilerError:
     anchor = _anchor(node)
     return CompilerError(
         Diagnostic(
@@ -93,6 +117,12 @@ def _phrase_span(
     operators = _PHRASE_OPERATORS if allow_operators else frozenset()
     while pending:
         item = pending.pop()
+        if is_source_reference(item):
+            raise _error(item, "Place the source reference directly under its clause.")
+        if not allow_operators and _reference_directive(item) is not None:
+            raise _error(
+                item, "Put one scope marker after the citation at the same indentation."
+            )
         if not isinstance(item, ReviewLine) or (
             item.keyword is not None
             and item.keyword not in operators
@@ -111,9 +141,20 @@ def _phrase_span(
 
 def _statement_groups(
     body: tuple[ReviewNode, ...],
-) -> list[tuple[ReviewNode, list[ReviewLine]]]:
-    groups: list[tuple[ReviewNode, list[ReviewLine]]] = []
+) -> list[tuple[_Statement, list[ReviewLine]]]:
+    groups: list[tuple[_Statement, list[ReviewLine]]] = []
     for node in body:
+        if isinstance(node, ReviewLine) and node.keyword in _DEFINITIONS:
+            term, qualifiers = groups[-1] if groups else (None, [])
+            if (
+                not isinstance(term, ReviewLine)
+                or term.keyword is not None
+                or term.children
+                or qualifiers
+            ):
+                raise _error(node, "Put the definition's term on the preceding line.")
+            groups[-1] = (_Definition(term, node), [])
+            continue
         if not isinstance(node, ReviewLine) or node.keyword not in _QUALIFIERS:
             groups.append((node, []))
             continue
@@ -128,10 +169,30 @@ def _statement_groups(
     return groups
 
 
+def _reference_target(node: ReviewLine) -> str | None:
+    match = _REFERENCE_TARGET.fullmatch(node.text.strip())
+    return match[0] if match else None
+
+
+def _reference_directive(node: ReviewNode) -> str | None:
+    if not isinstance(node, ReviewLine) or node.keyword is not None:
+        return None
+    text = node.text.strip()
+    if text in {"Outside this selection", "Unresolved in this selection"}:
+        return text
+    if text == "See Reference target" or text.startswith("See Reference target "):
+        if _REFERENCE_TARGET.fullmatch(text.removeprefix("See ")) is None:
+            raise _error(node, "Use See Reference target followed by its number.")
+        return text
+    return None
+
+
 class _Lowerer:
     def __init__(self) -> None:
         self.nodes: list[Node] = []
         self.penalty_groups: dict[str, ReviewLine] = {}
+        self.reference_targets: dict[str, tuple[Anchor, Link]] = {}
+        self.pending_references: list[tuple[int, Reference, ReviewNode, str]] = []
 
     def _id(self) -> str:
         if len(self.nodes) == MAX_NODES:
@@ -141,6 +202,70 @@ class _Lowerer:
     def _add(self, node: Node) -> Link:
         self.nodes.append(node)
         return Link(to=node.id, anchors=node.anchors)
+
+    def mark_target(self, label: str, head: ReviewLine, target: Link) -> Link:
+        previous = self.reference_targets.get(label)
+        if previous is None:
+            self.reference_targets[label] = (head.anchor, target)
+        elif previous[0] != head.anchor:
+            raise _error(head, f"Duplicate {label}.")
+        # A test can be lowered more than once for shared IF consequences.
+        return target
+
+    def reference(self, head: ReviewLine) -> Link:
+        if not head.children:
+            raise _error(head, "Expected an indented statutory citation.")
+        *body, last = head.children
+        directive = _reference_directive(last)
+        if directive is None:
+            body.append(last)
+        elif not body or not isinstance(last, ReviewLine) or last.children:
+            raise _error(last, "Put the scope marker on its own line after the citation.")
+        wording = _phrase_span(tuple(body), _anchor(body[0]), allow_operators=False)
+        reference = Reference(
+            id=self._id(),
+            kind="reference",
+            anchors=(wording,),
+            resolution=(
+                "outside_selection"
+                if directive == "Outside this selection"
+                else "unresolved"
+            ),
+        )
+        if directive is not None and directive.startswith("See "):
+            self.pending_references.append(
+                (len(self.nodes), reference, last, directive.removeprefix("See "))
+            )
+        link = self._add(reference)
+        evidence = (head.anchor, wording)
+        if directive:
+            evidence += (_anchor(last),)
+        return Link(to=link.to, anchors=evidence)
+
+    def clause(
+        self, body: tuple[ReviewNode, ...]
+    ) -> tuple[tuple[ReviewNode, ...], tuple[Link, ...]]:
+        wording, annotations = split_source_references(body)
+        references = []
+        for node in annotations:
+            if not isinstance(node, ReviewLine) or not is_source_reference(node):
+                raise _error(node, "Place source references at the end of their clause.")
+            references.append(self.reference(node))
+        return wording, tuple(references)
+
+    def resolve_references(self) -> None:
+        for index, reference, directive, label in self.pending_references:
+            entry = self.reference_targets.get(label)
+            if entry is None:
+                raise _error(directive, f"No local declaration for {label}.")
+            evidence, target = entry
+            anchors = tuple(sorted((evidence, _anchor(directive)), key=lambda a: a.start))
+            self.nodes[index] = reference.model_copy(
+                update={
+                    "resolution": "local",
+                    "target": Link(to=target.to, anchors=anchors),
+                }
+            )
 
     def test(
         self,
@@ -230,6 +355,10 @@ class _Lowerer:
         self, body: tuple[ReviewNode, ...], context: tuple[Anchor, ...]
     ) -> Link:
         first = body[0]
+        if isinstance(first, ReviewLine) and (label := _reference_target(first)):
+            if len(body) != 1 or not first.children:
+                raise _error(first, "A reference target needs one indented test.")
+            return self.mark_target(label, first, self.test(first.children, context))
         if isinstance(first, ReviewLine) and first.keyword in GROUP_KEYWORDS:
             if len(body) != 1:
                 raise _error(body[1], "Use a connective after the test group.")
@@ -244,6 +373,8 @@ class _Lowerer:
 
         prose = []
         for index, item in enumerate(body):
+            if is_source_reference(item):
+                raise _error(item, "Place the source reference under the test it cites.")
             if not isinstance(item, ReviewLine) or item.keyword is not None:
                 raise _error(item, "Expected prose or a NOT test.")
             if item.children and index != len(body) - 1:
@@ -251,15 +382,19 @@ class _Lowerer:
             prose.append(item)
         last = prose[-1]
         phrase = _span(prose[0].anchor, last.anchor)
-        nested = last.children
+        nested, references = self.clause(last.children)
         if nested:
             if len(prose) == 1 and last.text.strip() in _GROUPING:
+                if references:
+                    raise _error(last, "Attach the source reference to the test it cites.")
                 return self.test(nested, context, group=last)
             head = nested[0]
             if (
                 not isinstance(head, ReviewLine)
                 or head.keyword not in COMPARISON_KEYWORDS
             ):
+                if references:
+                    raise _error(last, "Attach the source reference to the test it cites.")
                 return self.test(nested, (*context, phrase))
             for item in nested[1:]:
                 if not isinstance(item, ReviewLine) or item.keyword not in _CONNECTIVES:
@@ -275,7 +410,14 @@ class _Lowerer:
                         item, "Place a separate test outside the comparison block."
                     )
             phrase = _phrase_span(nested, phrase)
-        return self._add(Atom(id=self._id(), kind="atom", anchors=(*context, phrase)))
+        return self._add(
+            Atom(
+                id=self._id(),
+                kind="atom",
+                anchors=(*context, phrase),
+                references=references,
+            )
+        )
 
     def branches(self, head: ReviewLine) -> tuple[Link, ...]:
         if not head.children:
@@ -294,25 +436,13 @@ class _Lowerer:
     def modifier(self, node: ReviewLine, target: Link) -> Link:
         cue = (node.anchor,)
         if node.keyword == "SUBJECT TO":
-            if not node.children:
-                raise _error(node, "Expected an indented reference.")
-            wording = _phrase_span(
-                node.children, _anchor(node.children[0]), allow_operators=False
-            )
-            reference = self._add(
-                Reference(
-                    id=self._id(),
-                    kind="reference",
-                    anchors=(wording,),
-                    resolution="unresolved",
-                )
-            )
+            reference = self.reference(node)
             return self._add(
                 SubjectTo(
                     id=self._id(),
                     kind="subject_to",
                     anchors=cue,
-                    reference=Link(to=reference.to, anchors=(*cue, wording)),
+                    reference=reference,
                 )
             )
         test = self.test(node.children)
@@ -332,7 +462,7 @@ class _Lowerer:
         )
 
     def statement(
-        self, node: ReviewNode, qualifiers: list[ReviewLine]
+        self, node: _Statement, qualifiers: list[ReviewLine]
     ) -> tuple[Link, ...]:
         targets = self.unqualified_statement(node)
         if not qualifiers:
@@ -354,16 +484,43 @@ class _Lowerer:
             )
         return tuple(qualified)
 
-    def unqualified_statement(self, node: ReviewNode) -> tuple[Link, ...]:
+    def unqualified_statement(self, node: _Statement) -> tuple[Link, ...]:
+        if isinstance(node, _Definition):
+            clause = node.clause
+            body, references = self.clause(clause.children)
+            if not body:
+                raise _error(clause, "Expected wording for the definition.")
+            meaning = _phrase_span(body, _anchor(body[0]))
+            return (
+                self._add(
+                    Definition(
+                        id=self._id(),
+                        kind="definition",
+                        anchors=(clause.anchor,),
+                        mode=_DEFINITIONS[clause.keyword],
+                        term=(node.term.anchor,),
+                        meaning=(meaning,),
+                        references=references,
+                    )
+                ),
+            )
         if isinstance(node, ReviewLine):
+            if label := _reference_target(node):
+                groups = _statement_groups(node.children)
+                if len(groups) != 1:
+                    raise _error(node, "A reference target needs one indented statement.")
+                (statement, qualifiers), = groups
+                targets = self.statement(statement, qualifiers)
+                if len(targets) != 1:
+                    raise _error(node, "Label an individual statement within the rule.")
+                return (self.mark_target(label, node, targets[0]),)
             if node.keyword is None or node.keyword not in _MODES:
-                raise _error(node, "Expected IF, REQUIRE, PERMIT, PROHIBIT, or STATE.")
-            if not node.children:
+                raise _error(node, "Expected a definition, effect, or IF rule.")
+            body, references = self.clause(node.children)
+            if not body:
                 raise _error(node, "Expected wording for the effect.")
             group = review_penalty_group(node)
-            evidence = _phrase_span(
-                node.children, _anchor(node.children[0]), penalty_group=group
-            )
+            evidence = _phrase_span(body, _anchor(body[0]), penalty_group=group)
             anchors = (node.anchor, evidence)
             if group:
                 anchors += (group.anchor,)
@@ -372,6 +529,7 @@ class _Lowerer:
                 kind="effect",
                 anchors=anchors,
                 mode=_MODES[node.keyword],
+                references=references,
             )
             if group:
                 self.penalty_groups[effect.id] = group
@@ -412,6 +570,7 @@ def compile_review(syntax: ReviewSyntax) -> ValidatedArtifact:
         for node, qualifiers in _statement_groups(syntax.roots)
         for rule in lowerer.statement(node, qualifiers)
     )
+    lowerer.resolve_references()
     artifact = Artifact(
         schema_version=SCHEMA_VERSION,
         sources=(syntax.source,),

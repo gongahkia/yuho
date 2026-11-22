@@ -5,7 +5,19 @@ from pathlib import Path
 from textwrap import dedent, indent
 
 import pytest
-from yuho.ast import All, Any, Conditional, Effect, ExceptionModifier, Not, Qualified
+from yuho.ast import (
+    All,
+    Any,
+    Atom,
+    Conditional,
+    Definition,
+    Effect,
+    ExceptionModifier,
+    Not,
+    Qualified,
+    Reference,
+    SubjectTo,
+)
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.review_compiler import compile_review
@@ -401,9 +413,154 @@ def test_rule_qualifier_covers_each_and_consequence():
     assert first_limit.condition.to != second_limit.condition.to
 
 
+@pytest.mark.parametrize("mode", ["MEANS", "INCLUDES", "EXCLUDES"])
+def test_definitions_preserve_the_term_meaning_and_citation(mode):
+    raw = (
+        f"“Café licence”\r\n{mode}\r\n  A temporary permit\r\n"
+        "  Source reference\r\n    Section 6 of the Permit Act\r\n"
+        "    Outside this selection\r\n"
+    ).encode()
+    artifact = compile_review(parse_review(raw)).artifact
+    assert artifact.sources[0].original_bytes() == raw
+    source = artifact.sources[0]
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    definition = nodes[root]
+    assert isinstance(definition, Definition)
+    assert definition.mode == mode.lower()
+    assert source.recover_text(definition.anchors[0]) == mode
+    assert source.recover_text(definition.term[0]) == "“Café licence”"
+    assert source.recover_text(definition.meaning[0]) == "A temporary permit"
+    (mention,) = definition.references
+    citation = nodes[mention.to]
+    assert isinstance(citation, Reference)
+    assert citation.resolution == "outside_selection" and citation.target is None
+    assert source.recover_text(citation.anchors[0]) == "Section 6 of the Permit Act"
+    assert source.recover_text(mention.anchors[-1]) == "Outside this selection"
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
+def test_reference_targets_preserve_qualifier_scope_and_allow_forward_and_back_links():
+    raw = (
+        b"Reference target 1\n  REQUIRE\n    Filing\n"
+        b"    Source reference\n      Subsection (2)\n      See Reference target 2\n"
+        b"  SUBJECT TO\n    Section 5 of the Permit Act\n    Outside this selection\n"
+        b"\nReference target 2\n  Temporary permit\n  INCLUDES\n    A renewed permit\n"
+        b"    Source reference\n      Subsection (1)\n      See Reference target 1\n"
+        b"\nSTATE\n  Permits can be transferred\n  Source reference\n    Section 9\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    source = artifact.sources[0]
+    nodes = {node.id: node for node in artifact.nodes}
+    qualified, definition, statement = (nodes[key] for key in artifact.roots)
+    assert isinstance(qualified, Qualified)
+    assert isinstance(definition, Definition)
+    effect = nodes[qualified.target.to]
+    qualifier = nodes[qualified.modifiers[0].to]
+    assert isinstance(qualifier, SubjectTo)
+    outside = nodes[qualifier.reference.to]
+    assert outside.resolution == "outside_selection" and outside.target is None
+    forward, back = (
+        nodes[owner.references[0].to] for owner in (effect, definition)
+    )
+    assert forward.resolution == back.resolution == "local"
+    assert forward.target.to == definition.id
+    assert back.target.to == qualified.id
+    assert [source.recover_text(anchor) for anchor in forward.target.anchors] == [
+        "See Reference target 2",
+        "Reference target 2",
+    ]
+    assert [source.recover_text(anchor) for anchor in back.target.anchors] == [
+        "Reference target 1",
+        "See Reference target 1",
+    ]
+    unresolved = nodes[statement.references[0].to]
+    assert unresolved.resolution == "unresolved" and unresolved.target is None
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
+def test_labelled_test_remains_linkable_when_its_guard_is_lowered_twice():
+    raw = (
+        b"IF\n  Reference target 1\n    The notice is complete\n"
+        b"      Source reference\n        Section 2\n        Outside this selection\n"
+        b"THEN\n  PERMIT\n    Filing\n"
+        b"    Source reference\n      The notice test\n      See Reference target 1\n"
+        b"  AND\n    STATE\n      Accepted\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second = (nodes[key] for key in artifact.roots)
+    assert first.condition.to != second.condition.to
+    permit = nodes[first.then.to]
+    mention = nodes[permit.references[0].to]
+    assert mention.resolution == "local" and mention.target.to == first.condition.to
+    for rule in (first, second):
+        test = nodes[rule.condition.to]
+        reference = nodes[test.references[0].to]
+        assert reference.resolution == "outside_selection"
+
+
+def test_subject_to_can_resolve_to_a_local_definition():
+    raw = (
+        b"IF\n  The notice is filed\nTHEN\n  PERMIT\n    Entry\n"
+        b"SUBJECT TO\n  Subsection (2)\n  See Reference target 1\n"
+        b"\nReference target 1\n  Permit\n  EXCLUDES\n    A temporary pass\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    scope, definition = (nodes[key] for key in artifact.roots)
+    assert isinstance(scope, Qualified) and isinstance(definition, Definition)
+    assert isinstance(nodes[scope.target.to], Conditional)
+    qualifier = nodes[scope.modifiers[0].to]
+    citation = nodes[qualifier.reference.to]
+    assert citation.resolution == "local" and citation.target.to == definition.id
+
+
+def test_reference_annotation_does_not_change_a_grouped_penalty():
+    raw = (
+        b"REQUIRE\n  ANY\n    A fine of $200\n    Imprisonment for two months\n"
+        b"  Source reference\n    Section 4\n    Outside this selection\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    (penalty,) = artifact.penalties
+    (root,) = artifact.roots
+    assert penalty.owner == root and penalty.choice == "one_or_both"
+    assert [sanction.kind for sanction in penalty.sanctions] == ["fine", "imprisonment"]
+    assert artifact.sources[0].recover_text(penalty.anchor).endswith("two months")
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
+        (
+            b"MEANS\n  A temporary permit\n",
+            "definition's term on the preceding line",
+        ),
+        (
+            b"REQUIRE\n  Filing\n  Source reference\n    Section 4\n"
+            b"    See Reference target 2\n",
+            "No local declaration for Reference target 2",
+        ),
+        (
+            b"Reference target 1\n  STATE\n    Filed\n"
+            b"Reference target 1\n  STATE\n    Recorded\n",
+            "Duplicate Reference target 1",
+        ),
+        (
+            b"Reference target 1\n  IF\n    Filed\n  THEN\n    STATE\n      Recorded\n"
+            b"    AND\n      STATE\n        Accepted\n",
+            "Label an individual statement",
+        ),
+        (
+            b"REQUIRE\n  Filing\n  Source reference\n    Section 4\n"
+            b"    Outside this selection\n    See Reference target 1\n",
+            "Put one scope marker after the citation",
+        ),
+        (
+            b"REQUIRE\n  Filing\nSUBJECT TO\n  Section 4\n    Outside this selection\n",
+            "at the same indentation",
+        ),
         (
             b"IF\n  ANY\n    Filed\nTHEN\n  STATE\n    Recorded\n",
             "ANY needs at least two tests",
@@ -538,6 +695,24 @@ def _nested_group_variant(text):
     return text[:start] + group + text[rule.then.anchor.start :]
 
 
+def _outside_reference_variant(text):
+    (rule,) = parse_review(text).roots
+    (negation,) = rule.condition.children
+    (joint,) = negation.children
+    _, alternatives = joint.children
+    _, negated = alternatives.children
+    (test,) = negated.children
+    citation, _ = test.text.rsplit(maxsplit=1)
+    start = text.rfind(b"\n", 0, test.anchor.start) + 1
+    margin = text[start : test.anchor.start].decode("ascii")
+    annotation = (
+        f"\n{margin}  Source reference\n"
+        f"{margin}    {citation}\n{margin}    Outside this selection"
+    ).encode()
+    end = test.anchor.end
+    return text[:end] + annotation + text[end:]
+
+
 def test_lower_frozen_review_fixtures():
     path = os.environ.get("YUHO_REVIEW_FIXTURES_MANIFEST")
     if not path:
@@ -628,3 +803,22 @@ def test_lower_frozen_review_fixtures():
             (q.owner, q.value, q.comparison, q.unit) for q in explicit.quantities
         ] == [(q.owner, q.value, q.comparison, q.unit) for q in artifact.quantities]
         assert load_artifact(explicit.model_dump_json().encode()).artifact == explicit
+        if case == "pdpa_s18":
+            cited = compile_review(
+                parse_review(_outside_reference_variant(variant))
+            ).artifact
+            assert _shapes(cited) == expected[case]
+            (reference,) = (
+                node for node in cited.nodes if isinstance(node, Reference)
+            )
+            assert reference.resolution == "outside_selection"
+            (owner,) = (
+                node
+                for node in cited.nodes
+                if isinstance(node, Atom)
+                and any(link.to == reference.id for link in node.references)
+            )
+            assert any(
+                isinstance(node, Not) and node.operand.to == owner.id
+                for node in cited.nodes
+            )

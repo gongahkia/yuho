@@ -33,6 +33,7 @@ from .review_parser import (
     ReviewLine,
     ReviewNode,
     parse_review,
+    split_source_references,
 )
 from .source import Anchor
 
@@ -415,15 +416,16 @@ def _review_sanction(
 
 
 def _review_choice_body(line: ReviewLine) -> tuple[ReviewNode, ...]:
-    if len(line.children) == 1:
-        (first,) = line.children
+    body, _ = split_source_references(line.children)
+    if len(body) == 1:
+        (first,) = body
         if (
             isinstance(first, ReviewLine)
             and first.children
             and _REVIEW_PENALTY_LEAD.fullmatch(first.text.strip())
         ):
             return first.children
-    return line.children
+    return body
 
 
 def review_penalty_group(line: ReviewLine) -> ReviewLine | None:
@@ -479,7 +481,10 @@ def _review_penalty(
     start = head.anchor.start
     if group := review_penalty_group(line):
         return _review_group_penalty(effect, line, group, start, raw, quantities)
-    first, *joins = _review_choice_body(line)
+    body = _review_choice_body(line)
+    if not body:
+        return None
+    first, *joins = body
     if not isinstance(first, ReviewLine):
         return None
     sanction = _review_sanction(first, effect.id, raw, quantities)

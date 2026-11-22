@@ -124,7 +124,7 @@ THEN
 
 Write each qualifier immediately after its statement at the same indentation. Align a qualifier with an effect to limit that effect. Align it with an entire `IF` after its last branch to limit the complete rule, including each consequence introduced by `AND`. To qualify an individual `AND` consequence, align the qualifier with the statement inside `AND`.
 
-`UNLESS` adds an exception using the written test. `ONLY IF` adds an exception when the test fails, preserving the other conditions on the statement. `SUBJECT TO` takes one reference in prose. Yuho preserves its wording and marks its target unresolved.
+`UNLESS` adds an exception using the written test. `ONLY IF` adds an exception when the test fails, preserving the other conditions on the statement. `SUBJECT TO` takes one statutory citation and an optional scope marker.
 
 ```text
 IF
@@ -144,6 +144,35 @@ SUBJECT TO
 ```
 
 The fee condition qualifies the permission. The suspension qualifies the inner rule. Section 4 qualifies the outer rule.
+
+### Define terms and cite provisions
+
+Write the term immediately above `MEANS`, `INCLUDES`, or `EXCLUDES` at the same indentation. Indent the meaning, inclusion, or exclusion. The AST keeps the definition mode and separate evidence for the term and its meaning.
+
+Write `Source reference` at the end of an effect or definition body, or directly beneath a test. Put the citation on the following indented line. A `SUBJECT TO` block takes the citation directly. Add the scope on a final line at the same indentation as the citation.
+
+- `See Reference target 1` resolves to a unique `Reference target 1` label in the excerpt. Indent one statement or test under the label. Forward and backward links are supported.
+- `Outside this selection` records a reference outside the excerpt.
+- A bare citation or `Unresolved in this selection` keeps the reference unresolved.
+
+```text
+IF
+  The application is complete
+THEN
+  REQUIRE
+    Retain the report
+    Source reference
+      Subsection (2)
+      See Reference target 1
+SUBJECT TO
+  Section 4 of the Permit Regulations
+  Outside this selection
+
+Reference target 1
+  Report
+  MEANS
+    A statement of the results
+```
 
 ## Tests and extension point
 
