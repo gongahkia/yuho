@@ -6,7 +6,15 @@ from typing import Literal, Protocol
 
 from pydantic import Field, ValidationError
 
-from .ast import SCHEMA_VERSION, Artifact, Atom, Definition, Effect, ExceptionModifier
+from .ast import (
+    SCHEMA_VERSION,
+    Artifact,
+    Atom,
+    Definition,
+    Effect,
+    ExceptionModifier,
+    Not,
+)
 from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Record, Source, recover_span
 from .validate import (
@@ -22,7 +30,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v5"
+GROUNDING_VERSION = "yuho.source-grounding/v6"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -454,7 +462,8 @@ def ground_proposal(
 
 
 _QUALIFIERS = re.compile(
-    r"\b(only\s+if|if|unless|subject\s+to|provided\s+that|except|otherwise|however)\b",
+    r"\b((?:if\s*,?\s+and\s+)?only\s+if|if|unless|subject\s+to|"
+    r"provided\s+that|except|otherwise|however)\b",
     re.IGNORECASE,
 )
 _CUE_ROLES = {
@@ -492,6 +501,10 @@ _EMBEDDED_CUES = tuple(
         r"\bspecified in the regulations, (?P<cue>if) any(?=[.;,)]|$)",
         r"\bwhich(?: it)? would have been(?: committed)? (?P<cue>if) \w+(?: \w+){0,4} had \w+",
         r"\bwould be available to the \w+(?: \w+){0,4} (?P<cue>if) it were charged\b",
+        r"\beven (?P<cue>if) that person does not live in that household\b",
+        r"\brelating to extradition, or (?P<cue>otherwise), liable\b",
+        r"\bhas (?P<cue>otherwise) ceased to exist\b",
+        r"\bcase may be\), (?P<cue>if) any(?=[.;,)]|$)",
     )
 )
 _EMBEDDED_TEST_CUES = (
@@ -501,6 +514,13 @@ _EMBEDDED_TEST_CUES = (
         re.IGNORECASE,
     ),
     re.compile(r"\bpenis, (?P<cue>if) (?:[A-Z] is )?a man(?=[,)])", re.IGNORECASE),
+    re.compile(r"\bpenis \((?P<cue>if) [A-Z] is a man\)", re.IGNORECASE),
+    re.compile(r"\bcauses [A-Z], (?P<cue>if) a man, to penetrate\b", re.IGNORECASE),
+    re.compile(
+        r"\bother than the penis, (?P<cue>if) the human corpse is that of a deceased man\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bwhich, (?P<cue>if) it occurs, will\b", re.IGNORECASE),
 )
 _EXCEPTION_OVERRIDE = re.compile(
     r"\b(?P<cue>however), subsection[^\S\r\n]+\(\d+[a-z]?\) does not apply\b",
@@ -536,6 +556,12 @@ def _check_qualifiers(
     exceptions = [
         node for node in result.artifact.nodes if isinstance(node, ExceptionModifier)
     ]
+    nodes = {node.id: node for node in result.artifact.nodes}
+    negative_exceptions = [
+        (exception.target.anchors, test.operand.anchors)
+        for exception in exceptions
+        if isinstance(test := nodes[exception.condition.to], Not)
+    ]
     clause_anchors = [
         (anchor, isinstance(node, Atom))
         for node in result.artifact.nodes
@@ -558,7 +584,7 @@ def _check_qualifiers(
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     previous_char = previous_byte = 0
     for cue in _QUALIFIERS.finditer(source.text):
-        word = " ".join(cue[0].lower().split())
+        word = " ".join(cue[0].lower().replace(",", "").split())
         start = previous_byte + len(
             source.text[previous_char : cue.start()].encode("utf-8")
         )
@@ -588,6 +614,20 @@ def _check_qualifiers(
             a.start <= start and end <= a.end
             for role in _CUE_ROLES.get(word, ())
             for a in evidence.get(role, ())
+        ):
+            continue
+        if word in {"only if", "if and only if"} and any(
+            any(
+                a.source_id == source.id and a.start <= start and end <= a.end
+                for a in target
+            )
+            and any(
+                a.source_id == source.id
+                and a.start >= end
+                and re.fullmatch(rb"[,\s]*", raw[end : a.start])
+                for a in operand
+            )
+            for target, operand in negative_exceptions
         ):
             continue
         # an embedded expression must be grounded in a leaf clause

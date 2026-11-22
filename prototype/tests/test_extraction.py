@@ -330,6 +330,61 @@ def test_embedded_cue_handling_still_requires_evidence_for_legal_scope(
         _replay(text, _payload(text, [node]))
 
 
+@pytest.mark.parametrize("cue", ["only if", "if and only if", "if, and only if"])
+@pytest.mark.parametrize(
+    "shape", ["negated", "positive", "misplaced", "unrelated", "when"]
+)
+def test_necessary_condition_needs_a_grounded_negated_exception(cue, shape):
+    result = "the entry counts"
+    criterion = "the certificate is valid"
+    unrelated = "the entry is dated"
+    separator = ", " if "," in cue else " "
+    text = f"Café. In the register, {result} {cue}{separator}{criterion}. Also, {unrelated}."
+    outcome = _proposed_node("result", "effect", result, value="state")
+    nodes = [
+        _proposed_node("rule", "qualified", result),
+        outcome,
+        _proposed_node("exception", "exception", cue),
+        _proposed_node("criterion", "atom", criterion),
+    ]
+    if shape == "when":
+        nodes = [_proposed_node("rule", "conditional", result), outcome, nodes[-1]]
+        edges = [("rule", "when", "criterion", cue), ("rule", "then", "result", result)]
+    else:
+        condition = "criterion" if shape == "positive" else "negative"
+        edges = [
+            ("rule", "qualifies", "result", result),
+            ("rule", "modifier", "exception", cue),
+            ("exception", "exception_when", condition, cue),
+            (
+                "exception",
+                "exception_to",
+                "result",
+                result if shape == "misplaced" else cue,
+            ),
+        ]
+        if shape != "positive":
+            phrase = unrelated if shape == "unrelated" else criterion
+            nodes[-1] = _proposed_node("criterion", "atom", phrase)
+            nodes.append(_proposed_node("negative", "not", phrase))
+            edges.append(("negative", "operand", "criterion", phrase))
+    links = [
+        {
+            "owner": owner,
+            "role": role,
+            "to": target,
+            "evidence": [{"segment": "s0", "excerpt": excerpt}],
+        }
+        for owner, role, target, excerpt in edges
+    ]
+    proposal = _payload(text, nodes, links=links)
+    if shape == "negated":
+        assert _replay(text, proposal).artifact.status == "interpreted"
+    else:
+        with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER.*only if"):
+            _replay(text, proposal)
+
+
 @pytest.mark.parametrize(
     "test",
     [

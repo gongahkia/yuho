@@ -24,6 +24,8 @@ An anchor is `{ "source_id": "selection", "start": 0, "end": 2 }` for bytes `[0,
 
 Tests are `atom`, `all`, `any`, `not`. Statements are `effect`, `conditional`, `qualified`, `definition`. Reference mentions are separate owned nodes. Their optional local target links are non-owning. References can be circular without creating a traversal cycle.
 
+An express **only if** limits the affected statement through an `exception` whose condition is the `not` of the stated criterion. Cite the cue on the exception's target link and the criterion on the negation's operand link. Other triggers and exceptions still govern the statement. For **if and only if**, the same shape can express a classification within its stated scope. The classification holds when the criterion holds and is excluded when the criterion fails. Attach any statutory overrides to that scope.
+
 Source IDs and node IDs are unique within their own domains. Identifiers begin with an ASCII letter and contain at most 64 ASCII letters, digits or underscores. Roots are distinct statements or issues and have no containing parent. Each other node has exactly one parent. The validator rejects containment cycles even in disconnected components. IDs survive validation unchanged. Node table order does not determine diagram traversal.
 
 ## Interpretation states
