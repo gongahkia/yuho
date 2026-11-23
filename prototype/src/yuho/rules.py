@@ -481,10 +481,10 @@ def _prescribed_requirements(
         requirements.append(clause.removesuffix("; and").removesuffix(";").rstrip())
     requirements.append(last.rstrip())
     for requirement in requirements:
-        item = _REQUIRED_ITEM.fullmatch(requirement)
+        required = _REQUIRED_ITEM.fullmatch(requirement)
         if (
-            item is None
-            or _EMBEDDED_MODAL.search(item[1])
+            required is None
+            or _EMBEDDED_MODAL.search(required[1])
             or _CONDITIONAL_CUE.search(requirement)
             or _UNSUPPORTED_SCOPE.search(requirement)
         ):
@@ -675,10 +675,10 @@ def _link_numbered_citations(
             for match in _SUBSECTION_CITATION.finditer(text):
                 if text[match.end() :].startswith("("):
                     continue
-                for i, label in enumerate(re.finditer(_SUBSECTION_ID, match["labels"])):
-                    end = match.start("labels") + label.end()
-                    phrase = text[match.start() : end] if i == 0 else label[0]
-                    citations.append((end, phrase, label[0]))
+                for i, token in enumerate(re.finditer(_SUBSECTION_ID, match["labels"])):
+                    end = match.start("labels") + token.end()
+                    phrase = text[match.start() : end] if i == 0 else token[0]
+                    citations.append((end, phrase, token[0]))
             for match in _SECTION_CITATION.finditer(text):
                 label = match["section"]
                 if (
