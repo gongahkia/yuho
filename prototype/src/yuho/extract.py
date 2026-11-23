@@ -37,7 +37,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v15"
+GROUNDING_VERSION = "yuho.source-grounding/v16"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -586,8 +586,8 @@ _EMBEDDED_TEST_CUES = (
     re.compile(r"\bwhich, (?P<cue>if) it occurs, will\b", re.IGNORECASE),
 )
 DEFINITION_SEQUENCE_ALTERNATIVE = re.compile(
-    r"\(or,\s+(?P<cue>if)\s+more than one,\s+(?:from\s+)?"
-    r"the (?:first|last) of the (?:dates|events)\)",
+    r"\(or,\s+(?P<cue>if)\s+more[^\S\r\n]+than[^\S\r\n]+one,\s+(?:from\s+)?"
+    r"the[^\S\r\n]+(?:first|last)[^\S\r\n]+of[^\S\r\n]+the[^\S\r\n]+(?:dates|events)\)",
     re.IGNORECASE,
 )
 _NEGATED_EXCEPTION_TEST = re.compile(
@@ -754,8 +754,10 @@ def _check_qualifiers(
         )
         and node.then.anchors[0].start
         < boundaries[bisect_right(boundaries, node.condition.anchors[0].start)]
-        and raw[node.condition.anchors[-1].end : node.then.anchors[0].start].strip()
-        == b","
+        and raw[node.condition.anchors[-1].end : node.then.anchors[0].start]
+        .decode("utf-8")
+        .strip()
+        == ","
     }
     compound_when_starts.update(
         right.start

@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v19"
+RULES_VERSION = "yuho.rules-baseline/v20"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -49,9 +49,10 @@ _AMBIGUOUS = re.compile(
 _QUALIFYING_PHRASE = re.compile(
     r"\b(in\s+case|in\s+the\s+event|on\s+condition|as\s+long\s+as)\b", re.I
 )
-_SECTION = re.compile(r"(\d+[A-Z]*)\.[ \t\u00a0]*(?:[—–][ \t\u00a0]*)?")
+_SECTION = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
+_AND_TAIL = re.compile(r";[^\S\r\n]+and$", re.IGNORECASE)
 _SUBSECTION_ID = r"\(\d+[A-Z]?\)"
 _PARAGRAPH_ID = r"\([a-z]+\)"
 _CITATION_PATH = re.compile(
@@ -245,14 +246,19 @@ _READING_CASE = re.compile(
 _ROMAN_LABELS = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
 _ROMAN_ITEM = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
 _ACT_REFERENCE = re.compile(r"\bprovision\s+of\s+(this\s+Act)\b", re.IGNORECASE)
-_LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
-_CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
+_LIST_EXCEPTION = re.compile(
+    r"(?:(In[^\S\r\n]+[^,]+),\s*)?(unless[^\S\r\n]+(.+))", re.IGNORECASE
+)
+_CONTRARY_INTENTION = re.compile(
+    r"(?:a|the)\s+contrary\s+intention\s+appears", re.IGNORECASE
+)
 _LIST_PRECEDENCE = re.compile(
-    r"(subject\s+to\s+(section\s+(\d+[A-Z]*)(?:\([\da-z]+\))*))(?:,\s*(no [\w -]+))?",
+    r"(subject\s+to\s+(section\s+(\d+[A-Z]*)(?:\([\da-z]+\))*))"
+    r"(?:,\s*(no[^\S\r\n]+[\w \t\u00a0\u202f-]+))?",
     re.IGNORECASE,
 )
 _LIST_PROHIBITION = re.compile(
-    r"((?:in respect of|to) .+?)\s+(shall be .+)", re.IGNORECASE
+    r"((?:in\s+respect\s+of|to)\s+.+?)\s+(shall\s+be\s+.+)", re.IGNORECASE
 )
 _LEADING_TEST = re.compile(r"(?:if|when|where)\b", re.IGNORECASE)
 _TEST_WORDING = r"(?:[^,()]|\([^()]*\))+?"
@@ -270,7 +276,8 @@ _REQUIRED_AFTER = re.compile(
 )
 _NAMED_TEST = re.compile(
     r"((?:if|when|where)\s+[^()]+?\bis\s+([^()]+?))\s+"
-    r"(\(which\s+\w+\s+are called in this (section|subsection|paragraph) ([^()]+)\))\s+(.+)",
+    r"(\(which\s+\w+\s+are\s+called\s+in\s+this\s+"
+    r"(section|subsection|paragraph)\s+([^()]+)\))\s+(.+)",
     re.IGNORECASE,
 )
 _SCOPED_EFFECT = re.compile(
@@ -280,25 +287,26 @@ _SCOPED_EFFECT = re.compile(
     re.IGNORECASE,
 )
 _APPLICABILITY = re.compile(
-    r"\bto which (?P<citation>(?:section|subsection)\s+"
-    r"(?P<label>\d+[A-Z]*|\(\d+[A-Z]?\))) applies\b",
+    r"\bto\s+which\s+(?P<citation>(?:section|subsection)\s+"
+    r"(?P<label>\d+[A-Z]*|\(\d+[A-Z]?\)))\s+applies\b",
     re.IGNORECASE,
 )
 _APPLICABLE_CASE = re.compile(
-    r"(.+?)\s+(in a case to which (?:section|subsection)\s+"
-    r"(?:\d+[A-Z]*|\(\d+[A-Z]?\)) applies)(?:\s+(notwithstanding .+))?",
+    r"(.+?)\s+(in\s+a\s+case\s+to\s+which\s+(?:section|subsection)\s+"
+    r"(?:\d+[A-Z]*|\(\d+[A-Z]?\))\s+applies)(?:\s+(notwithstanding\s+.+))?",
     re.IGNORECASE,
 )
 _DEFINITION_START = re.compile(
-    r'(?:For the purposes of [^,]+,\s*)?(?:"[^"\r\n]+"|“[^”\r\n]+”)\s+'
+    r'(?:For\s+the\s+purposes\s+of\s+[^,]+,\s*)?(?:"[^"\r\n]+"|“[^”\r\n]+”)\s+'
     r"(?:means|includes|excludes)\b",
     re.IGNORECASE,
 )
 _DEFINITION_PURPOSE = re.compile(
-    r"(For the purposes of subsection\s+\((\d+[A-Z]?)\),)\s*", re.IGNORECASE
+    r"(For\s+the\s+purposes\s+of\s+subsection\s+\((\d+[A-Z]?)\),)\s*",
+    re.IGNORECASE,
 )
 _COMPUTATION_EXCLUSION = re.compile(
-    r"be\s+(?:reckoned|counted|included)\s+in the (?:computation|calculation)\b",
+    r"be\s+(?:reckoned|counted|included)\s+in\s+the\s+(?:computation|calculation)\b",
     re.IGNORECASE,
 )
 _CONDITIONAL_CUE = re.compile(r"\bif\b", re.IGNORECASE)
@@ -307,7 +315,8 @@ _NEGATED_SUBJECT = re.compile(r"no\s+", re.IGNORECASE)
 _NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
 _INTERNAL_STOP = re.compile(r"[.!?](?=\s+\S)")
 _UNSUPPORTED_SCOPE = re.compile(
-    r"\b(?:unless|subject to|provided that|except|otherwise|however)\b", re.IGNORECASE
+    r"\b(?:unless|subject\s+to|provided\s+that|except|otherwise|however)\b",
+    re.IGNORECASE,
 )
 
 
@@ -572,7 +581,9 @@ def _scoped_statement(
         text = head
         effect_parts = (head, tail) if tail else (head,)
         tests.append(applicability)
-    elif tests and (trailing := re.fullmatch(r"(.+?)\s+(if .+)", text, re.IGNORECASE)):
+    elif tests and (
+        trailing := re.fullmatch(r"(.+?)\s+(if[^\S\r\n]+.+)", text, re.IGNORECASE)
+    ):
         text = trailing[1]
         effect_parts = (text,)
         tests.append(trailing[2])
@@ -1034,9 +1045,9 @@ def _prescribed_requirements(
     requirements = []
     for item, following in zip(items[:-1], items[1:], strict=True):
         clause = text[item.end() : following.start()].strip()
-        if not clause.endswith((";", "; and")):
+        if not clause.endswith(";") and not _AND_TAIL.search(clause):
             return []
-        requirements.append(clause.removesuffix("; and").removesuffix(";").rstrip())
+        requirements.append(_AND_TAIL.sub("", clause).removesuffix(";").rstrip())
     requirements.append(last.rstrip())
     for requirement in requirements:
         required = _REQUIRED_ITEM.fullmatch(requirement)
@@ -1081,9 +1092,11 @@ def _paragraphs(
     bounds = [item.start() for item in items[1:]] + [len(text)]
     for item, end in zip(items, bounds, strict=True):
         clause = text[item.end() : end].strip()
-        if item is not items[-1] and not clause.endswith((";", "; and")):
+        if item is not items[-1] and not (
+            clause.endswith(";") or _AND_TAIL.search(clause)
+        ):
             return []
-        clause = clause.removesuffix("; and").rstrip()
+        clause = _AND_TAIL.sub("", clause).rstrip()
         if exception:
             tests = [exception[1]] if exception[1] else []
             rule = _scoped_statement(draft, clause, tests, definitions)
@@ -1152,7 +1165,7 @@ def _scoped_definition(draft: _Draft, clause: str, selection: Selection) -> str 
         text[item.start() : end].strip()
         for item, end in zip(items, bounds, strict=True)
     )
-    if not limbs[-2].lower().endswith("; and") or any(
+    if not _AND_TAIL.search(limbs[-2]) or any(
         not limb.endswith(";") for limb in limbs[:-2]
     ):
         return None
@@ -1476,7 +1489,7 @@ def _link_defined_terms(
     names: dict[str, list[str]] = {}
     for ident, scope in draft.definition_scopes.items():
         (term,) = nodes[ident].term
-        name = term.excerpt.strip('"“”').casefold()
+        name = " ".join(term.excerpt.strip('"“”').casefold().split())
         variants = [name]
         if (
             scope is None
@@ -1491,8 +1504,11 @@ def _link_defined_terms(
         if any(frequencies[name] > 1 for name in variants):
             continue
         prefix = r"(?:(?:an?|the)\s+)?" if scope is None else ""
+        spellings = [
+            r"[^\S\r\n]+".join(map(re.escape, name.split())) for name in variants
+        ]
         pattern = re.compile(
-            r"\b" + prefix + "(?:" + "|".join(map(re.escape, variants)) + r")\b",
+            r"\b" + prefix + "(?:" + "|".join(spellings) + r")\b",
             re.IGNORECASE,
         )
         if scope is None:

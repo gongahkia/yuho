@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+import re
 import shutil
 from hashlib import sha256
 from pathlib import Path
@@ -9,9 +10,12 @@ import pytest
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.experiment import Settings, run
-from yuho.experiment_inputs import Manifest, Reference, load_record
+from yuho.experiment_inputs import Manifest, Reference, load_record, prepare_cases
 from yuho.experiment_score import compare, meaning
 from yuho.experiment_score_v2 import compare as compare_v2
+from yuho.experiment_score_v4 import compare as compare_v4
+from yuho.extract import extract
+from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
 from yuho.validate import load_artifact
 
@@ -125,6 +129,16 @@ def test_rules_match_frozen_statutory_regression_cases(tmp_path, variable, expec
             row["id"],
             row["semantic"]["differences"],
         )
+    manifest = Path(path)
+    for case in prepare_cases(
+        manifest, load_record(Manifest, manifest.read_bytes()), "rules", ("segmented",)
+    ):
+        for spacing in ("\u00a0", "\u202f"):
+            text = re.sub(r"(?<=\S) (?=\S)", spacing, case.source.text)
+            source = ingest_source(case.source.id, text.encode(), case.source.metadata)
+            result = extract(source, RulesExtractor())
+            assert result.artifact.sources[0].original_bytes() == text.encode()
+            assert compare_v4(case.gold, result)["exact_match"] is True, case.case.id
 
 
 def test_replay_artifacts_are_byte_identical_and_cli_refuses_overwrite(
