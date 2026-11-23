@@ -17,7 +17,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v6"
+RULES_VERSION = "yuho.rules-baseline/v7"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -64,7 +64,15 @@ _PROVISION_SECTION = re.compile(r"(\d+[A-Z]*)(?=\(|$)", re.IGNORECASE)
 _RELATIVE_SCOPE = re.compile(
     r"\b(?:this section|(?:preceding|previous|following) subsection)\b", re.IGNORECASE
 )
-_CITED_LIST_SUBJECT = re.compile(r"(?:the|an?) [\w'’ -]+ mentioned in ", re.IGNORECASE)
+_CITED_LIST_SUBJECT = re.compile(
+    r"(?:the|an?)\s+[\w'’–-]+(?:\s+[\w'’–-]+)*?\s+mentioned\s+in\s+",
+    re.IGNORECASE,
+)
+_REQUIRED_ITEM = re.compile(r"must(?!\s+not\b)\s+([^.!?;]+)", re.IGNORECASE)
+_SHARED_PRESCRIPTION = re.compile(
+    r"(.+?),[^\S\r\n]*\r?\n([ \t]*)(as\s+may\s+be\s+prescribed\.)",
+    re.IGNORECASE | re.DOTALL,
+)
 _LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
 _CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
 _LIST_PRECEDENCE = re.compile(
@@ -446,6 +454,42 @@ def _depends_on_withheld(clause: str, withheld: set[str], section: str) -> bool:
     )
 
 
+def _prescribed_requirements(
+    draft: _Draft, text: str, lead: str, items: list[re.Match[str]]
+) -> list[str]:
+    subject = _cited_list_subject(lead)
+    if subject is None:
+        return []
+    closing = _SHARED_PRESCRIPTION.fullmatch(text[items[-1].end() :].strip())
+    if closing is None:
+        return []
+    last, indent, prescription = closing.groups()
+    if len(indent) >= len(items[-1][1]) or not items[-1][1].startswith(indent):
+        return []
+    requirements = []
+    for item, following in zip(items[:-1], items[1:], strict=True):
+        clause = text[item.end() : following.start()].strip()
+        if not clause.endswith((";", "; and")):
+            return []
+        requirements.append(clause.removesuffix("; and").removesuffix(";").rstrip())
+    requirements.append(last.rstrip())
+    for requirement in requirements:
+        item = _REQUIRED_ITEM.fullmatch(requirement)
+        if (
+            item is None
+            or _EMBEDDED_MODAL.search(item[1])
+            or _CONDITIONAL_CUE.search(requirement)
+            or _UNSUPPORTED_SCOPE.search(requirement)
+        ):
+            return []
+    roots = []
+    for requirement in requirements:
+        evidence = (requirement, prescription)
+        effect = draft.node("effect", requirement, value="require", excerpts=evidence)
+        roots.append(_conditional(draft, [subject], effect, evidence))
+    return roots
+
+
 def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     items = _lettered_items(text)
     if not items:
@@ -457,7 +501,7 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     exception = _LIST_EXCEPTION.fullmatch(wording)
     precedence = _LIST_PRECEDENCE.fullmatch(wording)
     if not (exception or precedence):
-        return []
+        return _prescribed_requirements(draft, text, lead, items)
 
     roots: list[str] = []
     definitions: list[str] = []

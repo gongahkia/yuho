@@ -44,6 +44,8 @@ Rules v5 can withhold an unresolved paragraph list as one complete numbered subs
 
 Rules v6 links explicit numbered citations on the conditions and effects that cite them. Each citation gets its own evidence. A local target requires one recognized statement for the cited subsection. A cited subsection absent from the excerpt or an explicit citation to a different known section is outside the selection.
 
+Rules v7 applies a dedented closing prescription to each affirmative requirement in a citation-led lettered list. Each effect cites the exact words of its own requirement and the shared prescription. A prescription at the last item's indentation or on the same line leaves the shared scope unresolved.
+
 ## OpenAI adapter and offline tests
 
 The optional `openai` extra supplies the official SDK. `OpenAIExtractor` receives a caller-provided SDK client and model. The `extract` command exposes rules and replay. The adapter uses Responses Structured Outputs with the compact proposal schema and the packaged [versioned prompt](../src/yuho/extraction-prompt-v5.txt). Prompt v5 cites both the opening exception clause and the proviso heading on every exception link they govern and connects explicit local overrides to affected limits. The adapter passes selections as data, provides no tools, requests `store=false`, caps the source payload at 16 KiB and output at 4,096 tokens, and sets a 15-second SDK timeout. SDK retries default to zero and can be explicitly raised to one for transient errors. Refusals, incomplete responses, malformed outputs and grounding errors do not trigger a repair request.

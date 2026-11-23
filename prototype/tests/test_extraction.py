@@ -445,6 +445,47 @@ def test_rules_ground_numbered_citations_on_their_owning_clauses():
 
 
 @pytest.mark.parametrize(
+    ("first", "tail", "supported"),
+    [
+        ("must record the date", "\n", True),
+        ("must record the date", " ", False),
+        ("must record the date", "\n  ", False),
+        ("must  not record the date", "\n", False),
+    ],
+)
+def test_rules_ground_a_dedented_prescription_on_each_requirement(
+    first, tail, supported
+):
+    text = (
+        "2.—(1) The clerk may issue a receipt.\n"
+        "(2) The receipt mentioned in subsection (1) —\n"
+        f"  (a) {first}; and\n"
+        f"  (b) must state the amount,{tail}as may be prescribed."
+    )
+    source = _source(text)
+    artifact = extract(source, RulesExtractor()).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    original, *items = (nodes[root] for root in artifact.roots)
+    if not supported:
+        assert artifact.status == "partial"
+        (issue,) = items
+        assert source.recover_text(issue.anchors[0]).startswith("(2)")
+        return
+    assert artifact.status == "interpreted"
+    for rule, requirement in zip(items, (first, "must state the amount"), strict=True):
+        condition = nodes[rule.condition.to]
+        reference = nodes[condition.references[0].to]
+        assert reference.target.to == original.id
+        effect = nodes[rule.then.to]
+        assert effect.mode == "require"
+        assert rule.then.anchors == effect.anchors
+        assert [source.recover_text(anchor) for anchor in effect.anchors] == [
+            requirement,
+            "as may be prescribed.",
+        ]
+
+
+@pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [
         ("must file the notice", "s0", "EVIDENCE_NOT_FOUND"),
