@@ -4,13 +4,109 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from yuho.ast import Conditional, ExceptionModifier, Qualified, SubjectTo
+from yuho.ast import (
+    SCHEMA_VERSION,
+    Artifact,
+    Conditional,
+    Effect,
+    ExceptionModifier,
+    Qualified,
+    SubjectTo,
+)
 from yuho.diagnostics import CompilerError
+from yuho.enrich import enrich
 from yuho.experiment_score import meaning
 from yuho.review_compiler import compile_review
 from yuho.review_formatter import format_review
 from yuho.review_parser import SCOPE_KEYWORD, parse_review
-from yuho.validate import load_artifact
+from yuho.source import Anchor, ingest_source
+from yuho.validate import load_artifact, validate_artifact
+
+
+@pytest.mark.parametrize(
+    ("text", "excerpts", "expected", "choice", "quantity_count"),
+    [
+        (
+            "The café shall be punished with imprisonment for one year, or with fine, or with both.",
+            (
+                "shall be punished",
+                "imprisonment for one year",
+                "or with fine",
+                "or with both",
+            ),
+            "shall be punished with imprisonment for one year, or with fine, or with both.",
+            "one_or_both",
+            1,
+        ),
+        (
+            "The café shall be punished with imprisonment for one year. This ends the clause.",
+            ("shall be punished with imprisonment for one year",),
+            "shall be punished with imprisonment for one year.",
+            "single",
+            1,
+        ),
+        (
+            "The café shall be punished with imprisonment for one year; or a different rule applies.",
+            ("shall be punished with imprisonment for one year",),
+            "shall be punished with imprisonment for one year;",
+            None,
+            1,
+        ),
+        (
+            "The café shall be punished with imprisonment for one year, but shall also pay a fine.",
+            ("shall be punished with imprisonment for one year", "pay a fine"),
+            "shall be punished with imprisonment for one year … pay a fine",
+            None,
+            1,
+        ),
+        (
+            "The café must retain the logs for one year before disposing of them.",
+            ("retain the logs for one year", "one year before disposing of them"),
+            "retain the logs for one year before disposing of them",
+            None,
+            1,
+        ),
+    ],
+)
+def test_statutory_excerpts_preserve_typed_effect_wording(
+    text, excerpts, expected, choice, quantity_count
+):
+    raw = text.encode()
+    source = ingest_source("selection", raw)
+    anchors = []
+    for excerpt in map(str.encode, excerpts):
+        start = raw.index(excerpt)
+        anchors.append(
+            Anchor(source_id=source.id, start=start, end=start + len(excerpt))
+        )
+    effect = Effect(id="rule", kind="effect", anchors=tuple(anchors), mode="require")
+    nodes = (effect,)
+    if choice == "single":
+        nodes += (
+            Effect(id="next", kind="effect", anchors=effect.anchors, mode="state"),
+        )
+    original = validate_artifact(
+        Artifact(
+            schema_version=SCHEMA_VERSION,
+            sources=(source,),
+            status="interpreted",
+            roots=tuple(node.id for node in nodes),
+            nodes=nodes,
+        )
+    )
+
+    notation = format_review(original)
+    assert notation.splitlines()[1] == f"  {expected}"
+    lowered = compile_review(parse_review(notation.encode())).artifact
+    original_values = enrich(original.artifact)
+    for artifact in (original_values, lowered):
+        owner = artifact.roots[0]
+        assert [p.choice for p in artifact.penalties if p.owner == owner] == (
+            [choice] if choice else []
+        )
+        assert (
+            len([q for q in artifact.quantities if q.owner == owner]) == quantity_count
+        )
 
 
 def test_scope_preserves_nested_modifiers_and_their_targets():

@@ -17,6 +17,7 @@ from .ast import (
     Reference,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .enrich import has_penalty_wording, is_penalty_glue
 from .review_parser import REVIEW_SOURCE_ID, SCOPE_KEYWORD
 from .source import Anchor
 from .validate import ValidatedArtifact
@@ -45,6 +46,7 @@ _COMPARISON = re.compile(
     r"twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety|hundred)\b))",
     re.IGNORECASE,
 )
+_CLAUSE_PUNCTUATION = re.compile(rb"[ \t]*([.!?](?!\d)|[;,])")
 
 
 def format_review(validated: ValidatedArtifact) -> str:
@@ -67,18 +69,45 @@ def format_review(validated: ValidatedArtifact) -> str:
     def line(depth: int, text: str) -> None:
         lines.append("  " * depth + text)
 
-    def evidence(anchors: tuple[Anchor, ...]) -> str:
-        spans = (
+    def evidence(anchors: tuple[Anchor, ...], *, penalty: bool = False) -> str:
+        spans: list[Anchor] = []
+        for span in anchors:
+            if spans and span.source_id == spans[-1].source_id != REVIEW_SOURCE_ID:
+                previous = spans[-1]
+                overlap = previous.start <= span.end and span.start <= previous.end
+                if overlap or (
+                    penalty
+                    and previous.end < span.start
+                    and is_penalty_glue(
+                        sources[span.source_id][previous.end : span.start]
+                    )
+                ):
+                    spans[-1] = Anchor(
+                        source_id=span.source_id,
+                        start=min(previous.start, span.start),
+                        end=max(previous.end, span.end),
+                    )
+                    continue
+            spans.append(span)
+        excerpts = [
             " ".join(sources[span.source_id][span.start : span.end].decode().split())
-            for span in anchors
-        )
-        return " … ".join(dict.fromkeys(span for span in spans if span))
+            for span in spans
+        ]
+        if penalty and spans and spans[-1].source_id != REVIEW_SOURCE_ID:
+            last = spans[-1]
+            # a notation body may end here even when the statutory sentence continues
+            suffix = _CLAUSE_PUNCTUATION.match(sources[last.source_id], last.end)
+            if suffix and has_penalty_wording(excerpts[-1]):
+                excerpts[-1] += suffix[1].decode()
+        return " … ".join(dict.fromkeys(text for text in excerpts if text))
 
-    def wording_after_cue(anchors: tuple[Anchor, ...], *cues: str) -> str:
+    def wording_after_cue(
+        anchors: tuple[Anchor, ...], *cues: str, penalty: bool = False
+    ) -> str:
         first, *rest = anchors
         if first.source_id == REVIEW_SOURCE_ID and evidence((first,)) in cues:
             return evidence(tuple(rest))
-        return evidence(anchors)
+        return evidence(anchors, penalty=penalty)
 
     def prose(depth: int, text: str) -> None:
         matches = list(_COMPARISON.finditer(text))
@@ -154,7 +183,10 @@ def format_review(validated: ValidatedArtifact) -> str:
         elif isinstance(node, Effect):
             mode = node.mode.upper()
             line(depth, mode)
-            prose(depth + 1, wording_after_cue(node.anchors, mode))
+            prose(
+                depth + 1,
+                wording_after_cue(node.anchors, mode, penalty=node.mode != "prohibit"),
+            )
         elif isinstance(node, Definition):
             prose(depth, evidence(node.term))
             line(depth, node.mode.upper())

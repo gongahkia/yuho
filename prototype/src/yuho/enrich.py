@@ -152,6 +152,14 @@ _DURATION_UNIT = re.compile(_DURATION)
 _REVIEW_JOIN = re.compile(rb"(?m)^ +(?:AND|OR) *\r?$")
 
 
+def is_penalty_glue(gap: bytes) -> bool:
+    return _PENALTY_GLUE.fullmatch(gap) is not None
+
+
+def has_penalty_wording(text: str) -> bool:
+    return _PENALTY.search(text) is not None
+
+
 def source_offsets(text: str) -> list[int]:
     return list(accumulate((len(char.encode("utf-8")) for char in text), initial=0))
 
@@ -316,7 +324,7 @@ def _effect_spans(
     for start, end in ranges:
         if spans:
             left, right = spans[-1]
-            if start <= right or _PENALTY_GLUE.fullmatch(raw[right:start]):
+            if start <= right or is_penalty_glue(raw[right:start]):
                 spans[-1] = (left, max(right, end))
                 continue
         spans.append((start, end))
