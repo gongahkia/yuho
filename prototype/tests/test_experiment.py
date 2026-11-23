@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import shutil
 from hashlib import sha256
 from pathlib import Path
@@ -94,6 +95,25 @@ def test_checked_in_manifest_runs_rules_and_replay(
     assert b"\r\n" in ast.sources[0].original_bytes()
     assert sha256(data).hexdigest() == assets["ast"]["sha256"]
     assert b'["ANY"]' in (tmp_path / "replay" / assets["mermaid"]["path"]).read_bytes()
+
+
+def test_rules_match_frozen_statutory_regression_cases(tmp_path):
+    path = os.environ.get("YUHO_RULES_REGRESSION_MANIFEST")
+    if not path:
+        pytest.skip(
+            "Set YUHO_RULES_REGRESSION_MANIFEST to the private frozen manifest."
+        )
+
+    report = run(Path(path), tmp_path / "rules", Settings("rules", ("segmented",)))
+    expected = {"ia_s50", "la_s23", "la_s24b"}
+    assert len(report["rows"]) == len(expected)
+    assert {row["case"] for row in report["rows"]} == expected
+    for row in report["rows"]:
+        assert row["reviewed_reference"], row["id"]
+        assert row["semantic"]["exact_match"] is True, (
+            row["id"],
+            row["semantic"]["differences"],
+        )
 
 
 def test_replay_artifacts_are_byte_identical_and_cli_refuses_overwrite(
