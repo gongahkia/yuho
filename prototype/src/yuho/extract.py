@@ -202,7 +202,7 @@ def interrupted_verb_segments(selection: Selection) -> tuple[Segment, ...]:
 def inline_scope_segments(selection: Selection) -> tuple[Segment, ...]:
     """Address repeated wording in a structurally marked single-line selection."""
     text = selection.source.text
-    result = []
+    result: list[Segment] = []
     if (
         len(text.removeprefix("\ufeff").strip().removesuffix("."))
         <= MAX_RULE_CHARACTERS

@@ -1518,8 +1518,8 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         if provision := _PROVISION_SECTION.match(metadata.provision or ""):
             section = provision[1].upper()
     subsections = list(_SUBSECTION.finditer(text))
-    if len(subsections) <= 1 and (inline := inline_subsections(text)):
-        subsections = inline
+    if len(subsections) <= 1 and (marked_subsections := inline_subsections(text)):
+        subsections = marked_subsections
     draft = _Draft()
     sections: dict[str, str] = {}
     if period := _period_rules(draft, text, subsections):
