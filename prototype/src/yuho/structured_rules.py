@@ -18,6 +18,7 @@ from .rule_draft import Draft, Test, except_when, guarded, test_group
 _HEADING = re.compile(r"\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
+_ROMAN = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
 
 
 class _Unmatched(Exception):
@@ -520,6 +521,129 @@ def _restructuring_restrictions(graph: _Graph, sections: _Sections) -> list[Test
     ]
 
 
+def _expedited_order(graph: _Graph, sections: _Sections) -> list[Test]:
+    (subsection,) = _require_sections(sections, "1")
+    lead, (prima_facie, closing), indent = _list_parts(
+        subsection, ("a", "b"), nested=True
+    )
+    filing = lead.match(
+        r"(Where,\s+upon\s+an\s+application\s+for\s+a\s+protection\s+order\s+under\s+"
+        r"(section\s+\d+[A-Z]*\(\d+[A-Z]?\)),\s+the\s+court\s+is\s+satisfied\s+that)\s*[—–:]"
+    )
+    standard, (first, second, third), roman_indent = _list_parts(
+        prima_facie, ("i", "ii", "iii"), marker=_ROMAN
+    )
+    _require_dedent(roman_indent, indent)
+    evidence = standard.match(
+        r"(there\s+is\s+prima\s+facie\s+evidence\s+that)\s*[—–:]"
+    )[1]
+    offence_sections = r"section\s+\d+[A-Z]*(?:,\s*\d+[A-Z]*)*\s+or\s+\d+[A-Z]*"
+    original = first.match(
+        rf"(the\s+respondent\s+has\s+contravened\s+({offence_sections})\s+in\s+respect\s+of\s+the\s+victim);"
+    )
+    prospect = second.match(
+        r"(the\s+contravention\s+referred\s+to\s+in\s+(sub[-‑]paragraph\s+\(i\))\s+"
+        r"is\s+likely\s+to\s+continue),\s+or\s+"
+        rf"(the\s+respondent\s+is\s+likely\s+to\s+commit\s+a\s+contravention\s+of\s+"
+        rf"({offence_sections})\s+in\s+respect\s+of\s+the\s+victim\s+imminently);\s+and"
+    )
+    effect = third.match(
+        r"(the\s+contravention\s+referred\s+to\s+in\s+(sub[-‑]paragraph\s+\(ii\)),"
+        r"\s+if\s+continued\s+or\s+committed,\s+is\s+likely\s+to\s+have\s+"
+        r"a\s+substantial\s+adverse\s+effect\s+[^.;]+);\s+and"
+    )
+    power = closing.match(
+        rf"(it\s+is\s+just\s+and\s+equitable\s+[^.;]+?\s+on\s+an\s+expedited\s+basis),{_LINE_GAP}"
+        r"([ \t]*)(the\s+court\s+may),\s+(subject\s+to\s+(section\s+\d+[A-Z]*\(\d+[A-Z]?\))),"
+        r"\s+(make\s+an\s+expedited\s+protection\s+order\s+[^.;]+?\s+(section\s+\d+[A-Z]*\(\d+[A-Z]?\)))\."
+    )
+    _require_dedent(indent, power.match[2])
+    if filing.match[2].casefold().split() != power.match[7].casefold().split():
+        raise _Unmatched
+
+    application = graph.mention(graph.atom(filing[1]), filing[2])
+    contravention = graph.mention(graph.atom(evidence, original[1]), original[2])
+    likely = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(evidence, prospect[1]), prospect[2], target=contravention
+        ),
+        graph.mention(graph.atom(evidence, prospect[3]), prospect[4]),
+    )
+    harm = graph.mention(graph.atom(evidence, effect[1]), effect[2], target=likely)
+    checks = graph.group(
+        "all",
+        application,
+        graph.group("all", contravention, likely, harm),
+        graph.atom(power[1]),
+    )
+    disposition = graph.mention(graph.effect("permit", power[3], power[6]), power[7])
+    return [graph.subject_to(graph.rule(checks, disposition), power[4], power[5])]
+
+
+def _advisory_referral(graph: _Graph, sections: _Sections) -> list[Test]:
+    authority, duties, opinion, jurisdiction = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    referral = authority.match(
+        r"(The\s+President\s+may\s+refer\s+to\s+a\s+tribunal\s+[^.;]+?)\s+"
+        r"(which\s+has\s+arisen)\s+or\s+(appears\s+to\s+him\s+likely\s+to\s+arise)\."
+    )
+    obligations = duties.match(
+        r"(Where\s+a\s+reference\s+is\s+made\s+to\s+a\s+tribunal\s+under\s+(clause\s+\(1\))),"
+        r"\s+(it\s+shall\s+be\s+the\s+duty\s+of\s+the\s+tribunal\s+to\s+consider\s+and\s+answer"
+        r"\s+[^.;]+?),\s+and\s+"
+        r"(the\s+tribunal\s+shall\s+certify\s+[^.;]+?\s+(clause\s+\(1\))\s+with\s+reasons\s+for\s+its\s+answer),"
+        r"\s+and\s+(any\s+Judge\s+in\s+the\s+tribunal\s+who\s+differs\s+[^.;]+?)"
+        r"\s+(shall\s+in\s+like\s+manner\s+certify\s+[^.;]+)\."
+    )
+    majority = opinion.match(
+        r"(The\s+opinion\s+of\s+the\s+majority\s+[^.;]+?\s+be\s+the\s+opinion\s+of\s+the\s+tribunal),"
+        r"\s+and\s+(every\s+(such\s+opinion\s+of\s+the\s+tribunal)\s+shall\s+be\s+pronounced"
+        r"\s+in\s+open\s+court)\."
+    )
+    bars = jurisdiction.match(
+        r"(No\s+court\s+shall\s+have\s+jurisdiction\s+to\s+question)\s+"
+        r"(the\s+opinion\s+of\s+any\s+tribunal)\s+or\s+"
+        r"(the\s+validity\s+of\s+any\s+law,\s+or\s+any\s+provision\s+therein),\s+"
+        r"(the\s+Bill\s+for\s+which\s+has\s+been\s+the\s+subject\s+of\s+a\s+reference\s+"
+        r"to\s+a\s+tribunal\s+by\s+the\s+President\s+(under\s+this\s+Article))\."
+    )
+
+    refer = graph.rule(
+        graph.group("any", graph.atom(referral[2]), graph.atom(referral[3])),
+        graph.effect("permit", referral[1]),
+    )
+
+    def after_referral() -> Test:
+        return graph.mention(graph.atom(obligations[1]), obligations[2], target=refer)
+
+    tribunal_opinion = graph.effect("state", majority[1])
+    return [
+        refer,
+        graph.rule(after_referral(), graph.effect("require", obligations[3])),
+        graph.rule(
+            after_referral(),
+            graph.mention(
+                graph.effect("require", obligations[4]), obligations[5], target=refer
+            ),
+        ),
+        graph.rule(
+            graph.group("all", after_referral(), graph.atom(obligations[6])),
+            graph.effect("require", obligations[7]),
+        ),
+        tribunal_opinion,
+        graph.mention(
+            graph.effect("require", majority[2]), majority[3], target=tribunal_opinion
+        ),
+        graph.effect("prohibit", bars[1], bars[2]),
+        graph.rule(
+            graph.mention(graph.atom(bars[4]), bars[5], target=refer),
+            graph.effect("prohibit", bars[1], bars[3]),
+        ),
+    ]
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _award_status,
     _marriage_licensing,
@@ -527,6 +651,8 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _preliminary_certificate,
     _caveat_registration,
     _restructuring_restrictions,
+    _expedited_order,
+    _advisory_referral,
 )
 
 
