@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v13"
+RULES_VERSION = "yuho.rules-baseline/v14"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -79,12 +79,12 @@ _CITED_LIST_SUBJECT = re.compile(
 )
 _REQUIRED_ITEM = re.compile(r"must(?!\s+not\b)\s+([^.!?;]+)", re.IGNORECASE)
 _SHARED_PRESCRIPTION = re.compile(
-    r"(.+?),[^\S\r\n]*\r?\n([ \t]*)(as\s+may\s+be\s+prescribed\.)",
+    r"(.+?),(?:[^\S\r\n]*\r?\n)+([ \t]*)(as\s+may\s+be\s+prescribed\.)",
     re.IGNORECASE | re.DOTALL,
 )
 _PRESUMPTION_LEAD = re.compile(r"(?:where|when)\s+([^,\r\n]+)", re.IGNORECASE)
 _CLOSING_PRESUMPTION = re.compile(
-    r"(.+?),[^\S\r\n]*\r?\n([ \t]*)(it\s+is\s+presumed\s+that\s+[^,\r\n]+),"
+    r"(.+?),(?:[^\S\r\n]*\r?\n)+([ \t]*)(it\s+is\s+presumed\s+that\s+[^,\r\n]+),"
     r"\s*(unless\s+([^,.;\r\n]+))\.",
     re.IGNORECASE | re.DOTALL,
 )

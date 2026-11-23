@@ -471,8 +471,10 @@ def test_rules_ground_numbered_citations_on_their_owning_clauses():
     ("first", "tail", "supported"),
     [
         ("must record the date", "\n", True),
+        ("must record the date", "\r\n  \r\n", True),
         ("must record the date", " ", False),
         ("must record the date", "\n  ", False),
+        ("must record the date", "\r\n  \r\n  ", False),
         ("must  not record the date", "\n", False),
     ],
 )
@@ -545,14 +547,16 @@ def test_rules_keep_required_action_and_prior_event_as_separate_tests():
             _replay(invalid, replay)
 
 
-def test_rules_attach_rebuttal_and_subsection_exclusion_to_list_presumption():
-    source = _source(
+@pytest.mark.parametrize("line_break", ["\n", "\r\n  \r\n"])
+def test_rules_attach_rebuttal_and_subsection_exclusion_to_list_presumption(line_break):
+    text = (
         "5.—(1) Where an application was received —\n"
         "  (a) during the approved period; or\n"
         "  (b) within 14 days after that period, the permit remaining current,\n"
         "it is presumed that the application is timely, unless the contrary is proved.\n"
         "(2) Subsection (1) does not apply to a permit issued under the Example Act 2030."
     )
+    source = _source(text.replace("\n", line_break))
     artifact = extract(source, RulesExtractor()).artifact
     assert artifact.status == "interpreted"
     nodes = {node.id: node for node in artifact.nodes}
@@ -652,7 +656,8 @@ def test_rules_link_shared_deadlines_to_alternative_extension_grounds():
         _replay(changed, {**proposal, "source_sha256": _source(changed).sha256})
 
 
-def test_rules_read_nested_statutory_replacements_with_exact_interrupted_verb():
+@pytest.mark.parametrize("line_break", ["\n", "\r\n  \r\n"])
+def test_rules_read_nested_statutory_replacements_with_exact_interrupted_verb(line_break):
     text = (
         "(6) Unless the contrary intention appears, if a permit expires then for that period —\n"
         "  (a) a reference to a notice is to be read as a reference to a certificate;\n"
@@ -663,6 +668,7 @@ def test_rules_read_nested_statutory_replacements_with_exact_interrupted_verb():
         "after the notice is sent; or\n"
         "    (ii) in the case of an operator mentioned in subsection (1)(c) — after the date ends."
     )
+    text = text.replace("\n", line_break)
     source = _source(text)
     proposal = (
         RulesExtractor().propose(prepare_selection(source)).model_dump(mode="json")

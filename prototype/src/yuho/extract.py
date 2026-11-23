@@ -36,7 +36,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v13"
+GROUNDING_VERSION = "yuho.source-grounding/v14"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -731,7 +731,7 @@ def _check_qualifiers(
             re.IGNORECASE,
         )
         and re.match(
-            r"[^\S\r\n]*[—–:][^\S\r\n]*\r?\n[ \t]*\(a\)[^\S\r\n]+",
+            r"[^\S\r\n]*[—–:](?:[^\S\r\n]*\r?\n)+[ \t]*\(a\)[^\S\r\n]+",
             raw[rule.then.anchors[0].end :].decode("utf-8"),
         )
     )
