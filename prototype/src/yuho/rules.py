@@ -1,6 +1,8 @@
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import pairwise
+from typing import Literal
 
 from .diagnostics import CompilerError
 from .extract import (
@@ -17,7 +19,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v8"
+RULES_VERSION = "yuho.rules-baseline/v9"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -73,6 +75,20 @@ _SHARED_PRESCRIPTION = re.compile(
     r"(.+?),[^\S\r\n]*\r?\n([ \t]*)(as\s+may\s+be\s+prescribed\.)",
     re.IGNORECASE | re.DOTALL,
 )
+_PRESUMPTION_LEAD = re.compile(r"(?:where|when)\s+([^,\r\n]+)", re.IGNORECASE)
+_CLOSING_PRESUMPTION = re.compile(
+    r"(.+?),[^\S\r\n]*\r?\n([ \t]*)(it\s+is\s+presumed\s+that\s+[^,\r\n]+),"
+    r"\s*(unless\s+([^,.;\r\n]+))\.",
+    re.IGNORECASE | re.DOTALL,
+)
+_CONTINUING_CONDITION = re.compile(
+    r"([^,]+),\s+((?:the|his|her|their)\s+[^,]+?\s+remaining\s+[^,]+)", re.IGNORECASE
+)
+_SUBSECTION_EXCLUSION = re.compile(
+    rf"(subsection\s+({_SUBSECTION_ID}))\s+(does\s+not\s+apply\s+to)\s+([^.;\r\n]+)\.",
+    re.IGNORECASE,
+)
+_ACT_UNDER = re.compile(r"\bunder\s+(?:the\s+)?([A-Z][^.;\r\n]*?\bAct\s+\d{4})$")
 _LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
 _CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
 _LIST_PRECEDENCE = re.compile(
@@ -308,6 +324,42 @@ def _unique_evidence(proposal: ExtractionProposal, selection: Selection) -> bool
     )
 
 
+type Test = tuple[str, tuple[str | Evidence, ...]]
+
+
+def _leaf(draft: _Draft, wording: str | Evidence) -> Test:
+    return draft.node("atom", wording), (wording,)
+
+
+def _test_group(draft: _Draft, kind: Literal["all", "any"], tests: list[Test]) -> Test:
+    phrases = tuple(phrase for _, evidence in tests for phrase in evidence)
+    root = draft.node(kind, phrases[0], excerpts=phrases)
+    for test, evidence in tests:
+        draft.link(root, "member", test, *evidence)
+    return root, phrases
+
+
+def _guarded(
+    draft: _Draft, test: Test, effect: str, consequence: tuple[str | Evidence, ...]
+) -> str:
+    condition, evidence = test
+    rule = draft.node("conditional", evidence[0], excerpts=(*evidence, *consequence))
+    draft.link(rule, "when", condition, *evidence)
+    draft.link(rule, "then", effect, *consequence)
+    return rule
+
+
+def _except_when(draft: _Draft, target: str, cue: str, test: Test) -> str:
+    qualifier = draft.node("qualified", cue)
+    modifier = draft.node("exception", cue)
+    condition, evidence = test
+    draft.link(qualifier, "qualifies", target, cue)
+    draft.link(qualifier, "modifier", modifier, cue)
+    draft.link(modifier, "exception_when", condition, *evidence)
+    draft.link(modifier, "exception_to", target, cue)
+    return qualifier
+
+
 def _conditional(
     draft: _Draft, tests: list[str], effect: str, consequence: tuple[str, ...]
 ) -> str:
@@ -320,10 +372,7 @@ def _conditional(
         for test in tests[1:]:
             draft.link(group, "member", draft.node("atom", test), test)
         condition = group
-    rule = draft.node("conditional", tests[0], excerpts=(*tests, *consequence))
-    draft.link(rule, "when", condition, *tests)
-    draft.link(rule, "then", effect, *consequence)
-    return rule
+    return _guarded(draft, (condition, tuple(tests)), effect, consequence)
 
 
 def _scoped_statement(
@@ -436,6 +485,55 @@ def _lettered_items(text: str) -> list[re.Match[str]]:
     return items
 
 
+def _alternative_items(text: str, items: list[re.Match[str]]) -> list[str] | None:
+    alternatives = []
+    for item, following in pairwise(items):
+        clause = text[item.end() : following.start()].strip()
+        delimiter = r";\s+or$" if following is items[-1] else r";$"
+        match = re.search(delimiter, clause, re.IGNORECASE)
+        if match is None:
+            return None
+        alternatives.append(clause[: match.start()].rstrip())
+    alternatives.append(text[items[-1].end() :].strip())
+    return alternatives
+
+
+def _presumption_after_alternatives(
+    draft: _Draft, text: str, wording: str, items: list[re.Match[str]]
+) -> str | None:
+    lead = _PRESUMPTION_LEAD.fullmatch(wording)
+    alternatives = _alternative_items(text, items)
+    if lead is None or alternatives is None:
+        return None
+    closing = _CLOSING_PRESUMPTION.fullmatch(alternatives[-1])
+    if closing is None:
+        return None
+    last, indent, consequence, cue, rebuttal = closing.groups()
+    if len(indent) >= len(items[-1][1]) or not items[-1][1].startswith(indent):
+        return None
+    alternatives[-1] = last.rstrip()
+    parsed = []
+    for branch in alternatives:
+        if attachment := _CONTINUING_CONDITION.fullmatch(branch):
+            parsed.append(attachment.groups())
+        elif branch and "," not in branch:
+            parsed.append((branch,))
+        else:
+            return None
+    tests = []
+    for branch in parsed:
+        members = [_leaf(draft, phrase) for phrase in branch]
+        tests.append(
+            _test_group(draft, "all", members) if len(members) > 1 else members[0]
+        )
+    condition = _test_group(
+        draft, "all", [_leaf(draft, lead[1]), _test_group(draft, "any", tests)]
+    )
+    effect = draft.node("effect", consequence, value="state")
+    rule = _guarded(draft, condition, effect, (consequence,))
+    return _except_when(draft, rule, cue, _leaf(draft, rebuttal))
+
+
 def _cited_list_subject(lead: str) -> str | None:
     if not lead.endswith(("—", "–", ":")):
         return None
@@ -508,6 +606,8 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     exception = _LIST_EXCEPTION.fullmatch(wording)
     precedence = _LIST_PRECEDENCE.fullmatch(wording)
     if not (exception or precedence):
+        if presumption := _presumption_after_alternatives(draft, text, wording, items):
+            return [presumption]
         return _prescribed_requirements(draft, text, lead, items)
 
     roots: list[str] = []
@@ -797,6 +897,22 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
             clause = text[item.end() : end].strip()
             if not clause:
                 return None
+            if exclusion := _SUBSECTION_EXCLUSION.fullmatch(clause):
+                citation, label, cue, test = exclusion.groups()
+                target = sections.get(label[1:-1].upper())
+                if target is None or target not in roots:
+                    return None
+                condition = _leaf(draft, test)
+                reference = _reference(draft, citation, label, sections, section)
+                draft.link(condition[0], "mentions", reference, citation)
+                if authority := _ACT_UNDER.search(test):
+                    act = draft.node(
+                        "reference", authority[1], value="outside_selection"
+                    )
+                    draft.link(condition[0], "mentions", act, authority[1])
+                roots[roots.index(target)] = _except_when(draft, target, cue, condition)
+                retained.append(clause)
+                continue
             node_count, link_count = len(draft.nodes), len(draft.links)
             root = _statement(draft, clause.removesuffix("."))
             if root is None:
@@ -839,6 +955,8 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                         ]
                     else:
                         retained.append(clause)
+                        if len(children) == 1:
+                            sections[item[1]] = children[0]
                     roots.extend(children)
                     continue
                 definitions: list[str] = []

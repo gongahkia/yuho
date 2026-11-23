@@ -522,6 +522,44 @@ def test_rules_keep_required_action_and_prior_event_as_separate_tests():
             _replay(invalid, replay)
 
 
+def test_rules_attach_rebuttal_and_subsection_exclusion_to_list_presumption():
+    source = _source(
+        "5.—(1) Where an application was received —\n"
+        "  (a) during the approved period; or\n"
+        "  (b) within 14 days after that period, the permit remaining current,\n"
+        "it is presumed that the application is timely, unless the contrary is proved.\n"
+        "(2) Subsection (1) does not apply to a permit issued under the Example Act 2030."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    exclusion = nodes[nodes[root].modifiers[0].to]
+    rebuttable = nodes[exclusion.target.to]
+    rebuttal = nodes[rebuttable.modifiers[0].to]
+    rule = nodes[rebuttal.target.to]
+    filed, alternatives = (nodes[link.to] for link in nodes[rule.condition.to].members)
+    timely, later = (nodes[link.to] for link in alternatives.members)
+    assert (filed.kind, alternatives.kind, timely.kind, later.kind) == (
+        "atom",
+        "any",
+        "atom",
+        "all",
+    )
+    assert [source.recover_text(link.anchors[0]) for link in later.members] == [
+        "within 14 days after that period",
+        "the permit remaining current",
+    ]
+    assert nodes[rule.then.to].mode == "state"
+    relative, external = (
+        nodes[link.to] for link in nodes[exclusion.condition.to].references
+    )
+    assert (
+        relative.target.to == rebuttable.id
+        and external.resolution == "outside_selection"
+    )
+
+
 @pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [

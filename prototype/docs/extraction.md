@@ -48,6 +48,8 @@ Rules v7 applies a dedented closing prescription to each affirmative requirement
 
 Rules v8 separates a required action and an explicit prior event in an `If … is required … after it has …` guard. Grounding v11 accepts `if` immediately before the first test of a conjunctive guard when the condition link cites its member evidence in order and a comma separates the last test from the consequence.
 
+Rules v9 recognizes alternatives after a shared condition when a dedented sentence supplies the rebuttable presumption. A continuing condition stays within its own alternative. A later express subsection exclusion attaches to the already scoped rule, with a local link to its stated target.
+
 ## OpenAI adapter and offline tests
 
 The optional `openai` extra supplies the official SDK. `OpenAIExtractor` receives a caller-provided SDK client and model. The `extract` command exposes rules and replay. The adapter uses Responses Structured Outputs with the compact proposal schema and the packaged [versioned prompt](../src/yuho/extraction-prompt-v5.txt). Prompt v5 cites both the opening exception clause and the proviso heading on every exception link they govern and connects explicit local overrides to affected limits. The adapter passes selections as data, provides no tools, requests `store=false`, caps the source payload at 16 KiB and output at 4,096 tokens, and sets a 15-second SDK timeout. SDK retries default to zero and can be explicitly raised to one for transient errors. Refusals, incomplete responses, malformed outputs and grounding errors do not trigger a repair request.
