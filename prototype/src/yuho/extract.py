@@ -2,14 +2,17 @@ import re
 from bisect import bisect_right
 from dataclasses import dataclass
 from importlib.resources import files
+from itertools import pairwise
 from typing import Literal, Protocol
 
 from pydantic import Field, ValidationError
 
 from .ast import (
     SCHEMA_VERSION,
+    All,
     Artifact,
     Atom,
+    Conditional,
     Definition,
     Effect,
     ExceptionModifier,
@@ -32,7 +35,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v10"
+GROUNDING_VERSION = "yuho.source-grounding/v11"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -655,6 +658,21 @@ def _check_qualifiers(
     )
     raw = source.original_bytes()
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
+    compound_when_starts = {
+        node.condition.anchors[0].start
+        for node in nodes.values()
+        if isinstance(node, Conditional)
+        and isinstance(guard := nodes[node.condition.to], All)
+        and node.condition.anchors
+        == tuple(a for link in guard.members for a in link.anchors)
+        and all(
+            left.end <= right.start for left, right in pairwise(node.condition.anchors)
+        )
+        and node.then.anchors[0].start
+        < boundaries[bisect_right(boundaries, node.condition.anchors[0].start)]
+        and raw[node.condition.anchors[-1].end : node.then.anchors[0].start].strip()
+        == b","
+    }
     previous_char = previous_byte = 0
     for cue in _QUALIFIERS.finditer(source.text):
         word = " ".join(cue[0].lower().replace(",", "").split())
@@ -689,6 +707,11 @@ def _check_qualifiers(
             for a in evidence.get(role, ())
         ):
             continue
+        if word == "if" and compound_when_starts:
+            # The leading cue can sit immediately before the first cited test.
+            gap = re.match(r"[^\S\r\n]+", source.text[cue.end() :])
+            if gap and end + len(gap[0].encode("utf-8")) in compound_when_starts:
+                continue
         if word == "subject to" and any(
             scope.source_id == cite.source_id == source.id
             and scope.start <= start < end <= cite.start < cite.end <= scope.end

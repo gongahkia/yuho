@@ -485,6 +485,43 @@ def test_rules_ground_a_dedented_prescription_on_each_requirement(
         ]
 
 
+def test_rules_keep_required_action_and_prior_event_as_separate_tests():
+    requirement = "a holder is required under section 9A(4) to attend the hearing"
+    prior = "after it has submitted the form"
+    text = (
+        "8.—(1) The clerk may record a hearing.\n"
+        f"(2) If\u00a0{requirement} {prior}, the holder must give notice."
+    )
+    source = _source(text)
+    proposal = (
+        RulesExtractor().propose(prepare_selection(source)).model_dump(mode="json")
+    )
+    artifact = _replay(text, proposal).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[1]]
+    guard = nodes[rule.condition.to]
+    assert guard.kind == "all"
+    first, second = (nodes[link.to] for link in guard.members)
+    assert [source.recover_text(span) for span in rule.condition.anchors] == [
+        requirement,
+        prior,
+    ]
+    assert rule.condition.anchors == (*first.anchors, *second.anchors)
+    citation = nodes[first.references[0].to]
+    assert source.recover_text(citation.anchors[0]) == "section 9A(4)"
+    assert not second.references
+
+    for invalid in (
+        text.replace("If\u00a0", "If some other condition holds and "),
+        text.replace("hearing after", "hearing. after"),
+        text.replace("form, the holder", "form; the holder"),
+    ):
+        replay = {**proposal, "source_sha256": _source(invalid).sha256}
+        with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+            _replay(invalid, replay)
+
+
 @pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [

@@ -17,7 +17,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v7"
+RULES_VERSION = "yuho.rules-baseline/v8"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -90,6 +90,10 @@ _LEADING_TEST_BODY = re.compile(
 )
 _STAGED_TEST = re.compile(
     rf"((?:when|where|if)\s+{_TEST_WORDING},\s*then,\s*if\s+{_TEST_WORDING},)\s*(.+)",
+    re.IGNORECASE,
+)
+_REQUIRED_AFTER = re.compile(
+    r"if\s+([^,\r\n]+?\bis\s+required\b[^,\r\n]+?)\s+(after\s+it\s+has\s+[^,\r\n]+),",
     re.IGNORECASE,
 )
 _NAMED_TEST = re.compile(
@@ -344,7 +348,10 @@ def _scoped_statement(
         if prefix is None:
             return None
         test, text = prefix.groups()
-        tests.append(test)
+        if timing := _REQUIRED_AFTER.fullmatch(test):
+            tests.extend(timing.groups())
+        else:
+            tests.append(test)
 
     effect_parts: tuple[str, ...] = (text,)
     if applies := _APPLICABLE_CASE.fullmatch(text):
