@@ -1,26 +1,29 @@
 import re
 from collections import Counter
-from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Literal
 
 from .diagnostics import CompilerError
 from .extract import (
     DEFINITION_SEQUENCE_ALTERNATIVE,
-    PROPOSAL_VERSION,
     Evidence,
     ExtractionProposal,
-    Kind,
-    ProposedLink,
-    ProposedNode,
-    Role,
     Selection,
     clause_segments,
     ground_proposal,
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v23"
+from .rule_draft import Draft as _Draft
+from .rule_draft import Test
+from .rule_draft import except_when as _except_when
+from .rule_draft import guarded as _guarded
+from .rule_draft import leaf as _leaf
+from .rule_draft import test_group as _test_group
+
+from .structured_rules import propose_structured
+
+RULES_VERSION = "yuho.rules-baseline/v24"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -337,61 +340,6 @@ def _plain(text: str, *, wrapped: bool = False) -> bool:
     )
 
 
-@dataclass(slots=True)
-class _Draft:
-    nodes: list[ProposedNode] = field(default_factory=list)
-    links: list[ProposedLink] = field(default_factory=list)
-    definition_scopes: dict[str, str | None] = field(default_factory=dict)
-
-    def node(
-        self,
-        kind: Kind,
-        text: str | Evidence,
-        *,
-        value: str | None = None,
-        reason: str | None = None,
-        excerpts: tuple[str | Evidence, ...] = (),
-        term: str = "",
-        meaning: tuple[str, ...] = (),
-    ) -> str:
-        key = f"p{len(self.nodes) + 1}"
-        self.nodes.append(
-            ProposedNode(
-                id=key,
-                kind=kind,
-                evidence=_evidence(*(excerpts or (text,))),
-                value=value,
-                reason=reason,
-                term=_evidence(term) if term else (),
-                meaning=_evidence(*meaning),
-            )
-        )
-        return key
-
-    def link(self, owner: str, role: Role, to: str, *text: str | Evidence) -> None:
-        self.links.append(
-            ProposedLink(owner=owner, role=role, to=to, evidence=_evidence(*text))
-        )
-
-    def proposal(self, selection: Selection, *roots: str) -> ExtractionProposal:
-        return ExtractionProposal(
-            schema_version=PROPOSAL_VERSION,
-            source_sha256=selection.source.sha256,
-            roots=roots,
-            nodes=tuple(self.nodes),
-            links=tuple(self.links),
-        )
-
-
-def _evidence(*phrases: str | Evidence) -> tuple[Evidence, ...]:
-    return tuple(
-        phrase
-        if isinstance(phrase, Evidence)
-        else Evidence(segment="s0", excerpt=phrase)
-        for phrase in phrases
-    )
-
-
 def _effect(draft: _Draft, text: str, *, wrapped: bool = False) -> str | None:
     parts = _EFFECT.fullmatch(text)
     if parts is None or not (
@@ -506,42 +454,6 @@ def _unique_evidence(proposal: ExtractionProposal, selection: Selection) -> bool
         == segments[item.segment].rfind(item.excerpt)
         for item in excerpts
     )
-
-
-type Test = tuple[str, tuple[str | Evidence, ...]]
-
-
-def _leaf(draft: _Draft, wording: str | Evidence) -> Test:
-    return draft.node("atom", wording), (wording,)
-
-
-def _test_group(draft: _Draft, kind: Literal["all", "any"], tests: list[Test]) -> Test:
-    phrases = tuple(phrase for _, evidence in tests for phrase in evidence)
-    root = draft.node(kind, phrases[0], excerpts=phrases)
-    for test, evidence in tests:
-        draft.link(root, "member", test, *evidence)
-    return root, phrases
-
-
-def _guarded(
-    draft: _Draft, test: Test, effect: str, consequence: tuple[str | Evidence, ...]
-) -> str:
-    condition, evidence = test
-    rule = draft.node("conditional", evidence[0], excerpts=(*evidence, *consequence))
-    draft.link(rule, "when", condition, *evidence)
-    draft.link(rule, "then", effect, *consequence)
-    return rule
-
-
-def _except_when(draft: _Draft, target: str, cue: str, test: Test) -> str:
-    qualifier = draft.node("qualified", cue)
-    modifier = draft.node("exception", cue)
-    condition, evidence = test
-    draft.link(qualifier, "qualifies", target, cue)
-    draft.link(qualifier, "modifier", modifier, cue)
-    draft.link(modifier, "exception_when", condition, *evidence)
-    draft.link(modifier, "exception_to", target, cue)
-    return qualifier
 
 
 def _conditional(
@@ -1802,6 +1714,8 @@ class RulesExtractor:
             )
         elif within_limit and (scoped := _scoped_proposal(selection, wording)):
             return scoped
+        elif within_limit and (structured := propose_structured(selection)):
+            return structured
         elif within_limit and (
             _AMBIGUOUS.search(text)
             or len({part.lower() for part in _CONNECTOR.split(text)[1::2]}) > 1
