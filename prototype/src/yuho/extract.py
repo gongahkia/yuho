@@ -37,7 +37,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v17"
+GROUNDING_VERSION = "yuho.source-grounding/v18"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -588,6 +588,11 @@ _EMBEDDED_TEST_CUES = (
     re.compile(r"\bwhich, (?P<cue>if) it occurs, will\b", re.IGNORECASE),
     re.compile(
         r"\((?P<cue>except)\s+any\s+requirements\s+that\s+have\s+been\s+waived\b[^()\r\n]*\)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\((?P<cue>except)\s+for\s+the\s+presence\s+of\s+a\s+caveat\)\s+"
+        r"it\s+is\s+in\s+order\s+for\s+registration\b",
         re.IGNORECASE,
     ),
 )

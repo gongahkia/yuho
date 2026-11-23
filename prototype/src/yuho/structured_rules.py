@@ -100,6 +100,12 @@ class _Graph:
     def group(self, kind: Literal["all", "any"], *members: Test) -> Test:
         return test_group(self.draft, kind, list(members))
 
+    def negate(self, cue: _Passage, test: Test) -> Test:
+        evidence = self.evidence(cue)
+        node = self.draft.node("not", evidence)
+        self.draft.link(node, "operand", test[0], *test[1])
+        return node, (evidence,)
+
     def mention(
         self,
         owner: Test,
@@ -197,6 +203,14 @@ def _list_parts(
         ),
         indent,
     )
+
+
+_LINE_GAP = r"(?:[^\S\r\n]*\r?\n)+"
+
+
+def _require_dedent(parent: str, actual: str) -> None:
+    if len(actual) >= len(parent) or not parent.startswith(actual):
+        raise _Unmatched
 
 
 def _award_status(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -388,11 +402,131 @@ def _preliminary_certificate(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _caveat_registration(graph: _Graph, sections: _Sections) -> list[Test]:
+    notice, readiness, cancellation = _require_sections(sections, "1", "2", "3")
+    lead, (order, withdrawal), _ = _list_parts(notice, ("a", "b"))
+    obligations = lead.match(
+        r"(Upon\s+lodg(?:e)?ment\s+of\s+a\s+dealing\s+the\s+registration\s+of\s+which\s+"
+        r"is\s+prohibited\s+by\s+a\s+caveat),\s+"
+        r"(the\s+Registrar\s+must\s+serve\s+on\s+the\s+caveator\s+[^.;]+?,\s+"
+        r"(at\s+the\s+expiration\s+of\s+\d+\s+days?\s+from\s+the\s+date\s+of\s+the\s+"
+        r"service\s+of\s+the\s+notice),\s+to\s+register\s+the\s+dealing),\s+and\s+"
+        r"(the\s+Registrar\s+must\s+so\s+register\s+the\s+dealing)\s+"
+        r"(unless\s+(within\s+the\s+period\s+of\s+\d+\s+days?)\s*[—–:])"
+    )
+    extension = order.match(
+        r"(an\s+order\s+has\s+been\s+obtained\s+from\s+the\s+court\s+[^.;]+?)\s+and\s+"
+        r"(the\s+order\s+or\s+a\s+duly\s+certified\s+copy\s+thereof\s+is\s+served\s+on\s+the\s+Registrar);\s+or"
+    )
+    withdrawn = withdrawal.match(
+        r"(the\s+dealing\s+has\s+been\s+uplifted\s+or\s+withdrawn\s+or\s+otherwise\s+"
+        r"becomes\s+incapable\s+of\s+registration)\."
+    )[1]
+    lodged = readiness.match(
+        r"(For\s+the\s+purpose\s+of\s+(this\s+section),\s+a\s+dealing\s+is\s+not\s+deemed"
+        r"\s+to\s+have\s+been\s+lodged\s+for\s+registration)\s+(until)\s+"
+        r"(\(except\s+for\s+the\s+presence\s+of\s+a\s+caveat\)\s+it\s+is\s+in\s+order"
+        r"\s+for\s+registration)\."
+    )
+    cancelled = cancellation.match(
+        r"Where,\s+(after\s+the\s+service\s+of\s+the\s+notice\s+under\s+(subsection\s+\(1\))),"
+        r"\s+(the\s+dealing\s+to\s+which\s+the\s+notice\s+relates\s+[^.;]+?),\s+"
+        r"(the\s+effect\s+of\s+the\s+notice\s+is\s+cancelled\s+and\s+[^.;]+)\."
+    )
+
+    service = graph.rule(
+        graph.atom(obligations[1]), graph.effect("require", obligations[2])
+    )
+    registration = graph.rule(
+        graph.atom(obligations[1]),
+        graph.effect("require", obligations[4], obligations[3]),
+    )
+    timely = graph.group(
+        "all",
+        graph.atom(obligations[6]),
+        graph.group(
+            "any",
+            graph.group("all", graph.atom(extension[1]), graph.atom(extension[2])),
+            graph.atom(withdrawn),
+        ),
+    )
+    return [
+        service,
+        graph.exception(registration, obligations[5], timely),
+        graph.rule(
+            graph.negate(lodged[3], graph.atom(lodged[4])),
+            graph.mention(graph.effect("state", lodged[1]), lodged[2], unresolved=True),
+        ),
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(cancelled[1]), cancelled[2], target=service),
+                graph.atom(cancelled[3]),
+            ),
+            graph.effect("state", cancelled[4]),
+        ),
+    ]
+
+
+def _restructuring_restrictions(graph: _Graph, sections: _Sections) -> list[Test]:
+    restriction, savings, invalidity = _require_sections(sections, "1", "2", "3")
+    lead, (agreement, rights), indent = _list_parts(restriction, ("a", "b"))
+    windows = lead.match(
+        r"(No\s+person\s+may),\s+(at\s+any\s+time\s+after\s+the\s+commencement\s+and\s+"
+        r"before\s+the\s+conclusion\s+of\s+[^,.;]+),\s+or\s+"
+        r"(at\s+any\s+time\s+after\s+the\s+date\s+of\s+commencement\s+of\s+[^.;]+?"
+        r"\s+until\s+[^.;]+?\s+(section\s+\d+[A-Z]*\(\d+[A-Z]?\))\s+or\s+[^.;]+?"
+        r"\s+\(whichever\s+is\s+earlier\))\s*[—–:]"
+    )
+    agreement_action = agreement.match(r"(terminate\s+or\s+amend\b[^.;]+);\s+or")[1]
+    reasons = rights.match(
+        rf"(terminate\s+or\s+modify\b[^.;]+?,){_LINE_GAP}([ \t]*)"
+        r"(by\s+reason\s+only\s+that)\s+(the\s+proceedings\s+are\s+commenced),\s+"
+        r"(the\s+company\s+is\s+insolvent),\s+or\s+(the\s+company\s+has\s+entered\s+[^.;]+)\."
+    )
+    _require_dedent(indent, reasons.match[2])
+    saving, (cash, credit), _ = _list_parts(savings, ("a", "b"))
+    saving_lead = saving.match(
+        r"(Nothing\s+in\s+this\s+section\s+is\s+to\s+be\s+construed\s+as)\s*[—–:]"
+    )[1]
+    cash_payment = cash.match(
+        r"(prohibiting\s+a\s+person\s+from\s+requiring\s+payments\s+to\s+be\s+made\s+in\s+cash\b[^.;]+);\s+or"
+    )[1]
+    additional_credit = credit.match(
+        r"(requiring\s+the\s+further\s+advance\s+of\s+money\s+or\s+credit)\."
+    )[1]
+    no_force = invalidity.match(
+        r"(Any\s+provision\s+in\s+an\s+agreement\s+[^.;]+?\s+is\s+contrary\s+to\s+"
+        r"(this\s+section))\s+(is\s+of\s+no\s+force\s+or\s+effect)\."
+    )
+
+    time = graph.group(
+        "any", graph.atom(windows[2]), graph.mention(graph.atom(windows[3]), windows[4])
+    )
+    reason = graph.group(
+        "any", *(graph.atom(reasons[3], reasons[n]) for n in (4, 5, 6))
+    )
+    return [
+        graph.rule(
+            graph.group("all", time, reason),
+            graph.effect("prohibit", windows[1], agreement_action, reasons[1]),
+        ),
+        graph.effect("state", saving_lead, cash_payment),
+        graph.effect("state", saving_lead, additional_credit),
+        graph.rule(
+            graph.mention(graph.atom(no_force[1]), no_force[2], unresolved=True),
+            graph.effect("state", no_force[3]),
+        ),
+    ]
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _award_status,
     _marriage_licensing,
     _conditional_exemption_orders,
     _preliminary_certificate,
+    _caveat_registration,
+    _restructuring_restrictions,
 )
 
 
