@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v12"
+RULES_VERSION = "yuho.rules-baseline/v13"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -31,7 +31,7 @@ _SCOPE = re.compile(
     r"that|where|when|until|after|before|without|despite|however|must|may|shall|either|neither)\b",
     re.I,
 )
-_PLAIN = re.compile(r"[\w][\w \t'’\-]*")
+_PLAIN = re.compile(r"[\w][\w \t\u00a0\u202f'’\-]*")
 _EFFECT = re.compile(r"(.+?)\s+(must\s+not|must|may)\s+(.+)", re.I)
 _DEFINITION = re.compile(
     r'("[^"\r\n]+"|“[^”\r\n]+”)\s+(means|includes|excludes)\s+(.+)', re.I

@@ -205,6 +205,28 @@ def test_rules_preserve_original_text_across_line_break():
     assert result.artifact.sources[0].original_bytes() == text.encode()
 
 
+@pytest.mark.parametrize("spacing", ["\u00a0", "\u202f"])
+def test_rules_keep_byte_ranges_for_nonbreaking_paste_spaces(spacing):
+    text = (
+        "If the café permit is current,\r\n  the clerk must send the notice.\r\n"
+    ).replace(" ", spacing)
+    source = _source(text)
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.sources[0].original_bytes() == text.encode()
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    guard = nodes[rule.condition.to]
+    effect = nodes[rule.then.to]
+    (anchor,) = effect.anchors
+    expected = "the clerk must send the notice".replace(" ", spacing).encode()
+    assert (guard.kind, effect.mode) == ("atom", "require")
+    assert anchor.start == text.encode().index(expected)
+    assert source.recover_bytes(anchor) == expected
+    assert rule.then.anchors[-1] == anchor
+
+
 @pytest.mark.parametrize(
     "exception_text", ["the permit is exempt", "a contrary intention appears"]
 )
