@@ -18,6 +18,8 @@ The distribution is named `yuho-prototype`. The `yuho` command above runs inside
 
 Exit codes are 0 for success, 1 for an invalid artifact, and 2 for CLI usage or file errors. Compiler failures include a diagnostic code, message and, when available, a field path and source or node ID. A valid `partial`, `ambiguous` or `unsupported` artifact can be inspected and rendered successfully.
 
+For pasted text or a complete offline analysis archive, see the [offline analysis workflow](operations.md).
+
 ## Passes
 
 | Pass | Boundary |

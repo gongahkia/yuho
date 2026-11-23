@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yuho · Statutory workbench</title>
+  <link rel="stylesheet" href="/workbench.css">
+  <script defer src="/mermaid.js"></script>
+  <script defer src="/workbench.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <span class="brand">Yuho</span>
+    <span>Statutory workbench</span>
+    <span class="mode">Offline rules</span>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Explore statutory text</h1>
+      <p>Paste a provision or highlight an excerpt to trace its conditions, effects and references.</p>
+    </div>
+    <div class="workspace">
+      <section class="panel source" aria-labelledby="source-heading">
+        <h2 id="source-heading"><label for="source">Source text</label></h2>
+        <textarea id="source" placeholder="Paste statutory text here…" spellcheck="false" autocomplete="off"></textarea>
+        <div class="actions">
+          <button type="button" id="analyze" disabled>Analyze text</button>
+          <button type="button" id="selection" disabled>Analyze selection</button>
+        </div>
+      </section>
+      <section class="panel output" aria-labelledby="diagram-heading">
+        <h2 id="diagram-heading">Diagram</h2>
+        <p class="status" id="status" role="status">Ready to analyze</p>
+        <ul id="issues" hidden></ul>
+        <div id="diagram" class="diagram" aria-label="Source-linked flowchart"></div>
+        <p id="diagram-error" role="status" hidden></p>
+        <section id="evidence" hidden aria-labelledby="evidence-heading">
+          <h3 id="evidence-heading">Source evidence</h3>
+          <label for="evidence-item">Diagram item</label>
+          <select id="evidence-item"></select>
+          <div id="anchors" aria-label="Source ranges"></div>
+          <pre id="excerpt" tabindex="0" aria-label="Exact excerpt"></pre>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -16,6 +16,7 @@ from .review_parser import parse_review
 from .rules import RulesExtractor
 from .source import MAX_SOURCE_BYTES, ingest_source
 from .validate import MAX_ARTIFACT_BYTES, load_artifact
+from .workbench import serve
 
 
 def _json(value: object) -> str:
@@ -108,6 +109,9 @@ def main(argv: list[str] | None = None) -> int:
     analysis.add_argument(
         "--output", type=Path, required=True, help="new ZIP archive path"
     )
+    workbench = commands.add_parser("serve", help="open an offline browser workbench")
+    workbench.add_argument("--mermaid-bundle", type=Path, required=True)
+    workbench.add_argument("--port", type=int, default=8765)
     for name, help_text in (
         ("validate", "check an artifact"),
         ("inspect", "show interpreted nodes, links and source evidence"),
@@ -129,14 +133,17 @@ def main(argv: list[str] | None = None) -> int:
             return experiment.command(args)
         if args.command == "extract":
             return _extract(args)
+        if args.command == "serve":
+            serve(args.mermaid_bundle, args.port)
+            return 0
         if args.command == "analyze":
-            result = analyze(_read_source(args.input))
-            publish_bundle(args.output, result)
+            bundle = analyze(_read_source(args.input))
+            publish_bundle(args.output, bundle)
             sys.stdout.write(
                 _json(
                     {
                         "output": str(args.output),
-                        "status": result.validated.artifact.status,
+                        "status": bundle.validated.artifact.status,
                     }
                 )
             )
