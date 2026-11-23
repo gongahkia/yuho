@@ -19,7 +19,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v10"
+RULES_VERSION = "yuho.rules-baseline/v11"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -52,14 +52,20 @@ _SECTION = re.compile(r"(\d+[A-Z]*)\.[ \t\u00a0]*(?:[—–][ \t\u00a0]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _SUBSECTION_ID = r"\(\d+[A-Z]?\)"
+_PARAGRAPH_ID = r"\([a-z]+\)"
+_CITATION_PATH = re.compile(
+    rf"{_SUBSECTION_ID}(?:{_PARAGRAPH_ID})*|(?:{_PARAGRAPH_ID})+", re.IGNORECASE
+)
+_CITATION_SIBLINGS = (
+    rf"(?:\s*(?:,|,?\s*\b(?:and|or)\b)\s*(?:{_CITATION_PATH.pattern}))*"
+)
 _SUBSECTION_CITATION = re.compile(
-    rf"\bsubsections?\s+(?P<labels>{_SUBSECTION_ID}"
-    rf"(?:\s*(?:,|,?\s*\b(?:and|or)\b)\s*{_SUBSECTION_ID})*)",
+    rf"\bsubsections?\s+(?P<labels>{_SUBSECTION_ID}(?:{_PARAGRAPH_ID})*{_CITATION_SIBLINGS})",
     re.IGNORECASE,
 )
 _SECTION_CITATION = re.compile(
-    rf"\bsection\s+(?P<section>\d+[A-Z]*)(?!\w)(?P<subsection>{_SUBSECTION_ID})?"
-    r"(?P<paragraphs>(?:\([\da-z]+\))*)",
+    rf"\bsection\s+(?P<section>\d+[A-Z]*)(?!\w)"
+    rf"(?:(?P<subsection>{_SUBSECTION_ID})(?:{_PARAGRAPH_ID})*{_CITATION_SIBLINGS})?",
     re.IGNORECASE,
 )
 _PROVISION_SECTION = re.compile(r"(\d+[A-Z]*)(?=\(|$)", re.IGNORECASE)
@@ -109,6 +115,22 @@ _REBUTTABLE_DIRECTION = re.compile(
 _SECTION_RECALL = re.compile(
     r"\breferred\s+to\s+in\s+(this\s+section)\b", re.IGNORECASE
 )
+_DEADLINE_LEAD = re.compile(
+    r"(subject\s+to\s+(this\s+section)\s+and\s+(section\s+(\d+[A-Z]*))),\s+"
+    r"([^,;]+?\s+must\s+[^;]+?\bwithin)\s+[—–:]",
+    re.IGNORECASE,
+)
+_DEADLINE_BRANCH = re.compile(
+    r"(\d+\s+(?:days?|weeks?|months?|years?))\s+in\s+the\s+case\s+of\s+([^.;]+)",
+    re.IGNORECASE,
+)
+_EXTENSION_LEAD = re.compile(
+    r"([^.;]+?\s+may\s+extend\s+[^.;]+?)\s+[—–:]", re.IGNORECASE
+)
+_APPLICATION_GROUND = re.compile(
+    r"(upon\s+an\s+application\b[^,]+),\s+if\s+([^,.;]+)", re.IGNORECASE
+)
+_CLASS_GROUND = re.compile(r"in\s+respect\s+of\s+[^,.;]+", re.IGNORECASE)
 _LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
 _CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
 _LIST_PRECEDENCE = re.compile(
@@ -482,8 +504,10 @@ def _reference(
     present: set[str] | None = None,
 ) -> str:
     if label.startswith("("):
-        number = label.strip("()").upper()
-        target = sections.get(number)
+        path = label.upper()
+        end = path.index(")") + 1
+        number = path[1 : end - 1]
+        target = sections.get(number if end == len(path) else path)
         resolution = "local" if target else "unresolved"
         if present is not None and number not in present:
             resolution = "outside_selection"
@@ -522,6 +546,70 @@ def _alternative_items(text: str, items: list[re.Match[str]]) -> list[str] | Non
         alternatives.append(clause[: match.start()].rstrip())
     alternatives.append(text[items[-1].end() :].strip())
     return alternatives
+
+
+def _deadline_alternatives(
+    draft: _Draft, text: str, section: str
+) -> list[tuple[str, str]]:
+    items = _lettered_items(text)
+    if not items:
+        return []
+    lead = _DEADLINE_LEAD.fullmatch(text[: items[0].start()].strip())
+    alternatives = _alternative_items(text, items)
+    if lead is None or alternatives is None:
+        return []
+    scope, self_ref, other_ref, other_section, duty = lead.groups()
+    effect = _SCOPED_EFFECT.fullmatch(duty)
+    if (
+        effect is None
+        or effect["verb"].lower() != "must"
+        or _EMBEDDED_MODAL.search(effect["body"])
+    ):
+        return []
+    parsed = []
+    for clause in alternatives:
+        interval = _DEADLINE_BRANCH.fullmatch(clause.removesuffix("."))
+        if (
+            interval is None
+            or _CONDITIONAL_CUE.search(clause)
+            or _UNSUPPORTED_SCOPE.search(clause)
+        ):
+            return []
+        parsed.append(interval.groups())
+    roots = []
+    for marker, (interval_text, applies_to) in zip(items, parsed, strict=True):
+        consequence = (duty, interval_text)
+        obligation = draft.node("effect", duty, value="require", excerpts=consequence)
+        target = _guarded(draft, _leaf(draft, applies_to), obligation, consequence)
+        qualified = draft.node("qualified", scope)
+        draft.link(qualified, "qualifies", target, scope)
+        for phrase, label in ((self_ref, section), (other_ref, other_section)):
+            modifier = draft.node("subject_to", scope)
+            reference = _reference(draft, phrase, label, {}, section)
+            draft.link(modifier, "subject_to", reference, phrase)
+            draft.link(qualified, "modifier", modifier, scope)
+        roots.append((marker[2], qualified))
+    return roots
+
+
+def _extension_alternatives(draft: _Draft, text: str) -> str | None:
+    items = _lettered_items(text)
+    if len(items) != 2:
+        return None
+    lead = _EXTENSION_LEAD.fullmatch(text[: items[0].start()].strip())
+    alternatives = _alternative_items(text, items)
+    if lead is None or alternatives is None:
+        return None
+    application = _APPLICATION_GROUND.fullmatch(alternatives[0])
+    prescribed = alternatives[1].removesuffix(".")
+    if application is None or not _CLASS_GROUND.fullmatch(prescribed):
+        return None
+    individual = _test_group(
+        draft, "all", [_leaf(draft, phrase) for phrase in application.groups()]
+    )
+    guard = _test_group(draft, "any", [individual, _leaf(draft, prescribed)])
+    effect = draft.node("effect", lead[1], value="permit")
+    return _guarded(draft, guard, effect, (lead[1],))
 
 
 def _presumption_after_alternatives(
@@ -580,7 +668,13 @@ def _depends_on_withheld(clause: str, withheld: set[str], section: str) -> bool:
         return True
     return any(
         (not section or citation["section"].upper() == section)
-        and (citation["subsection"] or "").upper() in withheld
+        and citation["subsection"]
+        and withheld.intersection(
+            re.findall(
+                _SUBSECTION_ID,
+                clause[citation.start("subsection") : citation.end()].upper(),
+            )
+        )
         for citation in _SECTION_CITATION.finditer(clause)
     )
 
@@ -818,6 +912,25 @@ def _mention_evidence(selection: Selection, owner: Evidence, phrase: str) -> Evi
     return owner
 
 
+def _path_citations(
+    text: str, start: int, labels: int, end: int
+) -> list[tuple[int, str, str]]:
+    citations = []
+    path = ""
+    for i, token in enumerate(_CITATION_PATH.finditer(text, labels, end)):
+        if token[0][1].isdigit():
+            path = token[0]
+        else:
+            # A lettered shorthand inherits the preceding subsection path.
+            parent = path.rsplit("(", 1)[0]
+            if not parent:
+                continue
+            path = parent + token[0]
+        phrase = text[start : token.end()] if i == 0 else token[0]
+        citations.append((token.end(), phrase, path))
+    return citations
+
+
 def _link_numbered_citations(
     draft: _Draft,
     selection: Selection,
@@ -832,21 +945,22 @@ def _link_numbered_citations(
             text = evidence.excerpt
             citations = []
             for match in _SUBSECTION_CITATION.finditer(text):
-                if text[match.end() :].startswith("("):
-                    continue
-                for i, token in enumerate(re.finditer(_SUBSECTION_ID, match["labels"])):
-                    end = match.start("labels") + token.end()
-                    phrase = text[match.start() : end] if i == 0 else token[0]
-                    citations.append((end, phrase, token[0]))
+                citations.extend(
+                    _path_citations(
+                        text, match.start(), match.start("labels"), match.end()
+                    )
+                )
             for match in _SECTION_CITATION.finditer(text):
                 label = match["section"]
-                if (
-                    label.upper() == section
-                    and match["subsection"]
-                    and not match["paragraphs"]
+                if not match["subsection"]:
+                    citations.append((match.end(), match[0], label))
+                    continue
+                for end, phrase, path in _path_citations(
+                    text, match.start(), match.start("subsection"), match.end()
                 ):
-                    label = match["subsection"]
-                citations.append((match.end(), match[0], label))
+                    citations.append(
+                        (end, phrase, path if label.upper() == section else label)
+                    )
             citations.extend(
                 (match.end(), match[1], section)
                 for match in _SECTION_RECALL.finditer(text)
@@ -980,6 +1094,17 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
             if inline := _regulation_and_definition(draft, clause):
                 roots.extend(inline[:2])
                 regulation_definitions.append(inline)
+                retained.append(clause)
+                continue
+            if deadlines := _deadline_alternatives(draft, clause, section):
+                for letter, deadline in deadlines:
+                    sections[f"({item[1]})({letter.upper()})"] = deadline
+                    roots.append(deadline)
+                retained.append(clause)
+                continue
+            if extension := _extension_alternatives(draft, clause):
+                sections[item[1]] = extension
+                roots.append(extension)
                 retained.append(clause)
                 continue
             node_count, link_count = len(draft.nodes), len(draft.links)

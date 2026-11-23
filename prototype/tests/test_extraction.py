@@ -389,6 +389,7 @@ def test_rules_abstain_on_unsupported_subsection_structure(first):
         "",
         " under subsection (2)",
         " under section 8(2)",
+        " under section 8(1) and (2)",
         " under subsections (1), (2) and (4)",
     ],
 )
@@ -588,6 +589,45 @@ def test_rules_link_inline_regulations_definition_to_rebuttable_direction():
     assert nodes[certificate.references[0].to].resolution == "unresolved"
     unsupported = _source(text.replace("may be indexed", "must be indexed"))
     assert extract(unsupported, RulesExtractor()).artifact.status != "interpreted"
+
+
+def test_rules_link_shared_deadlines_to_alternative_extension_grounds():
+    text = (
+        "5.—(1) Subject to this section and section 8, the operator must file within —\n"
+        "  (a) 2 days in the case of a licensee; or\n"
+        "  (b) 5 days in the case of any other operator.\n"
+        "(2) The clerk may extend the period mentioned in subsection (1)(a) or (b) —\n"
+        "  (a) upon an application by the operator, if the clerk finds good reason; or\n"
+        "  (b) in respect of a designated operator."
+    )
+    source = _source(text)
+    proposal = (
+        RulesExtractor().propose(prepare_selection(source)).model_dump(mode="json")
+    )
+    artifact = _replay(text, proposal).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    first, other, extension = (nodes[root] for root in artifact.roots)
+    for root, deadline in ((first, "2 days"), (other, "5 days")):
+        assert len(root.modifiers) == 2
+        effect = nodes[nodes[root.target.to].then.to]
+        assert [source.recover_text(a) for a in effect.anchors] == [
+            "the operator must file within",
+            deadline,
+        ]
+    options = nodes[extension.condition.to]
+    assert options.kind == "any"
+    individual, designated = (nodes[link.to] for link in options.members)
+    assert individual.kind == "all" and designated.kind == "atom"
+    citations = nodes[extension.then.to].references
+    assert [nodes[ref.to].target.to for ref in citations] == [first.id, other.id]
+    assert [source.recover_text(ref.anchors[0]) for ref in citations] == [
+        "subsection (1)(a)",
+        "(b)",
+    ]
+    changed = text.replace(", if the clerk", ". if the clerk")
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(changed, {**proposal, "source_sha256": _source(changed).sha256})
 
 
 @pytest.mark.parametrize(

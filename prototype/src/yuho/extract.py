@@ -10,6 +10,7 @@ from pydantic import Field, ValidationError
 from .ast import (
     SCHEMA_VERSION,
     All,
+    Any,
     Artifact,
     Atom,
     Conditional,
@@ -35,7 +36,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v11"
+GROUNDING_VERSION = "yuho.source-grounding/v12"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -673,6 +674,25 @@ def _check_qualifiers(
         and raw[node.condition.anchors[-1].end : node.then.anchors[0].start].strip()
         == b","
     }
+    compound_when_starts.update(
+        right.start
+        for node in nodes.values()
+        if isinstance(node, Conditional)
+        and isinstance(alternatives := nodes[node.condition.to], Any)
+        and node.condition.anchors
+        == tuple(anchor for branch in alternatives.members for anchor in branch.anchors)
+        for branch in alternatives.members
+        if isinstance(conjunction := nodes[branch.to], All)
+        and branch.anchors
+        == tuple(a for member in conjunction.members for a in member.anchors)
+        for left, right in pairwise(branch.anchors)
+        if left.end <= right.start
+        and re.fullmatch(
+            r",[^\S\r\n]*if[^\S\r\n]+",
+            raw[left.end : right.start].decode("utf-8"),
+            re.IGNORECASE,
+        )
+    )
     previous_char = previous_byte = 0
     for cue in _QUALIFIERS.finditer(source.text):
         word = " ".join(cue[0].lower().replace(",", "").split())
