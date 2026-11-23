@@ -105,6 +105,10 @@ def test_checked_in_manifest_runs_rules_and_replay(
             "YUHO_RULES_EXPANDED_REGRESSION_MANIFEST",
             {"coa_s175_1_2", "coa_s175a_10", "coa_s197_2_4", "ea_s114", "ea_s116a_5_7"},
         ),
+        (
+            "YUHO_RULES_BUILDING_CIVIL_REGRESSION_MANIFEST",
+            {"bca_s5b", "bca_s25c", "bca_s48_1_2", "cla_s6", "cla_s32"},
+        ),
     ],
 )
 def test_rules_match_frozen_statutory_regression_cases(tmp_path, variable, expected):

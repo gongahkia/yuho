@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v18"
+RULES_VERSION = "yuho.rules-baseline/v19"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -200,6 +200,32 @@ _INCRIMINATION_CLAIM = re.compile(
 _ADMISSIBILITY_TAIL = re.compile(
     r"(is\s+not\s+admissible\s+in\s+evidence\s+[^,.;]+?\s+criminal\s+proceedings)\s+"
     r"(other\s+than\s+(proceedings\s+for\s+an\s+offence\s+under\s+[^,.;]+))\.",
+    re.IGNORECASE,
+)
+_DURATION = r"\d+\s+(?:days?|weeks?|months?|years?)"
+_PERIOD_DEFAULT = re.compile(
+    rf"(in\s+[^,.;]+),\s+([^,.;]+?\bperiod\s+shall\s+be\s+{_DURATION}\s+"
+    r"or\s+such\s+shorter\s+period\s+as\s+may\s+be\s+specified\s+in\s+[^,.;]+)\.",
+    re.IGNORECASE,
+)
+_PERIOD_DEEMING = re.compile(
+    r"where\s+(any\s+instrument\s+[^,.;]+?)\s+(refers\s+to\s+[^,.;]+?)\s+or\s+"
+    rf"(specifies\s+[^,.;]+?\s+exceeds\s+{_DURATION}),\s+"
+    rf"([^,.;]+?\bperiod\s+shall\s+be\s+deemed\s+to\s+be\s+a\s+period\s+of\s+{_DURATION})\.",
+    re.IGNORECASE,
+)
+_INSTRUMENT_SCOPE = re.compile(
+    r"this\s+section\s+shall\s+apply\s+in\s+relation\s+to\s*[—–:]",
+    re.IGNORECASE,
+)
+_EFFECTIVE_DATE = r"on\s+or\s+after\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}"
+_SPECIAL_INSTRUMENT = re.compile(
+    r"(any\s+instrument\s+[^,.;]+?)\s+"
+    rf"(where\s+the\s+instrument\s+[^,.;]+?\s+takes\s+effect\s+{_EFFECTIVE_DATE})",
+    re.IGNORECASE,
+)
+_OTHER_INSTRUMENT = re.compile(
+    rf"any\s+other\s+instrument\s+taking\s+effect\s+{_EFFECTIVE_DATE}\.",
     re.IGNORECASE,
 )
 _READING_LEAD = re.compile(
@@ -878,6 +904,54 @@ def _admissibility_rule(
     return _except_when(draft, rule, exception, _leaf(draft, proceedings))
 
 
+def _period_rules(
+    draft: _Draft, text: str, subsections: list[re.Match[str]]
+) -> list[str]:
+    if [part[1] for part in subsections] != ["1", "2", "3"] or subsections[0].start():
+        return []
+    first, second, last = subsections
+    ordinary = _PERIOD_DEFAULT.fullmatch(text[first.end() : second.start()].strip())
+    deemed = _PERIOD_DEEMING.fullmatch(text[second.end() : last.start()].strip())
+    if ordinary is None or deemed is None:
+        return []
+    scope = text[last.end() :].strip()
+    items = _lettered_items(scope)
+    if len(items) != 2 or not _INSTRUMENT_SCOPE.fullmatch(
+        scope[: items[0].start()].strip()
+    ):
+        return []
+    categories = _joined_items(scope, items, join="and")
+    if (
+        not categories
+        or not (special := _SPECIAL_INSTRUMENT.fullmatch(categories[0]))
+        or not _OTHER_INSTRUMENT.fullmatch(categories[1])
+    ):
+        return []
+
+    def applicable_instrument() -> Test:
+        special_applicable = _test_group(
+            draft, "all", [_leaf(draft, phrase) for phrase in special.groups()]
+        )
+        other_applicable = _leaf(draft, categories[1][:-1])
+        return _test_group(draft, "any", [special_applicable, other_applicable])
+
+    ordinary_test = _test_group(
+        draft, "all", [applicable_instrument(), _leaf(draft, ordinary[1])]
+    )
+    deeming_grounds = _test_group(
+        draft, "any", [_leaf(draft, deemed[2]), _leaf(draft, deemed[3])]
+    )
+    deeming_test = _test_group(
+        draft,
+        "all",
+        [applicable_instrument(), _leaf(draft, deemed[1]), deeming_grounds],
+    )
+    return [
+        _guarded(draft, test, draft.node("effect", outcome, value="state"), (outcome,))
+        for test, outcome in ((ordinary_test, ordinary[2]), (deeming_test, deemed[4]))
+    ]
+
+
 def _presumption_after_alternatives(
     draft: _Draft, text: str, wording: str, items: list[re.Match[str]]
 ) -> str | None:
@@ -1478,7 +1552,9 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     subsections = list(_SUBSECTION.finditer(text))
     draft = _Draft()
     sections: dict[str, str] = {}
-    if not subsections:
+    if period := _period_rules(draft, text, subsections):
+        roots = period
+    elif not subsections:
         roots = _paragraphs(draft, selection, text, section)
     elif subsections[0].start() == 0 and len(subsections) <= MAX_SCOPE_BLOCKS:
         if len(subsections) == 1 and not _READING_LEAD.match(
