@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable
+from functools import cache
 from typing import Any
 
 from .ast import Definition, Node, containment, cross_links
@@ -16,6 +17,7 @@ SCORING_VERSION = "yuho.experiment-scoring/v2"
 
 type Ranges = tuple[tuple[int, int, int], ...]
 type Edge = tuple[str, str, str]
+type AnchoredTree = tuple[str, Ranges, tuple[tuple[str, AnchoredTree], ...]]
 
 MATERIAL_KINDS = {
     "atom": "condition",
@@ -115,6 +117,8 @@ def _align_contained_occurrences(
     actual: dict[str, Node],
     reference_ranges: dict[str, Ranges],
     prediction_ranges: dict[str, Ranges],
+    *,
+    align_siblings: bool = False,
 ) -> None:
     def relations(
         nodes: dict[str, Node],
@@ -128,6 +132,24 @@ def _align_contained_occurrences(
 
     ref_owners, ref_children = relations(expected)
     pred_owners, pred_children = relations(actual)
+
+    @cache
+    def signature(left: bool, ident: str) -> AnchoredTree:
+        nodes, ranges, children = (
+            (expected, reference_ranges, ref_children)
+            if left
+            else (actual, prediction_ranges, pred_children)
+        )
+        return (
+            nodes[ident].kind,
+            ranges[ident],
+            tuple(
+                sorted(
+                    (role, signature(left, child)) for role, child in children[ident]
+                )
+            ),
+        )
+
     while True:
         matched = set(pairs.values())
         candidates = []
@@ -166,6 +188,20 @@ def _align_contained_occurrences(
             for left, right in candidates
             if ref_counts[left] == pred_counts[right] == 1
         }
+        if not found and align_siblings:
+            # A shared scope can contain several same-kind modifiers at the same bytes.
+            exact = [
+                (left, right)
+                for left, right in candidates
+                if signature(True, left) == signature(False, right)
+            ]
+            left_counts = Counter(left for left, _ in exact)
+            right_counts = Counter(right for _, right in exact)
+            found = {
+                left: right
+                for left, right in exact
+                if left_counts[left] == right_counts[right] == 1
+            }
         if not found:
             return
         pairs.update(found)
@@ -201,6 +237,7 @@ def compare(
     actual: ValidatedArtifact,
     *,
     align_containment: bool = False,
+    align_siblings: bool = False,
 ) -> dict[str, Any]:
     legacy = compare_v1(meaning(gold) if gold is not None else None, meaning(actual))
     if gold is None:
@@ -227,7 +264,12 @@ def compare(
     pairs = _align(expected_nodes, actual_nodes, ref_ranges, pred_ranges)
     if align_containment:
         _align_contained_occurrences(
-            pairs, expected_nodes, actual_nodes, ref_ranges, pred_ranges
+            pairs,
+            expected_nodes,
+            actual_nodes,
+            ref_ranges,
+            pred_ranges,
+            align_siblings=align_siblings,
         )
     reverse = {right: left for left, right in pairs.items()}
 

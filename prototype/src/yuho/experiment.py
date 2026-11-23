@@ -25,7 +25,7 @@ from .experiment_inputs import (
     read_bounded,
     selection_for,
 )
-from .experiment_score_v3 import SCORING_VERSION, compare
+from .experiment_score_v4 import SCORING_VERSION, compare
 from .extract import (
     COMPACT_PROPOSAL_VERSION,
     GROUNDING_VERSION,

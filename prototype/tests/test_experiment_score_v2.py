@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from yuho.experiment_score_v2 import compare
 from yuho.experiment_score_v3 import compare as compare_v3
+from yuho.experiment_score_v4 import compare as compare_v4
 from yuho.extract import ReplayExtractor, extract
 from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
@@ -186,6 +187,38 @@ def test_v3_pairs_shared_citations_through_their_owning_paragraphs():
     ] = "unresolved"
     drifted = compare_v3(gold, load_artifact(json.dumps(document).encode()))
     assert drifted["topology_match"] is False
+    assert "external_reference" in drifted["critical_errors"]
+
+
+def test_v4_distinguishes_sibling_modifiers_by_their_anchored_citations():
+    source = ingest_source(
+        "selection",
+        (
+            "7.—(1) Subject to this section and section 8, the operator must file within —\n"
+            "  (a) 2 days in the case of a licensee; or\n"
+            "  (b) 5 days in the case of any other operator.\n"
+            "(2) The clerk may retain the notice."
+        ).encode(),
+    )
+    gold = extract(source, RulesExtractor())
+    assert gold.artifact.status == "interpreted"
+    document = gold.artifact.model_dump(mode="json")
+    for node in document["nodes"]:
+        if node["kind"] == "qualified":
+            node["modifiers"].reverse()
+    document["nodes"].reverse()
+    actual = load_artifact(json.dumps(document).encode())
+    assert compare_v3(gold, actual)["exact_match"] is False
+    assert compare_v4(gold, actual)["exact_match"] is True
+
+    external = next(
+        node
+        for node in document["nodes"]
+        if node["kind"] == "reference" and node["resolution"] == "outside_selection"
+    )
+    external["resolution"] = "unresolved"
+    drifted = compare_v4(gold, load_artifact(json.dumps(document).encode()))
+    assert drifted["exact_match"] is False
     assert "external_reference" in drifted["critical_errors"]
 
 

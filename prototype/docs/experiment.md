@@ -96,6 +96,12 @@ only when the owning role or aligned children give a unique correspondence
 in both directions. Strict checks still compare each node and relationship's
 full evidence. The v2 comparator remains available for archived runs.
 
+V4 also breaks a tie between repeated same-kind siblings when their
+anchored containment subtrees uniquely distinguish them in both directions.
+This covers two modifiers sharing a heading but owning different citations.
+The scorer still checks every node and link after alignment. The v3
+comparator remains available for archived runs.
+
 `topology_match` and `evidence_match` can be null if the relevant comparison
 is incomplete. Evidence compares original anchor groupings on paired nodes
 and links, including definition terms and meanings. V2 emits ranges as
