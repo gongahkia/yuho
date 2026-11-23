@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v21"
+RULES_VERSION = "yuho.rules-baseline/v22"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -54,6 +54,9 @@ _QUALIFYING_PHRASE = re.compile(
 _SECTION = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
+# The first capture is empty because an inline marker has no indentation.
+_INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
+_OTHER_INLINE_MARKER = re.compile(r"(?<!\S)\((?:\d+[A-Z]?|[ivx]{2,})\)[^\S\r\n]+")
 _AND_TAIL = re.compile(r";[^\S\r\n]+and$", re.IGNORECASE)
 _SUBSECTION_ID = r"\(\d+[A-Z]?\)"
 _PARAGRAPH_ID = r"\([a-z]+\)"
@@ -663,8 +666,11 @@ def _reference(
     return reference
 
 
-def _lettered_items(text: str, *, nested: bool = False) -> list[re.Match[str]]:
-    items = list(_PARAGRAPH.finditer(text))
+def _lettered_items(
+    text: str, *, nested: bool = False, inline: bool = False
+) -> list[re.Match[str]]:
+    pattern = _INLINE_PARAGRAPH if inline else _PARAGRAPH
+    items = list(pattern.finditer(text))
     if nested and items:
         indent = items[0][1]
         if any(not item[1].startswith(indent) for item in items):
@@ -1082,6 +1088,14 @@ def _paragraphs(
     draft: _Draft, selection: Selection, text: str, section: str
 ) -> list[str]:
     items = _lettered_items(text)
+    inline = (
+        not items
+        and "\n" not in text
+        and "\r" not in text
+        and not _OTHER_INLINE_MARKER.search(text)
+    )
+    if inline:
+        items = _lettered_items(text, inline=True)
     if not items:
         return []
     lead = text[: items[0].start()].strip()
@@ -1090,6 +1104,12 @@ def _paragraphs(
     wording = lead[:-1].rstrip()
     exception = _LIST_EXCEPTION.fullmatch(wording)
     precedence = _LIST_PRECEDENCE.fullmatch(wording)
+    if inline and (
+        precedence is None
+        or not precedence[4]
+        or not _joined_items(text, items, join="and")
+    ):
+        return []
     if not (exception or precedence):
         if writing_bar := _writing_bar(draft, text, wording, items):
             return [writing_bar]

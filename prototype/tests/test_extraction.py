@@ -291,12 +291,13 @@ def test_rules_attach_a_shared_exception_to_each_paragraph(exception_text):
     assert extract(source, ReplayExtractor(payload)).artifact == result
 
 
-def test_rules_apply_precedence_and_shared_prohibition_to_each_paragraph():
+@pytest.mark.parametrize("separator", ["\n  ", " "])
+def test_rules_apply_precedence_and_shared_prohibition_to_each_paragraph(separator):
     text = (
         "9B. Subject to section 8(2), no licence —\n"
         "  (a) in respect of a stall shall be issued after March; and\n"
         "  (b) to operate a market shall be issued before June."
-    )
+    ).replace("\n  ", separator)
     artifact = extract(_source(text), RulesExtractor()).artifact
     assert artifact.status == "interpreted"
     nodes = {node.id: node for node in artifact.nodes}
