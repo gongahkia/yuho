@@ -51,7 +51,7 @@ THEN
 
 ### Comparison words in IF/THEN review notation
 
-Name the measured quantity above the comparison keyword. Put the threshold, including its unit and applicable period, one level below the keyword.
+Put the threshold, including its unit and applicable period, one level below the comparison keyword. Name the measured quantity above it when the surrounding test needs that context. You can also write a comparison block as a test on its own. The compiler records its bound on that test using the exact bytes.
 
 | Phrase | Meaning | Equivalent source wording |
 | --- | --- | --- |
@@ -125,6 +125,8 @@ THEN
 Write each qualifier immediately after its statement at the same indentation. Align a qualifier with an effect to limit that effect. Align it with an entire `IF` after its last branch to limit the complete rule, including each consequence introduced by `AND`. To qualify an individual `AND` consequence, align the qualifier with the statement inside `AND`.
 
 `UNLESS` adds an exception using the written test. `ONLY IF` adds an exception when the test fails, preserving the other conditions on the statement. `SUBJECT TO` takes one statutory citation and an optional scope marker.
+
+To quote supporting wording for an exception, put an `Exception wording` block after the `UNLESS` test at the same indentation as the test. Indent the quotation one level further. Its source span belongs to the exception and its target link. The test keeps its own evidence.
 
 ```text
 IF

@@ -386,6 +386,90 @@ def test_nested_qualifiers_bind_at_their_written_indentation():
     assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
 
 
+def test_exception_wording_is_evidence_for_the_exception():
+    raw = (
+        "REQUIRE\r\n  Filing\r\nUNLESS\r\n"
+        "  The café is closed\r\n  OR\r\n    The deadline is extended\r\n"
+        "  Exception wording\r\n    Except during a closure\r\n"
+        "    OR\r\n      where an extension has been granted\r\n"
+    ).encode()
+    artifact = compile_review(parse_review(raw)).artifact
+    assert _shapes(artifact) == (
+        ("qualified", "require", ("exception", ("any", "atom", "atom"))),
+    )
+    nodes = {node.id: node for node in artifact.nodes}
+    scope = nodes[artifact.roots[0]]
+    exception = nodes[scope.modifiers[0].to]
+    assert isinstance(exception, ExceptionModifier)
+    assert exception.target.to == scope.target.to
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert [source.recover_text(a) for a in exception.anchors] == [
+        "UNLESS",
+        "Except during a closure\r\n    OR\r\n      where an extension has been granted",
+    ]
+    assert exception.target.anchors == exception.anchors
+    assert source.recover_text(exception.condition.anchors[0]) == (
+        "The café is closed\r\n  OR\r\n    The deadline is extended"
+    )
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
+def test_exception_wording_keeps_the_tests_source_reference():
+    raw = (
+        b"REQUIRE\n  Filing\nUNLESS\n  Section 4 applies\n"
+        b"    Source reference\n      Section 4\n      Outside this selection\n"
+        b"  Exception wording\n    Except in the cases specified in section 4\n"
+    )
+    artifact = compile_review(parse_review(raw)).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    (scope,) = (nodes[key] for key in artifact.roots)
+    (modifier,) = scope.modifiers
+    exception = nodes[modifier.to]
+    condition = nodes[exception.condition.to]
+    assert isinstance(condition, Atom)
+    (citation,) = condition.references
+    reference = nodes[citation.to]
+    assert isinstance(reference, Reference)
+    assert reference.resolution == "outside_selection"
+    assert artifact.sources[0].recover_text(condition.anchors[0]) == "Section 4 applies"
+
+
+@pytest.mark.parametrize(
+    ("keyword", "bound"),
+    [
+        ("MORE THAN", "gt"),
+        ("NO MORE THAN", "le"),
+        ("LESS THAN", "lt"),
+        ("AT LEAST", "ge"),
+        ("EXACTLY", "eq"),
+    ],
+)
+def test_standalone_comparison_keeps_bound_and_test_scope(keyword, bound):
+    raw = (
+        "IF\r\n  The café opens\r\nTHEN\r\n"
+        "  IF\r\n    The person works\r\n    AND\r\n"
+        f"      {keyword}\r\n        8 hours in one day\r\n"
+        "  THEN\r\n    REQUIRE\r\n      Extra pay\r\n"
+    ).encode()
+    artifact = compile_review(parse_review(raw)).artifact
+    assert _shapes(artifact) == (("if", "atom", ("if", ("all", "atom", "atom"), "require")),)
+    nodes = {node.id: node for node in artifact.nodes}
+    inner = nodes[nodes[artifact.roots[0]].then.to]
+    group = nodes[inner.condition.to]
+    comparison = nodes[group.members[1].to]
+    (quantity,) = artifact.quantities
+    assert quantity.owner == comparison.id
+    assert (quantity.comparison, quantity.value, quantity.unit) == (bound, 8, "hour")
+    assert quantity.period is not None
+    assert (quantity.period.value, quantity.period.unit) == (1, "day")
+    assert artifact.sources[0].recover_text(quantity.anchor) == (
+        f"{keyword}\r\n        8 hours in one day"
+    )
+    assert comparison.anchors == (quantity.anchor,)
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
 def test_rule_qualifier_covers_each_and_consequence():
     raw = (
         b"IF\n  A notice arrives\n"
@@ -533,6 +617,22 @@ def test_reference_annotation_does_not_change_a_grouped_penalty():
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
+        (
+            b"REQUIRE\n  Filing\nUNLESS\n  Exception wording\n    Except where shut\n",
+            "Write the UNLESS test before Exception wording",
+        ),
+        (
+            b"REQUIRE\n  Filing\nUNLESS\n  The office is closed\n  Exception wording\n",
+            "Indent the quoted exception wording",
+        ),
+        (
+            b"REQUIRE\n  Filing\nONLY IF\n  Open\n  Exception wording\n    Except where shut\n",
+            "Place Exception wording after the UNLESS test",
+        ),
+        (
+            b"IF\n  MORE THAN\n    8 hours\n  Filed\nTHEN\n  REQUIRE\n    Filing\n",
+            "Use a connective after the comparison test",
+        ),
         (
             b"MEANS\n  A temporary permit\n",
             "definition's term on the preceding line",

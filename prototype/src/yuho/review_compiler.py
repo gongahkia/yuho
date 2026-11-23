@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, TypeGuard
 
 from .ast import (
     SCHEMA_VERSION,
@@ -104,6 +104,10 @@ def _test_operator(node: ReviewNode) -> str | None:
     return None
 
 
+def _is_exception_wording(node: ReviewNode) -> TypeGuard[ReviewLine]:
+    return isinstance(node, ReviewLine) and node.text.strip() == "Exception wording"
+
+
 def _phrase_span(
     body: tuple[ReviewNode, ...],
     anchor: Anchor,
@@ -117,6 +121,8 @@ def _phrase_span(
     operators = _PHRASE_OPERATORS if allow_operators else frozenset()
     while pending:
         item = pending.pop()
+        if _is_exception_wording(item):
+            raise _error(item, "Place Exception wording after the UNLESS test.")
         if is_source_reference(item):
             raise _error(item, "Place the source reference directly under its clause.")
         if not allow_operators and _reference_directive(item) is not None:
@@ -275,6 +281,9 @@ class _Lowerer:
     ) -> Link:
         if not body:
             raise CompilerError(Diagnostic("REVIEW_LOWERING", "Expected a test."))
+        for item in body:
+            if _is_exception_wording(item):
+                raise _error(item, "Place Exception wording after the UNLESS test.")
         boundary = next(
             (i for i, item in enumerate(body) if _test_operator(item)), len(body)
         )
@@ -333,21 +342,10 @@ class _Lowerer:
             raise _error(group, "BOTH needs exactly two tests.")
         if len(group.children) < 2:
             raise _error(group, f"{group.keyword} needs at least two tests.")
-        members = []
-        for child in group.children:
-            if (
-                context
-                and isinstance(child, ReviewLine)
-                and child.keyword in COMPARISON_KEYWORDS
-            ):
-                evidence = _phrase_span(child.children, child.anchor)
-                member = self._add(
-                    Atom(id=self._id(), kind="atom", anchors=(*context, evidence))
-                )
-            else:
-                member = self.test((child,), context)
-                evidence = _test_span((child,))
-            members.append(Link(to=member.to, anchors=(evidence,)))
+        members = [
+            Link(to=self.test((child,), context).to, anchors=(_test_span((child,)),))
+            for child in group.children
+        ]
         connective = "OR" if group.keyword == "ANY" else "AND"
         return self.logical_test(connective, (group.anchor,), tuple(members))
 
@@ -363,6 +361,20 @@ class _Lowerer:
             if len(body) != 1:
                 raise _error(body[1], "Use a connective after the test group.")
             return self.explicit_test_group(first, context)
+        if isinstance(first, ReviewLine) and first.keyword in COMPARISON_KEYWORDS:
+            if len(body) != 1:
+                raise _error(body[1], "Use a connective after the comparison test.")
+            wording, references = self.clause(first.children)
+            if not wording:
+                raise _error(first, "Expected wording for the comparison test.")
+            return self._add(
+                Atom(
+                    id=self._id(),
+                    kind="atom",
+                    anchors=(*context, _phrase_span(wording, first.anchor)),
+                    references=references,
+                )
+            )
         if isinstance(first, ReviewLine) and first.keyword == "NOT":
             if len(body) != 1:
                 raise _error(body[1], "Use a connective after the NOT test.")
@@ -445,8 +457,17 @@ class _Lowerer:
                     reference=reference,
                 )
             )
-        test = self.test(node.children)
-        condition = Link(to=test.to, anchors=(_test_span(node.children),))
+        body = node.children
+        evidence = cue
+        if node.keyword == "UNLESS" and body and _is_exception_wording(note := body[-1]):
+            if not note.children:
+                raise _error(note, "Indent the quoted exception wording.")
+            body = body[:-1]
+            if not body:
+                raise _error(note, "Write the UNLESS test before Exception wording.")
+            evidence += (_phrase_span(note.children, _anchor(note.children[0])),)
+        test = self.test(body)
+        condition = Link(to=test.to, anchors=(_test_span(body),))
         if node.keyword == "ONLY IF":
             condition = self._add(
                 Not(id=self._id(), kind="not", anchors=cue, operand=condition)
@@ -455,9 +476,9 @@ class _Lowerer:
             ExceptionModifier(
                 id=self._id(),
                 kind="exception",
-                anchors=cue,
+                anchors=evidence,
                 condition=condition,
-                target=Link(to=target.to, anchors=cue),
+                target=Link(to=target.to, anchors=evidence),
             )
         )
 
