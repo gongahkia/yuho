@@ -42,12 +42,6 @@ class _Passage:
             raise _Unmatched
         return _Capture(self, match)
 
-    def word(self, pattern: str) -> "_Passage":
-        matches = list(re.finditer(pattern, self.text, re.IGNORECASE))
-        if len(matches) != 1:
-            raise _Unmatched
-        return self.slice(*matches[0].span())
-
 
 @dataclass(frozen=True, slots=True)
 class _Capture:
@@ -63,7 +57,6 @@ class _Capture:
 
 class _Graph:
     def __init__(self, selection: Selection) -> None:
-        self.selection = selection
         self.draft = Draft()
         self.slices = [*(selection.segments), *clause_segments(selection)]
         text = selection.source.text
@@ -72,6 +65,7 @@ class _Graph:
             self.byte_offsets.append(self.byte_offsets[-1] + len(char.encode("utf-8")))
 
     def evidence(self, phrase: _Passage) -> Evidence:
+        # Check the matched position before choosing a segment for repeated wording.
         start = self.byte_offsets[phrase.start]
         excerpt = phrase.text.encode("utf-8")
         for segment in self.slices:
@@ -186,7 +180,7 @@ def _list_parts(
     nested: bool = False,
 ) -> tuple[_Passage, tuple[_Passage, ...], str]:
     marks = list(marker.finditer(passage.text))
-    if not marks or not marks[0][1]:
+    if not marks:
         raise _Unmatched
     indent = marks[0][1]
     if nested and all(mark[1].startswith(indent) for mark in marks):
@@ -644,6 +638,75 @@ def _advisory_referral(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _group_shareholding(graph: _Graph, sections: _Sections) -> list[Test]:
+    grouping, qualification, calculation = _require_sections(sections, "3", "4", "5")
+    lead, (one_holds_other, common_owner), _ = _list_parts(grouping, ("a", "b"))
+    members = lead.match(
+        r"(For\s+the\s+purposes\s+of\s+this\s+section,\s+(?:2|two)\s+Singapore\s+companies\s+"
+        r"are\s+members\s+of\s+the\s+same\s+group)\s+if\s*[—–:]"
+    )[1]
+    shares = r"at\s+least\s+\d+(?:\.\d+)?\s*%\s+of"
+    direct = one_holds_other.match(
+        rf"({shares}\s+the\s+total\s+number\s+of\s+issued\s+ordinary\s+shares\s+in\s+one\s+company"
+        r"\s+are\s+beneficially\s+held,\s+directly\s+or\s+indirectly,\s+by\s+the\s+other);\s+or"
+    )[1]
+    third = common_owner.match(
+        rf"({shares}\s+the\s+total\s+number\s+of\s+issued\s+ordinary\s+shares\s+in\s+each\s+of\s+"
+        r"the\s+(?:2|two)\s+companies\s+are\s+beneficially\s+held,\s+directly\s+or\s+indirectly,"
+        r"\s+by\s+a\s+third\s+Singapore\s+company)\."
+    )[1]
+    lead, (profits, assets), _ = _list_parts(qualification, ("a", "b"))
+    requirements = lead.match(
+        rf"(A\s+Singapore\s+company\s+that\s+beneficially\s+holds,\s+directly\s+or\s+indirectly,"
+        rf"\s+{shares}\s+[^.;]+?),\s+(does\s+not\s+satisfy\s+(subsection\s+\(3\)))"
+        rf"\s+(unless\s+(additionally\s+it\s+is\s+beneficially\s+entitled\s+to\s+{shares})\s*[—–:])"
+    )
+    profit = profits.match(r"(any\s+residual\s+profits\s+[^.;]+);\s+and")[1]
+    asset = assets.match(
+        r"(any\s+residual\s+assets\s+[^.;]+\s+on\s+a\s+winding\s+up)\."
+    )[1]
+    fraction = r"beneficially\s+owns,\s+directly\s+or\s+indirectly,\s+a\s+fraction\s+of"
+    factors = calculation.match(
+        rf"(For\s+the\s+purpose\s+of\s+(subsection\s+\(3\))),\s+"
+        rf"(where\s+a\s+Singapore\s+company\s+{fraction}\s+[^.;]+?\s+which\s+in\s+turn"
+        rf"\s+{fraction}\s+[^.;]+?),\s+"
+        r"(the\s+Singapore\s+company\s+is\s+deemed\s+to\s+have\s+[^.;]+?\s+"
+        r"multiplication\s+of\s+those\s+(?:2|two)\s+fractions);\s+and\s+"
+        rf"(where\s+the\s+third\s+Singapore\s+company\s+{fraction}\s+[^.;]+?),\s+"
+        r"(the\s+Singapore\s+company\s+is\s+deemed\s+to\s+have\s+[^.;]+?\s+"
+        r"multiplication\s+of\s+those\s+(?:3|three)\s+fractions,\s+and\s+so\s+on)\."
+    )
+
+    grouped = graph.rule(
+        graph.group("any", graph.atom(direct), graph.atom(third)),
+        graph.effect("state", members),
+    )
+    insufficient = graph.rule(
+        graph.atom(requirements[1]),
+        graph.mention(
+            graph.effect("state", requirements[2]), requirements[3], target=grouped
+        ),
+    )
+    residual = graph.group(
+        "all", graph.atom(requirements[5], profit), graph.atom(requirements[5], asset)
+    )
+    first_product = graph.mention(
+        graph.effect("state", factors[1], factors[4]), factors[2], target=grouped
+    )
+    next_product = graph.mention(
+        graph.effect("state", factors[1], factors[6]), factors[2], target=grouped
+    )
+    return [
+        grouped,
+        graph.exception(insufficient, requirements[4], residual),
+        graph.rule(graph.atom(factors[3]), first_product),
+        graph.rule(
+            graph.group("all", graph.atom(factors[3]), graph.atom(factors[5])),
+            next_product,
+        ),
+    ]
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _award_status,
     _marriage_licensing,
@@ -653,6 +716,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _restructuring_restrictions,
     _expedited_order,
     _advisory_referral,
+    _group_shareholding,
 )
 
 
@@ -660,8 +724,9 @@ def propose_structured(selection: Selection) -> ExtractionProposal | None:
     sections = _subsections(selection)
     if not sections:
         return None
+    graph = _Graph(selection)
     for recognise in _RULES:
-        graph = _Graph(selection)
+        graph.draft = Draft()
         try:
             roots = recognise(graph, sections)
         except _Unmatched:

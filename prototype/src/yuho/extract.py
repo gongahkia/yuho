@@ -37,7 +37,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v18"
+GROUNDING_VERSION = "yuho.source-grounding/v19"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -711,6 +711,50 @@ def _offence_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
     return cues
 
 
+def _listed_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
+    # A trailing if must introduce the complete list cited by the same conditional.
+    cues = set()
+    for rule in nodes.values():
+        if (
+            not isinstance(rule, Conditional)
+            or not isinstance(group := nodes[rule.condition.to], Any)
+            or not 2 <= len(group.members) <= 26
+            or group.anchors != rule.condition.anchors
+            or not isinstance(effect := nodes[rule.then.to], Effect)
+            or len(effect.anchors) != 1
+            or rule.then.anchors != effect.anchors
+            or any(
+                len(member.anchors) != 1
+                or not isinstance(nodes[member.to], Atom)
+                or nodes[member.to].anchors != member.anchors
+                for member in group.members
+            )
+            or rule.condition.anchors
+            != tuple(a for member in group.members for a in member.anchors)
+        ):
+            continue
+        (consequence,) = effect.anchors
+        first, *remaining = rule.condition.anchors
+        gap = re.fullmatch(
+            r"([^\S\r\n]+)if[^\S\r\n]*[—–:](?:[^\S\r\n]*\r?\n)+([ \t]*)\(a\)[^\S\r\n]+",
+            raw[consequence.end : first.start].decode("utf-8"),
+            re.IGNORECASE,
+        )
+        if not gap or raw[remaining[-1].end : remaining[-1].end + 1] != b".":
+            continue
+        for index, (left, right) in enumerate(pairwise(rule.condition.anchors), 1):
+            connector = r"[^\S\r\n]+or" if index == len(remaining) else ""
+            label = chr(ord("a") + index)
+            separator = rf";{connector}(?:[^\S\r\n]*\r?\n)+{re.escape(gap[2])}\({label}\)[^\S\r\n]+"
+            if not re.fullmatch(
+                separator, raw[left.end : right.start].decode("utf-8"), re.IGNORECASE
+            ):
+                break
+        else:
+            cues.add(consequence.end + len(gap[1].encode("utf-8")))
+    return cues
+
+
 def _check_qualifiers(
     result: ValidatedArtifact, evidence: dict[str, list[Anchor]]
 ) -> None:
@@ -748,7 +792,7 @@ def _check_qualifiers(
         for exception in exceptions
         if isinstance(test := nodes[exception.condition.to], Not)
     ]
-    clause_anchors = [
+    clause_anchors: list[tuple[Anchor, str]] = [
         (anchor, node.kind)
         for node in result.artifact.nodes
         for anchor in (
@@ -777,7 +821,7 @@ def _check_qualifiers(
         for anchor in node.anchors
     )
     raw = source.original_bytes()
-    offence_if = _offence_if_offsets(nodes, raw)
+    structured_if = _offence_if_offsets(nodes, raw) | _listed_if_offsets(nodes, raw)
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     compound_when_starts = {
         node.condition.anchors[0].start
@@ -879,7 +923,7 @@ def _check_qualifiers(
             gap = re.match(r"[^\S\r\n]+", source.text[cue.end() :])
             if gap and end + len(gap[0].encode("utf-8")) in compound_when_starts:
                 continue
-        if word == "if" and start in offence_if:
+        if word == "if" and start in structured_if:
             continue
         if word == "subject to" and any(
             scope.source_id == cite.source_id == source.id

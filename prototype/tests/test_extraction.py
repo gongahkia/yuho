@@ -830,6 +830,40 @@ def test_order_provision_if_requires_the_enabling_order_wording():
     assert _replay(text, _payload(text, [effect])).artifact.status == "interpreted"
 
 
+def test_trailing_if_requires_the_written_alternative_list():
+    outcome = "The companies are in the same group"
+    first = "one company holds the other"
+    second = "a common owner holds both companies"
+    text = f"{outcome} if —\n  (a) {first}; or\n  (b) {second}."
+    nodes = [
+        _proposed_node("rule", "conditional", outcome),
+        _proposed_node("alternatives", "any", first),
+        _proposed_node("first", "atom", first),
+        _proposed_node("second", "atom", second),
+        _proposed_node("result", "effect", outcome, value="state"),
+    ]
+    nodes[1]["evidence"].append({"segment": "s0", "excerpt": second})
+    links = [
+        {
+            "owner": owner,
+            "to": target,
+            "role": role,
+            "evidence": [{"segment": "s0", "excerpt": part} for part in parts],
+        }
+        for owner, target, role, parts in (
+            ("rule", "alternatives", "when", (first, second)),
+            ("rule", "result", "then", (outcome,)),
+            ("alternatives", "first", "member", (first,)),
+            ("alternatives", "second", "member", (second,)),
+        )
+    ]
+    result = _replay(text, _payload(text, nodes, links=links))
+    assert result.artifact.status == "interpreted"
+    changed = text.replace("; or", "; and")
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(changed, _payload(changed, nodes, links=links))
+
+
 @pytest.mark.parametrize(
     ("text", "excerpt", "cue"),
     [

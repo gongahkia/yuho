@@ -113,6 +113,20 @@ def test_checked_in_manifest_runs_rules_and_replay(
             "YUHO_RULES_BUILDING_CIVIL_REGRESSION_MANIFEST",
             {"bca_s5b", "bca_s25c", "bca_s48_1_2", "cla_s6", "cla_s32"},
         ),
+        (
+            "YUHO_RULES_NINE_ACT_REGRESSION_MANIFEST",
+            {
+                "iaa_s19b",
+                "lta_s120",
+                "irda_s440_1_3",
+                "pha_s13_1",
+                "ca_s37",
+                "epma_s33e_1_3",
+                "cons_a100",
+                "wc_s10",
+                "ita_s37b_3_5",
+            },
+        ),
     ],
 )
 def test_rules_match_frozen_statutory_regression_cases(tmp_path, variable, expected):
@@ -133,8 +147,14 @@ def test_rules_match_frozen_statutory_regression_cases(tmp_path, variable, expec
     for case in prepare_cases(
         manifest, load_record(Manifest, manifest.read_bytes()), "rules", ("segmented",)
     ):
-        for spacing in ("\u00a0", "\u202f"):
-            text = re.sub(r"(?<=\S) (?=\S)", spacing, case.source.text)
+        original = case.source.text
+        variants = [
+            re.sub(r"(?<=\S) (?=\S)", space, original) for space in ("\u00a0", "\u202f")
+        ]
+        variants.extend(
+            (original.replace("\n", "\r\n"), original.replace("\n", "\n\n"))
+        )
+        for text in variants:
             source = ingest_source(case.source.id, text.encode(), case.source.metadata)
             result = extract(source, RulesExtractor())
             assert result.artifact.sources[0].original_bytes() == text.encode()

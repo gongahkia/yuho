@@ -93,7 +93,7 @@ def guarded(
     return rule
 
 
-def except_when(draft: Draft, target: str, cue: str, test: Test) -> str:
+def except_when(draft: Draft, target: str, cue: str | Evidence, test: Test) -> str:
     qualifier = draft.node("qualified", cue)
     modifier = draft.node("exception", cue)
     condition, evidence = test
