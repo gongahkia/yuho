@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v14"
+RULES_VERSION = "yuho.rules-baseline/v15"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -87,6 +87,17 @@ _CLOSING_PRESUMPTION = re.compile(
     r"(.+?),(?:[^\S\r\n]*\r?\n)+([ \t]*)(it\s+is\s+presumed\s+that\s+[^,\r\n]+),"
     r"\s*(unless\s+([^,.;\r\n]+))\.",
     re.IGNORECASE | re.DOTALL,
+)
+_ACTION_BAR = re.compile(
+    r"no\s+action\s+shall\s+be\s+brought\s+against", re.IGNORECASE
+)
+_DEDENTED_TAIL = re.compile(
+    r"([^\r\n]+,)(?:[^\S\r\n]*\r?\n)+([ \t]*)([^\r\n]+)"
+)
+_WRITING_EXCEPTION = re.compile(
+    r"unless\s+([^,.;]+),\s+or\s+([^,.;]+),\s+(is\s+in\s+writing)\s+and\s+"
+    r"(signed)\s+by\s+([^,.;]+?)\s+or\s+([^,.;]+)",
+    re.IGNORECASE,
 )
 _CONTINUING_CONDITION = re.compile(
     r"([^,]+),\s+((?:the|his|her|their)\s+[^,]+?\s+remaining\s+[^,]+)", re.IGNORECASE
@@ -573,6 +584,42 @@ def _alternative_items(text: str, items: list[re.Match[str]]) -> list[str] | Non
     return alternatives
 
 
+def _dedented_tail(last: str, indent: str) -> tuple[str, str] | None:
+    tail = _DEDENTED_TAIL.fullmatch(last)
+    if tail and len(tail[2]) < len(indent) and indent.startswith(tail[2]):
+        return tail[1], tail[3]
+    return None
+
+
+def _writing_bar(
+    draft: _Draft, text: str, lead: str, items: list[re.Match[str]]
+) -> str | None:
+    if not _ACTION_BAR.fullmatch(lead):
+        return None
+    alternatives = _alternative_items(text, items)
+    if not alternatives or not (tail := _dedented_tail(alternatives[-1], items[-1][1])):
+        return None
+    last, closing = tail
+    exception = _WRITING_EXCEPTION.fullmatch(closing.removesuffix("."))
+    if exception is None or not closing.endswith("."):
+        return None
+    alternatives[-1] = last[:-1]
+    if any(
+        not clause or _INTERNAL_STOP.search(clause) or _UNSUPPORTED_SCOPE.search(clause)
+        for clause in alternatives
+    ):
+        return None
+    claim = _test_group(draft, "any", [_leaf(draft, clause) for clause in alternatives])
+    prohibition = draft.node("effect", lead, value="prohibit")
+    rule = _guarded(draft, claim, prohibition, (lead,))
+    document, record, written, signed, party, agent = exception.groups()
+    records = _test_group(draft, "any", [_leaf(draft, document), _leaf(draft, record)])
+    signers = _test_group(draft, "any", [_leaf(draft, party), _leaf(draft, agent)])
+    signature = _test_group(draft, "all", [_leaf(draft, signed), signers])
+    test = _test_group(draft, "all", [records, _leaf(draft, written), signature])
+    return _except_when(draft, rule, exception[0], test)
+
+
 def _deadline_alternatives(
     draft: _Draft, text: str, section: str
 ) -> list[tuple[str, str]]:
@@ -751,6 +798,8 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     exception = _LIST_EXCEPTION.fullmatch(wording)
     precedence = _LIST_PRECEDENCE.fullmatch(wording)
     if not (exception or precedence):
+        if writing_bar := _writing_bar(draft, text, wording, items):
+            return [writing_bar]
         if presumption := _presumption_after_alternatives(draft, text, wording, items):
             return [presumption]
         return _prescribed_requirements(draft, text, lead, items)
