@@ -414,6 +414,36 @@ def test_rules_withhold_an_independent_citation_led_list(citation):
         assert source.recover_text(effect.anchors[0]) == duty.removesuffix(".")
 
 
+def test_rules_ground_numbered_citations_on_their_owning_clauses():
+    text = (
+        "8.—(1) The registrar may issue a permit.\n"
+        "(2) The permit mentioned in subsections\u00a0(1) and (1A) may be reissued.\n"
+        "(3) If the holder is required under section 9A(4)(b) to appear, "
+        "the clerk must give notice under subsection (1)."
+    )
+    source = _source(text)
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    original, reissue, hearing = (nodes[root] for root in artifact.roots)
+    condition = nodes[hearing.condition.to]
+    notice = nodes[hearing.then.to]
+    for owner, expected in (
+        (reissue, [("subsections\u00a0(1)", "local"), ("(1A)", "outside_selection")]),
+        (condition, [("section 9A(4)(b)", "outside_selection")]),
+        (notice, [("subsection (1)", "local")]),
+    ):
+        citations = [nodes[link.to] for link in owner.references]
+        assert [
+            (source.recover_text(ref.anchors[0]), ref.resolution) for ref in citations
+        ] == expected
+        for link, citation in zip(owner.references, citations, strict=True):
+            assert link.anchors == citation.anchors
+            assert (citation.target.to if citation.target else None) == (
+                original.id if citation.resolution == "local" else None
+            )
+
+
 @pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [

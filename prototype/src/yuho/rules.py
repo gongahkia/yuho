@@ -17,7 +17,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v5"
+RULES_VERSION = "yuho.rules-baseline/v6"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -56,9 +56,11 @@ _SUBSECTION_CITATION = re.compile(
     re.IGNORECASE,
 )
 _SECTION_CITATION = re.compile(
-    rf"\bsection\s+(?P<section>\d+[A-Z]*)(?!\w)(?P<subsection>{_SUBSECTION_ID})?",
+    rf"\bsection\s+(?P<section>\d+[A-Z]*)(?!\w)(?P<subsection>{_SUBSECTION_ID})?"
+    r"(?P<paragraphs>(?:\([\da-z]+\))*)",
     re.IGNORECASE,
 )
+_PROVISION_SECTION = re.compile(r"(\d+[A-Z]*)(?=\(|$)", re.IGNORECASE)
 _RELATIVE_SCOPE = re.compile(
     r"\b(?:this section|(?:preceding|previous|following) subsection)\b", re.IGNORECASE
 )
@@ -386,10 +388,15 @@ def _reference(
     label: str,
     sections: dict[str, str],
     section: str,
+    *,
+    present: set[str] | None = None,
 ) -> str:
     if label.startswith("("):
-        target = sections.get(label.strip("()").upper())
+        number = label.strip("()").upper()
+        target = sections.get(number)
         resolution = "local" if target else "unresolved"
+        if present is not None and number not in present:
+            resolution = "outside_selection"
     else:
         target = None
         resolution = (
@@ -601,6 +608,44 @@ def _mention_evidence(selection: Selection, owner: Evidence, phrase: str) -> Evi
     return owner
 
 
+def _link_numbered_citations(
+    draft: _Draft,
+    selection: Selection,
+    sections: dict[str, str],
+    present: set[str],
+    section: str,
+) -> None:
+    for node in tuple(draft.nodes):
+        if node.kind not in {"atom", "effect"}:
+            continue
+        for evidence in node.evidence:
+            text = evidence.excerpt
+            citations = []
+            for match in _SUBSECTION_CITATION.finditer(text):
+                if text[match.end() :].startswith("("):
+                    continue
+                for i, label in enumerate(re.finditer(_SUBSECTION_ID, match["labels"])):
+                    end = match.start("labels") + label.end()
+                    phrase = text[match.start() : end] if i == 0 else label[0]
+                    citations.append((end, phrase, label[0]))
+            for match in _SECTION_CITATION.finditer(text):
+                label = match["section"]
+                if (
+                    label.upper() == section
+                    and match["subsection"]
+                    and not match["paragraphs"]
+                ):
+                    label = match["subsection"]
+                citations.append((match.end(), match[0], label))
+            for _, phrase, label in sorted(citations):
+                cite = _mention_evidence(selection, evidence, phrase)
+                if cite.excerpt == phrase:
+                    reference = _reference(
+                        draft, cite, label, sections, section, present=present
+                    )
+                    draft.link(node.id, "mentions", reference, cite)
+
+
 def _link_defined_terms(
     draft: _Draft, selection: Selection, sections: dict[str, str]
 ) -> None:
@@ -682,6 +727,9 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     section = heading[1].upper() if heading else ""
     if heading:
         text = text[heading.end() :]
+    elif metadata := selection.source.metadata:
+        if provision := _PROVISION_SECTION.match(metadata.provision or ""):
+            section = provision[1].upper()
     subsections = list(_SUBSECTION.finditer(text))
     draft = _Draft()
     sections: dict[str, str] = {}
@@ -757,18 +805,13 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
             )
         ):
             return None
-        for node in tuple(draft.nodes):
-            if node.kind != "atom":
-                continue
-            for evidence in node.evidence:
-                for applies in _APPLICABILITY.finditer(evidence.excerpt):
-                    citation = _mention_evidence(
-                        selection, evidence, applies["citation"]
-                    )
-                    reference = _reference(
-                        draft, citation, applies["label"], sections, section
-                    )
-                    draft.link(node.id, "mentions", reference, citation)
+        _link_numbered_citations(
+            draft,
+            selection,
+            sections,
+            {item[1].upper() for item in subsections},
+            section,
+        )
     else:
         return None
     if not roots:
