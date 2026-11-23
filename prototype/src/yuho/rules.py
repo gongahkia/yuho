@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v16"
+RULES_VERSION = "yuho.rules-baseline/v17"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -69,6 +69,11 @@ _SECTION_CITATION = re.compile(
     rf"(?:(?P<subsection>{_SUBSECTION_ID})(?:{_PARAGRAPH_ID})*{_CITATION_SIBLINGS})?",
     re.IGNORECASE,
 )
+_SECTION_ALTERNATIVE = re.compile(r"\s+or\s+(\d+[A-Z]*)\b", re.IGNORECASE)
+_SECTION_ACT = re.compile(
+    r"\s+of\s+(?:(?:the\s+)?([^,.;\r\n()]+?\s+Act\s+\d{4})\b|that\s+Act\b)",
+    re.IGNORECASE,
+)
 _PROVISION_SECTION = re.compile(r"(\d+[A-Z]*)(?=\(|$)", re.IGNORECASE)
 _RELATIVE_SCOPE = re.compile(
     r"\b(?:this section|(?:preceding|previous|following) subsection)\b", re.IGNORECASE
@@ -88,12 +93,8 @@ _CLOSING_PRESUMPTION = re.compile(
     r"\s*(unless\s+([^,.;\r\n]+))\.",
     re.IGNORECASE | re.DOTALL,
 )
-_ACTION_BAR = re.compile(
-    r"no\s+action\s+shall\s+be\s+brought\s+against", re.IGNORECASE
-)
-_DEDENTED_TAIL = re.compile(
-    r"([^\r\n]+,)(?:[^\S\r\n]*\r?\n)+([ \t]*)([^\r\n]+)"
-)
+_ACTION_BAR = re.compile(r"no\s+action\s+shall\s+be\s+brought\s+against", re.IGNORECASE)
+_DEDENTED_TAIL = re.compile(r"([^\r\n]+,)(?:[^\S\r\n]*\r?\n)+([ \t]*)([^\r\n]+)")
 _WRITING_EXCEPTION = re.compile(
     r"unless\s+([^,.;]+),\s+or\s+([^,.;]+),\s+(is\s+in\s+writing)\s+and\s+"
     r"(signed)\s+by\s+([^,.;]+?)\s+or\s+([^,.;]+)",
@@ -158,6 +159,22 @@ _FINE_FRACTION = re.compile(
 _COMPOUNDING_PAYMENT = re.compile(
     r"(on\s+payment\s+of\s+(the\s+sum\s+of\s+money)),\s+"
     r"(no\s+further\s+proceedings\s+are\s+to\s+be\s+taken\b[^.;]+)\.",
+    re.IGNORECASE,
+)
+_LAPSE_LEAD = re.compile(
+    r"([^.;\r\n]+?\s+automatically\s+lapses)\s*[—–:]", re.IGNORECASE
+)
+_TIMED_LAPSE_GROUND = re.compile(
+    r"(if\s+[^,.;]+),\s+(at\s+the\s+end\s+of\s+[^,.;]+)", re.IGNORECASE
+)
+_REVOCATION_IF = re.compile(
+    r"([^.;]+?\s+may(?:\s*,\s*[^,.;]+,)?\s+revoke\s+[^.;]+?)\s+"
+    r"(if\s+[^.;]+)\.",
+    re.IGNORECASE,
+)
+_LAPSE_ON_REVOCATION = re.compile(
+    r"(where\s+[^,.;]+?\s+revoked\s+[^,.;]+),\s+"
+    r"([^.;]+?\s+automatically\s+lapses)\.",
     re.IGNORECASE,
 )
 _READING_LEAD = re.compile(
@@ -735,6 +752,54 @@ def _compounding_payment(draft: _Draft, clause: str, cap: str) -> str | None:
     return _guarded(draft, guard, effect, (prohibition,))
 
 
+def _lapsing_rule(draft: _Draft, clause: str) -> str | None:
+    if revocation := _REVOCATION_IF.fullmatch(clause):
+        effect, condition = revocation.groups()
+        if _CONDITIONAL_CUE.search(effect) or _CONDITIONAL_CUE.search(condition[2:]):
+            return None
+        return _guarded(
+            draft,
+            _leaf(draft, condition),
+            draft.node("effect", effect, value="permit"),
+            (effect,),
+        )
+    if derivative := _LAPSE_ON_REVOCATION.fullmatch(clause):
+        condition, effect = derivative.groups()
+        return _guarded(
+            draft,
+            _leaf(draft, condition),
+            draft.node("effect", effect, value="state"),
+            (effect,),
+        )
+
+    items = _lettered_items(clause)
+    if not items:
+        return None
+    lead = _LAPSE_LEAD.fullmatch(clause[: items[0].start()].strip())
+    alternatives = _alternative_items(clause, items)
+    if lead is None or not alternatives or not alternatives[-1].endswith("."):
+        return None
+    alternatives[-1] = alternatives[-1][:-1]
+    branches = []
+    for wording in alternatives:
+        if timing := _TIMED_LAPSE_GROUND.fullmatch(wording):
+            branches.append(timing.groups())
+        elif _LEADING_TEST.match(wording) and not re.search(r"[,.;]", wording):
+            branches.append((wording,))
+        else:
+            return None
+    tests = []
+    for phrases in branches:
+        leaves = [_leaf(draft, phrase) for phrase in phrases]
+        tests.append(
+            leaves[0] if len(leaves) == 1 else _test_group(draft, "all", leaves)
+        )
+    guard = _test_group(draft, "any", tests)
+    return _guarded(
+        draft, guard, draft.node("effect", lead[1], value="state"), (lead[1],)
+    )
+
+
 def _presumption_after_alternatives(
     draft: _Draft, text: str, wording: str, items: list[re.Match[str]]
 ) -> str | None:
@@ -1010,7 +1075,9 @@ def _regulation_and_definition(
     )
 
 
-def _mention_evidence(selection: Selection, owner: Evidence, phrase: str) -> Evidence:
+def _mention_evidence(
+    selection: Selection, owner: Evidence, phrase: str, *, offset: int | None = None
+) -> Evidence:
     if selection.source.text.count(phrase) == 1:
         return Evidence(segment="s0", excerpt=phrase)
     enclosing = next(
@@ -1020,11 +1087,12 @@ def _mention_evidence(selection: Selection, owner: Evidence, phrase: str) -> Evi
     if (
         index < 0
         or index != enclosing.text.rfind(owner.excerpt)
-        or owner.excerpt.count(phrase) != 1
+        or (offset is None and owner.excerpt.count(phrase) != 1)
     ):
         return owner
+    occurrence = owner.excerpt.index(phrase) if offset is None else offset
     position = enclosing.start + len(
-        enclosing.text[: index + owner.excerpt.index(phrase)].encode("utf-8")
+        enclosing.text[: index + occurrence].encode("utf-8")
     )
     for segment in selection.segments[1:]:
         offset = segment.text.find(phrase)
@@ -1181,6 +1249,7 @@ def _link_numbered_citations(
         for evidence in node.evidence:
             text = evidence.excerpt
             citations = []
+            named_authority = None
             for match in _SUBSECTION_CITATION.finditer(text):
                 citations.extend(
                     _path_citations(
@@ -1190,7 +1259,25 @@ def _link_numbered_citations(
             for match in _SECTION_CITATION.finditer(text):
                 label = match["section"]
                 if not match["subsection"]:
-                    citations.append((match.end(), match[0], label))
+                    if authority := _SECTION_ACT.match(text, match.end()):
+                        if authority[1]:
+                            named_authority = authority[1]
+                            citations.append((match.end(), match[0], named_authority))
+                            citations.append(
+                                (authority.end(1), named_authority, named_authority)
+                            )
+                        else:
+                            citations.append(
+                                (
+                                    authority.end(),
+                                    text[match.start() : authority.end()],
+                                    named_authority or section,
+                                )
+                            )
+                    else:
+                        citations.append((match.end(), match[0], label))
+                        if other := _SECTION_ALTERNATIVE.match(text, match.end()):
+                            citations.append((other.end(1), other[1], other[1]))
                     continue
                 for end, phrase, path in _path_citations(
                     text, match.start(), match.start("subsection"), match.end()
@@ -1206,8 +1293,10 @@ def _link_numbered_citations(
                 (match.end(), match[1], "this Act")
                 for match in _ACT_REFERENCE.finditer(text)
             )
-            for _, phrase, label in sorted(citations):
-                cite = _mention_evidence(selection, evidence, phrase)
+            for end, phrase, label in sorted(citations):
+                cite = _mention_evidence(
+                    selection, evidence, phrase, offset=end - len(phrase)
+                )
                 if cite.excerpt == phrase:
                     reference = _reference(
                         draft, cite, label, sections, section, present=present
@@ -1333,7 +1422,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                 else None
             )
             previous_cap = _compounding_cap(draft, clause)
-            if root := payment or previous_cap:
+            if root := payment or previous_cap or _lapsing_rule(draft, clause):
                 sections[item[1]] = root
                 roots.append(root)
                 retained.append(clause)
