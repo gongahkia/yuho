@@ -745,7 +745,7 @@ def test_compile_command_writes_structured_ast(tmp_path, capsys):
     assert not capsys.readouterr().err
     saved = output.read_bytes()
     artifact = load_artifact(saved).artifact
-    assert artifact.schema_version == "yuho.semantic-ast/v2"
+    assert artifact.schema_version == "yuho.semantic-ast/v3"
     assert _shapes(artifact) == (("if", "atom", "require"),)
     assert _penalties(artifact) == (
         ("single", (("fine", False, (("200", "dollar", None),)),)),

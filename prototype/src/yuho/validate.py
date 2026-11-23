@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from .ast import (
     ENRICHED_SCHEMA_VERSION,
+    LEGACY_ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
     STATEMENTS,
     TESTS,
@@ -103,21 +104,22 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
     version = (
         fields.get("schema_version") if isinstance(fields, dict) else SCHEMA_VERSION
     )
+    enriched_versions = (LEGACY_ENRICHED_SCHEMA_VERSION, ENRICHED_SCHEMA_VERSION)
     if (
         isinstance(fields, dict)
         and "schema_version" in fields
-        and version not in (SCHEMA_VERSION, ENRICHED_SCHEMA_VERSION)
+        and version not in (SCHEMA_VERSION, *enriched_versions)
     ):
         raise CompilerError(
             Diagnostic(
                 "SCHEMA_VERSION",
-                f"Expected {SCHEMA_VERSION} or {ENRICHED_SCHEMA_VERSION}.",
+                f"Expected {SCHEMA_VERSION}, {LEGACY_ENRICHED_SCHEMA_VERSION} or {ENRICHED_SCHEMA_VERSION}.",
                 ("schema_version",),
             )
         )
     # JSON mode strictly checks scalars while accepting JSON arrays for immutable tuples.
     try:
-        model = EnrichedArtifact if version == ENRICHED_SCHEMA_VERSION else Artifact
+        model = EnrichedArtifact if version in enriched_versions else Artifact
         artifact = model.model_validate_json(data)
     except ValidationError as error:
         raise CompilerError(
@@ -406,7 +408,10 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
     if diagnostics:
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
-        if artifact.quantities != infer_quantities(artifact.nodes, sources):
+        legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
+        if artifact.quantities != infer_quantities(
+            artifact.nodes, sources, legacy=legacy
+        ):
             raise CompilerError(
                 Diagnostic(
                     "QUANTITY_EVIDENCE",

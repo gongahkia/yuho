@@ -79,7 +79,7 @@ _NUMBER = (
     rf"(?:{'|'.join(_TENS)})(?:[ \u2010\u2011-]+(?:{_UNITS}))?|{'|'.join(_SMALL)}"
 )
 _DURATION = r"minutes?|hours?|days?|weeks?|months?|years?"
-_COMPARISONS: dict[str, Comparison] = {
+_V2_COMPARISONS: dict[str, Comparison] = {
     "no more than": "le",
     "not more than": "le",
     "not exceeding": "le",
@@ -98,15 +98,35 @@ _COMPARISONS: dict[str, Comparison] = {
     "exactly": "eq",
     "equal to": "eq",
 }
-_BOUNDS = "|".join(phrase.replace(" ", r"\s+") for phrase in _COMPARISONS)
-_MEASURE = re.compile(
-    rf"(?<![\w.,/$+−–—-])(?:(?P<bound>{_BOUNDS})\s+)?"
-    rf"(?P<currency>\$)?(?P<value>{_NUMBER})\b"
-    r"(?:\s+(?P<suffix>or\s+(?:more|less))\b(?!\s+than\b))?"
-    rf"(?:\s+(?:(?P<qualifier>working|business|calendar|consecutive|continuous)\s+)?"
-    rf"(?P<unit>{_DURATION}|persons?|people)\b)?",
+_COMPARISONS: dict[str, Comparison] = _V2_COMPARISONS | {
+    "not exceed": "le",
+    "do not exceed": "le",
+}
+
+
+def _measure_pattern(
+    comparisons: dict[str, Comparison], compound_marks: str = ""
+) -> re.Pattern[str]:
+    bounds = "|".join(phrase.replace(" ", r"\s+") for phrase in comparisons)
+    return re.compile(
+        rf"(?<![\w.,/$+−–—{compound_marks}-])(?:(?P<bound>{bounds})\s+)?"
+        rf"(?P<currency>\$)?(?P<value>{_NUMBER})\b"
+        r"(?:\s+(?P<suffix>or\s+(?:more|less))\b(?!\s+than\b))?"
+        rf"(?:\s+(?:(?P<qualifier>working|business|calendar|consecutive|continuous)\s+)?"
+        rf"(?P<unit>{_DURATION}|persons?|people)\b)?",
+        re.IGNORECASE,
+    )
+
+
+_LEGACY_MEASURE = _measure_pattern(_V2_COMPARISONS)
+_MEASURE = _measure_pattern(_COMPARISONS, "⁄‐‑")
+_UNSUPPORTED_MEASURE_TAIL = re.compile(
+    r"[‐‑–—-](?=\w)|[^\S\r\n]*(?:[%％‰]|[/⁄][^\S\r\n]*\d)"
+    r"|[^\S\r\n]+(?:per[^\S\r\n]+cent(?:um)?|percent|half|halves|quarters?|"
+    r"thirds?|fourths?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?)\b",
     re.IGNORECASE,
 )
+_FRACTION_PREFIX = re.compile(r"\d[^\S\r\n]*[/⁄][^\S\r\n]*$")
 _PERIOD = re.compile(
     rf"\s+(?P<phrase>(?P<kind>in|per)\s+"
     rf"(?:(?P<continuous>any\s+continuous\s+period\s+of)\s+)?"
@@ -234,7 +254,7 @@ def _indented_number(text: str, start: int, end: int) -> bool:
 
 
 def infer_quantities(
-    nodes: tuple[Node, ...], sources: dict[str, bytes]
+    nodes: tuple[Node, ...], sources: dict[str, bytes], *, legacy: bool = False
 ) -> tuple[Quantity, ...]:
     by_source: dict[str, list[tuple[str, Anchor]]] = {}
     for node in nodes:
@@ -258,8 +278,16 @@ def infer_quantities(
             for node in nodes
         )
         consumed = 0
-        for match in _MEASURE.finditer(text):
+        measures = _LEGACY_MEASURE if legacy else _MEASURE
+        for match in measures.finditer(text):
             if offsets[match.start()] < consumed:
+                continue
+            if not legacy and (
+                _UNSUPPORTED_MEASURE_TAIL.match(text, match.end("value"))
+                or _FRACTION_PREFIX.search(
+                    text[max(0, match.start() - 64) : match.start()]
+                )
+            ):
                 continue
             if not any(match[name] for name in ("unit", "currency", "bound", "suffix")):
                 if not review or not _indented_number(text, match.start(), match.end()):

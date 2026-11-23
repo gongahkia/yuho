@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 import pytest
-from yuho.ast import SCHEMA_VERSION, Artifact, Effect
+from yuho.ast import LEGACY_ENRICHED_SCHEMA_VERSION, SCHEMA_VERSION, Artifact, Effect
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.enrich import enrich
@@ -40,6 +40,8 @@ def _artifact(text: str) -> Artifact:
         ("less than 2.5 years", "2.5", "year", "lt", None),
         ("up to $1,500.25", "1500.25", "dollar", "le", None),
         ("exactly four", "4", "number", "eq", None),
+        ("not exceed one month", "1", "month", "le", None),
+        ("do not exceed 44 hours per week", "44", "hour", "le", None),
     ],
 )
 def test_quantities_preserve_normalized_value_and_exact_evidence(
@@ -101,10 +103,38 @@ def test_explicit_continuous_window_and_weekly_limit_are_distinct():
         "The range is 2–5 years.",
         "The range is three to five years.",
         "The record uses a fraction of 1/2 hour.",
+        "The deposit must not exceed one‑quarter of the fee.",
+        "The deposit must not exceed one quarter of the fee.",
+        "The deposit must not exceed 50% of the fee.",
+        "The deposit is no more than 50 per cent of the fee.",
+        "The interval does not exceed 1 ⁄ 2 hour.",
     ],
 )
 def test_unsupported_forms_and_section_numbers_remain_untyped(text):
     assert enrich(_artifact(text)).quantities == ()
+
+
+def test_saved_v2_quantities_validate_with_their_original_recognizer():
+    current = enrich(_artifact("The interval must not exceed one month."))
+    (quantity,) = current.quantities
+    old = quantity.model_copy(
+        update={
+            "anchor": quantity.anchor.model_copy(
+                update={"start": quantity.anchor.start + len("not exceed ")}
+            ),
+            "comparison": None,
+        }
+    )
+    legacy = current.model_copy(
+        update={
+            "schema_version": LEGACY_ENRICHED_SCHEMA_VERSION,
+            "quantities": (old,),
+        }
+    )
+    assert load_artifact(legacy.model_dump_json().encode()).artifact == legacy
+    assert enrich(legacy) == current
+    with pytest.raises(CompilerError, match="QUANTITY_EVIDENCE"):
+        validate_artifact(current.model_copy(update={"quantities": (old,)}))
 
 
 def test_enrichment_rejects_wrong_value_and_preserves_compiled_graph(tmp_path):

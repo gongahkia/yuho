@@ -73,7 +73,7 @@ Set `YUHO_REVIEW_FIXTURES_MANIFEST` to the private approved fixture manifest whe
 
 ### Compile review notation
 
-`yuho compile example.yh --output example.ast.json` parses the notation and writes a validated `yuho.semantic-ast/v2` artifact with structured quantities and penalties. Use `validate`, `inspect`, and `render` on that artifact. Its evidence spans refer to the authored notation. For the private fixtures, the freeze record links that notation to the reviewed statutory excerpts.
+`yuho compile example.yh --output example.ast.json` parses the notation and writes a validated `yuho.semantic-ast/v3` artifact with structured quantities and penalties. Use `validate`, `inspect`, and `render` on that artifact. Its evidence spans refer to the authored notation. For the private fixtures, the freeze record links that notation to the reviewed statutory excerpts.
 
 Test blocks lower to atoms, `all`, `any`, and `not`. Group mixed connectives with indentation. An `IF` with multiple `AND` consequences produces one conditional per consequence, with the same written condition on each. Nested rules keep their own conditions. `ELSE` supports one statement per branch. Each effect retains its wording, including any alternatives or comparison bounds written inside it.
 

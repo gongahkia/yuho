@@ -7,7 +7,8 @@ from .source import Anchor, Identifier, Record, Source
 
 SchemaVersion = Literal["yuho.semantic-ast/v1"]
 SCHEMA_VERSION: SchemaVersion = "yuho.semantic-ast/v1"
-ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v2"] = "yuho.semantic-ast/v2"
+LEGACY_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v2"] = "yuho.semantic-ast/v2"
+ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v3"] = "yuho.semantic-ast/v3"
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -159,7 +160,7 @@ class Penalty(Record):
 
 
 class EnrichedArtifact(Record):
-    schema_version: Literal["yuho.semantic-ast/v2"]
+    schema_version: Literal["yuho.semantic-ast/v2", "yuho.semantic-ast/v3"]
     sources: tuple[Source, ...]
     status: Interpretation
     roots: tuple[Identifier, ...]
