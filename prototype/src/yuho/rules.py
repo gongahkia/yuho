@@ -11,20 +11,21 @@ from .extract import (
     Selection,
     clause_segments,
     ground_proposal,
+    inline_scope_segments,
     interrupted_verb_segments,
 )
 
+from .layout import MAX_RULE_CHARACTERS, inline_paragraphs, inline_subsections
+from .layout import SECTION_HEADING as _SECTION
 from .rule_draft import Draft as _Draft
 from .rule_draft import Test
 from .rule_draft import except_when as _except_when
 from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
-
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v28"
-MAX_RULE_CHARACTERS = 2048
+RULES_VERSION = "yuho.rules-baseline/v29"
 MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the
@@ -54,11 +55,8 @@ _AMBIGUOUS = re.compile(
 _QUALIFYING_PHRASE = re.compile(
     r"\b(in\s+case|in\s+the\s+event|on\s+condition|as\s+long\s+as)\b", re.I
 )
-_SECTION = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
-# The first capture is empty because an inline marker has no indentation.
-_INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _OTHER_INLINE_MARKER = re.compile(r"(?<!\S)\((?:\d+[A-Z]?|[ivx]{2,})\)[^\S\r\n]+")
 _AND_TAIL = re.compile(r";[^\S\r\n]+and$", re.IGNORECASE)
 _SUBSECTION_ID = r"\(\d+[A-Z]?\)"
@@ -585,8 +583,7 @@ def _reference(
 def _lettered_items(
     text: str, *, nested: bool = False, inline: bool = False
 ) -> list[re.Match[str]]:
-    pattern = _INLINE_PARAGRAPH if inline else _PARAGRAPH
-    items = list(pattern.finditer(text))
+    items = inline_paragraphs(text) if inline else list(_PARAGRAPH.finditer(text))
     if nested and items:
         indent = items[0][1]
         if any(not item[1].startswith(indent) for item in items):
@@ -655,7 +652,7 @@ def _writing_bar(
 def _deadline_alternatives(
     draft: _Draft, text: str, section: str
 ) -> list[tuple[str, str]]:
-    items = _lettered_items(text)
+    items = _lettered_items(text) or _lettered_items(text, inline=True)
     if not items:
         return []
     lead = _DEADLINE_LEAD.fullmatch(text[: items[0].start()].strip())
@@ -697,7 +694,7 @@ def _deadline_alternatives(
 
 
 def _extension_alternatives(draft: _Draft, text: str) -> str | None:
-    items = _lettered_items(text)
+    items = _lettered_items(text) or _lettered_items(text, inline=True)
     if len(items) != 2:
         return None
     lead = _EXTENSION_LEAD.fullmatch(text[: items[0].start()].strip())
@@ -1021,11 +1018,11 @@ def _paragraphs(
     wording = lead[:-1].rstrip()
     exception = _LIST_EXCEPTION.fullmatch(wording)
     precedence = _LIST_PRECEDENCE.fullmatch(wording)
-    if inline and (
-        precedence is None
-        or not precedence[4]
-        or not _joined_items(text, items, join="and")
-    ):
+    shared_exception = exception and _CONTRARY_INTENTION.fullmatch(exception[3])
+    shared_prohibition = (
+        precedence and precedence[4] and _joined_items(text, items, join="and")
+    )
+    if inline and not (shared_exception or shared_prohibition):
         return []
     if not (exception or precedence):
         if writing_bar := _writing_bar(draft, text, wording, items):
@@ -1102,7 +1099,7 @@ def _scoped_definition(draft: _Draft, clause: str, selection: Selection) -> str 
     if purpose is None:
         return None
     text = clause[purpose.end() :]
-    items = _lettered_items(text)
+    items = _lettered_items(text) or _lettered_items(text, inline=True)
     if not items:
         return None
     lead = text[: items[0].start()].rstrip()
@@ -1148,11 +1145,16 @@ def _bind_definition_terms(draft: _Draft, selection: Selection) -> None:
         contexts = [
             segment
             for segment in selection.segments[1:]
-            if segment.id.startswith("s")
+            if segment.id.startswith(("s", "n"))
             and node.evidence[0].excerpt in segment.text
             and segment.text.count(term.excerpt) == 1
         ]
-        if len(contexts) == 1:
+        positions = {
+            segment.start
+            + len(segment.text[: segment.text.index(term.excerpt)].encode("utf-8"))
+            for segment in contexts
+        }
+        if len(positions) == 1:
             draft.nodes[index] = node.model_copy(
                 update={
                     "term": (Evidence(segment=contexts[0].id, excerpt=term.excerpt),)
@@ -1505,6 +1507,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
             *selection.segments,
             *clause_segments(selection),
             *interrupted_verb_segments(selection),
+            *inline_scope_segments(selection),
         ),
     )
     heading = _SECTION.match(text)
@@ -1515,6 +1518,8 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         if provision := _PROVISION_SECTION.match(metadata.provision or ""):
             section = provision[1].upper()
     subsections = list(_SUBSECTION.finditer(text))
+    if len(subsections) <= 1 and (inline := inline_subsections(text)):
+        subsections = inline
     draft = _Draft()
     sections: dict[str, str] = {}
     if period := _period_rules(draft, text, subsections):

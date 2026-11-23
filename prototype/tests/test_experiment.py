@@ -160,6 +160,28 @@ def test_rules_match_frozen_statutory_regression_cases(tmp_path, variable, expec
             assert result.artifact.sources[0].original_bytes() == text.encode()
             assert compare_v4(case.gold, result)["exact_match"] is True, case.case.id
 
+        flattened_matches = {
+            "ia_s50",
+            "la_s23",
+            "la_s24b",
+            "coa_s175_1_2",
+            "ea_s116a_5_7",
+        }
+        flattened_abstains = {"coa_s175a_10", "coa_s197_2_4", "ea_s114"}
+        if case.case.id in flattened_matches | flattened_abstains:
+            raw = " ".join(original.split()).encode()
+            source = ingest_source(case.source.id, raw, case.source.metadata)
+            result = extract(source, RulesExtractor())
+            assert result.artifact.sources[0].original_bytes() == raw
+            if case.case.id in flattened_matches:
+                assert compare_v4(case.gold, result)["exact_match"] is True, (
+                    case.case.id
+                )
+            else:
+                assert result.artifact.status == "ambiguous"
+                (issue,) = result.artifact.nodes
+                assert source.recover_bytes(issue.anchors[0]) == raw
+
 
 def test_replay_artifacts_are_byte_identical_and_cli_refuses_overwrite(
     experiment_dir, tmp_path, capsys

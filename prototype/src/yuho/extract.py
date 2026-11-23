@@ -23,6 +23,7 @@ from .ast import (
     SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .layout import MAX_RULE_CHARACTERS, inline_scope_spans
 from .source import Anchor, Record, Source, recover_span
 from .validate import (
     MAX_ANCHORS,
@@ -37,7 +38,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v19"
+GROUNDING_VERSION = "yuho.source-grounding/v20"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -196,6 +197,27 @@ def interrupted_verb_segments(selection: Selection) -> tuple[Segment, ...]:
             if len(segments) == MAX_SEGMENTS:
                 return tuple(segments)
     return tuple(segments)
+
+
+def inline_scope_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Address repeated wording in a structurally marked single-line selection."""
+    text = selection.source.text
+    result = []
+    if (
+        len(text.removeprefix("\ufeff").strip().removesuffix("."))
+        <= MAX_RULE_CHARACTERS
+    ):
+        for start, end in inline_scope_spans(text):
+            result.append(
+                Segment(
+                    f"n{len(result) + 1}",
+                    len(text[:start].encode("utf-8")),
+                    text[start:end],
+                )
+            )
+            if len(result) == MAX_SEGMENTS:
+                break
+    return tuple(result)
 
 
 def load_proposal(data: bytes) -> ExtractionProposal:
@@ -359,11 +381,13 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cm])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cmn])[1-9]\d*", item.segment)
             ):
-                slices = (
-                    clause_segments if kind[1] == "c" else interrupted_verb_segments
-                )
+                slices = {
+                    "c": clause_segments,
+                    "m": interrupted_verb_segments,
+                    "n": inline_scope_segments,
+                }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
             if segment is None or not item.excerpt.strip():
