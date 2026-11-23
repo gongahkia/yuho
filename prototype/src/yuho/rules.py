@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v20"
+RULES_VERSION = "yuho.rules-baseline/v21"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -31,17 +31,19 @@ _SCOPE = re.compile(
     r"that|where|when|until|after|before|without|despite|however|must|may|shall|either|neither)\b",
     re.I,
 )
-_PLAIN = re.compile(r"[\w][\w \t\u00a0\u202f'’\-]*")
-_EFFECT = re.compile(r"(.+?)\s+(must\s+not|must|may)\s+(.+)", re.I)
+_PLAIN_WORDING = r"\w[\w \t\u00a0\u202f'’\-]*"
+_PLAIN = re.compile(_PLAIN_WORDING)
+_WRAPPED_PLAIN = re.compile(rf"{_PLAIN_WORDING}(?:\r?\n[ \t]*{_PLAIN_WORDING})*")
+_EFFECT = re.compile(r"(.+?)\s+(must\s+not|must|may)\s+(.+)", re.I | re.S)
 _DEFINITION = re.compile(
     r'("[^"\r\n]+"|“[^”\r\n]+”)\s+(means|includes|excludes)\s+(.+)', re.I
 )
 _SUBJECT_TO = re.compile(r"(subject\s+to\s+(section\s+[0-9]+[A-Z]?)),\s*(.+)", re.I)
-_IF = re.compile(r"(if\s+([^,]+)),\s*(.+)", re.I)
+_IF = re.compile(r"(if\s+([^,]+)),\s*(.+)", re.I | re.S)
 _UNLESS = re.compile(r"(.+?)\s+(unless\s+(.+))", re.I)
 _CONNECTOR = re.compile(r"\s+(and|or)\s+", re.I)
-_COPULA = re.compile(r"(.+?)\s+(is|are)\s+(.+)", re.I)
-_NEGATED = re.compile(r"(.+?\s+(?:is|are))\s+(not\s+(.+))", re.I)
+_COPULA = re.compile(r"(.+?)\s+(is|are)\s+(.+)", re.I | re.S)
+_NEGATED = re.compile(r"(.+?\s+(?:is|are))\s+(not\s+(.+))", re.I | re.S)
 _SIMPLE_CLAUSE = re.compile(r"(?:a|an|the)\s+[\w-]+\s+[\w-]+", re.I)
 _AMBIGUOUS = re.compile(
     r"\b(?:and|or)\b[^.]*\b(?:who|which|that)\b|\bmay\s+not\b", re.I
@@ -320,9 +322,9 @@ _UNSUPPORTED_SCOPE = re.compile(
 )
 
 
-def _plain(text: str) -> bool:
+def _plain(text: str, *, wrapped: bool = False) -> bool:
     return bool(
-        _PLAIN.fullmatch(text)
+        (_WRAPPED_PLAIN if wrapped else _PLAIN).fullmatch(text)
         and not _SCOPE.search(text)
         and not _QUALIFYING_PHRASE.search(text)
     )
@@ -383,9 +385,11 @@ def _evidence(*phrases: str | Evidence) -> tuple[Evidence, ...]:
     )
 
 
-def _effect(draft: _Draft, text: str) -> str | None:
+def _effect(draft: _Draft, text: str, *, wrapped: bool = False) -> str | None:
     parts = _EFFECT.fullmatch(text)
-    if parts is None or not (_plain(parts[1]) and _plain(parts[3])):
+    if parts is None or not (
+        _plain(parts[1], wrapped=wrapped) and _plain(parts[3], wrapped=wrapped)
+    ):
         return None
     mode = {"must": "require", "must not": "prohibit", "may": "permit"}[
         " ".join(parts[2].lower().split())
@@ -393,7 +397,9 @@ def _effect(draft: _Draft, text: str) -> str | None:
     return draft.node("effect", text, value=mode)
 
 
-def _test(draft: _Draft, text: str, *, compound: bool = True) -> str | None:
+def _test(
+    draft: _Draft, text: str, *, compound: bool = True, wrapped: bool = False
+) -> str | None:
     parts = _CONNECTOR.split(text)
     if (
         compound
@@ -403,18 +409,24 @@ def _test(draft: _Draft, text: str, *, compound: bool = True) -> str | None:
         if all(_COPULA.fullmatch(part) for part in parts[::2]):
             group = draft.node("all" if parts[1].lower() == "and" else "any", text)
             for part in parts[::2]:
-                child = _test(draft, part, compound=False)
+                child = _test(draft, part, compound=False, wrapped=wrapped)
                 if child is None:
                     return None
                 draft.link(group, "member", child, part)
             return group
     negated = _NEGATED.fullmatch(text)
-    if negated and _plain(negated[1]) and _plain(negated[3]):
+    if (
+        negated
+        and _plain(negated[1], wrapped=wrapped)
+        and _plain(negated[3], wrapped=wrapped)
+    ):
         root = draft.node("not", text)
         atom = draft.node("atom", text, excerpts=(negated[1], negated[3]))
         draft.link(root, "operand", atom, negated[2])
         return root
-    if _plain(text) and (_COPULA.fullmatch(text) or _SIMPLE_CLAUSE.fullmatch(text)):
+    if _plain(text, wrapped=wrapped) and (
+        _COPULA.fullmatch(text) or _SIMPLE_CLAUSE.fullmatch(text)
+    ):
         return draft.node("atom", text)
     return None
 
@@ -431,10 +443,10 @@ def _statement(draft: _Draft, text: str) -> str | None:
         )
 
     conditional = _IF.fullmatch(text)
-    if conditional:
+    if conditional and not re.search(r"\n[^\S\r\n]*\r?\n", text):
         condition, effect = (
-            _test(draft, conditional[2].strip()),
-            _effect(draft, conditional[3]),
+            _test(draft, conditional[2].strip(), wrapped=True),
+            _effect(draft, conditional[3], wrapped=True),
         )
         if condition and effect:
             root = draft.node("conditional", text)
@@ -1750,7 +1762,8 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         original = selection.source.text
-        text = original.strip().removesuffix(".")
+        wording = original.removeprefix("\ufeff").strip()
+        text = wording.removesuffix(".")
         draft = _Draft()
         within_limit = len(text) <= MAX_RULE_CHARACTERS
         root = _statement(draft, text) if within_limit else None
@@ -1762,7 +1775,7 @@ class RulesExtractor:
                 "ambiguous",
                 "A supporting phrase repeats in the selection.",
             )
-        elif within_limit and (scoped := _scoped_proposal(selection, original.strip())):
+        elif within_limit and (scoped := _scoped_proposal(selection, wording)):
             return scoped
         elif within_limit and (
             _AMBIGUOUS.search(text)

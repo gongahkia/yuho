@@ -228,6 +228,26 @@ def test_rules_keep_byte_ranges_for_nonbreaking_paste_spaces(spacing):
 
 
 @pytest.mark.parametrize(
+    ("line_break", "expected"), [("\r\n", "interpreted"), ("\n\n", "unsupported")]
+)
+def test_rules_preserve_conditional_soft_wraps_and_paragraph_breaks(
+    line_break, expected
+):
+    text = f"\ufeffIf the café{line_break}  permit is current, the clerk must send the notice."
+    source = _source(text)
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == expected
+    assert artifact.sources[0].original_bytes() == text.encode()
+    if expected == "interpreted":
+        guard = next(node for node in artifact.nodes if node.kind == "atom")
+        assert (
+            source.recover_text(guard.anchors[0])
+            == f"the café{line_break}  permit is current"
+        )
+        assert guard.anchors[0].start == len("\ufeffIf ".encode())
+
+
+@pytest.mark.parametrize(
     "exception_text", ["the permit is exempt", "a contrary intention appears"]
 )
 def test_rules_attach_a_shared_exception_to_each_paragraph(exception_text):
@@ -726,7 +746,9 @@ def test_offence_if_must_link_the_same_person_to_the_failure():
     )
     source = _source(text)
     proposal = RulesExtractor().propose(prepare_selection(source))
-    assert _replay(text, proposal.model_dump(mode="json")).artifact.status == "interpreted"
+    assert (
+        _replay(text, proposal.model_dump(mode="json")).artifact.status == "interpreted"
+    )
 
     different_person = text.replace("if the person,", "if any tenant,")
     payload = proposal.model_dump(mode="json")
