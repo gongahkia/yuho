@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v15"
+RULES_VERSION = "yuho.rules-baseline/v16"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -143,6 +143,23 @@ _APPLICATION_GROUND = re.compile(
     r"(upon\s+an\s+application\b[^,]+),\s+if\s+([^,.;]+)", re.IGNORECASE
 )
 _CLASS_GROUND = re.compile(r"in\s+respect\s+of\s+[^,.;]+", re.IGNORECASE)
+_COMPOUNDING_LEAD = re.compile(
+    r"([^,.;]+?\s+may\s+compound\s+[^,.;]+?)\s+"
+    r"(which\s+is\s+prescribed\s+as\s+a\s+compoundable\s+offence)\s+"
+    r"(by\s+collecting\s+from\s+"
+    r"(a\s+person\s+reasonably\s+suspected\s+of\s+having\s+committed\s+the\s+offence)"
+    r"\s+a\s+sum\s+not\s+exceeding\s+the\s+lower\s+of\s+the\s+following:)",
+    re.IGNORECASE,
+)
+_FINE_FRACTION = re.compile(
+    r"[^,.;]+?\s+of\s+the\s+(?:amount\s+of\s+the\s+)?maximum\s+fine\b[^,.;]*",
+    re.IGNORECASE,
+)
+_COMPOUNDING_PAYMENT = re.compile(
+    r"(on\s+payment\s+of\s+(the\s+sum\s+of\s+money)),\s+"
+    r"(no\s+further\s+proceedings\s+are\s+to\s+be\s+taken\b[^.;]+)\.",
+    re.IGNORECASE,
+)
 _READING_LEAD = re.compile(
     r"(unless\s+((?:the|a)\s+contrary\s+intention\s+appears)),\s+if\s+([^,.;\r\n]+?)"
     r"\s+then\s+(for\s+that\s+[^,.;\r\n—–:]+?)\s*[—–:]",
@@ -682,6 +699,40 @@ def _extension_alternatives(draft: _Draft, text: str) -> str | None:
     guard = _test_group(draft, "any", [individual, _leaf(draft, prescribed)])
     effect = draft.node("effect", lead[1], value="permit")
     return _guarded(draft, guard, effect, (lead[1],))
+
+
+def _compounding_cap(draft: _Draft, clause: str) -> str | None:
+    items = _lettered_items(clause)
+    if len(items) != 2:
+        return None
+    lead = _COMPOUNDING_LEAD.fullmatch(clause[: items[0].start()].strip())
+    fraction = clause[items[0].end() : items[1].start()].strip()
+    amount = clause[items[1].end() :].strip()
+    if (
+        lead is None
+        or not fraction.endswith(";")
+        or not _FINE_FRACTION.fullmatch(fraction[:-1])
+        or not re.fullmatch(r"\$[\d,]+(?:\.\d{2})?\.", amount)
+    ):
+        return None
+    permission, offence, collection, suspect = lead.groups()
+    guard = _test_group(draft, "all", [_leaf(draft, offence), _leaf(draft, suspect)])
+    evidence = (permission, collection, fraction[:-1], amount[:-1])
+    effect = draft.node("effect", permission, value="permit", excerpts=evidence)
+    return _guarded(draft, guard, effect, evidence)
+
+
+def _compounding_payment(draft: _Draft, clause: str, cap: str) -> str | None:
+    payment = _COMPOUNDING_PAYMENT.fullmatch(clause)
+    if payment is None:
+        return None
+    condition, amount, prohibition = payment.groups()
+    guard = _leaf(draft, condition)
+    reference = draft.node("reference", amount, value="local")
+    draft.link(guard[0], "mentions", reference, amount)
+    draft.link(reference, "refers_to", cap, amount)
+    effect = draft.node("effect", prohibition, value="prohibit")
+    return _guarded(draft, guard, effect, (prohibition,))
 
 
 def _presumption_after_alternatives(
@@ -1270,11 +1321,23 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         retained: list[str] = []
         present = {item[1].upper() for item in subsections}
         regulation_definitions = []
+        previous_cap = None
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
         for item, end in zip(subsections, bounds, strict=True):
             clause = text[item.end() : end].strip()
             if not clause:
                 return None
+            payment = (
+                _compounding_payment(draft, clause, previous_cap)
+                if previous_cap
+                else None
+            )
+            previous_cap = _compounding_cap(draft, clause)
+            if root := payment or previous_cap:
+                sections[item[1]] = root
+                roots.append(root)
+                retained.append(clause)
+                continue
             if reading_lead := _READING_LEAD.match(clause):
                 replacements = _reference_replacements(
                     draft,
