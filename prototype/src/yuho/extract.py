@@ -14,6 +14,8 @@ from .ast import (
     Effect,
     ExceptionModifier,
     Not,
+    Qualified,
+    SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Record, Source, recover_span
@@ -30,7 +32,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v9"
+GROUNDING_VERSION = "yuho.source-grounding/v10"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -159,6 +161,22 @@ def prepare_selection(source: Source) -> Selection:
             segments.append(Segment(f"s{len(segments)}", offset, line))
         offset += len(line.encode("utf-8"))
     return Selection(source, tuple(segments))
+
+
+def clause_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Offer deterministic sub-line slices for disambiguating exact quotes."""
+    segments: list[Segment] = []
+    for line in selection.segments[1:]:
+        if not any(punctuation in line.text for punctuation in ",;"):
+            continue
+        for piece in re.finditer(r"[^,;]+", line.text):
+            if not piece[0].strip():
+                continue
+            start = line.start + len(line.text[: piece.start()].encode("utf-8"))
+            segments.append(Segment(f"c{len(segments) + 1}", start, piece[0]))
+            if len(segments) == MAX_SEGMENTS:
+                return tuple(segments)
+    return tuple(segments)
 
 
 def load_proposal(data: bytes) -> ExtractionProposal:
@@ -321,6 +339,11 @@ def ground_proposal(
         anchors = []
         for item in items:
             segment = segments.get(item.segment)
+            if segment is None and re.fullmatch(r"c[1-9]\d*", item.segment):
+                segments.update(
+                    {clause.id: clause for clause in clause_segments(selection)}
+                )
+                segment = segments.get(item.segment)
             if segment is None or not item.excerpt.strip():
                 raise _failure(
                     "EVIDENCE_INVALID",
@@ -600,6 +623,13 @@ def _check_qualifiers(
         node for node in result.artifact.nodes if isinstance(node, ExceptionModifier)
     ]
     nodes = {node.id: node for node in result.artifact.nodes}
+    split_qualifications = [
+        (link.anchors, modifier.reference.anchors)
+        for node in nodes.values()
+        if isinstance(node, Qualified)
+        for link in node.modifiers
+        if isinstance(modifier := nodes[link.to], SubjectTo)
+    ]
     negative_exceptions = [
         (exception.target.anchors, test.operand.anchors)
         for exception in exceptions
@@ -657,6 +687,15 @@ def _check_qualifiers(
             a.start <= start and end <= a.end
             for role in _CUE_ROLES.get(word, ())
             for a in evidence.get(role, ())
+        ):
+            continue
+        if word == "subject to" and any(
+            scope.source_id == cite.source_id == source.id
+            and scope.start <= start < end <= cite.start < cite.end <= scope.end
+            and raw[end : cite.start].decode("utf-8").isspace()
+            for scopes, citations in split_qualifications
+            for scope in scopes
+            for cite in citations
         ):
             continue
         if word in {"only if", "if and only if"} and any(

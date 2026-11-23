@@ -13,10 +13,11 @@ from .extract import (
     ProposedNode,
     Role,
     Selection,
+    clause_segments,
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v3"
+RULES_VERSION = "yuho.rules-baseline/v4"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -58,8 +59,13 @@ _LIST_PROHIBITION = re.compile(
     r"((?:in respect of|to) .+?)\s+(shall be .+)", re.IGNORECASE
 )
 _LEADING_TEST = re.compile(r"(?:if|when|where)\b", re.IGNORECASE)
+_TEST_WORDING = r"(?:[^,()]|\([^()]*\))+?"
 _LEADING_TEST_BODY = re.compile(
-    r"((?:if|when|where)\s+(?:[^,()]|\([^()]*\))+?),\s*(?:then,\s*)?(.+)",
+    rf"((?:if|when|where)\s+{_TEST_WORDING},)\s*(?:then,\s*)?(.+)",
+    re.IGNORECASE,
+)
+_STAGED_TEST = re.compile(
+    rf"((?:when|where|if)\s+{_TEST_WORDING},\s*then,\s*if\s+{_TEST_WORDING},)\s*(.+)",
     re.IGNORECASE,
 )
 _NAMED_TEST = re.compile(
@@ -274,19 +280,21 @@ def _unique_evidence(proposal: ExtractionProposal, selection: Selection) -> bool
     )
 
 
-def _conditional(draft: _Draft, tests: list[str], effect: str, clause: str) -> str:
+def _conditional(
+    draft: _Draft, tests: list[str], effect: str, consequence: tuple[str, ...]
+) -> str:
     if not tests:
         return effect
     condition = draft.node("atom", tests[0])
     if len(tests) > 1:
-        group = draft.node("all", clause, excerpts=tuple(tests))
+        group = draft.node("all", tests[0], excerpts=tuple(tests))
         draft.link(group, "member", condition, tests[0])
         for test in tests[1:]:
             draft.link(group, "member", draft.node("atom", test), test)
         condition = group
-    rule = draft.node("conditional", clause)
+    rule = draft.node("conditional", tests[0], excerpts=(*tests, *consequence))
     draft.link(rule, "when", condition, *tests)
-    draft.link(rule, "then", effect, clause)
+    draft.link(rule, "then", effect, *consequence)
     return rule
 
 
@@ -299,16 +307,16 @@ def _scoped_statement(
     shared_tests = len(tests)
     while _LEADING_TEST.match(text):
         if named := _NAMED_TEST.fullmatch(text):
-            test, meaning, naming, scope, term, text = named.groups()
-            tests.append(test)
+            _, meaning, naming, scope, term, text = named.groups()
+            tests.append(named[0][: named.end(3)])
             definition = draft.node(
-                "definition", naming, value="means", term=term, meaning=(meaning,)
+                "definition", naming[1:-1], value="means", term=term, meaning=(meaning,)
             )
             definitions.append(definition)
             if scope.lower() == "section":
                 draft.definition_scopes[definition] = None
             break
-        prefix = _LEADING_TEST_BODY.fullmatch(text)
+        prefix = _STAGED_TEST.fullmatch(text) or _LEADING_TEST_BODY.fullmatch(text)
         if prefix is None:
             return None
         test, text = prefix.groups()
@@ -355,11 +363,15 @@ def _scoped_statement(
         tests.append(subject)
         effect_parts = (text[effect.start("verb") :], *effect_parts[1:])
     consequence = draft.node("effect", text, value=mode, excerpts=effect_parts)
-    return _conditional(draft, tests, consequence, clause)
+    return _conditional(draft, tests, consequence, effect_parts)
 
 
 def _reference(
-    draft: _Draft, citation: str, label: str, sections: dict[str, str], section: str
+    draft: _Draft,
+    citation: str | Evidence,
+    label: str,
+    sections: dict[str, str],
+    section: str,
 ) -> str:
     if label.startswith("("):
         target = sections.get(label.strip("()").upper())
@@ -395,9 +407,9 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     lead = text[: items[0].start()].strip()
     if not lead.endswith(("—", "–", ":")):
         return []
-    lead = lead[:-1].rstrip()
-    exception = _LIST_EXCEPTION.fullmatch(lead)
-    precedence = _LIST_PRECEDENCE.fullmatch(lead)
+    wording = lead[:-1].rstrip()
+    exception = _LIST_EXCEPTION.fullmatch(wording)
+    precedence = _LIST_PRECEDENCE.fullmatch(wording)
     if not (exception or precedence):
         return []
 
@@ -408,12 +420,13 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
         clause = text[item.end() : end].strip()
         if item is not items[-1] and not clause.endswith((";", "; and")):
             return []
+        clause = clause.removesuffix("; and").rstrip()
         if exception:
             tests = [exception[1]] if exception[1] else []
             rule = _scoped_statement(draft, clause, tests, definitions)
             if rule is None:
                 return []
-            evidence = exception[2]
+            evidence = lead[exception.start(2) :]
             test = (
                 draft.node("atom", exception[3])
                 if _CONTRARY_INTENTION.fullmatch(exception[3])
@@ -422,8 +435,8 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
             if test is None:
                 return []
             modifier = draft.node("exception", evidence)
-            draft.link(modifier, "exception_when", test, evidence)
-            draft.link(modifier, "exception_to", rule, evidence, clause)
+            draft.link(modifier, "exception_when", test, exception[3])
+            draft.link(modifier, "exception_to", rule, evidence)
         else:
             assert precedence is not None
             evidence, citation, label, subject = precedence.groups()
@@ -437,28 +450,29 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
                     or _EMBEDDED_MODAL.search(prohibition[2][len("shall be") :])
                 ):
                     return []
+                consequence_parts = (subject, prohibition[2])
                 effect = draft.node(
                     "effect",
                     prohibition[2],
                     value="prohibit",
-                    excerpts=(subject, prohibition[2]),
+                    excerpts=consequence_parts,
                 )
-                rule = _conditional(draft, [prohibition[1]], effect, clause)
+                rule = _conditional(draft, [prohibition[1]], effect, consequence_parts)
             else:
                 rule = _scoped_statement(draft, clause, [], definitions)
                 if rule is None:
                     return []
             modifier = draft.node("subject_to", evidence)
             reference = _reference(draft, citation, label, {}, section)
-            draft.link(modifier, "subject_to", reference, evidence)
-        scope = draft.node("qualified", evidence, excerpts=(evidence, clause))
-        draft.link(scope, "qualifies", rule, clause)
+            draft.link(modifier, "subject_to", reference, citation)
+        scope = draft.node("qualified", evidence)
+        draft.link(scope, "qualifies", rule, evidence)
         draft.link(scope, "modifier", modifier, evidence)
         roots.append(scope)
     return definitions + roots
 
 
-def _scoped_definition(draft: _Draft, clause: str) -> str | None:
+def _scoped_definition(draft: _Draft, clause: str, selection: Selection) -> str | None:
     purpose = _DEFINITION_PURPOSE.match(clause)
     if purpose is None:
         return None
@@ -487,7 +501,9 @@ def _scoped_definition(draft: _Draft, clause: str) -> str | None:
         return None
     ident = draft.node(
         "definition",
-        lead,
+        _mention_evidence(
+            selection, Evidence(segment="s0", excerpt=lead), definition[2]
+        ),
         value=definition[2].lower(),
         term=definition[1],
         meaning=(purpose[1], definition[3], *limbs),
@@ -507,7 +523,8 @@ def _bind_definition_terms(draft: _Draft, selection: Selection) -> None:
         contexts = [
             segment
             for segment in selection.segments[1:]
-            if node.evidence[0].excerpt in segment.text
+            if segment.id.startswith("s")
+            and node.evidence[0].excerpt in segment.text
             and segment.text.count(term.excerpt) == 1
         ]
         if len(contexts) == 1:
@@ -521,10 +538,27 @@ def _bind_definition_terms(draft: _Draft, selection: Selection) -> None:
 def _mention_evidence(selection: Selection, owner: Evidence, phrase: str) -> Evidence:
     if selection.source.text.count(phrase) == 1:
         return Evidence(segment="s0", excerpt=phrase)
+    enclosing = next(
+        segment for segment in selection.segments if segment.id == owner.segment
+    )
+    index = enclosing.text.find(owner.excerpt)
+    if (
+        index < 0
+        or index != enclosing.text.rfind(owner.excerpt)
+        or owner.excerpt.count(phrase) != 1
+    ):
+        return owner
+    position = enclosing.start + len(
+        enclosing.text[: index + owner.excerpt.index(phrase)].encode("utf-8")
+    )
     for segment in selection.segments[1:]:
-        if owner.excerpt in segment.text and segment.text.count(phrase) == 1:
+        offset = segment.text.find(phrase)
+        if (
+            offset >= 0
+            and offset == segment.text.rfind(phrase)
+            and position == segment.start + len(segment.text[:offset].encode("utf-8"))
+        ):
             return Evidence(segment=segment.id, excerpt=phrase)
-    # Two occurrences can share one line. Cite the containing clause in that case.
     return owner
 
 
@@ -533,11 +567,14 @@ def _link_defined_terms(
 ) -> None:
     if not draft.definition_scopes:
         return
+    nodes = {node.id: node for node in draft.nodes}
     children: dict[str, list[str]] = {}
+    conjunctions: dict[str, str] = {}
     for link in draft.links:
         if link.role not in {"refers_to", "exception_to"}:
             children.setdefault(link.owner, []).append(link.to)
-    nodes = {node.id: node for node in draft.nodes}
+        if link.role == "member" and nodes[link.owner].kind == "all":
+            conjunctions[link.to] = link.owner
     names: dict[str, list[str]] = {}
     for ident, scope in draft.definition_scopes.items():
         (term,) = nodes[ident].term
@@ -567,22 +604,41 @@ def _link_defined_terms(
             targets = [root] if root else []
             for owner in targets:
                 targets.extend(children.get(owner, ()))
+        mentions: dict[str, tuple[int, str, Evidence]] = {}
+        declaration = nodes[ident].evidence[0].excerpt
         for owner in targets:
             if nodes[owner].kind not in {"atom", "effect"}:
                 continue
-            seen: set[Evidence] = set()
+            context = conjunctions.get(owner, owner)
             for piece in nodes[owner].evidence:
+                declaration_start = (
+                    piece.excerpt.find(declaration) if scope is None else -1
+                )
                 for match in pattern.finditer(piece.excerpt):
-                    mention = _mention_evidence(selection, piece, match[0])
-                    if mention in seen:
+                    if (
+                        0 <= declaration_start <= match.start()
+                        and match.end() <= declaration_start + len(declaration)
+                    ):
                         continue
-                    seen.add(mention)
-                    reference = draft.node("reference", mention, value="local")
-                    draft.link(owner, "mentions", reference, mention)
-                    draft.link(reference, "refers_to", ident, mention)
+                    prior = mentions.get(context)
+                    # Cite the narrowest test when one conjunctive guard repeats the term.
+                    size = len(piece.excerpt)
+                    if prior is None or size < prior[0]:
+                        mentions[context] = (
+                            size,
+                            owner,
+                            _mention_evidence(selection, piece, match[0]),
+                        )
+        for _, owner, mention in mentions.values():
+            reference = draft.node("reference", mention, value="local")
+            draft.link(owner, "mentions", reference, mention)
+            draft.link(reference, "refers_to", ident, mention)
 
 
 def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | None:
+    selection = Selection(
+        selection.source, (*selection.segments, *clause_segments(selection))
+    )
     heading = _SECTION.match(text)
     section = heading[1].upper() if heading else ""
     if heading:
@@ -607,7 +663,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                 del draft.nodes[node_count:]
                 del draft.links[link_count:]
                 if _DEFINITION_START.match(clause):
-                    definition = _scoped_definition(draft, clause)
+                    definition = _scoped_definition(draft, clause, selection)
                     if definition is None:
                         definition = draft.node(
                             "issue",
@@ -637,9 +693,9 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                 continue
             for evidence in node.evidence:
                 for applies in _APPLICABILITY.finditer(evidence.excerpt):
-                    citation = applies["citation"]
-                    if text.count(citation) != 1:
-                        citation = applies[0]
+                    citation = _mention_evidence(
+                        selection, evidence, applies["citation"]
+                    )
                     reference = _reference(
                         draft, citation, applies["label"], sections, section
                     )

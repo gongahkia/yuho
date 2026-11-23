@@ -214,23 +214,24 @@ def test_rules_attach_a_shared_exception_to_each_paragraph(exception_text):
         "  (a) a period from opening is deemed to begin on Monday;\r\n"
         "  (b) if the day is a holiday (which days are called in this section closed days) "
         "the period includes the next day that is not a closed day;\r\n"
-        "  (c) when the filing is due, then, if the desk is closed, "
+        "  (c) when the filing is due, then, if the nominated date is a closed day, "
         "the application is considered timely if it is received outside a closed day;\r\n"
         "  (d) when a return is due within six days, closed days must not be counted in the calculation."
     )
-    result = extract(_source(text), RulesExtractor()).artifact
+    source = _source(text)
+    result = extract(source, RulesExtractor()).artifact
     assert result.status == "interpreted"
     assert result.sources[0].original_bytes() == text.encode()
     nodes = {node.id: node for node in result.nodes}
     named, *rules = (nodes[root] for root in result.roots)
     assert result.sources[0].recover_text(named.term[0]) == "closed days"
     assert named.term[0].start == text.encode().index(b"closed days")
-    for wrapper, size in zip(rules, (2, 2, 4, 2), strict=True):
+    for wrapper, size in zip(rules, (2, 2, 3, 2), strict=True):
         rule = nodes[wrapper.target.to]
         exception = nodes[wrapper.modifiers[0].to]
         assert exception.target.to == rule.id
         assert result.sources[0].recover_text(exception.target.anchors[0]) == (
-            f"unless {exception_text}"
+            f"unless {exception_text} —"
         )
         assert len(nodes[rule.condition.to].members) == size
     assert nodes[nodes[rules[-1].target.to].then.to].mode == "require"
@@ -241,6 +242,11 @@ def test_rules_attach_a_shared_exception_to_each_paragraph(exception_text):
         "a closed day",
         "closed days",
     ]
+    assert references[1].anchors[0].start == text.encode().rindex(b"a closed day")
+    payload = (
+        RulesExtractor().propose(prepare_selection(source)).model_dump_json().encode()
+    )
+    assert extract(source, ReplayExtractor(payload)).artifact == result
 
 
 def test_rules_apply_precedence_and_shared_prohibition_to_each_paragraph():
@@ -260,11 +266,15 @@ def test_rules_apply_precedence_and_shared_prohibition_to_each_paragraph():
         reference = nodes[modifier.reference.to]
         assert reference.resolution == "outside_selection"
         assert artifact.sources[0].recover_text(reference.anchors[0]) == "section 8(2)"
+        assert modifier.reference.anchors == reference.anchors
+        assert wrapper.target.anchors == wrapper.anchors
         rule = nodes[wrapper.target.to]
         effect = nodes[rule.then.to]
         subject, sanction = map(artifact.sources[0].recover_text, effect.anchors)
         assert (subject, effect.mode) == ("no licence", "prohibit")
         assert deadline in sanction
+        assert not sanction.endswith("; and")
+        assert rule.then.anchors == effect.anchors
 
 
 def test_rules_link_subsections_and_withhold_only_an_unsupported_definition():
@@ -290,6 +300,31 @@ def test_rules_link_subsections_and_withhold_only_an_unsupported_definition():
         artifact.sources[0].recover_text(effect.anchors[-1])
         == "notwithstanding any delay."
     )
+
+
+def test_grounding_rejects_a_split_subject_to_citation_elsewhere_in_the_source():
+    text = "Subject to section 8, the clerk may enter. The clerk may consult section 9."
+    nodes = [
+        _proposed_node("rule", "qualified", "Subject to section 8"),
+        _proposed_node("effect", "effect", "the clerk may enter", value="permit"),
+        _proposed_node("modifier", "subject_to", "Subject to section 8"),
+        _proposed_node("citation", "reference", "section 9", value="outside_selection"),
+    ]
+    links = [
+        {
+            "owner": owner,
+            "to": target,
+            "role": role,
+            "evidence": [{"segment": "s0", "excerpt": evidence}],
+        }
+        for owner, target, role, evidence in (
+            ("rule", "effect", "qualifies", "Subject to section 8"),
+            ("rule", "modifier", "modifier", text),
+            ("modifier", "citation", "subject_to", "section 9"),
+        )
+    ]
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(text, _payload(text, nodes, links=links))
 
 
 def test_rules_link_a_numbered_definition_only_to_its_stated_subsection():

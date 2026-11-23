@@ -168,9 +168,10 @@ def test_v3_pairs_shared_citations_through_their_owning_paragraphs():
     )
     gold = extract(source, RulesExtractor())
     document = gold.artifact.model_dump(mode="json")
+    by_id = {node["id"]: node for node in document["nodes"]}
     for node in document["nodes"]:
         if node["kind"] == "qualified":
-            node["anchors"] = node["anchors"][:1]
+            node["anchors"].extend(by_id[node["target"]["to"]]["anchors"])
     document["nodes"].reverse()
     document["roots"].reverse()
     actual = load_artifact(json.dumps(document).encode())
