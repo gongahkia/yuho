@@ -19,7 +19,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v9"
+RULES_VERSION = "yuho.rules-baseline/v10"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -89,6 +89,26 @@ _SUBSECTION_EXCLUSION = re.compile(
     re.IGNORECASE,
 )
 _ACT_UNDER = re.compile(r"\bunder\s+(?:the\s+)?([A-Z][^.;\r\n]*?\bAct\s+\d{4})$")
+_REGULATIONS_DEFINITION = re.compile(
+    r"(?P<permission>[^,.;]+?\s+may\s+make\s+regulations\s+(?:providing\s+for|prescribing)\s+"
+    r"(?P<description>[^.;]+)),\s+and\s+(?:an?|the)\s+"
+    r'(?P<term>"[^"\r\n]+"|“[^”\r\n]+”)\s+in\s+'
+    rf"(?P<citation>subsection\s+(?P<label>{_SUBSECTION_ID}))\s+"
+    r"(?P<cue>means)\s+(?P<meaning>[^.;]+\.)",
+    re.IGNORECASE,
+)
+_PASSIVE_PROCESS_MODAL = re.compile(
+    r"\bby\s+which\s+[^,.;]+?\s+(?P<modal>may)\s+be\s+\w+ed\b", re.IGNORECASE
+)
+_SUCH_REGULATIONS = re.compile(r"\b(such\s+regulations)\.$", re.IGNORECASE)
+_REBUTTABLE_DIRECTION = re.compile(
+    r"(?:where|when)\s+([^,\r\n]+),\s+([^,\r\n]+?\s+is\s+to\s+presume),\s+"
+    r"(unless\s+([^,\r\n]+)),\s+(that\s+[^.;\r\n]+\.)",
+    re.IGNORECASE,
+)
+_SECTION_RECALL = re.compile(
+    r"\breferred\s+to\s+in\s+(this\s+section)\b", re.IGNORECASE
+)
 _LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
 _CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
 _LIST_PRECEDENCE = re.compile(
@@ -380,6 +400,12 @@ def _scoped_statement(
 ) -> str | None:
     if _INTERNAL_STOP.search(clause):
         return None
+    if not tests and (presumption := _REBUTTABLE_DIRECTION.fullmatch(clause)):
+        test, directive, cue, rebuttal, proposition = presumption.groups()
+        evidence = (directive, proposition)
+        effect = draft.node("effect", directive, value="require", excerpts=evidence)
+        rule = _guarded(draft, _leaf(draft, test), effect, evidence)
+        return _except_when(draft, rule, cue, _leaf(draft, rebuttal))
     text = clause
     shared_tests = len(tests)
     while _LEADING_TEST.match(text):
@@ -732,6 +758,39 @@ def _bind_definition_terms(draft: _Draft, selection: Selection) -> None:
             )
 
 
+def _regulation_and_definition(
+    draft: _Draft, clause: str
+) -> tuple[str, str, str, str, str | None] | None:
+    match = _REGULATIONS_DEFINITION.fullmatch(clause)
+    if match is None:
+        return None
+    description = match["description"]
+    passive = _PASSIVE_PROCESS_MODAL.search(description)
+    if any(
+        passive is None or occurrence.start() != passive.start("modal")
+        for occurrence in _EMBEDDED_MODAL.finditer(description)
+    ):
+        return None
+    regulations = draft.node("effect", match["permission"], value="permit")
+    definition = draft.node(
+        "definition",
+        match["cue"],
+        value="means",
+        term=match["term"],
+        meaning=(match["meaning"],),
+    )
+    label = match["label"]
+    draft.definition_scopes[definition] = label[1:-1].upper()
+    alias = _SUCH_REGULATIONS.search(match["meaning"])
+    return (
+        regulations,
+        definition,
+        match["citation"],
+        label,
+        alias[1] if alias else None,
+    )
+
+
 def _mention_evidence(selection: Selection, owner: Evidence, phrase: str) -> Evidence:
     if selection.source.text.count(phrase) == 1:
         return Evidence(segment="s0", excerpt=phrase)
@@ -788,6 +847,10 @@ def _link_numbered_citations(
                 ):
                     label = match["subsection"]
                 citations.append((match.end(), match[0], label))
+            citations.extend(
+                (match.end(), match[1], section)
+                for match in _SECTION_RECALL.finditer(text)
+            )
             for _, phrase, label in sorted(citations):
                 cite = _mention_evidence(selection, evidence, phrase)
                 if cite.excerpt == phrase:
@@ -892,6 +955,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
             return None
         withheld: set[str] = set()
         retained: list[str] = []
+        regulation_definitions = []
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
         for item, end in zip(subsections, bounds, strict=True):
             clause = text[item.end() : end].strip()
@@ -911,6 +975,11 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                     )
                     draft.link(condition[0], "mentions", act, authority[1])
                 roots[roots.index(target)] = _except_when(draft, target, cue, condition)
+                retained.append(clause)
+                continue
+            if inline := _regulation_and_definition(draft, clause):
+                roots.extend(inline[:2])
+                regulation_definitions.append(inline)
                 retained.append(clause)
                 continue
             node_count, link_count = len(draft.nodes), len(draft.links)
@@ -974,13 +1043,17 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
             )
         ):
             return None
-        _link_numbered_citations(
-            draft,
-            selection,
-            sections,
-            {item[1].upper() for item in subsections},
-            section,
-        )
+        present = {item[1].upper() for item in subsections}
+        for regulations, definition, citation, label, alias in regulation_definitions:
+            scope = _reference(
+                draft, citation, label, sections, section, present=present
+            )
+            draft.link(definition, "mentions", scope, citation)
+            if alias:
+                link = draft.node("reference", alias, value="local")
+                draft.link(definition, "mentions", link, alias)
+                draft.link(link, "refers_to", regulations, alias)
+        _link_numbered_citations(draft, selection, sections, present, section)
     else:
         return None
     if not roots:

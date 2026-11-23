@@ -560,6 +560,36 @@ def test_rules_attach_rebuttal_and_subsection_exclusion_to_list_presumption():
     )
 
 
+def test_rules_link_inline_regulations_definition_to_rebuttable_direction():
+    text = (
+        "(2) The Minister may make regulations providing for a process by which "
+        "a document may be indexed by a clerk, and an “approved method” in subsection (3) "
+        "means a method accepted in accordance with such regulations.\n"
+        "(3) Where a file was indexed using the approved method, the registrar is to presume, "
+        "unless the contrary is shown, that the index is accurate.\n"
+        "(4) The matters referred to in this section may be established by a certificate."
+    )
+    source = _source(text)
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    power, definition, qualified, certificate = (nodes[root] for root in artifact.roots)
+    assert power.mode == "permit"
+    scope, regulations = (nodes[link.to] for link in definition.references)
+    assert scope.target.to == qualified.id and regulations.target.to == power.id
+    rule = nodes[qualified.target.to]
+    test = nodes[rule.condition.to]
+    assert nodes[test.references[0].to].target.to == definition.id
+    assert nodes[rule.then.to].mode == "require"
+    assert [source.recover_text(item) for item in rule.then.anchors] == [
+        "the registrar is to presume",
+        "that the index is accurate.",
+    ]
+    assert nodes[certificate.references[0].to].resolution == "unresolved"
+    unsupported = _source(text.replace("may be indexed", "must be indexed"))
+    assert extract(unsupported, RulesExtractor()).artifact.status != "interpreted"
+
+
 @pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [
