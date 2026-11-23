@@ -17,7 +17,7 @@ from .ast import (
     Reference,
 )
 from .diagnostics import CompilerError, Diagnostic
-from .enrich import has_penalty_wording, is_penalty_glue
+from .enrich import has_penalty_wording, infer_quantities, is_penalty_glue
 from .review_parser import REVIEW_SOURCE_ID, SCOPE_KEYWORD
 from .source import Anchor
 from .validate import ValidatedArtifact
@@ -65,6 +65,15 @@ def format_review(validated: ValidatedArtifact) -> str:
         )
     }
     lines: list[str] = []
+    quantity_owners: set[str] | None = None
+
+    def owns_quantity(node_id: str) -> bool:
+        nonlocal quantity_owners
+        if quantity_owners is None:
+            quantity_owners = {
+                quantity.owner for quantity in infer_quantities(artifact.nodes, sources)
+            }
+        return node_id in quantity_owners
 
     def line(depth: int, text: str) -> None:
         lines.append("  " * depth + text)
@@ -157,7 +166,9 @@ def format_review(validated: ValidatedArtifact) -> str:
                     test = nodes[modifier.condition.to]
                     render(test, depth + 1)
                     wording = wording_after_cue(modifier.anchors, "UNLESS", "ONLY IF")
-                    if wording and wording != evidence(test.anchors):
+                    if wording and (
+                        wording != evidence(test.anchors) or owns_quantity(modifier.id)
+                    ):
                         line(depth + 1, "Exception wording")
                         prose(depth + 2, wording)
                 else:

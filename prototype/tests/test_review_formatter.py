@@ -23,6 +23,23 @@ from yuho.source import Anchor, ingest_source
 from yuho.validate import load_artifact, validate_artifact
 
 
+def test_exception_wording_keeps_its_own_quantity_when_it_repeats_the_test():
+    text = (
+        b"REQUIRE\n  Retain the notice\n"
+        b"UNLESS\n  The permit expires after one month\n"
+        b"  Exception wording\n    The permit expires after one month\n"
+    )
+    original = compile_review(parse_review(text))
+    notation = format_review(original).encode()
+    assert notation == text
+    lowered = compile_review(parse_review(notation)).artifact
+    nodes = {node.id: node for node in lowered.nodes}
+    assert [(nodes[q.owner].kind, str(q.value), q.unit) for q in lowered.quantities] == [
+        ("atom", "1", "month"),
+        ("exception", "1", "month"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("text", "excerpts", "expected", "choice", "quantity_count"),
     [
