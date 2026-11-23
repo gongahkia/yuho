@@ -128,6 +128,18 @@ Write each qualifier immediately after its statement at the same indentation. Al
 
 To quote supporting wording for an exception, put an `Exception wording` block after the `UNLESS` test at the same indentation as the test. Indent the quotation one level further. Its source span belongs to the exception and its target link. The test keeps its own evidence.
 
+Use `SCOPE` around one statement and its inner qualifiers when another qualifier governs that whole statement. Indent the inner statement and qualifiers inside the block. Align the outer qualifier with `SCOPE`. The formatter emits this boundary when a qualification targets another qualification. The compiler keeps both AST layers and cites the scope marker on the outer target link.
+
+```text
+SCOPE
+  REQUIRE
+    File the report
+  UNLESS
+    The clerk extends the deadline
+SUBJECT TO
+  Section 4 of the Filing Regulations
+```
+
 ```text
 IF
   An application is filed
@@ -179,6 +191,8 @@ Reference target 1
 ## Tests and extension point
 
 The six fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. The optional integration checks use Mermaid 11.12.2 to parse emitted diagrams and compare the parsed vertex and edge identities against their source maps. Node is needed only for these checks.
+
+Set `YUHO_NOTATION_REPLAY_REPORT` to the private baseline replay report to run the nested qualifier regressions for Employment Act sections 38 and 89 and CPFTA section 2.
 
 ```sh
 parser_dir=$(mktemp -d)

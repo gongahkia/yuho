@@ -9,6 +9,7 @@ from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Record, Source, ingest_source
 
 REVIEW_SOURCE_ID = "review"
+SCOPE_KEYWORD = "SCOPE"
 COMPARISON_KEYWORDS = frozenset(
     {"MORE THAN", "NO MORE THAN", "LESS THAN", "AT LEAST", "EXACTLY"}
 )
@@ -24,6 +25,7 @@ _KEYWORDS = COMPARISON_KEYWORDS | frozenset(
         "UNLESS",
         "ONLY IF",
         "SUBJECT TO",
+        SCOPE_KEYWORD,
         "REQUIRE",
         "PERMIT",
         "PROHIBIT",

@@ -27,6 +27,7 @@ from .enrich import enrich, review_penalty_group
 from .review_parser import (
     COMPARISON_KEYWORDS,
     GROUP_KEYWORDS,
+    SCOPE_KEYWORD,
     ReviewConditional,
     ReviewLine,
     ReviewNode,
@@ -526,15 +527,25 @@ class _Lowerer:
                 ),
             )
         if isinstance(node, ReviewLine):
-            if label := _reference_target(node):
+            label = _reference_target(node)
+            if label or node.keyword == SCOPE_KEYWORD:
                 groups = _statement_groups(node.children)
                 if len(groups) != 1:
-                    raise _error(node, "A reference target needs one indented statement.")
+                    name = "A reference target" if label else "SCOPE"
+                    raise _error(node, f"{name} needs one indented statement.")
                 (statement, qualifiers), = groups
                 targets = self.statement(statement, qualifiers)
                 if len(targets) != 1:
-                    raise _error(node, "Label an individual statement within the rule.")
-                return (self.mark_target(label, node, targets[0]),)
+                    message = (
+                        "Label an individual statement within the rule."
+                        if label
+                        else "SCOPE needs one AST statement. Group an individual consequence."
+                    )
+                    raise _error(node, message)
+                (target,) = targets
+                if label:
+                    return (self.mark_target(label, node, target),)
+                return (Link(to=target.to, anchors=(node.anchor, *target.anchors)),)
             if node.keyword is None or node.keyword not in _MODES:
                 raise _error(node, "Expected a definition, effect, or IF rule.")
             body, references = self.clause(node.children)
