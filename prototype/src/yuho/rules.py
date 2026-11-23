@@ -17,7 +17,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v4"
+RULES_VERSION = "yuho.rules-baseline/v5"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -49,6 +49,20 @@ _QUALIFYING_PHRASE = re.compile(
 _SECTION = re.compile(r"(\d+[A-Z]*)\.[ \t\u00a0]*(?:[—–][ \t\u00a0]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
+_SUBSECTION_ID = r"\(\d+[A-Z]?\)"
+_SUBSECTION_CITATION = re.compile(
+    rf"\bsubsections?\s+(?P<labels>{_SUBSECTION_ID}"
+    rf"(?:\s*(?:,|,?\s*\b(?:and|or)\b)\s*{_SUBSECTION_ID})*)",
+    re.IGNORECASE,
+)
+_SECTION_CITATION = re.compile(
+    rf"\bsection\s+(?P<section>\d+[A-Z]*)(?!\w)(?P<subsection>{_SUBSECTION_ID})?",
+    re.IGNORECASE,
+)
+_RELATIVE_SCOPE = re.compile(
+    r"\b(?:this section|(?:preceding|previous|following) subsection)\b", re.IGNORECASE
+)
+_CITED_LIST_SUBJECT = re.compile(r"(?:the|an?) [\w'’ -]+ mentioned in ", re.IGNORECASE)
 _LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
 _CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
 _LIST_PRECEDENCE = re.compile(
@@ -400,6 +414,31 @@ def _lettered_items(text: str) -> list[re.Match[str]]:
     return items
 
 
+def _cited_list_subject(lead: str) -> str | None:
+    if not lead.endswith(("—", "–", ":")):
+        return None
+    subject = lead[:-1].rstrip()
+    intro = _CITED_LIST_SUBJECT.match(subject)
+    if intro and _SUBSECTION_CITATION.fullmatch(subject, intro.end()):
+        return subject
+    return None
+
+
+def _depends_on_withheld(clause: str, withheld: set[str], section: str) -> bool:
+    if _RELATIVE_SCOPE.search(clause):
+        return True
+    if any(
+        withheld.intersection(re.findall(_SUBSECTION_ID, citation["labels"].upper()))
+        for citation in _SUBSECTION_CITATION.finditer(clause)
+    ):
+        return True
+    return any(
+        (not section or citation["section"].upper() == section)
+        and (citation["subsection"] or "").upper() in withheld
+        for citation in _SECTION_CITATION.finditer(clause)
+    )
+
+
 def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     items = _lettered_items(text)
     if not items:
@@ -652,6 +691,8 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         roots = []
         if len({item[1] for item in subsections}) != len(subsections):
             return None
+        withheld: set[str] = set()
+        retained: list[str] = []
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
         for item, end in zip(subsections, bounds, strict=True):
             clause = text[item.end() : end].strip()
@@ -673,12 +714,32 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                         )
                     else:
                         sections[item[1]] = definition
+                        retained.append(clause)
                     roots.append(definition)
                     continue
                 if _PARAGRAPH.search(clause):
                     children = _paragraphs(draft, clause, section)
                     if not children:
-                        return None
+                        items = _lettered_items(clause)
+                        if not (
+                            items
+                            and clause.endswith(".")
+                            and _cited_list_subject(clause[: items[0].start()].strip())
+                            and not _RELATIVE_SCOPE.search(clause)
+                        ):
+                            return None
+                        # Citation-led lists have their own subject and ending.
+                        withheld.add(f"({item[1]})")
+                        children = [
+                            draft.node(
+                                "issue",
+                                text[item.start() : end].strip(),
+                                value="unsupported",
+                                reason="The cited subject's paragraph requirements could not be resolved.",
+                            )
+                        ]
+                    else:
+                        retained.append(clause)
                     roots.extend(children)
                     continue
                 definitions: list[str] = []
@@ -688,6 +749,14 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                 roots.extend(definitions)
             roots.append(root)
             sections[item[1]] = root
+            retained.append(clause)
+        if withheld and (
+            not retained
+            or any(
+                _depends_on_withheld(clause, withheld, section) for clause in retained
+            )
+        ):
+            return None
         for node in tuple(draft.nodes):
             if node.kind != "atom":
                 continue

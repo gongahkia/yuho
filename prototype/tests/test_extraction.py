@@ -384,6 +384,37 @@ def test_rules_abstain_on_unsupported_subsection_structure(first):
 
 
 @pytest.mark.parametrize(
+    "citation",
+    [
+        "",
+        " under subsection (2)",
+        " under section 8(2)",
+        " under subsections (1), (2) and (4)",
+    ],
+)
+def test_rules_withhold_an_independent_citation_led_list(citation):
+    issue_text = (
+        "(2) The permit mentioned in subsection (1) —\n"
+        "  (a) must be signed; and\n"
+        "  (b) must be sent to the clerk,\n"
+        "in the prescribed manner."
+    )
+    duty = f"The holder must give notice{citation}."
+    source = _source(f"8.—{issue_text}\n(3) {duty}")
+    artifact = extract(source, RulesExtractor()).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    if citation:
+        assert artifact.status in {"ambiguous", "unsupported"}
+        assert [nodes[root].kind for root in artifact.roots] == ["issue"]
+    else:
+        assert artifact.status == "partial"
+        issue, effect = (nodes[root] for root in artifact.roots)
+        assert issue.kind == "issue" and effect.kind == "effect"
+        assert source.recover_text(issue.anchors[0]) == issue_text
+        assert source.recover_text(effect.anchors[0]) == duty.removesuffix(".")
+
+
+@pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [
         ("must file the notice", "s0", "EVIDENCE_NOT_FOUND"),
