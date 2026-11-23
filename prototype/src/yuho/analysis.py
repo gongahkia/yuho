@@ -13,7 +13,7 @@ from .extract import GROUNDING_VERSION, extract
 from .graph import project, source_map
 from .mermaid import to_mermaid
 from .rules import RULES_VERSION, RulesExtractor
-from .source import ingest_source
+from .source import SourceMetadata, ingest_source
 from .validate import MAX_ARTIFACT_BYTES, ValidatedArtifact
 
 
@@ -24,8 +24,8 @@ class Analysis:
     source_map: dict[str, object]
 
 
-def analyze(data: bytes) -> Analysis:
-    source = ingest_source("selection", data)
+def analyze(data: bytes, *, metadata: SourceMetadata | None = None) -> Analysis:
+    source = ingest_source("selection", data, metadata)
     validated = extract(source, RulesExtractor())
     graph = project(validated)
     return Analysis(validated, to_mermaid(graph), source_map(graph))

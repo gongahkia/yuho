@@ -9,7 +9,7 @@ from pathlib import Path
 from socket import socket
 
 from .analysis import analyze
-from .ast import Issue
+from .ast import Issue, Reference
 from .diagnostics import CompilerError, Diagnostic
 from .source import MAX_SOURCE_BYTES
 
@@ -111,6 +111,10 @@ class _WorkbenchHandler(BaseHTTPRequestHandler):
                 "status": artifact.status,
                 "diagram": analysis.diagram,
                 "source_map": analysis.source_map,
+                "unresolved_references": sum(
+                    isinstance(node, Reference) and node.resolution == "unresolved"
+                    for node in artifact.nodes
+                ),
                 "issues": [
                     {"id": f"n_{node.id}", "status": node.status, "reason": node.reason}
                     for node in artifact.nodes

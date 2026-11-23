@@ -218,7 +218,15 @@ async function run(offset, end) {
     line.textContent = issue.reason;
     issues.append(line);
   }
-  issues.hidden = payload.issues.length === 0;
+  if (payload.unresolved_references > 0) {
+    const line = document.createElement("li");
+    const count = payload.unresolved_references;
+    line.textContent = count === 1
+      ? "One reference could not be resolved within the excerpt."
+      : count + " references could not be resolved within the excerpt.";
+    issues.append(line);
+  }
+  issues.hidden = issues.childElementCount === 0;
 
   const { nodes, edges } = payload.source_map;
   const labels = new Map(nodes.map((node) => [node.id, node.label]));

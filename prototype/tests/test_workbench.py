@@ -48,6 +48,7 @@ def test_workbench_serves_local_assets_and_exact_source_ranges(workbench):
     payload = json.loads(response.read())
     assert payload["status"] == "interpreted"
     assert payload["issues"] == []
+    assert payload["unresolved_references"] == 0
     assert payload["diagram"].startswith("flowchart TD\n")
     sources = payload["source_map"]["sources"]
     assert [source["sha256"] for source in sources] == [sha256(body).hexdigest()]
@@ -69,6 +70,15 @@ def test_workbench_serves_local_assets_and_exact_source_ranges(workbench):
     (issue,) = payload["issues"]
     assert issue["status"] == "ambiguous" and issue["reason"]
     assert issue["id"] == payload["source_map"]["nodes"][0]["id"]
+
+    body = (
+        b"(2) The holder must give notice.\r\n"
+        b"(3) The clerk shall issue a certificate under section 8."
+    )
+    workbench.request("POST", "/api/analyze", body, headers)
+    response = workbench.getresponse()
+    assert response.status == 200
+    assert json.loads(response.read())["unresolved_references"] == 1
 
 
 @pytest.mark.parametrize(

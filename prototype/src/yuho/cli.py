@@ -14,7 +14,7 @@ from .mermaid import to_mermaid
 from .review_compiler import compile_review
 from .review_parser import parse_review
 from .rules import RulesExtractor
-from .source import MAX_SOURCE_BYTES, ingest_source
+from .source import MAX_SOURCE_BYTES, SourceMetadata, ingest_source
 from .validate import MAX_ARTIFACT_BYTES, load_artifact
 from .workbench import serve
 
@@ -107,6 +107,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     analysis.add_argument("input", help="raw UTF-8 file or - for stdin")
     analysis.add_argument(
+        "--provision", help="known provision label for an excerpt, such as 175A(10)"
+    )
+    analysis.add_argument(
         "--output", type=Path, required=True, help="new ZIP archive path"
     )
     workbench = commands.add_parser("serve", help="open an offline browser workbench")
@@ -137,7 +140,10 @@ def main(argv: list[str] | None = None) -> int:
             serve(args.mermaid_bundle, args.port)
             return 0
         if args.command == "analyze":
-            bundle = analyze(_read_source(args.input))
+            metadata = (
+                SourceMetadata(provision=args.provision) if args.provision else None
+            )
+            bundle = analyze(_read_source(args.input), metadata=metadata)
             publish_bundle(args.output, bundle)
             sys.stdout.write(
                 _json(

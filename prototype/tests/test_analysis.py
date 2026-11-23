@@ -4,6 +4,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from yuho.ast import Reference
 from yuho.cli import main
 from yuho.validate import load_artifact
 
@@ -59,3 +60,31 @@ def test_analyze_does_not_overwrite_or_publish_invalid_input(tmp_path):
     assert main(["analyze", str(source), "--output", str(invalid)]) == 1
     assert not invalid.exists()
     assert not list(tmp_path.glob(".yuho-*"))
+
+
+def test_analyze_can_use_a_provision_label_without_changing_source(tmp_path):
+    source = tmp_path / "source.txt"
+    data = (
+        b"(2) The holder must give notice.\r\n"
+        b"(3) The clerk shall issue a certificate under section 8."
+    )
+    source.write_bytes(data)
+    for context, resolution in (
+        ([], "unresolved"),
+        (["--provision", "9(2)"], "outside_selection"),
+    ):
+        archive = tmp_path / f"{resolution}.zip"
+        assert main(["analyze", str(source), "--output", str(archive), *context]) == 0
+        with ZipFile(archive) as bundle:
+            assert bundle.read("source.txt") == data
+            artifact = load_artifact(bundle.read("ast.json")).artifact
+            (stored_source,) = artifact.sources
+            assert stored_source.original_bytes() == data
+            if context:
+                assert stored_source.metadata.provision == "9(2)"
+            else:
+                assert stored_source.metadata is None
+            (reference,) = (
+                node for node in artifact.nodes if isinstance(node, Reference)
+            )
+            assert reference.resolution == resolution
