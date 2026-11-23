@@ -718,6 +718,23 @@ def test_no_invented_or_normalized_evidence(excerpt, segment, code):
         _replay(text, _payload(text, [node]))
 
 
+def test_offence_if_must_link_the_same_person_to_the_failure():
+    text = (
+        "9.—(1) A permit holder commits an offence if the person, "
+        "without reasonable excuse, fails to comply with section 8.\n"
+        "(2) The clerk must give notice."
+    )
+    source = _source(text)
+    proposal = RulesExtractor().propose(prepare_selection(source))
+    assert _replay(text, proposal.model_dump(mode="json")).artifact.status == "interpreted"
+
+    different_person = text.replace("if the person,", "if any tenant,")
+    payload = proposal.model_dump(mode="json")
+    payload["source_sha256"] = _source(different_person).sha256
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(different_person, payload)
+
+
 def test_missing_qualifier_is_detected_even_with_broad_statement_anchor():
     text = "The holder must file the notice unless the event is exempt."
     node = _proposed_node("file", "effect", text, value="require")

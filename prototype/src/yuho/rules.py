@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v17"
+RULES_VERSION = "yuho.rules-baseline/v18"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -175,6 +175,31 @@ _REVOCATION_IF = re.compile(
 _LAPSE_ON_REVOCATION = re.compile(
     r"(where\s+[^,.;]+?\s+revoked\s+[^,.;]+),\s+"
     r"([^.;]+?\s+automatically\s+lapses)\.",
+    re.IGNORECASE,
+)
+_FAILURE_OFFENCE = re.compile(
+    r"([^,.;]+?)\s+(commits\s+an\s+offence)\s+if\s+the\s+person,\s*"
+    r"(without\s+reasonable\s+excuse),\s*(fails\s+to\s+comply\s+with\s+[^,.;]+)\.",
+    re.IGNORECASE,
+)
+_CONVICTION_LIABILITY = re.compile(
+    r"(a\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+[^,.;]+?)\s+"
+    r"(shall\s+be\s+liable)\s+(on\s+conviction)\s+(to\s+[^;\r\n]+)\.",
+    re.IGNORECASE,
+)
+_DISCLOSURE_DUTY = re.compile(
+    r"([^,.;]+?\s+is\s+not\s+excused\s+from\s+giving\s+[^,.;]+?)\s+"
+    r"(on\s+the\s+ground\s+that\s+the\s+disclosure\s+of\s+[^,.;]+)\.",
+    re.IGNORECASE,
+)
+_INCRIMINATION_CLAIM = re.compile(
+    r"where\s+[^,.;]+?\s+claims,\s+before\s+giving\s+[^,.;]+,\s+"
+    r"that\s+the\s+disclosure\s+of\s+[^,.;]+?\s+might\s+tend\s+to\s+incriminate\s+[^,.;]+",
+    re.IGNORECASE,
+)
+_ADMISSIBILITY_TAIL = re.compile(
+    r"(is\s+not\s+admissible\s+in\s+evidence\s+[^,.;]+?\s+criminal\s+proceedings)\s+"
+    r"(other\s+than\s+(proceedings\s+for\s+an\s+offence\s+under\s+[^,.;]+))\.",
     re.IGNORECASE,
 )
 _READING_LEAD = re.compile(
@@ -605,11 +630,13 @@ def _lettered_items(text: str, *, nested: bool = False) -> list[re.Match[str]]:
     return items
 
 
-def _alternative_items(text: str, items: list[re.Match[str]]) -> list[str] | None:
+def _joined_items(
+    text: str, items: list[re.Match[str]], *, join: Literal["and", "or"] = "or"
+) -> list[str] | None:
     alternatives = []
     for item, following in pairwise(items):
         clause = text[item.end() : following.start()].strip()
-        delimiter = r";\s+or$" if following is items[-1] else r";$"
+        delimiter = rf";\s+{join}$" if following is items[-1] else r";$"
         match = re.search(delimiter, clause, re.IGNORECASE)
         if match is None:
             return None
@@ -630,7 +657,7 @@ def _writing_bar(
 ) -> str | None:
     if not _ACTION_BAR.fullmatch(lead):
         return None
-    alternatives = _alternative_items(text, items)
+    alternatives = _joined_items(text, items)
     if not alternatives or not (tail := _dedented_tail(alternatives[-1], items[-1][1])):
         return None
     last, closing = tail
@@ -661,7 +688,7 @@ def _deadline_alternatives(
     if not items:
         return []
     lead = _DEADLINE_LEAD.fullmatch(text[: items[0].start()].strip())
-    alternatives = _alternative_items(text, items)
+    alternatives = _joined_items(text, items)
     if lead is None or alternatives is None:
         return []
     scope, self_ref, other_ref, other_section, duty = lead.groups()
@@ -703,7 +730,7 @@ def _extension_alternatives(draft: _Draft, text: str) -> str | None:
     if len(items) != 2:
         return None
     lead = _EXTENSION_LEAD.fullmatch(text[: items[0].start()].strip())
-    alternatives = _alternative_items(text, items)
+    alternatives = _joined_items(text, items)
     if lead is None or alternatives is None:
         return None
     application = _APPLICATION_GROUND.fullmatch(alternatives[0])
@@ -776,7 +803,7 @@ def _lapsing_rule(draft: _Draft, clause: str) -> str | None:
     if not items:
         return None
     lead = _LAPSE_LEAD.fullmatch(clause[: items[0].start()].strip())
-    alternatives = _alternative_items(clause, items)
+    alternatives = _joined_items(clause, items)
     if lead is None or not alternatives or not alternatives[-1].endswith("."):
         return None
     alternatives[-1] = alternatives[-1][:-1]
@@ -800,11 +827,62 @@ def _lapsing_rule(draft: _Draft, clause: str) -> str | None:
     )
 
 
+def _offence_or_disclosure(draft: _Draft, clause: str) -> str | None:
+    if offence := _FAILURE_OFFENCE.fullmatch(clause):
+        actor, wording, excuse, failure = offence.groups()
+        guard = _test_group(
+            draft, "all", [_leaf(draft, part) for part in (actor, failure, excuse)]
+        )
+        evidence = (wording,)
+    elif liability := _CONVICTION_LIABILITY.fullmatch(clause):
+        convicted, wording, timing, sanction = liability.groups()
+        premises = (convicted, timing)
+        guard = draft.node("atom", convicted, excerpts=premises), premises
+        evidence = (wording, sanction)
+    elif disclosure := _DISCLOSURE_DUTY.fullmatch(clause):
+        wording, risk = disclosure.groups()
+        guard = _leaf(draft, risk)
+        evidence = (wording,)
+    else:
+        return None
+    effect = draft.node("effect", wording, value="state", excerpts=evidence)
+    return _guarded(draft, guard, effect, evidence)
+
+
+def _admissibility_rule(
+    draft: _Draft,
+    selection: Selection,
+    text: str,
+    lead: str,
+    items: list[re.Match[str]],
+) -> str | None:
+    if not _INCRIMINATION_CLAIM.fullmatch(lead):
+        return None
+    covered = _joined_items(text, items, join="and")
+    if not covered or not (tail := _dedented_tail(covered[-1], items[-1][1])):
+        return None
+    last, closing = tail
+    if not (admissibility := _ADMISSIBILITY_TAIL.fullmatch(closing)):
+        return None
+    prohibition, exception, proceedings = admissibility.groups()
+    owner = Evidence(segment="s0", excerpt=text)
+    subjects = tuple(
+        _mention_evidence(selection, owner, wording, offset=item.end())
+        for item, wording in zip(items, (*covered[:-1], last), strict=True)
+    )
+    if any(item.excerpt == text for item in subjects):
+        return None
+    evidence = (*subjects, prohibition)
+    effect = draft.node("effect", prohibition, value="prohibit", excerpts=evidence)
+    rule = _guarded(draft, _leaf(draft, lead), effect, evidence)
+    return _except_when(draft, rule, exception, _leaf(draft, proceedings))
+
+
 def _presumption_after_alternatives(
     draft: _Draft, text: str, wording: str, items: list[re.Match[str]]
 ) -> str | None:
     lead = _PRESUMPTION_LEAD.fullmatch(wording)
-    alternatives = _alternative_items(text, items)
+    alternatives = _joined_items(text, items)
     if lead is None or alternatives is None:
         return None
     closing = _CLOSING_PRESUMPTION.fullmatch(alternatives[-1])
@@ -903,7 +981,9 @@ def _prescribed_requirements(
     return roots
 
 
-def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
+def _paragraphs(
+    draft: _Draft, selection: Selection, text: str, section: str
+) -> list[str]:
     items = _lettered_items(text)
     if not items:
         return []
@@ -916,6 +996,8 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     if not (exception or precedence):
         if writing_bar := _writing_bar(draft, text, wording, items):
             return [writing_bar]
+        if admissibility := _admissibility_rule(draft, selection, text, wording, items):
+            return [admissibility]
         if presumption := _presumption_after_alternatives(draft, text, wording, items):
             return [presumption]
         return _prescribed_requirements(draft, text, lead, items)
@@ -1191,7 +1273,7 @@ def _reference_replacements(
                 or len(nested) < 2
             ):
                 return []
-            alternatives = _alternative_items(clause, nested)
+            alternatives = _joined_items(clause, nested)
             clause = clause[: nested[0].start()].rstrip()
             if alternatives is None or not clause.endswith(("—", "–", ":")):
                 return []
@@ -1397,7 +1479,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     draft = _Draft()
     sections: dict[str, str] = {}
     if not subsections:
-        roots = _paragraphs(draft, text, section)
+        roots = _paragraphs(draft, selection, text, section)
     elif subsections[0].start() == 0 and len(subsections) <= MAX_SCOPE_BLOCKS:
         if len(subsections) == 1 and not _READING_LEAD.match(
             text[subsections[0].end() :]
@@ -1422,7 +1504,12 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                 else None
             )
             previous_cap = _compounding_cap(draft, clause)
-            if root := payment or previous_cap or _lapsing_rule(draft, clause):
+            if root := (
+                payment
+                or previous_cap
+                or _lapsing_rule(draft, clause)
+                or _offence_or_disclosure(draft, clause)
+            ):
                 sections[item[1]] = root
                 roots.append(root)
                 retained.append(clause)
@@ -1494,7 +1581,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                     roots.append(definition)
                     continue
                 if _PARAGRAPH.search(clause):
-                    children = _paragraphs(draft, clause, section)
+                    children = _paragraphs(draft, selection, clause, section)
                     if not children:
                         items = _lettered_items(clause)
                         if not (

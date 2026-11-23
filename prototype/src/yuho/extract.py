@@ -17,6 +17,7 @@ from .ast import (
     Definition,
     Effect,
     ExceptionModifier,
+    Node,
     Not,
     Qualified,
     SubjectTo,
@@ -36,7 +37,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v14"
+GROUNDING_VERSION = "yuho.source-grounding/v15"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -620,6 +621,70 @@ _BACKWARD_QUALIFIER = re.compile(
 )
 
 
+def _offence_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
+    cues = set()
+    for rule in nodes.values():
+        if not isinstance(rule, Conditional):
+            continue
+        guard, effect = nodes[rule.condition.to], nodes[rule.then.to]
+        if (
+            not isinstance(guard, All)
+            or len(guard.members) != 3
+            or any(
+                len(member.anchors) != 1
+                or not isinstance(nodes[member.to], Atom)
+                or nodes[member.to].anchors != member.anchors
+                for member in guard.members
+            )
+            or rule.condition.anchors
+            != tuple(a for member in guard.members for a in member.anchors)
+            or not isinstance(effect, Effect)
+            or effect.mode != "state"
+            or len(rule.then.anchors) != 1
+            or rule.then.anchors != effect.anchors
+        ):
+            continue
+        actor, failure, excuse = rule.condition.anchors
+        (consequence,) = rule.then.anchors
+        if (
+            not actor.end
+            <= consequence.start
+            < consequence.end
+            <= excuse.start
+            < excuse.end
+            <= failure.start
+        ):
+            continue
+        if not (
+            re.fullmatch(r"\s+", raw[actor.end : consequence.start].decode("utf-8"))
+            and re.fullmatch(
+                r"commits\s+an\s+offence",
+                raw[consequence.start : consequence.end].decode("utf-8"),
+                re.I,
+            )
+            and re.fullmatch(
+                r"without\s+reasonable\s+excuse",
+                raw[excuse.start : excuse.end].decode("utf-8"),
+                re.I,
+            )
+            and re.fullmatch(r",\s*", raw[excuse.end : failure.start].decode("utf-8"))
+            and re.match(
+                r"fails\s+to\s+comply\s+with\s+",
+                raw[failure.start : failure.end].decode("utf-8"),
+                re.I,
+            )
+        ):
+            continue
+        gap = re.fullmatch(
+            r"(\s+)if\s+the\s+person,\s*",
+            raw[consequence.end : excuse.start].decode("utf-8"),
+            re.I,
+        )
+        if gap:
+            cues.add(consequence.end + len(gap[1].encode("utf-8")))
+    return cues
+
+
 def _check_qualifiers(
     result: ValidatedArtifact, evidence: dict[str, list[Anchor]]
 ) -> None:
@@ -675,6 +740,7 @@ def _check_qualifiers(
         for anchor in node.anchors
     )
     raw = source.original_bytes()
+    offence_if = _offence_if_offsets(nodes, raw)
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     compound_when_starts = {
         node.condition.anchors[0].start
@@ -774,6 +840,8 @@ def _check_qualifiers(
             gap = re.match(r"[^\S\r\n]+", source.text[cue.end() :])
             if gap and end + len(gap[0].encode("utf-8")) in compound_when_starts:
                 continue
+        if word == "if" and start in offence_if:
+            continue
         if word == "subject to" and any(
             scope.source_id == cite.source_id == source.id
             and scope.start <= start < end <= cite.start < cite.end <= scope.end
