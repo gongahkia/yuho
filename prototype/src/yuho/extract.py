@@ -36,7 +36,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v12"
+GROUNDING_VERSION = "yuho.source-grounding/v13"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -178,6 +178,20 @@ def clause_segments(selection: Selection) -> tuple[Segment, ...]:
                 continue
             start = line.start + len(line.text[: piece.start()].encode("utf-8"))
             segments.append(Segment(f"c{len(segments) + 1}", start, piece[0]))
+            if len(segments) == MAX_SEGMENTS:
+                return tuple(segments)
+    return tuple(segments)
+
+
+def interrupted_verb_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Address the copula before a comma-delimited exception as an exact token."""
+    segments: list[Segment] = []
+    for line in selection.segments[1:]:
+        for token in re.finditer(
+            r"\bis(?=,[^\S\r\n]*unless\b)", line.text, re.IGNORECASE
+        ):
+            start = line.start + len(line.text[: token.start()].encode("utf-8"))
+            segments.append(Segment(f"m{len(segments) + 1}", start, token[0]))
             if len(segments) == MAX_SEGMENTS:
                 return tuple(segments)
     return tuple(segments)
@@ -343,10 +357,13 @@ def ground_proposal(
         anchors = []
         for item in items:
             segment = segments.get(item.segment)
-            if segment is None and re.fullmatch(r"c[1-9]\d*", item.segment):
-                segments.update(
-                    {clause.id: clause for clause in clause_segments(selection)}
+            if segment is None and (
+                kind := re.fullmatch(r"([cm])[1-9]\d*", item.segment)
+            ):
+                slices = (
+                    clause_segments if kind[1] == "c" else interrupted_verb_segments
                 )
+                segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
             if segment is None or not item.excerpt.strip():
                 raise _failure(
@@ -691,6 +708,31 @@ def _check_qualifiers(
             r",[^\S\r\n]*if[^\S\r\n]+",
             raw[left.end : right.start].decode("utf-8"),
             re.IGNORECASE,
+        )
+    )
+    compound_when_starts.update(
+        rule.condition.anchors[0].start
+        for rule in nodes.values()
+        if isinstance(rule, Conditional)
+        and isinstance(scoped_guard := nodes[rule.condition.to], All)
+        and len(rule.condition.anchors) >= 2
+        and len(rule.then.anchors) >= 2
+        and rule.condition.anchors
+        == tuple(anchor for member in scoped_guard.members for anchor in member.anchors)
+        and rule.condition.anchors[0].end
+        <= rule.then.anchors[0].start
+        <= rule.then.anchors[0].end
+        <= rule.condition.anchors[1].start
+        and re.fullmatch(
+            r"[^\S\r\n]+then[^\S\r\n]+",
+            raw[rule.condition.anchors[0].end : rule.then.anchors[0].start].decode(
+                "utf-8"
+            ),
+            re.IGNORECASE,
+        )
+        and re.match(
+            r"[^\S\r\n]*[—–:][^\S\r\n]*\r?\n[ \t]*\(a\)[^\S\r\n]+",
+            raw[rule.then.anchors[0].end :].decode("utf-8"),
         )
     )
     previous_char = previous_byte = 0

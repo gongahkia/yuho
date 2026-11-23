@@ -17,9 +17,10 @@ from .extract import (
     Selection,
     clause_segments,
     ground_proposal,
+    interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v11"
+RULES_VERSION = "yuho.rules-baseline/v12"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -131,6 +132,23 @@ _APPLICATION_GROUND = re.compile(
     r"(upon\s+an\s+application\b[^,]+),\s+if\s+([^,.;]+)", re.IGNORECASE
 )
 _CLASS_GROUND = re.compile(r"in\s+respect\s+of\s+[^,.;]+", re.IGNORECASE)
+_READING_LEAD = re.compile(
+    r"(unless\s+((?:the|a)\s+contrary\s+intention\s+appears)),\s+if\s+([^,.;\r\n]+?)"
+    r"\s+then\s+(for\s+that\s+[^,.;\r\n—–:]+?)\s*[—–:]",
+    re.IGNORECASE,
+)
+_READING_CLAUSE = re.compile(
+    r"((?:a|the)\s+reference\s+[^.;\r\n]+?)\s+(is)"
+    r"(?:,\s+(unless\s+([^,;\r\n]+)),\s*|\s+)(to\s+be\s+read\s+as\s+[^.;\r\n]+)",
+    re.IGNORECASE,
+)
+_READING_CASE = re.compile(
+    r"(in\s+the\s+case\s+of\s+[^.;\r\n]+?)\s+[—–:]\s+(after\s+[^.;\r\n]+)",
+    re.IGNORECASE,
+)
+_ROMAN_LABELS = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
+_ROMAN_ITEM = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
+_ACT_REFERENCE = re.compile(r"\bprovision\s+of\s+(this\s+Act)\b", re.IGNORECASE)
 _LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
 _CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
 _LIST_PRECEDENCE = re.compile(
@@ -425,8 +443,10 @@ def _scoped_statement(
     if not tests and (presumption := _REBUTTABLE_DIRECTION.fullmatch(clause)):
         test, directive, cue, rebuttal, proposition = presumption.groups()
         evidence = (directive, proposition)
-        effect = draft.node("effect", directive, value="require", excerpts=evidence)
-        rule = _guarded(draft, _leaf(draft, test), effect, evidence)
+        presumption_effect = draft.node(
+            "effect", directive, value="require", excerpts=evidence
+        )
+        rule = _guarded(draft, _leaf(draft, test), presumption_effect, evidence)
         return _except_when(draft, rule, cue, _leaf(draft, rebuttal))
     text = clause
     shared_tests = len(tests)
@@ -515,7 +535,7 @@ def _reference(
         target = None
         resolution = (
             "outside_selection"
-            if section and label.upper() != section
+            if label.casefold() == "this act" or (section and label.upper() != section)
             else "unresolved"
         )
     reference = draft.node("reference", citation, value=resolution)
@@ -524,8 +544,13 @@ def _reference(
     return reference
 
 
-def _lettered_items(text: str) -> list[re.Match[str]]:
+def _lettered_items(text: str, *, nested: bool = False) -> list[re.Match[str]]:
     items = list(_PARAGRAPH.finditer(text))
+    if nested and items:
+        indent = items[0][1]
+        if any(not item[1].startswith(indent) for item in items):
+            return []
+        items = [item for item in items if item[1] == indent]
     if not 2 <= len(items) <= MAX_SCOPE_BLOCKS:
         return []
     if [item[2] for item in items] != list("abcdefghijklmnopqrstuvwxyz"[: len(items)]):
@@ -635,8 +660,8 @@ def _presumption_after_alternatives(
         else:
             return None
     tests = []
-    for branch in parsed:
-        members = [_leaf(draft, phrase) for phrase in branch]
+    for phrases in parsed:
+        members = [_leaf(draft, phrase) for phrase in phrases]
         tests.append(
             _test_group(draft, "all", members) if len(members) > 1 else members[0]
         )
@@ -931,6 +956,118 @@ def _path_citations(
     return citations
 
 
+def _reading_class_test(
+    draft: _Draft,
+    wording: str,
+    selection: Selection,
+    sections: dict[str, str],
+    present: set[str],
+    section: str,
+) -> Test | None:
+    citation = _SUBSECTION_CITATION.search(wording)
+    if citation is None or citation.end() != len(wording):
+        return _leaf(draft, wording)
+    paths = _path_citations(
+        wording, citation.start(), citation.start("labels"), citation.end()
+    )
+    if len(paths) <= 1:
+        return _leaf(draft, wording)
+    if len(paths) != 2:
+        return None
+    (first_end, _, _), (last_end, short, target) = paths
+    if wording[first_end : last_end - len(short)].strip().casefold() != "or":
+        return None
+    citation_evidence = _mention_evidence(
+        selection, Evidence(segment="s0", excerpt=wording), short
+    )
+    if citation_evidence.excerpt != short:
+        return None
+    first = _leaf(draft, wording[:first_end])
+    second = _leaf(draft, citation_evidence)
+    mention = _reference(
+        draft, citation_evidence, target, sections, section, present=present
+    )
+    draft.link(second[0], "mentions", mention, citation_evidence)
+    return _test_group(draft, "any", [first, second])
+
+
+def _reference_replacements(
+    draft: _Draft,
+    selection: Selection,
+    text: str,
+    lead: re.Match[str],
+    sections: dict[str, str],
+    present: set[str],
+    section: str,
+) -> list[str]:
+    items = _lettered_items(text, nested=True)
+    if not items or text[lead.end() : items[0].start()].strip():
+        return []
+    bounds = [item.start() for item in items[1:]] + [len(text)]
+    roots = []
+    for item, end in zip(items, bounds, strict=True):
+        clause = text[item.end() : end].strip()
+        if item is not items[-1] and not clause.endswith(";"):
+            return []
+        clause = clause.removesuffix(";").removesuffix(".")
+        nested = list(_ROMAN_ITEM.finditer(clause))
+        cases: list[tuple[str, str] | None] = [None]
+        if nested:
+            indent = nested[0][1]
+            if (
+                len(indent) <= len(item[1])
+                or not indent.startswith(item[1])
+                or any(marker[1] != indent for marker in nested)
+                or [marker[2] for marker in nested]
+                != list(_ROMAN_LABELS[: len(nested)])
+                or len(nested) < 2
+            ):
+                return []
+            alternatives = _alternative_items(clause, nested)
+            clause = clause[: nested[0].start()].rstrip()
+            if alternatives is None or not clause.endswith(("—", "–", ":")):
+                return []
+            clause = clause[:-1].rstrip()
+            cases = []
+            for alternative in alternatives:
+                case_match = _READING_CASE.fullmatch(alternative)
+                if case_match is None:
+                    return []
+                cases.append((case_match[1], case_match[2]))
+        reading = _READING_CLAUSE.fullmatch(clause)
+        if reading is None:
+            return []
+        subject, verb, exception, condition, replacement = reading.groups()
+        if exception:
+            owner = Evidence(segment="s0", excerpt=f"{verb},")
+            interrupted = _mention_evidence(selection, owner, verb)
+            if interrupted.excerpt != verb:
+                return []
+            evidence: tuple[str | Evidence, ...] = (lead[4], interrupted, replacement)
+        else:
+            evidence = (lead[4], clause[reading.start(2) :])
+        for circumstance in cases:
+            tests = [_leaf(draft, lead[3]), _leaf(draft, subject)]
+            parts = evidence
+            if circumstance:
+                classification, timing = circumstance
+                group = _reading_class_test(
+                    draft, classification, selection, sections, present, section
+                )
+                if group is None:
+                    return []
+                tests.append(group)
+                parts = (*parts, timing)
+            consequence = draft.node(
+                "effect", replacement, value="require", excerpts=parts
+            )
+            rule = _guarded(draft, _test_group(draft, "all", tests), consequence, parts)
+            if exception:
+                rule = _except_when(draft, rule, exception, _leaf(draft, condition))
+            roots.append(_except_when(draft, rule, lead[1], _leaf(draft, lead[2])))
+    return roots
+
+
 def _link_numbered_citations(
     draft: _Draft,
     selection: Selection,
@@ -964,6 +1101,10 @@ def _link_numbered_citations(
             citations.extend(
                 (match.end(), match[1], section)
                 for match in _SECTION_RECALL.finditer(text)
+            )
+            citations.extend(
+                (match.end(), match[1], "this Act")
+                for match in _ACT_REFERENCE.finditer(text)
             )
             for _, phrase, label in sorted(citations):
                 cite = _mention_evidence(selection, evidence, phrase)
@@ -1049,7 +1190,12 @@ def _link_defined_terms(
 
 def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | None:
     selection = Selection(
-        selection.source, (*selection.segments, *clause_segments(selection))
+        selection.source,
+        (
+            *selection.segments,
+            *clause_segments(selection),
+            *interrupted_verb_segments(selection),
+        ),
     )
     heading = _SECTION.match(text)
     section = heading[1].upper() if heading else ""
@@ -1063,18 +1209,38 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     sections: dict[str, str] = {}
     if not subsections:
         roots = _paragraphs(draft, text, section)
-    elif subsections[0].start() == 0 and 2 <= len(subsections) <= MAX_SCOPE_BLOCKS:
+    elif subsections[0].start() == 0 and len(subsections) <= MAX_SCOPE_BLOCKS:
+        if len(subsections) == 1 and not _READING_LEAD.match(
+            text[subsections[0].end() :]
+        ):
+            return None
         roots = []
         if len({item[1] for item in subsections}) != len(subsections):
             return None
         withheld: set[str] = set()
         retained: list[str] = []
+        present = {item[1].upper() for item in subsections}
         regulation_definitions = []
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
         for item, end in zip(subsections, bounds, strict=True):
             clause = text[item.end() : end].strip()
             if not clause:
                 return None
+            if reading_lead := _READING_LEAD.match(clause):
+                replacements = _reference_replacements(
+                    draft,
+                    selection,
+                    clause,
+                    reading_lead,
+                    sections,
+                    present,
+                    section,
+                )
+                if not replacements:
+                    return None
+                roots.extend(replacements)
+                retained.append(clause)
+                continue
             if exclusion := _SUBSECTION_EXCLUSION.fullmatch(clause):
                 citation, label, cue, test = exclusion.groups()
                 target = sections.get(label[1:-1].upper())
@@ -1168,7 +1334,6 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
             )
         ):
             return None
-        present = {item[1].upper() for item in subsections}
         for regulations, definition, citation, label, alias in regulation_definitions:
             scope = _reference(
                 draft, citation, label, sections, section, present=present

@@ -630,6 +630,49 @@ def test_rules_link_shared_deadlines_to_alternative_extension_grounds():
         _replay(changed, {**proposal, "source_sha256": _source(changed).sha256})
 
 
+def test_rules_read_nested_statutory_replacements_with_exact_interrupted_verb():
+    text = (
+        "(6) Unless the contrary intention appears, if a permit expires then for that period —\n"
+        "  (a) a reference to a notice is to be read as a reference to a certificate;\n"
+        "  (b) a reference in any provision of this Act to the hearing is, unless it is held, "
+        "to be read as a reference to the filing date;\n"
+        "  (c) the reference to the return is to be read as a reference to lodging the return —\n"
+        "    (i) in the case of an operator mentioned in subsection (1)(a) or (b) — "
+        "after the notice is sent; or\n"
+        "    (ii) in the case of an operator mentioned in subsection (1)(c) — after the date ends."
+    )
+    source = _source(text)
+    proposal = (
+        RulesExtractor().propose(prepare_selection(source)).model_dump(mode="json")
+    )
+    artifact = _replay(text, proposal).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second, third, fourth = (nodes[root].target.to for root in artifact.roots)
+    assert nodes[first].kind == nodes[third].kind == nodes[fourth].kind == "conditional"
+    interrupted = nodes[second]
+    assert interrupted.kind == "qualified"
+    assert source.recover_text(interrupted.anchors[0]) == "unless it is held"
+    effect = nodes[nodes[interrupted.target.to].then.to]
+    assert [source.recover_text(anchor) for anchor in effect.anchors] == [
+        "for that period",
+        "is",
+        "to be read as a reference to the filing date",
+    ]
+    assert effect.anchors[1].start == text.encode().index(b"is, unless")
+    alternatives = nodes[nodes[nodes[third].condition.to].members[-1].to]
+    assert alternatives.kind == "any"
+    abbreviated = nodes[nodes[alternatives.members[1].to].references[0].to]
+    assert abbreviated.resolution == "outside_selection"
+    assert source.recover_text(abbreviated.anchors[0]) == "(b)"
+
+    changed = text.replace(" then for", " and for")
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(changed, {**proposal, "source_sha256": _source(changed).sha256})
+    malformed = _source(text.replace("    (ii)", "  (ii)"))
+    assert extract(malformed, RulesExtractor()).artifact.status != "interpreted"
+
+
 @pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [

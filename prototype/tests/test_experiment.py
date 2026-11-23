@@ -97,15 +97,22 @@ def test_checked_in_manifest_runs_rules_and_replay(
     assert b'["ANY"]' in (tmp_path / "replay" / assets["mermaid"]["path"]).read_bytes()
 
 
-def test_rules_match_frozen_statutory_regression_cases(tmp_path):
-    path = os.environ.get("YUHO_RULES_REGRESSION_MANIFEST")
+@pytest.mark.parametrize(
+    ("variable", "expected"),
+    [
+        ("YUHO_RULES_REGRESSION_MANIFEST", {"ia_s50", "la_s23", "la_s24b"}),
+        (
+            "YUHO_RULES_EXPANDED_REGRESSION_MANIFEST",
+            {"coa_s175_1_2", "coa_s175a_10", "coa_s197_2_4", "ea_s114", "ea_s116a_5_7"},
+        ),
+    ],
+)
+def test_rules_match_frozen_statutory_regression_cases(tmp_path, variable, expected):
+    path = os.environ.get(variable)
     if not path:
-        pytest.skip(
-            "Set YUHO_RULES_REGRESSION_MANIFEST to the private frozen manifest."
-        )
+        pytest.skip(f"Set {variable} to the private frozen manifest.")
 
     report = run(Path(path), tmp_path / "rules", Settings("rules", ("segmented",)))
-    expected = {"ia_s50", "la_s23", "la_s24b"}
     assert len(report["rows"]) == len(expected)
     assert {row["case"] for row in report["rows"]} == expected
     for row in report["rows"]:
