@@ -4,7 +4,10 @@ from pathlib import Path
 
 import pytest
 from yuho.experiment_score_v2 import compare
+from yuho.experiment_score_v3 import compare as compare_v3
 from yuho.extract import ReplayExtractor, extract
+from yuho.rules import RulesExtractor
+from yuho.source import ingest_source
 from yuho.validate import load_artifact
 
 FIXTURES = Path(__file__).with_name("fixtures") / "extraction"
@@ -138,17 +141,51 @@ def test_invented_condition_is_critical_even_when_quote_is_present(reference, ed
     ] == ["invented"]
 
 
-def test_ambiguous_shared_evidence_is_not_matched_by_node_order(reference, edited):
+@pytest.mark.parametrize("scorer", [compare, compare_v3])
+def test_ambiguous_shared_evidence_is_not_matched_by_node_order(
+    reference, edited, scorer
+):
     document, nodes = edited
     for key in ("food", "drinks"):
         nodes[key]["anchors"] = nodes["sales"]["anchors"]
-    score = _score(reference, document)
+    score = scorer(reference, load_artifact(json.dumps(document).encode()))
     assert score["topology_match"] is None
     assert score["manual_adjudication"] and not score["exact_match"]
     assert {
         node["node"]
         for node in score["differences"]["unresolved"]["unpaired"]["prediction"]
     } == {"food", "drinks"}
+
+
+def test_v3_pairs_shared_citations_through_their_owning_paragraphs():
+    source = ingest_source(
+        "selection",
+        (
+            "9. Subject to section 8(2), no licence —\n"
+            "  (a) in respect of a stall shall be issued after March; and\n"
+            "  (b) to operate a market shall be issued before June."
+        ).encode(),
+    )
+    gold = extract(source, RulesExtractor())
+    document = gold.artifact.model_dump(mode="json")
+    for node in document["nodes"]:
+        if node["kind"] == "qualified":
+            node["anchors"] = node["anchors"][:1]
+    document["nodes"].reverse()
+    document["roots"].reverse()
+    actual = load_artifact(json.dumps(document).encode())
+    assert compare(gold, actual)["topology_match"] is None
+    score = compare_v3(gold, actual)
+    assert score["topology_match"] is True
+    assert score["evidence_match"] is score["exact_match"] is False
+    assert set(score["differences"]) == {"source_evidence"}
+
+    next(node for node in document["nodes"] if node["kind"] == "reference")[
+        "resolution"
+    ] = "unresolved"
+    drifted = compare_v3(gold, load_artifact(json.dumps(document).encode()))
+    assert drifted["topology_match"] is False
+    assert "external_reference" in drifted["critical_errors"]
 
 
 @pytest.mark.parametrize("status", ["ambiguous", "unsupported"])

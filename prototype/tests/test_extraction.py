@@ -213,10 +213,10 @@ def test_rules_attach_a_shared_exception_to_each_paragraph(exception_text):
         f"12. In calculating a café fee, unless {exception_text} —\r\n"
         "  (a) a period from opening is deemed to begin on Monday;\r\n"
         "  (b) if the day is a holiday (which days are called in this section closed days) "
-        "the period includes the next open day;\r\n"
+        "the period includes the next day that is not a closed day;\r\n"
         "  (c) when the filing is due, then, if the desk is closed, "
-        "the application is considered timely if the clerk receives it;\r\n"
-        "  (d) when a return is due within six days, closed days must not be counted."
+        "the application is considered timely if it is received outside a closed day;\r\n"
+        "  (d) when a return is due within six days, closed days must not be counted in the calculation."
     )
     result = extract(_source(text), RulesExtractor()).artifact
     assert result.status == "interpreted"
@@ -233,7 +233,14 @@ def test_rules_attach_a_shared_exception_to_each_paragraph(exception_text):
             f"unless {exception_text}"
         )
         assert len(nodes[rule.condition.to].members) == size
-    assert nodes[nodes[rules[-1].target.to].then.to].mode == "prohibit"
+    assert nodes[nodes[rules[-1].target.to].then.to].mode == "require"
+    references = [node for node in nodes.values() if node.kind == "reference"]
+    assert len(references) == 3 and all(ref.target.to == named.id for ref in references)
+    assert [result.sources[0].recover_text(ref.anchors[0]) for ref in references] == [
+        "a closed day",
+        "a closed day",
+        "closed days",
+    ]
 
 
 def test_rules_apply_precedence_and_shared_prohibition_to_each_paragraph():
@@ -283,6 +290,39 @@ def test_rules_link_subsections_and_withhold_only_an_unsupported_definition():
         artifact.sources[0].recover_text(effect.anchors[-1])
         == "notwithstanding any delay."
     )
+
+
+def test_rules_link_a_numbered_definition_only_to_its_stated_subsection():
+    text = (
+        "9.—(1) An inspection to which section 6 applies shall not start before the valuation day.\n"
+        "(2) For the purposes of subsection (1),\n"
+        "“valuation day” means the date (or, if more than one, the first of the dates) of an inspection —\n"
+        "  (a) that was registered; and\n"
+        "  (b) that was requested by the applicant.\n"
+        "(3) The registrar shall note the valuation day in the ledger."
+    )
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    assert artifact.sources[0].original_bytes() == text.encode()
+    nodes = {node.id: node for node in artifact.nodes}
+    first, definition, third = (nodes[root] for root in artifact.roots)
+    assert nodes[nodes[first.then.to].references[0].to].target.to == definition.id
+    assert not third.references
+    assert [artifact.sources[0].recover_text(span) for span in definition.meaning] == [
+        "For the purposes of subsection (1),",
+        "the date (or, if more than one, the first of the dates) of an inspection —",
+        "(a) that was registered; and",
+        "(b) that was requested by the applicant.",
+    ]
+
+
+def test_grounding_date_selection_parenthesis_requires_definition_meaning():
+    text = (
+        "The clerk must retain the date (or, if more than one, the last of the dates)."
+    )
+    effect = _proposed_node("rule", "effect", text, value="require")
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(text, _payload(text, [effect]))
 
 
 @pytest.mark.parametrize("separator, second", [("or", "b"), ("and", "c")])

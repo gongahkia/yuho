@@ -1,8 +1,10 @@
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from .diagnostics import CompilerError
 from .extract import (
+    DEFINITION_SEQUENCE_ALTERNATIVE,
     PROPOSAL_VERSION,
     Evidence,
     ExtractionProposal,
@@ -14,7 +16,7 @@ from .extract import (
     ground_proposal,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v2"
+RULES_VERSION = "yuho.rules-baseline/v3"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -62,7 +64,7 @@ _LEADING_TEST_BODY = re.compile(
 )
 _NAMED_TEST = re.compile(
     r"((?:if|when|where)\s+[^()]+?\bis\s+([^()]+?))\s+"
-    r"(\(which\s+\w+\s+are called in this (?:section|subsection|paragraph) ([^()]+)\))\s+(.+)",
+    r"(\(which\s+\w+\s+are called in this (section|subsection|paragraph) ([^()]+)\))\s+(.+)",
     re.IGNORECASE,
 )
 _SCOPED_EFFECT = re.compile(
@@ -86,6 +88,14 @@ _DEFINITION_START = re.compile(
     r"(?:means|includes|excludes)\b",
     re.IGNORECASE,
 )
+_DEFINITION_PURPOSE = re.compile(
+    r"(For the purposes of subsection\s+\((\d+[A-Z]?)\),)\s*", re.IGNORECASE
+)
+_COMPUTATION_EXCLUSION = re.compile(
+    r"be\s+(?:reckoned|counted|included)\s+in the (?:computation|calculation)\b",
+    re.IGNORECASE,
+)
+_CONDITIONAL_CUE = re.compile(r"\bif\b", re.IGNORECASE)
 _EMBEDDED_MODAL = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
 _NEGATED_SUBJECT = re.compile(r"no\s+", re.IGNORECASE)
 _NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
@@ -107,17 +117,18 @@ def _plain(text: str) -> bool:
 class _Draft:
     nodes: list[ProposedNode] = field(default_factory=list)
     links: list[ProposedLink] = field(default_factory=list)
+    definition_scopes: dict[str, str | None] = field(default_factory=dict)
 
     def node(
         self,
         kind: Kind,
-        text: str,
+        text: str | Evidence,
         *,
         value: str | None = None,
         reason: str | None = None,
-        excerpts: tuple[str, ...] = (),
+        excerpts: tuple[str | Evidence, ...] = (),
         term: str = "",
-        meaning: str = "",
+        meaning: tuple[str, ...] = (),
     ) -> str:
         key = f"p{len(self.nodes) + 1}"
         self.nodes.append(
@@ -128,12 +139,12 @@ class _Draft:
                 value=value,
                 reason=reason,
                 term=_evidence(term) if term else (),
-                meaning=_evidence(meaning) if meaning else (),
+                meaning=_evidence(*meaning),
             )
         )
         return key
 
-    def link(self, owner: str, role: Role, to: str, *text: str) -> None:
+    def link(self, owner: str, role: Role, to: str, *text: str | Evidence) -> None:
         self.links.append(
             ProposedLink(owner=owner, role=role, to=to, evidence=_evidence(*text))
         )
@@ -148,8 +159,13 @@ class _Draft:
         )
 
 
-def _evidence(*phrases: str) -> tuple[Evidence, ...]:
-    return tuple(Evidence(segment="s0", excerpt=phrase) for phrase in phrases)
+def _evidence(*phrases: str | Evidence) -> tuple[Evidence, ...]:
+    return tuple(
+        phrase
+        if isinstance(phrase, Evidence)
+        else Evidence(segment="s0", excerpt=phrase)
+        for phrase in phrases
+    )
 
 
 def _effect(draft: _Draft, text: str) -> str | None:
@@ -196,7 +212,7 @@ def _statement(draft: _Draft, text: str) -> str | None:
             text,
             value=definition[2].lower(),
             term=definition[1],
-            meaning=definition[3],
+            meaning=(definition[3],),
         )
 
     conditional = _IF.fullmatch(text)
@@ -283,13 +299,14 @@ def _scoped_statement(
     shared_tests = len(tests)
     while _LEADING_TEST.match(text):
         if named := _NAMED_TEST.fullmatch(text):
-            test, meaning, naming, term, text = named.groups()
+            test, meaning, naming, scope, term, text = named.groups()
             tests.append(test)
-            definitions.append(
-                draft.node(
-                    "definition", naming, value="means", term=term, meaning=meaning
-                )
+            definition = draft.node(
+                "definition", naming, value="means", term=term, meaning=(meaning,)
             )
+            definitions.append(definition)
+            if scope.lower() == "section":
+                draft.definition_scopes[definition] = None
             break
         prefix = _LEADING_TEST_BODY.fullmatch(text)
         if prefix is None:
@@ -323,6 +340,10 @@ def _scoped_statement(
         "shall": "require",
         "may": "permit",
     }.get(verb, "state")
+    if verb in {"must not", "shall not"} and _COMPUTATION_EXCLUSION.match(
+        effect["body"]
+    ):
+        mode = "require"
     subject = effect["subject"]
     if _NEGATED_SUBJECT.match(subject):
         if verb != "shall":
@@ -356,13 +377,20 @@ def _reference(
     return reference
 
 
-def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
+def _lettered_items(text: str) -> list[re.Match[str]]:
     items = list(_PARAGRAPH.finditer(text))
     if not 2 <= len(items) <= MAX_SCOPE_BLOCKS:
         return []
     if [item[2] for item in items] != list("abcdefghijklmnopqrstuvwxyz"[: len(items)]):
         return []
     if any(item[1] != items[0][1] for item in items):
+        return []
+    return items
+
+
+def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
+    items = _lettered_items(text)
+    if not items:
         return []
     lead = text[: items[0].start()].strip()
     if not lead.endswith(("—", "–", ":")):
@@ -405,7 +433,7 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
                     prohibition is None
                     or _INTERNAL_STOP.search(clause)
                     or _UNSUPPORTED_SCOPE.search(clause)
-                    or re.search(r"\bif\b", clause, re.IGNORECASE)
+                    or _CONDITIONAL_CUE.search(clause)
                     or _EMBEDDED_MODAL.search(prohibition[2][len("shall be") :])
                 ):
                     return []
@@ -430,6 +458,44 @@ def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
     return definitions + roots
 
 
+def _scoped_definition(draft: _Draft, clause: str) -> str | None:
+    purpose = _DEFINITION_PURPOSE.match(clause)
+    if purpose is None:
+        return None
+    text = clause[purpose.end() :]
+    items = _lettered_items(text)
+    if not items:
+        return None
+    lead = text[: items[0].start()].rstrip()
+    definition = _DEFINITION.fullmatch(lead)
+    if definition is None or not lead.endswith(("—", "–", ":")):
+        return None
+    bounds = [item.start() for item in items[1:]] + [len(text)]
+    limbs = tuple(
+        text[item.start() : end].strip()
+        for item, end in zip(items, bounds, strict=True)
+    )
+    if not limbs[-2].lower().endswith("; and") or any(
+        not limb.endswith(";") for limb in limbs[:-2]
+    ):
+        return None
+    if _UNSUPPORTED_SCOPE.search(clause) or any(
+        _CONDITIONAL_CUE.search(limb) for limb in limbs
+    ):
+        return None
+    if _CONDITIONAL_CUE.search(DEFINITION_SEQUENCE_ALTERNATIVE.sub("", definition[3])):
+        return None
+    ident = draft.node(
+        "definition",
+        lead,
+        value=definition[2].lower(),
+        term=definition[1],
+        meaning=(purpose[1], definition[3], *limbs),
+    )
+    draft.definition_scopes[ident] = purpose[2].upper()
+    return ident
+
+
 def _bind_definition_terms(draft: _Draft, selection: Selection) -> None:
     # A name repeated elsewhere still belongs to the line where it is defined.
     for index, node in enumerate(draft.nodes):
@@ -452,6 +518,70 @@ def _bind_definition_terms(draft: _Draft, selection: Selection) -> None:
             )
 
 
+def _mention_evidence(selection: Selection, owner: Evidence, phrase: str) -> Evidence:
+    if selection.source.text.count(phrase) == 1:
+        return Evidence(segment="s0", excerpt=phrase)
+    for segment in selection.segments[1:]:
+        if owner.excerpt in segment.text and segment.text.count(phrase) == 1:
+            return Evidence(segment=segment.id, excerpt=phrase)
+    # Two occurrences can share one line. Cite the containing clause in that case.
+    return owner
+
+
+def _link_defined_terms(
+    draft: _Draft, selection: Selection, sections: dict[str, str]
+) -> None:
+    if not draft.definition_scopes:
+        return
+    children: dict[str, list[str]] = {}
+    for link in draft.links:
+        if link.role not in {"refers_to", "exception_to"}:
+            children.setdefault(link.owner, []).append(link.to)
+    nodes = {node.id: node for node in draft.nodes}
+    names: dict[str, list[str]] = {}
+    for ident, scope in draft.definition_scopes.items():
+        (term,) = nodes[ident].term
+        name = term.excerpt.strip('"“”').casefold()
+        variants = [name]
+        if (
+            scope is None
+            and name.endswith("s")
+            and not name.endswith(("ss", "us", "is", "es"))
+        ):
+            variants.append(name[:-1])
+        names[ident] = variants
+    frequencies = Counter(name for variants in names.values() for name in variants)
+    for ident, scope in draft.definition_scopes.items():
+        variants = names[ident]
+        if any(frequencies[name] > 1 for name in variants):
+            continue
+        prefix = r"(?:(?:an?|the)\s+)?" if scope is None else ""
+        pattern = re.compile(
+            r"\b" + prefix + "(?:" + "|".join(map(re.escape, variants)) + r")\b",
+            re.IGNORECASE,
+        )
+        if scope is None:
+            targets = list(nodes)
+        else:
+            root = sections.get(scope)
+            targets = [root] if root else []
+            for owner in targets:
+                targets.extend(children.get(owner, ()))
+        for owner in targets:
+            if nodes[owner].kind not in {"atom", "effect"}:
+                continue
+            seen: set[Evidence] = set()
+            for piece in nodes[owner].evidence:
+                for match in pattern.finditer(piece.excerpt):
+                    mention = _mention_evidence(selection, piece, match[0])
+                    if mention in seen:
+                        continue
+                    seen.add(mention)
+                    reference = draft.node("reference", mention, value="local")
+                    draft.link(owner, "mentions", reference, mention)
+                    draft.link(reference, "refers_to", ident, mention)
+
+
 def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | None:
     heading = _SECTION.match(text)
     section = heading[1].upper() if heading else ""
@@ -459,11 +589,11 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         text = text[heading.end() :]
     subsections = list(_SUBSECTION.finditer(text))
     draft = _Draft()
+    sections: dict[str, str] = {}
     if not subsections:
         roots = _paragraphs(draft, text, section)
     elif subsections[0].start() == 0 and 2 <= len(subsections) <= MAX_SCOPE_BLOCKS:
         roots = []
-        sections: dict[str, str] = {}
         if len({item[1] for item in subsections}) != len(subsections):
             return None
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
@@ -477,14 +607,17 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
                 del draft.nodes[node_count:]
                 del draft.links[link_count:]
                 if _DEFINITION_START.match(clause):
-                    roots.append(
-                        draft.node(
+                    definition = _scoped_definition(draft, clause)
+                    if definition is None:
+                        definition = draft.node(
                             "issue",
                             text[item.start() : end].strip(),
                             value="unsupported",
                             reason="The definition contains wording outside the supported patterns.",
                         )
-                    )
+                    else:
+                        sections[item[1]] = definition
+                    roots.append(definition)
                     continue
                 if _PARAGRAPH.search(clause):
                     children = _paragraphs(draft, clause, section)
@@ -516,6 +649,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     if not roots:
         return None
     _bind_definition_terms(draft, selection)
+    _link_defined_terms(draft, selection, sections)
     proposal = draft.proposal(selection, *roots)
     if not _unique_evidence(proposal, selection):
         return None

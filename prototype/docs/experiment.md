@@ -89,6 +89,13 @@ different places remains distinct. Ambiguous pairs stay unresolved. Coverage
 containment identifies a candidate correspondence for structural comparison.
 It supplies no judgment that the two excerpts express the same proposition.
 
+V3 starts with the v2 pairs and uses containment to disambiguate shared
+evidence. For example, two uses of one section citation can be paired
+through their separately aligned paragraphs. It pairs unresolved nodes
+only when the owning role or aligned children give a unique correspondence
+in both directions. Strict checks still compare each node and relationship's
+full evidence. The v2 comparator remains available for archived runs.
+
 `topology_match` and `evidence_match` can be null if the relevant comparison
 is incomplete. Evidence compares original anchor groupings on paired nodes
 and links, including definition terms and meanings. V2 emits ranges as

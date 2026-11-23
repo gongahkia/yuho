@@ -109,6 +109,68 @@ def _align(
     return pairs
 
 
+def _align_contained_occurrences(
+    pairs: dict[str, str],
+    expected: dict[str, Node],
+    actual: dict[str, Node],
+    reference_ranges: dict[str, Ranges],
+    prediction_ranges: dict[str, Ranges],
+) -> None:
+    def relations(
+        nodes: dict[str, Node],
+    ) -> tuple[dict[str, tuple[str, str]], dict[str, set[tuple[str, str]]]]:
+        owners = {}
+        children = {}
+        for ident, node in nodes.items():
+            children[ident] = {(role, link.to) for role, link in containment(node)}
+            owners.update({child: (ident, role) for role, child in children[ident]})
+        return owners, children
+
+    ref_owners, ref_children = relations(expected)
+    pred_owners, pred_children = relations(actual)
+    while True:
+        matched = set(pairs.values())
+        candidates = []
+        for left in expected.keys() - pairs.keys():
+            associated = {
+                (role, pairs[child])
+                for role, child in ref_children[left]
+                if child in pairs
+            }
+            parent, role = ref_owners.get(left, ("", ""))
+            paired_parent = pairs.get(parent)
+            source = reference_ranges[left]
+            for right in actual.keys() - matched:
+                if expected[left].kind != actual[right].kind:
+                    continue
+                target = prediction_ranges[right]
+                if not any(
+                    a == b and x < v and u < y
+                    for a, x, y in source
+                    for b, u, v in target
+                ):
+                    continue
+                if associated and associated != {
+                    edge for edge in pred_children[right] if edge[1] in matched
+                }:
+                    continue
+                if associated or (
+                    (paired_parent, role) == pred_owners.get(right)
+                    and (_covers(source, target) or _covers(target, source))
+                ):
+                    candidates.append((left, right))
+        ref_counts = Counter(left for left, _ in candidates)
+        pred_counts = Counter(right for _, right in candidates)
+        found = {
+            left: right
+            for left, right in candidates
+            if ref_counts[left] == pred_counts[right] == 1
+        }
+        if not found:
+            return
+        pairs.update(found)
+
+
 def _edges(validated: ValidatedArtifact) -> dict[Edge, tuple[Anchor, ...]]:
     return {
         (node.id, role, link.to): link.anchors
@@ -135,7 +197,10 @@ def _node_evidence(
 
 
 def compare(
-    gold: ValidatedArtifact | None, actual: ValidatedArtifact
+    gold: ValidatedArtifact | None,
+    actual: ValidatedArtifact,
+    *,
+    align_containment: bool = False,
 ) -> dict[str, Any]:
     legacy = compare_v1(meaning(gold) if gold is not None else None, meaning(actual))
     if gold is None:
@@ -160,6 +225,10 @@ def compare(
     ref_ranges = {key: locate_ref(node.anchors) for key, node in expected_nodes.items()}
     pred_ranges = {key: locate_pred(node.anchors) for key, node in actual_nodes.items()}
     pairs = _align(expected_nodes, actual_nodes, ref_ranges, pred_ranges)
+    if align_containment:
+        _align_contained_occurrences(
+            pairs, expected_nodes, actual_nodes, ref_ranges, pred_ranges
+        )
     reverse = {right: left for left, right in pairs.items()}
 
     evidence = []

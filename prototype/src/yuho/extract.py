@@ -30,7 +30,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v8"
+GROUNDING_VERSION = "yuho.source-grounding/v9"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -540,6 +540,11 @@ _EMBEDDED_TEST_CUES = (
     ),
     re.compile(r"\bwhich, (?P<cue>if) it occurs, will\b", re.IGNORECASE),
 )
+DEFINITION_SEQUENCE_ALTERNATIVE = re.compile(
+    r"\(or,\s+(?P<cue>if)\s+more than one,\s+(?:from\s+)?"
+    r"the (?:first|last) of the (?:dates|events)\)",
+    re.IGNORECASE,
+)
 _NEGATED_EXCEPTION_TEST = re.compile(
     r"\botherwise than as provided by\b", re.IGNORECASE
 )
@@ -576,8 +581,13 @@ def _check_qualifiers(
 ) -> None:
     source = result.artifact.sources[0]
     embedded_cues = {
-        match.start("cue"): (match, pattern in _EMBEDDED_TEST_CUES)
-        for pattern in (*_EMBEDDED_CUES, *_EMBEDDED_TEST_CUES)
+        match.start("cue"): (match, kind)
+        for patterns, kind in (
+            (_EMBEDDED_CUES, None),
+            (_EMBEDDED_TEST_CUES, "atom"),
+            ((DEFINITION_SEQUENCE_ALTERNATIVE,), "definition"),
+        )
+        for pattern in patterns
         for match in pattern.finditer(source.text)
     }
     exception_cues = {
@@ -596,7 +606,7 @@ def _check_qualifiers(
         if isinstance(test := nodes[exception.condition.to], Not)
     ]
     clause_anchors = [
-        (anchor, isinstance(node, Atom))
+        (anchor, node.kind)
         for node in result.artifact.nodes
         for anchor in (
             node.meaning
@@ -678,7 +688,7 @@ def _check_qualifiers(
                 continue
         # an embedded expression must be grounded in a leaf clause
         if match := embedded_cues.get(cue.start()):
-            embedded, test_only = match
+            embedded, required_kind = match
             phrase_start = start - len(
                 source.text[embedded.start() : cue.start()].encode("utf-8")
             )
@@ -688,8 +698,8 @@ def _check_qualifiers(
             if any(
                 a.start <= phrase_start
                 and phrase_end <= a.end
-                and (is_test or not test_only)
-                for a, is_test in clause_anchors
+                and (required_kind is None or kind == required_kind)
+                for a, kind in clause_anchors
             ):
                 continue
         if word == "however" and (
