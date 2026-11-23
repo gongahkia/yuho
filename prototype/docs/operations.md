@@ -23,4 +23,30 @@ uv run --project prototype --offline --locked --python 3.12 yuho serve \
 
 Paste a provision with its indentation and punctuation. **Analyze text** uses the whole editor. **Analyze selection** uses the highlighted excerpt. Click a diagram node or edge or select it under **Source evidence**. If the item has multiple anchors, use the byte range buttons to select them individually. Ranges are zero-based, half-open UTF-8 offsets relative to the analyzed excerpt. The editor highlights the matching text in the full paste.
 
-The workbench accepts requests on IPv4 loopback and serves Mermaid locally. The compiler receives the pasted bytes available to the browser and keeps the analysis in memory. The result shows ambiguous or unsupported regions and preserves the grounded parts of partial interpretations. Where a relationship has no explicit source span, the evidence panel says so.
+The workbench accepts requests on IPv4 loopback and serves Mermaid locally. The compiler receives the pasted bytes available to the browser and keeps the analysis in memory. The result shows ambiguous or unsupported regions, unresolved references, and grounded parts of partial interpretations. Where a relationship has no explicit source span, the evidence panel says so.
+
+## Save and verify a private analysis
+
+Use an exact UTF-8 excerpt and a new output path in a private local directory. Pass `-` to read the same bytes from stdin. Keep the capture provenance and retention decision with the input. For a scored comparison against a frozen reference, use the [experiment workflow](experiment.md), which pins the origin and reference separately.
+
+```sh
+umask 077
+uv run --project prototype --offline --locked --python 3.12 yuho analyze \
+  prototype/out/intake/selection.txt --output prototype/out/intake/analysis.zip
+```
+
+The archive contains the exact selection, its validated AST, Mermaid diagram, source map, and a manifest with the extraction and grounding versions, interpretation status, byte lengths, and SHA-256 digests. The command publishes a complete owner-only file and refuses to overwrite an existing output. Exit status zero means a bundle was written. Read the interpretation status in the manifest to distinguish a complete interpretation from partial results and abstentions.
+
+If a known statutory excerpt omits its section heading, you can supply a label such as `--provision '175A(10)'`. The compiler keeps the label in the AST's source metadata and uses it to distinguish citations to other provisions. The selection bytes stay unchanged. Reuse the same context when reproducing the archive.
+
+To verify a bundle, compare each member's byte length and SHA-256 to the manifest. Compare `source.txt` to the input and the embedded source digest in `ast.json`. Run `yuho validate` on the AST and re-render it with `yuho render` to compare the diagram bytes and decoded source map. Test renderer compatibility with the configured Mermaid parser. A second run with the same pinned environment and source bytes can be compared byte for byte while retaining both archives.
+
+## Release and transition
+
+1. Package the Python distribution from `prototype/`. Install the wheel into a clean environment and smoke-test `analyze` and `serve` from that install. Run the prototype regression suite with all approved private manifests, the lock check, Ruff, and Mypy. Retain the package digest, exact tool versions and regression report with the release candidate.
+2. For release coverage, freeze independently reviewed selections from additional Acts before predictions. Track strict semantic and evidence matches, abstentions and operational errors separately. Include pasted and highlighted text with realistic copied layouts. Adjudicate scope findings before making claims about fidelity. Keep capture permissions, reference records, and any private artifacts in the approved local storage.
+3. Introduce the Python workflow alongside the Haskell release. Document `uv run --project prototype` as the entry point for raw-text analysis so it is clear which `yuho` executable is in use. Keep the [Haskell CLI](../../docs/cli-reference.md) and its `.yh` inputs, native diagrams and scenario workflows available during this period. Its `make verify` checks the original compiler, protocols, conformance, corpus and release distribution.
+4. Before switching defaults, enumerate existing commands and consumers that need to keep working. Verify replacement behavior for each workflow selected for migration and provide tested examples and stable links. The [Lean theorems and conformance checks](../../docs/mechanisation.md) and the [reduced Haskell SDK](../../release/reduced-sdk/) retain their own contracts and verification. Any migration of those consumers needs its own compatibility work and approval.
+5. Record the accepted release candidate, the previous working version and the paths to both in the cutover record. Archive the existing release manifest, documentation links and verification evidence before changing entry points. If the candidate fails the acceptance checks after a switch, restore the prior entry point and continue to reproduce bundles with the version listed in their manifests.
+
+The current release candidate workflow uses deterministic offline rules. Provider extraction continues through the approval and request limits in the [experiment workflow](experiment.md).
