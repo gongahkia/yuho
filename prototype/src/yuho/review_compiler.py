@@ -65,6 +65,7 @@ _REFERENCE_TARGET = re.compile(r"Reference target [1-9][0-9]*")
 class _Definition:
     term: ReviewLine
     clause: ReviewLine
+    mode: Literal["means", "includes", "excludes"]
 
 
 type _Statement = ReviewNode | _Definition
@@ -151,7 +152,11 @@ def _statement_groups(
 ) -> list[tuple[_Statement, list[ReviewLine]]]:
     groups: list[tuple[_Statement, list[ReviewLine]]] = []
     for node in body:
-        if isinstance(node, ReviewLine) and node.keyword in _DEFINITIONS:
+        if (
+            isinstance(node, ReviewLine)
+            and node.keyword is not None
+            and node.keyword in _DEFINITIONS
+        ):
             term, qualifiers = groups[-1] if groups else (None, [])
             if (
                 not isinstance(term, ReviewLine)
@@ -160,7 +165,7 @@ def _statement_groups(
                 or qualifiers
             ):
                 raise _error(node, "Put the definition's term on the preceding line.")
-            groups[-1] = (_Definition(term, node), [])
+            groups[-1] = (_Definition(term, node, _DEFINITIONS[node.keyword]), [])
             continue
         if not isinstance(node, ReviewLine) or node.keyword not in _QUALIFIERS:
             groups.append((node, []))
@@ -227,7 +232,9 @@ class _Lowerer:
         if directive is None:
             body.append(last)
         elif not body or not isinstance(last, ReviewLine) or last.children:
-            raise _error(last, "Put the scope marker on its own line after the citation.")
+            raise _error(
+                last, "Put the scope marker on its own line after the citation."
+            )
         wording = _phrase_span(tuple(body), _anchor(body[0]), allow_operators=False)
         reference = Reference(
             id=self._id(),
@@ -244,7 +251,7 @@ class _Lowerer:
                 (len(self.nodes), reference, last, directive.removeprefix("See "))
             )
         link = self._add(reference)
-        evidence = (head.anchor, wording)
+        evidence: tuple[Anchor, ...] = (head.anchor, wording)
         if directive:
             evidence += (_anchor(last),)
         return Link(to=link.to, anchors=evidence)
@@ -256,7 +263,9 @@ class _Lowerer:
         references = []
         for node in annotations:
             if not isinstance(node, ReviewLine) or not is_source_reference(node):
-                raise _error(node, "Place source references at the end of their clause.")
+                raise _error(
+                    node, "Place source references at the end of their clause."
+                )
             references.append(self.reference(node))
         return wording, tuple(references)
 
@@ -266,7 +275,9 @@ class _Lowerer:
             if entry is None:
                 raise _error(directive, f"No local declaration for {label}.")
             evidence, target = entry
-            anchors = tuple(sorted((evidence, _anchor(directive)), key=lambda a: a.start))
+            anchors = tuple(
+                sorted((evidence, _anchor(directive)), key=lambda a: a.start)
+            )
             self.nodes[index] = reference.model_copy(
                 update={
                     "resolution": "local",
@@ -387,7 +398,9 @@ class _Lowerer:
         prose = []
         for index, item in enumerate(body):
             if is_source_reference(item):
-                raise _error(item, "Place the source reference under the test it cites.")
+                raise _error(
+                    item, "Place the source reference under the test it cites."
+                )
             if not isinstance(item, ReviewLine) or item.keyword is not None:
                 raise _error(item, "Expected prose or a NOT test.")
             if item.children and index != len(body) - 1:
@@ -399,7 +412,9 @@ class _Lowerer:
         if nested:
             if len(prose) == 1 and last.text.strip() in _GROUPING:
                 if references:
-                    raise _error(last, "Attach the source reference to the test it cites.")
+                    raise _error(
+                        last, "Attach the source reference to the test it cites."
+                    )
                 return self.test(nested, context, group=last)
             head = nested[0]
             if (
@@ -407,7 +422,9 @@ class _Lowerer:
                 or head.keyword not in COMPARISON_KEYWORDS
             ):
                 if references:
-                    raise _error(last, "Attach the source reference to the test it cites.")
+                    raise _error(
+                        last, "Attach the source reference to the test it cites."
+                    )
                 return self.test(nested, (*context, phrase))
             for item in nested[1:]:
                 if not isinstance(item, ReviewLine) or item.keyword not in _CONNECTIVES:
@@ -459,8 +476,12 @@ class _Lowerer:
                 )
             )
         body = node.children
-        evidence = cue
-        if node.keyword == "UNLESS" and body and _is_exception_wording(note := body[-1]):
+        evidence: tuple[Anchor, ...] = cue
+        if (
+            node.keyword == "UNLESS"
+            and body
+            and _is_exception_wording(note := body[-1])
+        ):
             if not note.children:
                 raise _error(note, "Indent the quoted exception wording.")
             body = body[:-1]
@@ -492,7 +513,9 @@ class _Lowerer:
         qualified = []
         cues = tuple(qualifier.anchor for qualifier in qualifiers)
         for target in targets:
-            modifiers = tuple(self.modifier(qualifier, target) for qualifier in qualifiers)
+            modifiers = tuple(
+                self.modifier(qualifier, target) for qualifier in qualifiers
+            )
             qualified.append(
                 self._add(
                     Qualified(
@@ -519,7 +542,7 @@ class _Lowerer:
                         id=self._id(),
                         kind="definition",
                         anchors=(clause.anchor,),
-                        mode=_DEFINITIONS[clause.keyword],
+                        mode=node.mode,
                         term=(node.term.anchor,),
                         meaning=(meaning,),
                         references=references,
@@ -533,7 +556,7 @@ class _Lowerer:
                 if len(groups) != 1:
                     name = "A reference target" if label else "SCOPE"
                     raise _error(node, f"{name} needs one indented statement.")
-                (statement, qualifiers), = groups
+                ((statement, qualifiers),) = groups
                 targets = self.statement(statement, qualifiers)
                 if len(targets) != 1:
                     message = (
@@ -553,7 +576,7 @@ class _Lowerer:
                 raise _error(node, "Expected wording for the effect.")
             group = review_penalty_group(node)
             evidence = _phrase_span(body, _anchor(body[0]), penalty_group=group)
-            anchors = (node.anchor, evidence)
+            anchors: tuple[Anchor, ...] = (node.anchor, evidence)
             if group:
                 anchors += (group.anchor,)
             effect = Effect(

@@ -926,7 +926,11 @@ def test_trailing_if_requires_the_written_alternative_list():
             "otherwise",
         ),
         ("The application will otherwise be dismissed.", None, "otherwise"),
-        ("The salary excludes any allowance however described.", "allowance however", "however"),
+        (
+            "The salary excludes any allowance however described.",
+            "allowance however",
+            "however",
+        ),
         (
             "The owner may participate whether as an officer or otherwise. Otherwise, pay the fee.",
             None,
@@ -1050,7 +1054,9 @@ def test_subsection_override_needs_evidence_on_the_exception_target(plural):
     condition = "an officer of the sender"
     if plural:
         condition = "if a claim was lodged by an officer of the sender"
-        override = f"However, {condition} —\n  (a) subsections (2), (2A) and (2B) do not apply"
+        override = (
+            f"However, {condition} —\n  (a) subsections (2), (2A) and (2B) do not apply"
+        )
         text = f"{main}\n{override} to the claim."
     else:
         override = "However, subsection (2) does not apply"

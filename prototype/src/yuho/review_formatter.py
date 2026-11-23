@@ -181,7 +181,9 @@ def format_review(validated: ValidatedArtifact) -> str:
             if nested:
                 line(
                     depth,
-                    "All of the following" if node.kind == "all" else "Any of the following",
+                    "All of the following"
+                    if node.kind == "all"
+                    else "Any of the following",
                 )
                 depth += 1
             for index, child in enumerate(node.members):

@@ -202,7 +202,9 @@ def test_explicit_groups_keep_nested_tests_and_their_evidence():
     )
     fee = nodes[tests.members[2].to]
     assert source.recover_text(fee.anchors[0]) == "BOTH"
-    assert [q.owner for q in artifact.quantities] == [member.to for member in fee.members]
+    assert [q.owner for q in artifact.quantities] == [
+        member.to for member in fee.members
+    ]
     assert [q.comparison for q in artifact.quantities] == ["ge", "le"]
     assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
 
@@ -294,7 +296,9 @@ def test_explicit_penalty_groups_bind_to_the_conviction_effect(keyword, choice):
     conviction = nodes[nodes[artifact.roots[0]].then.to]
     (penalty,) = artifact.penalties
     assert penalty.owner == conviction.then.to
-    assert artifact.sources[0].recover_bytes(nodes[penalty.owner].anchors[-1]) == keyword
+    assert (
+        artifact.sources[0].recover_bytes(nodes[penalty.owner].anchors[-1]) == keyword
+    )
     with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
         load_artifact(
             artifact.model_copy(update={"penalties": ()}).model_dump_json().encode()
@@ -453,7 +457,9 @@ def test_standalone_comparison_keeps_bound_and_test_scope(keyword, bound):
         "  THEN\r\n    REQUIRE\r\n      Extra pay\r\n"
     ).encode()
     artifact = compile_review(parse_review(raw)).artifact
-    assert _shapes(artifact) == (("if", "atom", ("if", ("all", "atom", "atom"), "require")),)
+    assert _shapes(artifact) == (
+        ("if", "atom", ("if", ("all", "atom", "atom"), "require")),
+    )
     nodes = {node.id: node for node in artifact.nodes}
     inner = nodes[nodes[artifact.roots[0]].then.to]
     group = nodes[inner.condition.to]
@@ -491,7 +497,9 @@ def test_rule_qualifier_covers_each_and_consequence():
     )
     nodes = {node.id: node for node in artifact.nodes}
     first, second, _ = (nodes[key] for key in artifact.roots)
-    first_limit, second_limit = (nodes[rule.modifiers[0].to] for rule in (first, second))
+    first_limit, second_limit = (
+        nodes[rule.modifiers[0].to] for rule in (first, second)
+    )
     assert first_limit.target.to == first.target.to
     assert second_limit.target.to == second.target.to
     assert first_limit.condition.to != second_limit.condition.to
@@ -544,9 +552,7 @@ def test_reference_targets_preserve_qualifier_scope_and_allow_forward_and_back_l
     assert isinstance(qualifier, SubjectTo)
     outside = nodes[qualifier.reference.to]
     assert outside.resolution == "outside_selection" and outside.target is None
-    forward, back = (
-        nodes[owner.references[0].to] for owner in (effect, definition)
-    )
+    forward, back = (nodes[owner.references[0].to] for owner in (effect, definition))
     assert forward.resolution == back.resolution == "local"
     assert forward.target.to == definition.id
     assert back.target.to == qualified.id
@@ -908,9 +914,7 @@ def test_lower_frozen_review_fixtures():
                 parse_review(_outside_reference_variant(variant))
             ).artifact
             assert _shapes(cited) == expected[case]
-            (reference,) = (
-                node for node in cited.nodes if isinstance(node, Reference)
-            )
+            (reference,) = (node for node in cited.nodes if isinstance(node, Reference))
             assert reference.resolution == "outside_selection"
             (owner,) = (
                 node

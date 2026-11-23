@@ -153,12 +153,17 @@ def test_scope_preserves_nested_modifiers_and_their_targets():
     assert isinstance(subject_to, SubjectTo)
     assert exclusion.target.to == inner.id
     assert exception.target.to == statement.id
-    assert compiled.artifact.sources[0].recover_text(outer.target.anchors[0]) == SCOPE_KEYWORD
+    assert (
+        compiled.artifact.sources[0].recover_text(outer.target.anchors[0])
+        == SCOPE_KEYWORD
+    )
 
     formatted = format_review(compiled)
     assert formatted.encode() == raw.replace(b"\r\n", b"\n")
     restored = compile_review(parse_review(formatted.encode()))
-    assert meaning(compiled, include_wording=False) == meaning(restored, include_wording=False)
+    assert meaning(compiled, include_wording=False) == meaning(
+        restored, include_wording=False
+    )
 
 
 @pytest.mark.parametrize(
@@ -190,15 +195,25 @@ def test_nested_scopes_in_saved_statutory_drafts(case_id, layers):
         pytest.skip("Set YUHO_NOTATION_REPLAY_REPORT to the private baseline report.")
     report = Path(path)
     (case,) = (
-        row for row in json.loads(report.read_bytes())["cases"] if row["case"] == case_id
+        row
+        for row in json.loads(report.read_bytes())["cases"]
+        if row["case"] == case_id
     )
     pinned = case["input_ast"]
     payload = (report.parent.parent / pinned["path"]).read_bytes()
     assert sha256(payload).hexdigest() == pinned["sha256"]
     original = load_artifact(payload)
     notation = format_review(original).encode()
-    assert sum(line.strip() == SCOPE_KEYWORD.encode() for line in notation.splitlines()) == layers
+    assert (
+        sum(line.strip() == SCOPE_KEYWORD.encode() for line in notation.splitlines())
+        == layers
+    )
     lowered = compile_review(parse_review(notation))
     assert lowered.artifact.sources[0].original_bytes() == notation
-    assert meaning(original, include_wording=False) == meaning(lowered, include_wording=False)
-    assert load_artifact(lowered.artifact.model_dump_json().encode()).artifact == lowered.artifact
+    assert meaning(original, include_wording=False) == meaning(
+        lowered, include_wording=False
+    )
+    assert (
+        load_artifact(lowered.artifact.model_dump_json().encode()).artifact
+        == lowered.artifact
+    )

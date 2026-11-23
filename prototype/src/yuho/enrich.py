@@ -228,7 +228,7 @@ def _review_cue(effect: Effect, source_id: str, raw: bytes) -> Anchor | None:
         return None
     cue = effect.anchors[0]
     if all(anchor.source_id == source_id for anchor in effect.anchors) and (
-        raw[cue.start:cue.end].rstrip(b" ") == effect.mode.upper().encode()
+        raw[cue.start : cue.end].rstrip(b" ") == effect.mode.upper().encode()
     ):
         return cue
     return None
@@ -239,7 +239,7 @@ def _indented_number(text: str, start: int, end: int) -> bool:
     if line_start == start or text[line_start:start].strip(" "):
         return False
     line_end = text.find("\n", end)
-    if text[end:line_end if line_end >= 0 else len(text)].strip():
+    if text[end : line_end if line_end >= 0 else len(text)].strip():
         return False
     previous_end = line_start
     while previous_end and text[previous_end - 1] in "\r\n \t":
@@ -359,10 +359,10 @@ def _effect_spans(
     return spans
 
 
-def _sanction(
-    wording: str, part: Anchor, quantities: tuple[Quantity, ...]
-) -> Sanction:
-    kind = "fine" if wording.startswith(("fine", "a fine")) else "imprisonment"
+def _sanction(wording: str, part: Anchor, quantities: tuple[Quantity, ...]) -> Sanction:
+    kind: Literal["fine", "imprisonment"] = (
+        "fine" if wording.startswith(("fine", "a fine")) else "imprisonment"
+    )
     return Sanction(
         kind=kind,
         anchor=part,
@@ -429,12 +429,14 @@ def _review_sanction(
         ):
             return None
         end = value.anchor.end
-        part = Anchor(source_id=line.anchor.source_id, start=bound.anchor.start, end=end)
+        part = Anchor(
+            source_id=line.anchor.source_id, start=bound.anchor.start, end=end
+        )
         values = _quantities_in(owner, part, quantities)
         if len(values) != 1:
             return None
         (quantity,) = values
-        if quantity.anchor.start != part.start or raw[quantity.anchor.end:end].strip(
+        if quantity.anchor.start != part.start or raw[quantity.anchor.end : end].strip(
             b" \t."
         ):
             return None
@@ -526,7 +528,7 @@ def _review_penalty(
     sanction = _review_sanction(first, effect.id, raw, quantities)
     if sanction is None:
         return None
-    sanctions = (sanction,)
+    sanctions: tuple[Sanction, ...] = (sanction,)
     choice: Literal["single", "both_required", "one_or_both"] = "single"
     end = sanction.anchor.end
     if joins:
@@ -609,7 +611,7 @@ def _review_penalties(
                 if (
                     len(effect.anchors) == 3
                     or penalty is not None
-                    or _REVIEW_JOIN.search(raw[body.start:body.end])
+                    or _REVIEW_JOIN.search(raw[body.start : body.end])
                 ):
                     penalties[effect.id] = penalty
             pending.extend(reversed(node.children))
@@ -646,9 +648,7 @@ def infer_penalties(
                 end=offsets[match.end()],
             )
             for owner, (start, end) in owned:
-                if owner in review or not (
-                    start <= anchor.start <= anchor.end <= end
-                ):
+                if owner in review or not (start <= anchor.start <= anchor.end <= end):
                     continue
                 sanctions: list[Sanction] = []
                 for group in ("first", "second"):
