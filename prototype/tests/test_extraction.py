@@ -488,6 +488,21 @@ def test_rules_ground_numbered_citations_on_their_owning_clauses():
             )
 
 
+def test_rules_distinguish_short_section_citations_from_ordinary_numbers():
+    text = (
+        "8.—(1) The clerk may inspect the premises under section 4 or 5A.\n"
+        "(2) The clerk may act under section 4 or 5 months after filing."
+    )
+    source = _source(text)
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    assert [
+        [source.recover_text(ref.anchors[0]) for ref in nodes[root].references]
+        for root in artifact.roots
+    ] == [["section 4", "5A"], ["section 4"]]
+
+
 @pytest.mark.parametrize(
     ("first", "tail", "supported"),
     [

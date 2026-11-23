@@ -20,7 +20,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v22"
+RULES_VERSION = "yuho.rules-baseline/v23"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 
@@ -75,7 +75,11 @@ _SECTION_CITATION = re.compile(
     rf"(?:(?P<subsection>{_SUBSECTION_ID})(?:{_PARAGRAPH_ID})*{_CITATION_SIBLINGS})?",
     re.IGNORECASE,
 )
-_SECTION_ALTERNATIVE = re.compile(r"\s+or\s+(\d+[A-Z]*)\b", re.IGNORECASE)
+_SECTION_ALTERNATIVE = re.compile(
+    r"\s+or\s+(\d+[A-Z]*)\b"
+    r"(?=[^\S\r\n]*(?:[,;.)]|$)|[^\S\r\n]+in[^\S\r\n]+respect\b)",
+    re.IGNORECASE,
+)
 _SECTION_ACT = re.compile(
     r"\s+of\s+(?:(?:the\s+)?([^,.;\r\n()]+?\s+Act\s+\d{4})\b|that\s+Act\b)",
     re.IGNORECASE,
