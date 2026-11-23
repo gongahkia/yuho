@@ -23,7 +23,7 @@ from .rule_draft import test_group as _test_group
 
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v24"
+RULES_VERSION = "yuho.rules-baseline/v25"
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
 

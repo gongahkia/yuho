@@ -17,6 +17,7 @@ from .rule_draft import Draft, Test, except_when, guarded, test_group
 
 _HEADING = re.compile(r"\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
+_LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 
 
 class _Unmatched(Exception):
@@ -121,6 +122,28 @@ class _Graph:
         evidence = self.evidence(cue)
         return except_when(self.draft, target[0], evidence, test), (evidence,)
 
+    def subject_to(self, target: Test, cue: _Passage, citation: _Passage) -> Test:
+        evidence = self.evidence(cue)
+        cite = self.evidence(citation)
+        reference = self.draft.node("reference", cite, value="outside_selection")
+        modifier = self.draft.node("subject_to", evidence)
+        qualified = self.draft.node("qualified", evidence)
+        self.draft.link(modifier, "subject_to", reference, cite)
+        self.draft.link(qualified, "modifier", modifier, evidence)
+        self.draft.link(qualified, "qualifies", target[0], evidence)
+        return qualified, (evidence,)
+
+    def definition(self, anchor: _Passage, term: _Passage, meaning: _Passage) -> Test:
+        evidence = self.evidence(anchor)
+        node = self.draft.node(
+            "definition",
+            evidence,
+            value="means",
+            term=self.evidence(term),
+            meaning=(self.evidence(meaning),),
+        )
+        return node, (evidence,)
+
 
 def _subsections(selection: Selection) -> dict[str, _Passage]:
     passage = _Passage(0, selection.source.text).slice(0)
@@ -146,6 +169,34 @@ def _require_sections(sections: _Sections, *labels: str) -> tuple[_Passage, ...]
     if tuple(sections) != labels:
         raise _Unmatched
     return tuple(sections.values())
+
+
+def _list_parts(
+    passage: _Passage,
+    labels: tuple[str, ...],
+    *,
+    marker: re.Pattern[str] = _LETTER,
+    nested: bool = False,
+) -> tuple[_Passage, tuple[_Passage, ...], str]:
+    marks = list(marker.finditer(passage.text))
+    if not marks or not marks[0][1]:
+        raise _Unmatched
+    indent = marks[0][1]
+    if nested and all(mark[1].startswith(indent) for mark in marks):
+        marks = [mark for mark in marks if mark[1] == indent]
+    if tuple(mark[2] for mark in marks) != labels or any(
+        mark[1] != indent for mark in marks
+    ):
+        raise _Unmatched
+    ends = [*(mark.start() for mark in marks[1:]), len(passage.text)]
+    return (
+        passage.slice(0, marks[0].start()),
+        tuple(
+            passage.slice(mark.end(), end)
+            for mark, end in zip(marks, ends, strict=True)
+        ),
+        indent,
+    )
 
 
 def _award_status(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -237,9 +288,111 @@ def _marriage_licensing(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _conditional_exemption_orders(graph: _Graph, sections: _Sections) -> list[Test]:
+    options, cancellation, earlier, expiry, meaning = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    base = options.match(
+        r"(A\s+block\s+exemption\s+order\s+may\s+impose\s+conditions\s+or\s+obligations\s+"
+        r"subject\s+to\s+which\s+a\s+block\s+exemption\s+has\s+effect)\."
+    )
+    lead, limbs, _ = _list_parts(cancellation, ("a", "b", "c"))
+    power = lead.match(r"(A\s+block\s+exemption\s+order\s+may\s+provide)\s*[—–:]")[1]
+    breach = limbs[0].match(r"(that\s+breach\s+of\s+a\s+condition\b[^.;]+);")[1]
+    notice = limbs[1].match(
+        r"(that\s+if\s+there\s+is\s+a\s+failure\s+to\s+comply\s+with\s+an\s+obligation\b[^.;]+);\s+and"
+    )[1]
+    outside = limbs[2].match(
+        r"(that\s+if\s+the\s+Commission\s+considers\s+[^.;]+?\s+(section\s+\d+[A-Z]*)"
+        r"\s+applies,\s+it\s+may\s+cancel\s+[^.;]+)\."
+    )
+    prior_effect = earlier.match(
+        r"(A\s+block\s+exemption\s+order\s+may\s+provide\s+for\s+[^.;]+?\s+"
+        r"earlier\s+than\s+[^.;]+)\."
+    )[1]
+    stop = expiry.match(
+        r"(A\s+block\s+exemption\s+order\s+may\s+provide\s+that\s+"
+        r"the\s+order\s+ceases\s+to\s+have\s+effect\s+at\s+the\s+end\s+of\s+a\s+(specified)\s+period)\."
+    )
+    defined = meaning.match(
+        r"(In\s+this\s+section,\s+([“\"]specified[”\"])\s+means\s+(specified\s+in\s+a\s+block\s+exemption\s+order))\."
+    )
+    definition = graph.definition(defined[1], defined[2], defined[3])
+    return [
+        graph.effect("permit", base[1]),
+        graph.effect("permit", power, breach),
+        graph.effect("permit", power, notice),
+        graph.mention(graph.effect("permit", power, outside[1]), outside[2]),
+        graph.effect("permit", prior_effect),
+        graph.mention(graph.effect("permit", stop[1]), stop[2], target=definition),
+        definition,
+    ]
+
+
+def _preliminary_certificate(graph: _Graph, sections: _Sections) -> list[Test]:
+    application, form, decision = _require_sections(sections, "1", "2", "3")
+    eligible = application.match(
+        r"(A\s+developer\s+of\s+[^.;]+?\s+(section\s+\d+[A-Z]*)\s+applies\s+"
+        r"who\s+intends\s+[^.;]+?),\s+(may\s+apply\s+[^.;]+?(a\s+preliminary\s+certificate))\s*"
+        r"\((called\s+in\s+this\s+Part\s+(a\s+[^()]+?))\)\."
+    )
+    application_lead, (parameters, documents), _ = _list_parts(form, ("a", "b"))
+    requirements = application_lead.match(
+        r"(An\s+application\s+for\s+a\s+(design\s+certificate)\s+must\s+be\s+made\s+"
+        r"[^.;]+?,\s+and\s+must\s+be\s+accompanied\s+by)\s*[—–:]"
+    )
+    parameter_information = parameters.match(r"(information\s+on\s+[^.;]+);\s+and")[1]
+    other_documents = documents.match(
+        r"(any\s+other\s+documents\s+and\s+information\s+[^.;]+)\."
+    )[1]
+
+    decision_lead, (approve, direction, reject), _ = _list_parts(
+        decision, ("a", "b", "c")
+    )
+    discretion = decision_lead.match(
+        r"(Subject\s+to\s+(section\s+\d+[A-Z]*)),\s+(the\s+Director[-‑]General\s+may)\s*[—–:]"
+    )
+    approval = approve.match(
+        r"(if\s+[^.;]+?\s+comply\s+with\s+[^,.;]+),\s+"
+        r"(approve\s+the\s+application\s+and\s+issue\s+a\s+design\s+certificate\b[^.;]*);"
+    )
+    direction_effect = direction.match(
+        r"(give\s+a\s+written\s+direction\b[^.;]+);\s+or"
+    )[1]
+    rejection = reject.match(r"(disapprove\s+the\s+application)\.")[1]
+
+    definition = graph.definition(eligible[5], eligible[6], eligible[4])
+    initial = graph.rule(
+        graph.mention(graph.atom(eligible[1]), eligible[2]),
+        graph.effect("permit", eligible[3]),
+    )
+    form_rule = graph.mention(
+        graph.effect(
+            "require", requirements[1], parameter_information, other_documents
+        ),
+        requirements[2],
+        target=definition,
+    )
+    routes = (
+        graph.rule(
+            graph.atom(approval[1]), graph.effect("permit", discretion[3], approval[2])
+        ),
+        graph.effect("permit", discretion[3], direction_effect),
+        graph.effect("permit", discretion[3], rejection),
+    )
+    return [
+        initial,
+        definition,
+        form_rule,
+        *(graph.subject_to(route, discretion[1], discretion[2]) for route in routes),
+    ]
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _award_status,
     _marriage_licensing,
+    _conditional_exemption_orders,
+    _preliminary_certificate,
 )
 
 

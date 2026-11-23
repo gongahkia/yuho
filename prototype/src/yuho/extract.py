@@ -37,7 +37,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v16"
+GROUNDING_VERSION = "yuho.source-grounding/v17"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -568,6 +568,8 @@ _EMBEDDED_CUES = tuple(
         r"\brelating to extradition, or (?P<cue>otherwise), liable\b",
         r"\bhas (?P<cue>otherwise) ceased to exist\b",
         r"\bcase may be\), (?P<cue>if) any(?=[.;,)]|$)",
+        r"\bconditions\s+or\s+obligations\s+(?P<cue>subject\s+to)\s+which\s+"
+        r"a\s+block\s+exemption\s+has\s+effect\b",
     )
 )
 _EMBEDDED_TEST_CUES = (
@@ -584,6 +586,25 @@ _EMBEDDED_TEST_CUES = (
         re.IGNORECASE,
     ),
     re.compile(r"\bwhich, (?P<cue>if) it occurs, will\b", re.IGNORECASE),
+    re.compile(
+        r"\((?P<cue>except)\s+any\s+requirements\s+that\s+have\s+been\s+waived\b[^()\r\n]*\)",
+        re.IGNORECASE,
+    ),
+)
+_ORDER_PROVISION_LEAD = re.compile(
+    r"A\s+block\s+exemption\s+order\s+may\s+provide", re.IGNORECASE
+)
+_ORDER_PROVISION_CUES = (
+    re.compile(
+        r"\bthat\s+(?P<cue>if)\s+there\s+is\s+a\s+failure\s+to\s+comply\s+with\s+"
+        r"an\s+obligation\s+imposed\s+by\s+the\s+order,\s+the\s+Commission\s+may\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bthat\s+(?P<cue>if)\s+the\s+Commission\s+considers\s+that\s+[^,.;]+?\s+"
+        r"section\s+\d+[A-Z]*\s+applies,\s+it\s+may\s+cancel\b",
+        re.IGNORECASE,
+    ),
 )
 DEFINITION_SEQUENCE_ALTERNATIVE = re.compile(
     r"\(or,\s+(?P<cue>if)\s+more[^\S\r\n]+than[^\S\r\n]+one,\s+(?:from\s+)?"
@@ -694,6 +715,7 @@ def _check_qualifiers(
         for patterns, kind in (
             (_EMBEDDED_CUES, None),
             (_EMBEDDED_TEST_CUES, "atom"),
+            (_ORDER_PROVISION_CUES, "order_provision"),
             ((DEFINITION_SEQUENCE_ALTERNATIVE,), "definition"),
         )
         for pattern in patterns
@@ -733,6 +755,16 @@ def _check_qualifiers(
         )
         if anchor.source_id == source.id
     ]
+    clause_anchors.extend(
+        (node.anchors[1], "order_provision")
+        for node in result.artifact.nodes
+        if isinstance(node, Effect)
+        and node.mode == "permit"
+        and len(node.anchors) == 2
+        and all(anchor.source_id == source.id for anchor in node.anchors)
+        and node.anchors[0].end < node.anchors[1].start
+        and _ORDER_PROVISION_LEAD.fullmatch(source.recover_text(node.anchors[0]))
+    )
     withheld = tuple(
         anchor
         for node in result.artifact.nodes

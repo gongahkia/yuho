@@ -816,6 +816,20 @@ def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
     assert _replay(text, _payload(text, [node])).artifact.status == "interpreted"
 
 
+def test_order_provision_if_requires_the_enabling_order_wording():
+    power = "A block exemption order may provide"
+    clause = (
+        "that if there is a failure to comply with an obligation imposed by the order, "
+        "the Commission may revoke the exemption"
+    )
+    text = f"{power} —\n  (a) {clause}."
+    effect = _proposed_node("order", "effect", clause, value="permit")
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(text, _payload(text, [effect]))
+    effect["evidence"].insert(0, {"segment": "s0", "excerpt": power})
+    assert _replay(text, _payload(text, [effect])).artifact.status == "interpreted"
+
+
 @pytest.mark.parametrize(
     ("text", "excerpt", "cue"),
     [
