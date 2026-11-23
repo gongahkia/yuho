@@ -34,7 +34,9 @@ def test_exception_wording_keeps_its_own_quantity_when_it_repeats_the_test():
     assert notation == text
     lowered = compile_review(parse_review(notation)).artifact
     nodes = {node.id: node for node in lowered.nodes}
-    assert [(nodes[q.owner].kind, str(q.value), q.unit) for q in lowered.quantities] == [
+    assert [
+        (nodes[q.owner].kind, str(q.value), q.unit) for q in lowered.quantities
+    ] == [
         ("atom", "1", "month"),
         ("exception", "1", "month"),
     ]

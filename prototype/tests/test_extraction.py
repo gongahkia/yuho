@@ -657,7 +657,9 @@ def test_rules_link_shared_deadlines_to_alternative_extension_grounds():
 
 
 @pytest.mark.parametrize("line_break", ["\n", "\r\n  \r\n"])
-def test_rules_read_nested_statutory_replacements_with_exact_interrupted_verb(line_break):
+def test_rules_read_nested_statutory_replacements_with_exact_interrupted_verb(
+    line_break,
+):
     text = (
         "(6) Unless the contrary intention appears, if a permit expires then for that period —\n"
         "  (a) a reference to a notice is to be read as a reference to a certificate;\n"
