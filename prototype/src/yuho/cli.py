@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import experiment
+from .analysis import analyze, publish_bundle
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import enrich
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
@@ -100,6 +101,13 @@ def main(argv: list[str] | None = None) -> int:
         "--response", type=Path, help="versioned proposal for replay"
     )
     extraction.add_argument("--output", type=Path, required=True)
+    analysis = commands.add_parser(
+        "analyze", help="create a complete offline analysis bundle"
+    )
+    analysis.add_argument("input", help="raw UTF-8 file or - for stdin")
+    analysis.add_argument(
+        "--output", type=Path, required=True, help="new ZIP archive path"
+    )
     for name, help_text in (
         ("validate", "check an artifact"),
         ("inspect", "show interpreted nodes, links and source evidence"),
@@ -121,6 +129,18 @@ def main(argv: list[str] | None = None) -> int:
             return experiment.command(args)
         if args.command == "extract":
             return _extract(args)
+        if args.command == "analyze":
+            result = analyze(_read_source(args.input))
+            publish_bundle(args.output, result)
+            sys.stdout.write(
+                _json(
+                    {
+                        "output": str(args.output),
+                        "status": result.validated.artifact.status,
+                    }
+                )
+            )
+            return 0
         if args.command == "parse":
             syntax = parse_review(_read_source(args.input))
             sys.stdout.write(syntax.model_dump_json(indent=2) + "\n")
