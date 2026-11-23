@@ -883,6 +883,7 @@ def _lapsing_rule(draft: _Draft, clause: str) -> str | None:
 
 
 def _offence_or_disclosure(draft: _Draft, clause: str) -> str | None:
+    evidence: tuple[str, ...]
     if offence := _FAILURE_OFFENCE.fullmatch(clause):
         actor, wording, excuse, failure = offence.groups()
         guard = _test_group(
@@ -1616,7 +1617,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         retained: list[str] = []
         present = {item[1].upper() for item in subsections}
         regulation_definitions = []
-        previous_cap = None
+        previous_cap: str | None = None
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
         for item, end in zip(subsections, bounds, strict=True):
             clause = text[item.end() : end].strip()
