@@ -32,7 +32,9 @@ An additional extraction check looks for a short list of explicit qualification 
 
 ## Deterministic coverage
 
-The rules baseline handles one small template at a time and abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text. Mixed connectors, ambiguous `may not`, relative-clause ambiguity, unfamiliar draft structure and compound provisos lead to abstention. The rules baseline does not split multiple independent statements. Replay can represent partial output by retaining independent roots and withholding the entire affected statement.
+The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
+
+Rules v2 also recognizes numbered subsections and certain lettered paragraph lists with a shared `unless` or `subject to` heading. It cites the same heading separately on each governed paragraph. An explicit applicability reference to a recognized subsection links to that subsection's statement when it has a single target. In a numbered provision, the extractor can withhold an unsupported definition as an issue while retaining the supported rules and their exact source spans. It abstains on uncertain list structure, unsupported scope cues, or repeated evidence it cannot disambiguate.
 
 ## OpenAI adapter and offline tests
 

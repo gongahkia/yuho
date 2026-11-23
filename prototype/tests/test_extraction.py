@@ -206,6 +206,109 @@ def test_rules_preserve_original_text_across_line_break():
 
 
 @pytest.mark.parametrize(
+    "exception_text", ["the permit is exempt", "a contrary intention appears"]
+)
+def test_rules_attach_a_shared_exception_to_each_paragraph(exception_text):
+    text = (
+        f"12. In calculating a café fee, unless {exception_text} —\r\n"
+        "  (a) a period from opening is deemed to begin on Monday;\r\n"
+        "  (b) if the day is a holiday (which days are called in this section closed days) "
+        "the period includes the next open day;\r\n"
+        "  (c) when the filing is due, then, if the desk is closed, "
+        "the application is considered timely if the clerk receives it;\r\n"
+        "  (d) when a return is due within six days, closed days must not be counted."
+    )
+    result = extract(_source(text), RulesExtractor()).artifact
+    assert result.status == "interpreted"
+    assert result.sources[0].original_bytes() == text.encode()
+    nodes = {node.id: node for node in result.nodes}
+    named, *rules = (nodes[root] for root in result.roots)
+    assert result.sources[0].recover_text(named.term[0]) == "closed days"
+    assert named.term[0].start == text.encode().index(b"closed days")
+    for wrapper, size in zip(rules, (2, 2, 4, 2), strict=True):
+        rule = nodes[wrapper.target.to]
+        exception = nodes[wrapper.modifiers[0].to]
+        assert exception.target.to == rule.id
+        assert result.sources[0].recover_text(exception.target.anchors[0]) == (
+            f"unless {exception_text}"
+        )
+        assert len(nodes[rule.condition.to].members) == size
+    assert nodes[nodes[rules[-1].target.to].then.to].mode == "prohibit"
+
+
+def test_rules_apply_precedence_and_shared_prohibition_to_each_paragraph():
+    text = (
+        "9B. Subject to section 8(2), no licence —\n"
+        "  (a) in respect of a stall shall be issued after March; and\n"
+        "  (b) to operate a market shall be issued before June."
+    )
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    for ident, deadline in zip(
+        artifact.roots, ("after March", "before June"), strict=True
+    ):
+        wrapper = nodes[ident]
+        modifier = nodes[wrapper.modifiers[0].to]
+        reference = nodes[modifier.reference.to]
+        assert reference.resolution == "outside_selection"
+        assert artifact.sources[0].recover_text(reference.anchors[0]) == "section 8(2)"
+        rule = nodes[wrapper.target.to]
+        effect = nodes[rule.then.to]
+        subject, sanction = map(artifact.sources[0].recover_text, effect.anchors)
+        assert (subject, effect.mode) == ("no licence", "prohibit")
+        assert deadline in sanction
+
+
+def test_rules_link_subsections_and_withhold_only_an_unsupported_definition():
+    text = (
+        "3.—(1) If the applicant is eligible, the officer shall send the notice.\n"
+        "(2) For the purposes of subsection (1), “filing date” means the date "
+        "(or, if more than one, the final date).\n"
+        "(3) The appeal is deemed timely in a case to which subsection (1) applies "
+        "notwithstanding any delay."
+    )
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    first, withheld, third = (nodes[root] for root in artifact.roots)
+    assert first.kind == third.kind == "conditional"
+    assert withheld.kind == "issue"
+    assert artifact.sources[0].recover_text(withheld.anchors[0]).startswith("(2)")
+    condition = nodes[third.condition.to]
+    reference = nodes[condition.references[0].to]
+    assert reference.target.to == first.id
+    effect = nodes[third.then.to]
+    assert (
+        artifact.sources[0].recover_text(effect.anchors[-1])
+        == "notwithstanding any delay."
+    )
+
+
+@pytest.mark.parametrize("separator, second", [("or", "b"), ("and", "c")])
+def test_rules_abstain_on_uncertain_paragraph_list_boundaries(separator, second):
+    text = (
+        "9. Subject to section 8 —\n"
+        f"  (a) the officer may open the market; {separator}\n"
+        f"  ({second}) the clerk must close the gate."
+    )
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status in {"ambiguous", "unsupported"}
+    assert len(artifact.nodes) == 1 and artifact.nodes[0].kind == "issue"
+
+
+@pytest.mark.parametrize(
+    "first",
+    ["The office may\u00a0not open.", "The office may open. A closure takes effect."],
+)
+def test_rules_abstain_on_unsupported_subsection_structure(first):
+    text = f"8.—(1) {first}\n(2) The clerk must return the notice."
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status in {"ambiguous", "unsupported"}
+    assert len(artifact.nodes) == 1 and artifact.nodes[0].kind == "issue"
+
+
+@pytest.mark.parametrize(
     ("excerpt", "segment", "code"),
     [
         ("must file the notice", "s0", "EVIDENCE_NOT_FOUND"),

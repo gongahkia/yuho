@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass, field
 
+from .diagnostics import CompilerError
 from .extract import (
     PROPOSAL_VERSION,
     Evidence,
@@ -10,9 +11,12 @@ from .extract import (
     ProposedNode,
     Role,
     Selection,
+    ground_proposal,
 )
 
+RULES_VERSION = "yuho.rules-baseline/v2"
 MAX_RULE_CHARACTERS = 2048
+MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -38,6 +42,56 @@ _AMBIGUOUS = re.compile(
 )
 _QUALIFYING_PHRASE = re.compile(
     r"\b(in\s+case|in\s+the\s+event|on\s+condition|as\s+long\s+as)\b", re.I
+)
+_SECTION = re.compile(r"(\d+[A-Z]*)\.[ \t\u00a0]*(?:[—–][ \t\u00a0]*)?")
+_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
+_PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
+_LIST_EXCEPTION = re.compile(r"(?:(In [^,]+),\s*)?(unless (.+))", re.IGNORECASE)
+_CONTRARY_INTENTION = re.compile(r"(?:a|the) contrary intention appears", re.IGNORECASE)
+_LIST_PRECEDENCE = re.compile(
+    r"(subject\s+to\s+(section\s+(\d+[A-Z]*)(?:\([\da-z]+\))*))(?:,\s*(no [\w -]+))?",
+    re.IGNORECASE,
+)
+_LIST_PROHIBITION = re.compile(
+    r"((?:in respect of|to) .+?)\s+(shall be .+)", re.IGNORECASE
+)
+_LEADING_TEST = re.compile(r"(?:if|when|where)\b", re.IGNORECASE)
+_LEADING_TEST_BODY = re.compile(
+    r"((?:if|when|where)\s+(?:[^,()]|\([^()]*\))+?),\s*(?:then,\s*)?(.+)",
+    re.IGNORECASE,
+)
+_NAMED_TEST = re.compile(
+    r"((?:if|when|where)\s+[^()]+?\bis\s+([^()]+?))\s+"
+    r"(\(which\s+\w+\s+are called in this (?:section|subsection|paragraph) ([^()]+)\))\s+(.+)",
+    re.IGNORECASE,
+)
+_SCOPED_EFFECT = re.compile(
+    r"(?P<subject>.+?)\s+"
+    r"(?P<verb>(?:must|shall)\s+not|must|shall|may|is\s+(?:deemed|considered)|includes|bars)"
+    r"\s+(?P<body>.+)",
+    re.IGNORECASE,
+)
+_APPLICABILITY = re.compile(
+    r"\bto which (?P<citation>(?:section|subsection)\s+"
+    r"(?P<label>\d+[A-Z]*|\(\d+[A-Z]?\))) applies\b",
+    re.IGNORECASE,
+)
+_APPLICABLE_CASE = re.compile(
+    r"(.+?)\s+(in a case to which (?:section|subsection)\s+"
+    r"(?:\d+[A-Z]*|\(\d+[A-Z]?\)) applies)(?:\s+(notwithstanding .+))?",
+    re.IGNORECASE,
+)
+_DEFINITION_START = re.compile(
+    r'(?:For the purposes of [^,]+,\s*)?(?:"[^"\r\n]+"|“[^”\r\n]+”)\s+'
+    r"(?:means|includes|excludes)\b",
+    re.IGNORECASE,
+)
+_EMBEDDED_MODAL = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
+_NEGATED_SUBJECT = re.compile(r"no\s+", re.IGNORECASE)
+_NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
+_INTERNAL_STOP = re.compile(r"[.!?](?=\s+\S)")
+_UNSUPPORTED_SCOPE = re.compile(
+    r"\b(?:unless|subject to|provided that|except|otherwise|however)\b", re.IGNORECASE
 )
 
 
@@ -84,11 +138,11 @@ class _Draft:
             ProposedLink(owner=owner, role=role, to=to, evidence=_evidence(*text))
         )
 
-    def proposal(self, selection: Selection, root: str) -> ExtractionProposal:
+    def proposal(self, selection: Selection, *roots: str) -> ExtractionProposal:
         return ExtractionProposal(
             schema_version=PROPOSAL_VERSION,
             source_sha256=selection.source.sha256,
-            roots=(root,),
+            roots=roots,
             nodes=tuple(self.nodes),
             links=tuple(self.links),
         )
@@ -188,6 +242,297 @@ def _statement(draft: _Draft, text: str) -> str | None:
     return _effect(draft, text)
 
 
+def _unique_evidence(proposal: ExtractionProposal, selection: Selection) -> bool:
+    segments = {segment.id: segment.text for segment in selection.segments}
+    excerpts = [
+        evidence
+        for node in proposal.nodes
+        for evidence in (*node.evidence, *node.term, *node.meaning)
+    ]
+    excerpts.extend(evidence for link in proposal.links for evidence in link.evidence)
+    return all(
+        0
+        <= segments[item.segment].find(item.excerpt)
+        == segments[item.segment].rfind(item.excerpt)
+        for item in excerpts
+    )
+
+
+def _conditional(draft: _Draft, tests: list[str], effect: str, clause: str) -> str:
+    if not tests:
+        return effect
+    condition = draft.node("atom", tests[0])
+    if len(tests) > 1:
+        group = draft.node("all", clause, excerpts=tuple(tests))
+        draft.link(group, "member", condition, tests[0])
+        for test in tests[1:]:
+            draft.link(group, "member", draft.node("atom", test), test)
+        condition = group
+    rule = draft.node("conditional", clause)
+    draft.link(rule, "when", condition, *tests)
+    draft.link(rule, "then", effect, clause)
+    return rule
+
+
+def _scoped_statement(
+    draft: _Draft, clause: str, tests: list[str], definitions: list[str]
+) -> str | None:
+    if _INTERNAL_STOP.search(clause):
+        return None
+    text = clause
+    shared_tests = len(tests)
+    while _LEADING_TEST.match(text):
+        if named := _NAMED_TEST.fullmatch(text):
+            test, meaning, naming, term, text = named.groups()
+            tests.append(test)
+            definitions.append(
+                draft.node(
+                    "definition", naming, value="means", term=term, meaning=meaning
+                )
+            )
+            break
+        prefix = _LEADING_TEST_BODY.fullmatch(text)
+        if prefix is None:
+            return None
+        test, text = prefix.groups()
+        tests.append(test)
+
+    effect_parts: tuple[str, ...] = (text,)
+    if applies := _APPLICABLE_CASE.fullmatch(text):
+        head, applicability, tail = applies.groups()
+        text = head
+        effect_parts = (head, tail) if tail else (head,)
+        tests.append(applicability)
+    elif tests and (trailing := re.fullmatch(r"(.+?)\s+(if .+)", text, re.IGNORECASE)):
+        text = trailing[1]
+        effect_parts = (text,)
+        tests.append(trailing[2])
+
+    effect = _SCOPED_EFFECT.fullmatch(text)
+    if effect is None or any(_UNSUPPORTED_SCOPE.search(part) for part in effect_parts):
+        return None
+    verb = " ".join(effect["verb"].lower().split())
+    if verb == "may" and _NEGATED_BODY.match(effect["body"]):
+        return None
+    if _EMBEDDED_MODAL.search(effect["body"]):
+        return None
+    mode = {
+        "must not": "prohibit",
+        "shall not": "prohibit",
+        "must": "require",
+        "shall": "require",
+        "may": "permit",
+    }.get(verb, "state")
+    subject = effect["subject"]
+    if _NEGATED_SUBJECT.match(subject):
+        if verb != "shall":
+            return None
+        mode = "prohibit"
+    if _APPLICABILITY.search(subject) or (
+        verb == "is deemed" and len(tests) == shared_tests
+    ):
+        tests.append(subject)
+        effect_parts = (text[effect.start("verb") :], *effect_parts[1:])
+    consequence = draft.node("effect", text, value=mode, excerpts=effect_parts)
+    return _conditional(draft, tests, consequence, clause)
+
+
+def _reference(
+    draft: _Draft, citation: str, label: str, sections: dict[str, str], section: str
+) -> str:
+    if label.startswith("("):
+        target = sections.get(label.strip("()").upper())
+        resolution = "local" if target else "unresolved"
+    else:
+        target = None
+        resolution = (
+            "outside_selection"
+            if section and label.upper() != section
+            else "unresolved"
+        )
+    reference = draft.node("reference", citation, value=resolution)
+    if target:
+        draft.link(reference, "refers_to", target, citation)
+    return reference
+
+
+def _paragraphs(draft: _Draft, text: str, section: str) -> list[str]:
+    items = list(_PARAGRAPH.finditer(text))
+    if not 2 <= len(items) <= MAX_SCOPE_BLOCKS:
+        return []
+    if [item[2] for item in items] != list("abcdefghijklmnopqrstuvwxyz"[: len(items)]):
+        return []
+    if any(item[1] != items[0][1] for item in items):
+        return []
+    lead = text[: items[0].start()].strip()
+    if not lead.endswith(("—", "–", ":")):
+        return []
+    lead = lead[:-1].rstrip()
+    exception = _LIST_EXCEPTION.fullmatch(lead)
+    precedence = _LIST_PRECEDENCE.fullmatch(lead)
+    if not (exception or precedence):
+        return []
+
+    roots: list[str] = []
+    definitions: list[str] = []
+    bounds = [item.start() for item in items[1:]] + [len(text)]
+    for item, end in zip(items, bounds, strict=True):
+        clause = text[item.end() : end].strip()
+        if item is not items[-1] and not clause.endswith((";", "; and")):
+            return []
+        if exception:
+            tests = [exception[1]] if exception[1] else []
+            rule = _scoped_statement(draft, clause, tests, definitions)
+            if rule is None:
+                return []
+            evidence = exception[2]
+            test = (
+                draft.node("atom", exception[3])
+                if _CONTRARY_INTENTION.fullmatch(exception[3])
+                else _test(draft, exception[3])
+            )
+            if test is None:
+                return []
+            modifier = draft.node("exception", evidence)
+            draft.link(modifier, "exception_when", test, evidence)
+            draft.link(modifier, "exception_to", rule, evidence, clause)
+        else:
+            assert precedence is not None
+            evidence, citation, label, subject = precedence.groups()
+            if subject:
+                prohibition = _LIST_PROHIBITION.fullmatch(clause)
+                if (
+                    prohibition is None
+                    or _INTERNAL_STOP.search(clause)
+                    or _UNSUPPORTED_SCOPE.search(clause)
+                    or re.search(r"\bif\b", clause, re.IGNORECASE)
+                    or _EMBEDDED_MODAL.search(prohibition[2][len("shall be") :])
+                ):
+                    return []
+                effect = draft.node(
+                    "effect",
+                    prohibition[2],
+                    value="prohibit",
+                    excerpts=(subject, prohibition[2]),
+                )
+                rule = _conditional(draft, [prohibition[1]], effect, clause)
+            else:
+                rule = _scoped_statement(draft, clause, [], definitions)
+                if rule is None:
+                    return []
+            modifier = draft.node("subject_to", evidence)
+            reference = _reference(draft, citation, label, {}, section)
+            draft.link(modifier, "subject_to", reference, evidence)
+        scope = draft.node("qualified", evidence, excerpts=(evidence, clause))
+        draft.link(scope, "qualifies", rule, clause)
+        draft.link(scope, "modifier", modifier, evidence)
+        roots.append(scope)
+    return definitions + roots
+
+
+def _bind_definition_terms(draft: _Draft, selection: Selection) -> None:
+    # A name repeated elsewhere still belongs to the line where it is defined.
+    for index, node in enumerate(draft.nodes):
+        if node.kind != "definition":
+            continue
+        (term,) = node.term
+        if selection.source.text.count(term.excerpt) == 1:
+            continue
+        contexts = [
+            segment
+            for segment in selection.segments[1:]
+            if node.evidence[0].excerpt in segment.text
+            and segment.text.count(term.excerpt) == 1
+        ]
+        if len(contexts) == 1:
+            draft.nodes[index] = node.model_copy(
+                update={
+                    "term": (Evidence(segment=contexts[0].id, excerpt=term.excerpt),)
+                }
+            )
+
+
+def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | None:
+    heading = _SECTION.match(text)
+    section = heading[1].upper() if heading else ""
+    if heading:
+        text = text[heading.end() :]
+    subsections = list(_SUBSECTION.finditer(text))
+    draft = _Draft()
+    if not subsections:
+        roots = _paragraphs(draft, text, section)
+    elif subsections[0].start() == 0 and 2 <= len(subsections) <= MAX_SCOPE_BLOCKS:
+        roots = []
+        sections: dict[str, str] = {}
+        if len({item[1] for item in subsections}) != len(subsections):
+            return None
+        bounds = [item.start() for item in subsections[1:]] + [len(text)]
+        for item, end in zip(subsections, bounds, strict=True):
+            clause = text[item.end() : end].strip()
+            if not clause:
+                return None
+            node_count, link_count = len(draft.nodes), len(draft.links)
+            root = _statement(draft, clause.removesuffix("."))
+            if root is None:
+                del draft.nodes[node_count:]
+                del draft.links[link_count:]
+                if _DEFINITION_START.match(clause):
+                    roots.append(
+                        draft.node(
+                            "issue",
+                            text[item.start() : end].strip(),
+                            value="unsupported",
+                            reason="The definition contains wording outside the supported patterns.",
+                        )
+                    )
+                    continue
+                if _PARAGRAPH.search(clause):
+                    children = _paragraphs(draft, clause, section)
+                    if not children:
+                        return None
+                    roots.extend(children)
+                    continue
+                definitions: list[str] = []
+                root = _scoped_statement(draft, clause, [], definitions)
+                if root is None:
+                    return None
+                roots.extend(definitions)
+            roots.append(root)
+            sections[item[1]] = root
+        for node in tuple(draft.nodes):
+            if node.kind != "atom":
+                continue
+            for evidence in node.evidence:
+                for applies in _APPLICABILITY.finditer(evidence.excerpt):
+                    citation = applies["citation"]
+                    if text.count(citation) != 1:
+                        citation = applies[0]
+                    reference = _reference(
+                        draft, citation, applies["label"], sections, section
+                    )
+                    draft.link(node.id, "mentions", reference, citation)
+    else:
+        return None
+    if not roots:
+        return None
+    _bind_definition_terms(draft, selection)
+    proposal = draft.proposal(selection, *roots)
+    if not _unique_evidence(proposal, selection):
+        return None
+    try:
+        # apply the same grounding constraints before accepting a scoped proposal
+        ground_proposal(selection, proposal)
+    except CompilerError as error:
+        if all(
+            diagnostic.code
+            in {"UNACCOUNTED_QUALIFIER", "WITHHELD_QUALIFIER_SCOPE", "RESOURCE_LIMIT"}
+            for diagnostic in error.diagnostics
+        ):
+            return None
+        raise
+    return proposal
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         original = selection.source.text
@@ -197,21 +542,14 @@ class RulesExtractor:
         root = _statement(draft, text) if within_limit else None
         if root is not None:
             proposal = draft.proposal(selection, root)
-            evidence = (
-                item
-                for row in proposal.nodes
-                for item in (*row.evidence, *row.term, *row.meaning)
-            )
-            link_evidence = (item for row in proposal.links for item in row.evidence)
-            if all(
-                original.find(item.excerpt) == original.rfind(item.excerpt)
-                for item in (*evidence, *link_evidence)
-            ):
+            if _unique_evidence(proposal, selection):
                 return proposal
             status, reason = (
                 "ambiguous",
                 "A supporting phrase repeats in the selection.",
             )
+        elif within_limit and (scoped := _scoped_proposal(selection, original.strip())):
+            return scoped
         elif within_limit and (
             _AMBIGUOUS.search(text)
             or len({part.lower() for part in _CONNECTOR.split(text)[1::2]}) > 1

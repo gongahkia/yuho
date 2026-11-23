@@ -40,7 +40,7 @@ from .extract import (
 )
 from .graph import project, source_map
 from .mermaid import to_mermaid
-from .rules import RulesExtractor
+from .rules import RULES_VERSION, RulesExtractor
 from .validate import MAX_ARTIFACT_BYTES, ValidatedArtifact
 
 REPORT_VERSION = "yuho.experiment-report/v1"
@@ -287,7 +287,7 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
         "grounding_version": GROUNDING_VERSION,
         "proposal_version": COMPACT_PROPOSAL_VERSION if is_openai else PROPOSAL_VERSION,
         "scoring_version": SCORING_VERSION,
-        "rules_version": "yuho.rules-baseline/v1",
+        "rules_version": RULES_VERSION,
         "settings": asdict(settings),
         "manifest": manifest_artifact,
         "prompt": publish(output, output / "prompt.txt", prompt),
