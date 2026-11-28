@@ -27,7 +27,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v34"
+RULES_VERSION = "yuho.rules-baseline/v35"
 MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the
@@ -205,6 +205,20 @@ _OFFENCE_PUNISHMENT = re.compile(
     r"|(?P<verb>[^\W\d_]+s)(?:\s+by\s+[^\W\d_]+)?))\s+"
     r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
     re.IGNORECASE | re.DOTALL,
+)
+_INTERRUPTED_PUNISHMENT = re.compile(
+    r"(?P<trigger>whoever\s+\w[^,;:.!?()—–]*?)\s*,?\s+"
+    r"(?P<modal>shall),\s*(?P<condition>(?:if|where)\s+(?P<test>\w[^,;:.!?()—–]*?))\s*,\s*"
+    r"(?P<sanction>be\s+punished\s+with\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_INTERRUPTED_PUNISHMENT_SCOPE = re.compile(
+    r"\b(?:if|where|when|unless|except|despite|notwithstanding|otherwise|however|only|"
+    r"whether|until|either|neither|nor|subject\s+to|provided\s+that|shall|must|may)\b",
+    re.IGNORECASE,
+)
+_INTERRUPTED_TRIGGER_JOIN = re.compile(
+    r"\b(?:and|or(?!\s+(?:an?|any|the)\s))\b", re.IGNORECASE
 )
 _DISCLOSURE_DUTY = re.compile(
     r"([^,.;]+?\s+is\s+not\s+excused\s+from\s+giving\s+[^,.;]+?)\s+"
@@ -844,6 +858,36 @@ def _offence_punishment(draft: _Draft, text: str) -> str | None:
     draft.link(root, "when", condition, trigger)
     draft.link(root, "then", effect, sanctions)
     return root
+
+
+def _interrupted_punishment(
+    draft: _Draft, selection: Selection, text: str
+) -> str | None:
+    match = _INTERRUPTED_PUNISHMENT.fullmatch(text)
+    if match is None:
+        return None
+    trigger, modal, condition, test, sanction = match.groups()
+    if (
+        _INTERRUPTED_PUNISHMENT_SCOPE.search(f"{trigger} {test}")
+        or _INTERRUPTED_TRIGGER_JOIN.search(trigger)
+        or _AMBIGUOUS.search(trigger)
+        or _CONNECTOR.search(test)
+        or test.casefold() in {"any", "applicable"}
+        or not is_complete_penalty_effect(f"{modal} {sanction}")
+    ):
+        return None
+    token = _mention_evidence(
+        selection,
+        Evidence(segment="s0", excerpt=text),
+        modal,
+        offset=match.start("modal"),
+    )
+    if token.excerpt != modal:
+        return None
+    guard = _test_group(draft, "all", [_leaf(draft, trigger), _leaf(draft, condition)])
+    parts = (token, sanction)
+    effect = draft.node("effect", sanction, value="require", excerpts=parts)
+    return _guarded(draft, guard, effect, parts, excerpts=(text,))
 
 
 def _admissibility_rule(
@@ -1553,7 +1597,9 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     if period := _period_rules(draft, text, subsections):
         roots = period
     elif not subsections:
-        punishment = _offence_punishment(draft, text)
+        punishment = _offence_punishment(draft, text) or _interrupted_punishment(
+            draft, selection, text
+        )
         roots = (
             [punishment] if punishment else _paragraphs(draft, selection, text, section)
         )

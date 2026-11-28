@@ -39,7 +39,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v21"
+GROUNDING_VERSION = "yuho.source-grounding/v22"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -187,16 +187,19 @@ def clause_segments(selection: Selection) -> tuple[Segment, ...]:
 
 
 def interrupted_verb_segments(selection: Selection) -> tuple[Segment, ...]:
-    """Address the copula before a comma-delimited exception as an exact token."""
+    """Address verbs before comma-delimited exceptions and conditions."""
     segments: list[Segment] = []
-    for line in selection.segments[1:]:
-        for token in re.finditer(
-            r"\bis(?=,[^\S\r\n]*unless\b)", line.text, re.IGNORECASE
-        ):
-            start = line.start + len(line.text[: token.start()].encode("utf-8"))
-            segments.append(Segment(f"m{len(segments) + 1}", start, token[0]))
-            if len(segments) == MAX_SEGMENTS:
-                return tuple(segments)
+    # keep the existing copula segment IDs stable for saved proposals
+    for parts, pattern in (
+        (selection.segments[1:], r"\bis(?=,[^\S\r\n]*unless\b)"),
+        (selection.segments[:1], r"\bshall(?=,\s*(?:if|where)\b)"),
+    ):
+        for part in parts:
+            for token in re.finditer(pattern, part.text, re.IGNORECASE):
+                start = part.start + len(part.text[: token.start()].encode("utf-8"))
+                segments.append(Segment(f"m{len(segments) + 1}", start, token[0]))
+                if len(segments) == MAX_SEGMENTS:
+                    return tuple(segments)
     return tuple(segments)
 
 

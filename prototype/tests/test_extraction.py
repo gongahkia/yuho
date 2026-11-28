@@ -245,6 +245,61 @@ def test_named_offence_punishment_abstains_on_unhandled_sanction_scope(sanctions
     }
 
 
+@pytest.mark.parametrize(("cue", "space"), [("if", " "), ("where", "\r\n  ")])
+def test_interrupted_punishment_requires_both_tests_and_keeps_exact_effect(cue, space):
+    trigger = "Whoever abets a Marshall officer or any café inspector"
+    condition = f"{cue} the act is committed in consequence of that abetment"
+    sanction = (
+        "be punished with imprisonment for a term which may extend to "
+        "6\u00a0months, or with fine, or with both."
+    )
+    text = f"71.\u00a0\u00a0{trigger}, shall,{space}{condition}, {sanction}"
+    source = _source(text)
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "interpreted"
+    assert artifact.sources == (source,)
+    by_id = {node.id: node for node in artifact.nodes}
+    (rule,) = (by_id[root] for root in artifact.roots)
+    assert rule.kind == "conditional" and rule.otherwise is None
+    tests, effect = by_id[rule.condition.to], by_id[rule.then.to]
+    assert tests.kind == "all"
+    assert effect.kind == "effect" and effect.mode == "require"
+    assert rule.condition.anchors == tests.anchors
+    assert rule.then.anchors == effect.anchors
+    for link, expected in zip(tests.members, (trigger, condition), strict=True):
+        node = by_id[link.to]
+        assert node.kind == "atom" and node.anchors == link.anchors
+        assert [source.recover_text(anchor) for anchor in link.anchors] == [expected]
+    assert [source.recover_text(anchor) for anchor in effect.anchors] == [
+        "shall",
+        sanction,
+    ]
+    assert effect.anchors[0].start == source.original_bytes().index(b"shall,")
+    (quantity,) = enrich(artifact).quantities
+    assert quantity.owner == effect.id
+    assert source.recover_text(quantity.anchor) == "may extend to 6\u00a0months"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Whoever cheats shall, if any, be punished with fine.",
+        "Whoever cheats or refuses to testify shall, if the claim succeeds, be punished with fine.",
+        "Whoever cheats shall, if the claim succeeds or a judge permits it, be punished with fine.",
+        "Whoever cheats shall, if the claim succeeds, be punished with fine unless the court excuses it.",
+        "Whoever cheats shall, if the claim succeeds, be punished with fine; and if the claim fails, with imprisonment.",
+        "Whoever cheats shall, if the claim succeeds, be punished in the same manner as if the person had committed the offence.",
+    ],
+)
+def test_interrupted_punishment_abstains_on_unhandled_scope(text):
+    assert extract(_source(text), RulesExtractor()).artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 @pytest.mark.parametrize(
     ("text", "order", "roles"),
     [
