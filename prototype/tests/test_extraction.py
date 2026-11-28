@@ -300,6 +300,81 @@ def test_interrupted_punishment_abstains_on_unhandled_scope(text):
     }
 
 
+def test_punishment_branches_keep_the_shared_trigger_and_separate_sanctions():
+    trigger = (
+        "Whoever intentionally or rashly, by giving an unauthorised notice, "
+        "urges a person to obstruct the café inspection"
+    )
+    positive = (
+        "if the offence of obstruction is committed in consequence of that notice"
+    )
+    negative = "if the offence of\u00a0obstruction is not committed"
+    first = (
+        "be punished with imprisonment for a term which may extend to "
+        "2\u00a0years, or with fine, or with both"
+    )
+    second = "with fine which may extend to $2,000."
+    source = _source(
+        f"71.\u00a0\u00a0{trigger}, shall, {positive}, {first};\r\n"
+        f"  and {negative}, {second}"
+    )
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "interpreted"
+    assert artifact.sources == (source,)
+    by_id = {node.id: node for node in artifact.nodes}
+    rules = [by_id[root] for root in artifact.roots]
+    consequence_anchors = [("shall", first), ("shall", "be punished", second)]
+    quantities = {quantity.owner: quantity for quantity in enrich(artifact).quantities}
+    assert len(quantities) == 2
+    for rule, test, evidence, bound in zip(
+        rules,
+        (positive, negative),
+        consequence_anchors,
+        ("may extend to 2\u00a0years", "may extend to $2,000"),
+        strict=True,
+    ):
+        assert rule.kind == "conditional" and rule.otherwise is None
+        guard, effect = by_id[rule.condition.to], by_id[rule.then.to]
+        assert guard.kind == "all"
+        assert effect.kind == "effect" and effect.mode == "require"
+        assert rule.condition.anchors == guard.anchors
+        assert rule.then.anchors == effect.anchors
+        for link, expected in zip(guard.members, (trigger, test), strict=True):
+            node = by_id[link.to]
+            assert node.kind == "atom" and node.anchors == link.anchors
+            assert [source.recover_text(anchor) for anchor in link.anchors] == [
+                expected
+            ]
+        assert (
+            tuple(source.recover_text(anchor) for anchor in effect.anchors) == evidence
+        )
+        assert source.recover_text(quantities[effect.id].anchor) == bound
+
+
+@pytest.mark.parametrize(
+    "continuation",
+    [
+        "and if the offence of impersonation is not committed, with fine.",
+        "and if the offence of obstruction is committed, with fine.",
+        "and if the offence of obstruction is not committed, with caning.",
+        "and if the offence of obstruction is not committed, with fine unless the court excuses it.",
+        "otherwise, with fine.",
+    ],
+)
+def test_punishment_branches_abstain_without_matching_stated_conditions(continuation):
+    source = _source(
+        "Whoever gives an unauthorised notice, shall, if the offence of obstruction "
+        "is committed in consequence of that notice, be punished with imprisonment; "
+        f"{continuation}"
+    )
+    assert extract(source, RulesExtractor()).artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 @pytest.mark.parametrize(
     ("text", "order", "roles"),
     [
