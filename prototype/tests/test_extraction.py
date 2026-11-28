@@ -218,7 +218,8 @@ def test_offence_verb_punishment_anchors_trigger_and_sanction_separately(trigger
         "Whoever commits",
         "Whoever trespasses and refuses to leave",
         "Whoever trespasses unless the clerk authorises entry",
-        "Whoever trespasses shall be guilty of an offence and",
+        "Whoever trespasses shall be guilty of an offence or",
+        "Whoever trespasses shall be guilty of an offence and, if a court directs,",
     ],
 )
 def test_offence_verb_punishment_abstains_on_unhandled_trigger_scope(trigger):
@@ -229,6 +230,7 @@ def test_offence_verb_punishment_abstains_on_unhandled_trigger_scope(trigger):
     }
 
 
+@pytest.mark.parametrize("finding", ["", "shall be guilty of an offence and "])
 @pytest.mark.parametrize(
     "sanctions",
     [
@@ -237,12 +239,66 @@ def test_offence_verb_punishment_abstains_on_unhandled_trigger_scope(trigger):
         "fine or with fine, or with both.",
     ],
 )
-def test_named_offence_punishment_abstains_on_unhandled_sanction_scope(sanctions):
-    source = _source(f"Whoever commits forgery shall be punished with {sanctions}")
+def test_named_offence_punishment_abstains_on_unhandled_sanction_scope(
+    finding, sanctions
+):
+    source = _source(
+        f"Whoever commits forgery {finding}shall be punished with {sanctions}"
+    )
     assert extract(source, RulesExtractor()).artifact.status in {
         "ambiguous",
         "unsupported",
     }
+
+
+@pytest.mark.parametrize(
+    ("trigger", "name"),
+    [("Whoever commits forgery", "forgery"), ("Whoever trespasses", None)],
+)
+def test_offence_finding_and_punishment_keep_separate_effects_and_evidence(
+    trigger, name
+):
+    finding = "shall be guilty of an offence"
+    sanction = (
+        "shall be punished with imprisonment for a term which may extend to "
+        "2\u00a0years, or with fine, or with both."
+    )
+    source = _source(f"71.\u00a0\u00a0{trigger} {finding} and\r\n{sanction}")
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted" and artifact.sources == (source,)
+    nodes = {node.id: node for node in artifact.nodes}
+    owners = []
+    for root, mode, wording in zip(
+        artifact.roots, ("state", "require"), (finding, sanction), strict=True
+    ):
+        rule = nodes[root]
+        assert rule.kind == "conditional" and rule.otherwise is None
+        condition, effect = nodes[rule.condition.to], nodes[rule.then.to]
+        assert condition.kind == "atom" and effect.kind == "effect"
+        assert effect.mode == mode
+        assert condition.anchors == rule.condition.anchors
+        assert effect.anchors == rule.then.anchors
+        assert [source.recover_text(anchor) for anchor in rule.anchors] == [
+            trigger,
+            wording,
+        ]
+        assert source.recover_text(condition.anchors[0]) == trigger
+        assert source.recover_text(effect.anchors[0]) == wording
+        assert len(condition.references) == bool(name)
+        if name:
+            reference = nodes[condition.references[0].to]
+            assert (
+                reference.kind == "reference"
+                and reference.resolution == "outside_selection"
+            )
+            assert source.recover_text(reference.anchors[0]) == name
+        owners.append(effect.id)
+    result = enrich(artifact)
+    (penalty,) = result.penalties
+    (quantity,) = result.quantities
+    assert penalty.owner == quantity.owner == owners[1]
+    assert penalty.choice == "one_or_both"
+    assert source.recover_text(quantity.anchor) == "may extend to 2\u00a0years"
 
 
 @pytest.mark.parametrize(("cue", "space"), [("if", " "), ("where", "\r\n  ")])

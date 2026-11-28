@@ -27,7 +27,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v36"
+RULES_VERSION = "yuho.rules-baseline/v37"
 MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the
@@ -203,6 +203,7 @@ _CONVICTION_LIABILITY = re.compile(
 _OFFENCE_PUNISHMENT = re.compile(
     r"(?P<trigger>whoever\s+(?:commits\s+(?P<name>[^\W\d_]+(?:-[^\W\d_]+)*)"
     r"|(?P<verb>[^\W\d_]+s)(?:\s+by\s+[^\W\d_]+)?))\s+"
+    r"(?:(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+)?"
     r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
     re.IGNORECASE | re.DOTALL,
 )
@@ -850,24 +851,33 @@ def _offence_or_disclosure(draft: _Draft, clause: str) -> str | None:
     return _guarded(draft, guard, effect, evidence)
 
 
-def _offence_punishment(draft: _Draft, text: str) -> str | None:
+def _offence_punishment(draft: _Draft, text: str) -> list[str]:
     match = _OFFENCE_PUNISHMENT.fullmatch(text)
     if match is None or not is_complete_penalty_effect(match["sanctions"]):
-        return None
-    trigger, name, verb, sanctions = match.groups()
+        return []
+    trigger, name, verb, finding, sanctions = match.groups()
     if verb and (
         verb.lower() in {"is", "was", "has", "does", "commits"} or not _plain(trigger)
     ):
-        return None
-    condition = draft.node("atom", trigger)
-    if name:
-        reference = draft.node("reference", name, value="outside_selection")
-        draft.link(condition, "mentions", reference, name)
-    effect = draft.node("effect", sanctions, value="require")
-    root = draft.node("conditional", text)
-    draft.link(root, "when", condition, trigger)
-    draft.link(root, "then", effect, sanctions)
-    return root
+        return []
+    effects: list[tuple[Literal["state", "require"], str]] = []
+    if finding:
+        effects.append(("state", finding))
+    effects.append(("require", sanctions))
+
+    roots = []
+    for mode, wording in effects:
+        guard = _leaf(draft, trigger)
+        if name:
+            reference = draft.node("reference", name, value="outside_selection")
+            draft.link(guard[0], "mentions", reference, name)
+        effect = draft.node("effect", wording, value=mode)
+        roots.append(
+            _guarded(
+                draft, guard, effect, (wording,), excerpts=() if finding else (text,)
+            )
+        )
+    return roots
 
 
 def _interrupted_punishment(
@@ -1643,15 +1653,15 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     if period := _period_rules(draft, text, subsections):
         roots = period
     elif not subsections:
-        punishment = _offence_punishment(draft, text) or _interrupted_punishment(
-            draft, selection, text
-        )
-        roots = (
-            [punishment]
-            if punishment
-            else _branched_punishment(draft, selection, text)
-            or _paragraphs(draft, selection, text, section)
-        )
+        roots = _offence_punishment(draft, text)
+        if not roots:
+            punishment = _interrupted_punishment(draft, selection, text)
+            roots = (
+                [punishment]
+                if punishment
+                else _branched_punishment(draft, selection, text)
+                or _paragraphs(draft, selection, text, section)
+            )
     elif subsections[0].start() == 0 and len(subsections) <= MAX_SCOPE_BLOCKS:
         if len(subsections) == 1 and not _READING_LEAD.match(
             text[subsections[0].end() :]
