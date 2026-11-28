@@ -75,8 +75,14 @@ def leaf(draft: Draft, wording: str | Evidence) -> Test:
     return draft.node("atom", wording), (wording,)
 
 
-def test_group(draft: Draft, kind: Literal["all", "any"], tests: list[Test]) -> Test:
-    phrases = tuple(phrase for _, evidence in tests for phrase in evidence)
+def test_group(
+    draft: Draft,
+    kind: Literal["all", "any"],
+    tests: list[Test],
+    *,
+    excerpts: tuple[str | Evidence, ...] = (),
+) -> Test:
+    phrases = excerpts or tuple(phrase for _, evidence in tests for phrase in evidence)
     root = draft.node(kind, phrases[0], excerpts=phrases)
     for test, evidence in tests:
         draft.link(root, "member", test, *evidence)
@@ -84,10 +90,17 @@ def test_group(draft: Draft, kind: Literal["all", "any"], tests: list[Test]) -> 
 
 
 def guarded(
-    draft: Draft, test: Test, effect: str, consequence: tuple[str | Evidence, ...]
+    draft: Draft,
+    test: Test,
+    effect: str,
+    consequence: tuple[str | Evidence, ...],
+    *,
+    excerpts: tuple[str | Evidence, ...] = (),
 ) -> str:
     condition, evidence = test
-    rule = draft.node("conditional", evidence[0], excerpts=(*evidence, *consequence))
+    rule = draft.node(
+        "conditional", evidence[0], excerpts=excerpts or (*evidence, *consequence)
+    )
     draft.link(rule, "when", condition, *evidence)
     draft.link(rule, "then", effect, *consequence)
     return rule

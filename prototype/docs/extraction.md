@@ -64,6 +64,8 @@ Rules v30 recognize a standalone punishment clause whose trigger names a single-
 
 Rules v31 recognize consecutive numbered definitions of the form “A quoted term is …”. When a sequence ends with explicitly numbered explanation rows, each row has its own source anchor and remains a statement of the archived wording.
 
+Rules v32 recognize a dishonesty classification with a shared lead and two lettered routes. The intent wording stays on its own route, with exact mentions of wrongful gain and loss where present. The second route requires both the stated standard and the named actor's knowledge. A change of actor leaves the rule unresolved.
+
 ## OpenAI adapter and offline tests
 
 The optional `openai` extra supplies the official SDK. `OpenAIExtractor` receives a caller-provided SDK client and model. The `extract` command exposes rules and replay. The adapter uses Responses Structured Outputs with the compact proposal schema and the packaged [versioned prompt](../src/yuho/extraction-prompt-v5.txt). Prompt v5 cites both the opening exception clause and the proviso heading on every exception link they govern and connects explicit local overrides to affected limits. The adapter passes selections as data, provides no tools, requests `store=false`, caps the source payload at 16 KiB and output at 4,096 tokens, and sets a 15-second SDK timeout. SDK retries default to zero and can be explicitly raised to one for transient errors. Refusals, incomplete responses, malformed outputs and grounding errors do not trigger a repair request.

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Literal
 
 from .diagnostics import CompilerError
@@ -93,11 +94,32 @@ class _Graph:
             "effect", evidence[0], value=mode, excerpts=evidence
         ), evidence
 
-    def rule(self, condition: Test, effect: Test) -> Test:
-        return guarded(self.draft, condition, *effect), (*condition[1], *effect[1])
+    def rule(
+        self,
+        condition: Test,
+        effect: Test,
+        *,
+        wording: _Passage | None = None,
+        cue: _Passage | None = None,
+    ) -> Test:
+        if cue is not None:
+            condition = condition[0], (self.evidence(cue), *condition[1])
+        evidence = (
+            (self.evidence(wording),)
+            if wording is not None
+            else (*condition[1], *effect[1])
+        )
+        return guarded(self.draft, condition, *effect, excerpts=evidence), evidence
 
-    def group(self, kind: Literal["all", "any"], *members: Test) -> Test:
-        return test_group(self.draft, kind, list(members))
+    def group(
+        self,
+        kind: Literal["all", "any"],
+        *members: Test,
+        wording: tuple[_Passage, ...] = (),
+    ) -> Test:
+        return test_group(
+            self.draft, kind, list(members), excerpts=tuple(map(self.evidence, wording))
+        )
 
     def negate(self, cue: _Passage, test: Test) -> Test:
         evidence = self.evidence(cue)
@@ -150,12 +172,16 @@ class _Graph:
         return node, (evidence,)
 
 
-def _subsections(selection: Selection) -> dict[str, _Passage]:
-    passage = _Passage(0, selection.source.text).slice(0)
+def _provision_body(text: str) -> _Passage:
+    passage = _Passage(0, text).slice(0)
     if passage.text.startswith("\ufeff"):
         passage = passage.slice(1)
     if heading := _HEADING.match(passage.text):
         passage = passage.slice(heading.end())
+    return passage
+
+
+def _subsections(passage: _Passage) -> dict[str, _Passage]:
     markers = list(_SUBSECTION.finditer(passage.text))
     if not markers or markers[0].start() != 0:
         return {}
@@ -251,6 +277,54 @@ def _numbered_copular_definitions(graph: _Graph, sections: _Sections) -> list[Te
         roots.append(graph.definition(definition, term, parts["meaning"]))
     roots.extend(graph.effect("state", explanation) for explanation in explanations)
     return roots
+
+
+def _dishonesty_routes(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, (intent, standards), _ = _list_parts(passage, ("a", "b"))
+    classification = lead.match(
+        r"(?P<effect>a\s+person\s+\((?P<actor>[A-Z])\)\s+is\s+said\s+to\s+do\s+"
+        r"an\s+act\s+dishonestly)\s+(?P<cue>if[^\S\r\n]*[—–:])"
+    )
+    first = intent.match(
+        r"(?P<test>(?P<actor>[A-Z])\s+does\s+that\s+act\s+with\s+"
+        r"the\s+intention\s+of\s+causing\s+[^.;]+);\s+or"
+    )
+    second = standards.match(
+        r"(?P<objective>that\s+act\s+done\s+by\s+(?P<actor>[A-Z])\s+"
+        r"is\s+dishonest\s+by\s+the\s+ordinary\s+standards\s+of\s+"
+        r"reasonable\s+and\s+honest\s+persons)\s+and\s+"
+        r"(?P<knowledge>(?P<knower>[A-Z])\s+knows\s+that\s+"
+        r"that\s+act\s+is\s+dishonest\s+by\s+such\s+standards)\."
+    )
+    actor = classification["actor"].text
+    if any(
+        part.text != actor
+        for part in (first["actor"], second["actor"], second["knower"])
+    ):
+        raise _Unmatched
+    intention = first["test"]
+    intent_test = graph.atom(intention)
+    for term in re.finditer(
+        r"\bwrongful\s+(?:gain|loss)\b", intention.text, re.IGNORECASE
+    ):
+        graph.mention(intent_test, intention.slice(*term.span()))
+    standards_test = graph.group(
+        "all",
+        graph.atom(second["objective"]),
+        graph.atom(second["knowledge"]),
+        wording=(standards,),
+    )
+    alternatives = graph.group(
+        "any", intent_test, standards_test, wording=(intent, standards)
+    )
+    return [
+        graph.rule(
+            alternatives,
+            graph.effect("state", classification["effect"]),
+            wording=passage,
+            cue=classification["cue"],
+        )
+    ]
 
 
 def _award_status(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -764,17 +838,24 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _advisory_referral,
     _group_shareholding,
 )
+_STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
+    _dishonesty_routes,
+)
 
 
 def propose_structured(selection: Selection) -> ExtractionProposal | None:
-    sections = _subsections(selection)
-    if not sections:
-        return None
+    passage = _provision_body(selection.source.text)
+    sections = _subsections(passage)
     graph = _Graph(selection)
-    for recognise in _RULES:
+    candidates = (
+        (partial(recognise, graph, sections) for recognise in _RULES)
+        if sections
+        else (partial(recognise, graph, passage) for recognise in _STANDALONE_RULES)
+    )
+    for recognise in candidates:
         graph.draft = Draft()
         try:
-            roots = recognise(graph, sections)
+            roots = recognise()
         except _Unmatched:
             continue
         proposal = graph.draft.proposal(selection, *(root[0] for root in roots))

@@ -57,6 +57,42 @@ def test_numbered_definitions_do_not_absorb_text_after_an_explanation():
     }
 
 
+@pytest.mark.parametrize("knowledge_actor", ["Q", "R"])
+def test_dishonesty_routes_require_the_same_actor_and_group_both_standards(
+    knowledge_actor,
+):
+    first = "Q does that act with the intention of causing wrongful loss to P"
+    standard = (
+        "that act done by Q is dishonest by the ordinary standards of "
+        "reasonable and honest persons"
+    )
+    knowledge = f"{knowledge_actor} knows that that act is dishonest by such standards"
+    source = _source(
+        "17. A person (Q) is said to do an act dishonestly if\u00a0—\n"
+        f"  (a) {first}; or\n  (b) {standard} and {knowledge}."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    if knowledge_actor != "Q":
+        assert artifact.status in {"ambiguous", "unsupported"}
+        return
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[root] for root in artifact.roots)
+    assert rule.kind == "conditional"
+    alternatives = nodes[rule.condition.to]
+    assert alternatives.kind == "any"
+    intent, both = (nodes[branch.to] for branch in alternatives.members)
+    assert intent.kind == "atom" and both.kind == "all"
+    assert [source.recover_text(link.anchors[0]) for link in both.members] == [
+        standard,
+        knowledge,
+    ]
+    (citation,) = intent.references
+    assert source.recover_text(citation.anchors[0]) == "wrongful loss"
+    assert source.recover_text(rule.condition.anchors[0]) == "if\u00a0—"
+    assert source.recover_text(both.anchors[0]) == f"{standard} and {knowledge}."
+
+
 def test_named_offence_punishment_preserves_trigger_and_sanction_ownership():
     trigger = "Whoever commits forgery"
     sanctions = (
