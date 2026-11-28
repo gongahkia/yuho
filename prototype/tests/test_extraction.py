@@ -152,8 +152,11 @@ def test_taking_by_movement_retains_explanations_and_long_illustration_source():
     assert extract(interleaved, extractor).artifact.status == "unsupported"
 
 
-def test_named_offence_punishment_preserves_trigger_and_sanction_ownership():
-    trigger = "Whoever commits forgery"
+@pytest.mark.parametrize(
+    "name", ["forgery", "criminal trespass", "breach of café\u00a0trust"]
+)
+def test_named_offence_punishment_preserves_trigger_and_sanction_ownership(name):
+    trigger = f"Whoever commits {name}"
     sanctions = (
         "shall be punished with imprisonment for a term which may extend to "
         "2\u00a0years, or with fine, or with both."
@@ -174,7 +177,7 @@ def test_named_offence_punishment_preserves_trigger_and_sanction_ownership():
     reference = by_id[mention.to]
     assert reference.kind == "reference"
     assert reference.resolution == "outside_selection"
-    assert source.recover_text(reference.anchors[0]) == "forgery"
+    assert source.recover_text(reference.anchors[0]) == name
     (penalty,) = enrich(artifact).penalties
     assert penalty.owner == rule.then.to
     assert penalty.choice == "one_or_both"
@@ -220,6 +223,12 @@ def test_offence_verb_punishment_anchors_trigger_and_sanction_separately(trigger
         "Whoever trespasses unless the clerk authorises entry",
         "Whoever trespasses shall be guilty of an offence or",
         "Whoever trespasses shall be guilty of an offence and, if a court directs,",
+        "Whoever commits forgery or trespass",
+        "Whoever commits forgery under section nine",
+        "Whoever commits forgery by night",
+        "Whoever commits forgery against another person",
+        "Whoever commits forgery while on duty",
+        "Whoever commits any offence",
     ],
 )
 def test_offence_verb_punishment_abstains_on_unhandled_trigger_scope(trigger):

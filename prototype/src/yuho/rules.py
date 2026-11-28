@@ -27,7 +27,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v37"
+RULES_VERSION = "yuho.rules-baseline/v38"
 MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the
@@ -200,8 +200,14 @@ _CONVICTION_LIABILITY = re.compile(
     r"(shall\s+be\s+liable)\s+(on\s+conviction)\s+(to\s+[^;\r\n]+)\.",
     re.IGNORECASE,
 )
+_OFFENCE_NAME_WORD = r"[^\W\d_]+(?:-[^\W\d_]+)*"
+_OFFENCE_NAME_QUALIFIER = re.compile(
+    r"\b(?:a|an|the|any|offences?|against|by|under|with|while|during|"
+    r"for|from|to|at|in|on|as|being)\b",
+    re.IGNORECASE,
+)
 _OFFENCE_PUNISHMENT = re.compile(
-    r"(?P<trigger>whoever\s+(?:commits\s+(?P<name>[^\W\d_]+(?:-[^\W\d_]+)*)"
+    rf"(?P<trigger>whoever\s+(?:commits\s+(?P<name>{_OFFENCE_NAME_WORD}(?:\s+{_OFFENCE_NAME_WORD}){{0,4}})"
     r"|(?P<verb>[^\W\d_]+s)(?:\s+by\s+[^\W\d_]+)?))\s+"
     r"(?:(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+)?"
     r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
@@ -858,6 +864,16 @@ def _offence_punishment(draft: _Draft, text: str) -> list[str]:
     trigger, name, verb, finding, sanctions = match.groups()
     if verb and (
         verb.lower() in {"is", "was", "has", "does", "commits"} or not _plain(trigger)
+    ):
+        return []
+    if (
+        name
+        and len(words := name.lower().split()) > 1
+        and (
+            not _plain(name, wrapped=True)
+            or _OFFENCE_NAME_QUALIFIER.search(name)
+            or "of" in (words[0], words[-1])
+        )
     ):
         return []
     effects: list[tuple[Literal["state", "require"], str]] = []
