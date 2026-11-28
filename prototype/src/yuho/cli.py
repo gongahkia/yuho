@@ -15,6 +15,7 @@ from .review_compiler import compile_review
 from .review_parser import parse_review
 from .rules import RulesExtractor
 from .source import MAX_SOURCE_BYTES, SourceMetadata, ingest_source
+from .sso import MAX_HTML_BYTES, parse_capture, publish_capture
 from .validate import MAX_ARTIFACT_BYTES, load_artifact
 from .workbench import serve
 
@@ -112,6 +113,13 @@ def main(argv: list[str] | None = None) -> int:
     analysis.add_argument(
         "--output", type=Path, required=True, help="new ZIP archive path"
     )
+    capture = commands.add_parser(
+        "import-sso", help="index whole-Act HTML saved from Singapore Statutes Online"
+    )
+    capture.add_argument("input", type=Path, help="locally saved whole-Act HTML")
+    capture.add_argument(
+        "--output", type=Path, required=True, help="new ZIP archive path"
+    )
     workbench = commands.add_parser("serve", help="open an offline browser workbench")
     workbench.add_argument("--mermaid-bundle", type=Path, required=True)
     workbench.add_argument("--port", type=int, default=8765)
@@ -132,6 +140,20 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "import-sso":
+            with args.input.open("rb") as stream:
+                statutory_capture = parse_capture(stream.read(MAX_HTML_BYTES + 1))
+            publish_capture(args.output, statutory_capture)
+            sys.stdout.write(
+                _json(
+                    {
+                        "output": str(args.output),
+                        "sections": len(statutory_capture.sections),
+                        "schedules": len(statutory_capture.schedules),
+                    }
+                )
+            )
+            return 0
         if args.command == "experiment":
             return experiment.command(args)
         if args.command == "extract":

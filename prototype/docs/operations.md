@@ -25,6 +25,27 @@ Paste a provision with its indentation and punctuation. **Analyze text** uses th
 
 The workbench accepts requests on IPv4 loopback and serves Mermaid locally. The compiler receives the pasted bytes available to the browser and keeps the analysis in memory. The result shows ambiguous or unsupported regions, unresolved references, and grounded parts of partial interpretations. Where a relationship has no explicit source span, the evidence panel says so.
 
+## Import a saved Penal Code capture
+
+Save the whole Act in Singapore Statutes Online and keep the HTML with its capture record. Run the importer over that local file.
+
+~~~sh
+uv run --project prototype --offline --locked --python 3.12 yuho import-sso \
+  prototype/out/intake/penal-code.html --output prototype/out/intake/penal-code.zip
+~~~
+
+The ZIP indexes every numbered section, the schedule, and the front matter in the saved capture. Its manifest records the archived HTML digest, the displayed version, the generation date, and each selection's path and digest. Selections preserve the wording and punctuation in document order. The import converts HTML spacing and indentation to text and omits editorial amendment notes. Table rows and cells retain half-open UTF-8 byte ranges into each text file, including explanations, illustration headings, examples and other table rows.
+
+Paste a selection from the ZIP into the workbench or pipe it into the CLI. Preserve the original ZIP and the HTML when comparing different analyses of the capture.
+
+~~~sh
+unzip -p prototype/out/intake/penal-code.zip selections/s378.txt |
+  uv run --project prototype --offline --locked --python 3.12 yuho analyze - \
+    --provision 378 --output prototype/out/intake/s378-analysis.zip
+~~~
+
+Import measures source coverage. Use independently reviewed references to evaluate the interpretation of those selections. Confirm the conditions for use and retention of a capture before sharing it. [Singapore Statutes Online terms](https://sso.agc.gov.sg/Terms-of-Use)
+
 ## Save and verify a private analysis
 
 Use an exact UTF-8 excerpt and a new output path in a private local directory. Pass `-` to read the same bytes from stdin. Keep the capture provenance and retention decision with the input. For a scored comparison against a frozen reference, use the [experiment workflow](experiment.md), which pins the origin and reference separately.
@@ -44,7 +65,7 @@ To verify a bundle, compare each member's byte length and SHA-256 to the manifes
 ## Release and transition
 
 1. Package the Python distribution from `prototype/`. Install the wheel into a clean environment and smoke-test `analyze` and `serve` from that install. Run the prototype regression suite with all approved private manifests, the lock check, Ruff, and Mypy. Retain the package digest, exact tool versions and regression report with the release candidate.
-2. For release coverage, freeze independently reviewed selections from additional Acts before predictions. Track strict semantic and evidence matches, abstentions and operational errors separately. Include pasted and highlighted text with realistic copied layouts. Adjudicate scope findings before making claims about fidelity. Keep capture permissions, reference records, and any private artifacts in the approved local storage.
+2. For release coverage, freeze independently reviewed Penal Code selections across drafting families before predictions. Track strict semantic and evidence matches, abstentions and operational errors separately. Include pasted and highlighted text with realistic copied layouts. Adjudicate scope findings before making claims about fidelity. Keep capture permissions, reference records, and any private artifacts in the approved local storage.
 3. Introduce the Python workflow alongside the Haskell release. Document `uv run --project prototype` as the entry point for raw-text analysis so it is clear which `yuho` executable is in use. Keep the [Haskell CLI](../../docs/cli-reference.md) and its `.yh` inputs, native diagrams and scenario workflows available during this period. Its `make verify` checks the original compiler, protocols, conformance, corpus and release distribution.
 4. Before switching defaults, enumerate existing commands and consumers that need to keep working. Verify replacement behavior for each workflow selected for migration and provide tested examples and stable links. The [Lean theorems and conformance checks](../../docs/mechanisation.md) and the [reduced Haskell SDK](../../release/reduced-sdk/) retain their own contracts and verification. Any migration of those consumers needs its own compatibility work and approval.
 5. Record the accepted release candidate, the previous working version and the paths to both in the cutover record. Archive the existing release manifest, documentation links and verification evidence before changing entry points. If the candidate fails the acceptance checks after a switch, restore the prior entry point and continue to reproduce bundles with the version listed in their manifests.
