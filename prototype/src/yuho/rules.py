@@ -16,8 +16,19 @@ from .extract import (
     interrupted_verb_segments,
 )
 
-from .illustrations import terminal_illustration_prefix
-from .layout import MAX_RULE_CHARACTERS, inline_paragraphs, inline_subsections
+from .illustrations import (
+    find_illustrations,
+    interleaved_illustration_spans,
+    prefix_before_illustrations,
+)
+from .layout import (
+    MAX_RULE_CHARACTERS,
+    MAX_SCOPE_BLOCKS,
+    complete_subsections,
+    inline_paragraphs,
+    inline_subsections,
+)
+from .layout import NUMBERED_SUBSECTION as _SUBSECTION
 from .layout import SECTION_HEADING as _SECTION
 from .rule_draft import Draft as _Draft
 from .rule_draft import Test
@@ -25,10 +36,10 @@ from .rule_draft import except_when as _except_when
 from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
+from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v38"
-MAX_SCOPE_BLOCKS = 26
+RULES_VERSION = "yuho.rules-baseline/v39"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -57,7 +68,6 @@ _AMBIGUOUS = re.compile(
 _QUALIFYING_PHRASE = re.compile(
     r"\b(in\s+case|in\s+the\s+event|on\s+condition|as\s+long\s+as)\b", re.I
 )
-_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _OTHER_INLINE_MARKER = re.compile(r"(?<!\S)\((?:\d+[A-Z]?|[ivx]{2,})\)[^\S\r\n]+")
 _AND_TAIL = re.compile(r";[^\S\r\n]+and$", re.IGNORECASE)
@@ -1644,7 +1654,9 @@ def _link_defined_terms(
             draft.link(reference, "refers_to", ident, mention)
 
 
-def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | None:
+def _scoped_proposal(
+    selection: Selection, text: str, *, subsection_limit: bool = False
+) -> ExtractionProposal | None:
     selection = Selection(
         selection.source,
         (
@@ -1666,7 +1678,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         subsections = marked_subsections
     draft = _Draft()
     sections: dict[str, str] = {}
-    if period := _period_rules(draft, text, subsections):
+    if not subsection_limit and (period := _period_rules(draft, text, subsections)):
         roots = period
     elif not subsections:
         roots = _offence_punishment(draft, text)
@@ -1694,7 +1706,7 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
         for item, end in zip(subsections, bounds, strict=True):
             clause = text[item.end() : end].strip()
-            if not clause:
+            if not clause or len(clause.removesuffix(".")) > MAX_RULE_CHARACTERS:
                 return None
             payment = (
                 _compounding_payment(draft, clause, previous_cap)
@@ -1853,12 +1865,100 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     return proposal
 
 
+def _segmented_proposal(
+    selection: Selection, operative: str, illustrations: tuple[Anchor, ...] = ()
+) -> ExtractionProposal | None:
+    """Reuse whole-scope lowering over verified layout and retain exact evidence."""
+    if len(illustrations) > MAX_SCOPE_BLOCKS:
+        return None
+    regions = []
+    if illustrations:
+        raw = selection.source.original_bytes()
+        pieces = []
+        start = 0
+        for span in illustrations:
+            region = raw[start : span.start].decode()
+            regions.append(region)
+            pieces.append(region)
+            # Preserve character positions for evidence in the structured rules.
+            pieces.append(re.sub(r"[^\r\n]", " ", raw[span.start : span.end].decode()))
+            start = span.end
+        regions.append(raw[start:].decode())
+        pieces.append(regions[-1])
+        operative = "".join(pieces)
+
+    wording = operative.removeprefix("\ufeff").strip()
+    heading = _SECTION.match(wording)
+    body = wording[heading.end() :] if heading else wording
+    subsections = complete_subsections(body)
+    rule_text = "".join(regions) if illustrations else operative
+    within_limit = len(rule_text.strip().removesuffix(".")) <= MAX_RULE_CHARACTERS
+    if not illustrations and not subsections:
+        return None
+
+    proposal = None
+    if subsections or (within_limit and not _SUBSECTION.match(body)):
+        proposal = _scoped_proposal(
+            selection, wording, subsection_limit=not within_limit
+        )
+        if proposal is None and within_limit:
+            proposal = propose_structured(selection, text=operative)
+    if proposal is not None:
+        try:
+            ground_proposal(selection, proposal, excluded=illustrations)
+        except CompilerError as error:
+            if any(
+                diagnostic.code != "ILLUSTRATION_EVIDENCE"
+                for diagnostic in error.diagnostics
+            ):
+                raise
+        else:
+            return proposal
+
+    if not regions:
+        boundaries = [*(mark.start() for mark in subsections), len(body)]
+        regions = [body[start:end] for start, end in pairwise(boundaries)]
+    draft = _Draft()
+    roots = [
+        draft.node(
+            "issue",
+            wording,
+            value="unsupported",
+            reason="The rules could not resolve this passage in the full selection.",
+        )
+        for region in regions
+        if (wording := region.strip())
+    ]
+    proposal = draft.proposal(selection, *roots)
+    return proposal if _unique_evidence(proposal, selection) else None
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         source = selection.source
         original = source.text
-        prefix = terminal_illustration_prefix(source)
-        operative = prefix.decode() if prefix is not None else original
+        groups = find_illustrations(source)
+        prefix = prefix_before_illustrations(source, groups) if groups else None
+        if (
+            groups
+            and prefix is None
+            and (spans := interleaved_illustration_spans(source, groups))
+        ):
+            if segmented := _segmented_proposal(selection, original, spans):
+                return segmented
+            draft = _Draft()
+            issue = draft.node(
+                "issue",
+                original,
+                value="unsupported",
+                reason="The rule passages could not be grounded separately from the illustrations.",
+            )
+            return draft.proposal(selection, issue)
+        operative = (
+            prefix.decode()
+            if prefix is not None and prefix.decode().strip()
+            else original
+        )
         wording = operative.removeprefix("\ufeff").strip()
         text = wording.removesuffix(".")
         draft = _Draft()
@@ -1878,6 +1978,12 @@ class RulesExtractor:
             structured := propose_structured(selection, text=operative)
         ):
             return structured
+        elif (
+            not within_limit
+            and (not groups or prefix is not None)
+            and (segmented := _segmented_proposal(selection, operative))
+        ):
+            return segmented
         elif within_limit and (
             _AMBIGUOUS.search(text)
             or len({part.lower() for part in _CONNECTOR.split(text)[1::2]}) > 1

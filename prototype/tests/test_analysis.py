@@ -4,8 +4,10 @@ from zipfile import ZipFile
 
 import pytest
 
+from yuho.analysis import analyze
 from yuho.ast import Reference
 from yuho.cli import main
+from yuho.layout import MAX_RULE_CHARACTERS
 from yuho.validate import load_artifact
 
 
@@ -88,3 +90,59 @@ def test_analyze_can_use_a_provision_label_without_changing_source(tmp_path):
                 node for node in artifact.nodes if isinstance(node, Reference)
             )
             assert reference.resolution == resolution
+
+
+def test_long_physical_subsections_keep_local_references_and_exact_source():
+    parts = ["(1) The clerk must file the café record."]
+    parts.append("(2) The registrar shall issue a receipt under subsection (1).")
+    parts.extend(
+        f"({index}) The clerk must retain ledger {index} "
+        + "for the historical record " * 12
+        + "permanently."
+        for index in range(3, 13)
+    )
+    source = ("27.—" + "\r\n".join(parts)).encode()
+    assert len(source.decode()) > MAX_RULE_CHARACTERS
+    result = analyze(source)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    assert len(artifact.roots) == len(parts)
+    (retained,) = artifact.sources
+    assert retained.original_bytes() == source
+    (reference,) = (node for node in artifact.nodes if node.kind == "reference")
+    assert reference.resolution == "local" and reference.target.to == artifact.roots[0]
+    assert retained.recover_text(reference.anchors[0]) == "subsection (1)"
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
+def test_long_subsection_beyond_budget_yields_bounded_issues():
+    first = "(1) The clerk must file the café record."
+    long = (
+        "(2) The registrar must retain "
+        + "the ledger " * MAX_RULE_CHARACTERS
+        + "permanently."
+    )
+    data = f"27.—{first}\n{long}".encode()
+    artifact = analyze(data).validated.artifact
+    assert artifact.status == "unsupported"
+    (source,) = artifact.sources
+    assert source.original_bytes() == data
+    assert [source.recover_text(node.anchors[0]) for node in artifact.nodes] == [
+        first,
+        long,
+    ]
+
+
+@pytest.mark.parametrize("second_label", ["(1)", "(3)", "  (2)", "28.\n(2)"])
+def test_long_selection_with_unclear_numbering_is_not_repartitioned(second_label):
+    text = (
+        "27.—(1) The clerk must file the record.\n"
+        f"{second_label} The registrar must retain "
+        + "the ledger " * MAX_RULE_CHARACTERS
+        + "permanently."
+    )
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "unsupported"
+    (source,) = artifact.sources
+    (issue,) = artifact.nodes
+    assert source.recover_text(issue.anchors[0]) == text

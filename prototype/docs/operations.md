@@ -27,7 +27,9 @@ The workbench accepts requests on IPv4 loopback and serves Mermaid locally. The 
 
 Use **Open AST JSON** to inspect a saved analysis or authored reference. The workbench validates it and renders the diagram from the saved AST. Each source opens read-only, and clicking an anchored node or edge switches to the cited provision. **Back to paste** returns to your earlier text.
 
-Explicitly labelled illustrations appear in a separate Mermaid mind map. Select a branch to read its exact source wording. When the illustrations form a clearly marked suffix, Yuho analyzes the preceding rule text and keeps the full selection in the source map. For interleaved text it displays the mind map and asks you to select the rule passage for extraction.
+Explicitly labelled illustrations appear in a separate Mermaid mind map. Select a branch to read its exact source wording. Yuho analyzes the rule text before a clearly marked illustration suffix. When illustrations occur between rule passages, an explicit subsection, exception, explanation or proviso can mark where the rule text resumes. If the boundaries remain unclear, the workbench asks you to select the rule passage. Both diagrams link to the original selection.
+
+For long selections with consecutive, explicitly numbered subsections, the compiler applies its rule length limit to each complete subsection. It uses the full selection to resolve references between subsections. When it cannot interpret the combined rule, it can mark the individual unresolved passages so they remain visible in the diagram.
 
 ## Import a saved Penal Code capture
 

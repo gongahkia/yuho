@@ -23,7 +23,11 @@ from .ast import (
     SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
-from .illustrations import terminal_illustration_prefix
+from .illustrations import (
+    find_illustrations,
+    interleaved_illustration_spans,
+    prefix_before_illustrations,
+)
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .validate import (
@@ -39,7 +43,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v22"
+GROUNDING_VERSION = "yuho.source-grounding/v23"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -350,7 +354,10 @@ _VALUE_FIELDS = {
 
 
 def ground_proposal(
-    selection: Selection, proposal: ExtractionProposal
+    selection: Selection,
+    proposal: ExtractionProposal,
+    *,
+    excluded: tuple[Anchor, ...] = (),
 ) -> ValidatedArtifact:
     source = selection.source
     if proposal.source_sha256 != source.sha256:
@@ -373,10 +380,10 @@ def ground_proposal(
     segments = {segment.id: segment for segment in selection.segments}
     original = source.original_bytes()
     anchor_count = 0
-    last_evidence_byte = 0
+    material: list[Anchor] = []
 
     def resolve(items: tuple[Evidence, ...], node_id: str) -> tuple[Anchor, ...]:
-        nonlocal anchor_count, last_evidence_byte
+        nonlocal anchor_count
         anchor_count += len(items)
         if anchor_count > MAX_ANCHORS:
             raise CompilerError(
@@ -428,7 +435,7 @@ def ground_proposal(
                     source.id,
                 )
             anchors.append(anchor)
-            last_evidence_byte = max(last_evidence_byte, anchor.end)
+            material.append(anchor)
         return tuple(anchors)
 
     kinds: dict[str, Kind] = {}
@@ -532,7 +539,13 @@ def ground_proposal(
             )
         ) from None
     result = validate_artifact(artifact)
-    _check_qualifiers(result, relation_evidence, last_evidence_byte)
+    if _overlaps(material, excluded):
+        raise _failure(
+            "ILLUSTRATION_EVIDENCE",
+            "The rule proposal cites an illustration.",
+            source_id=source.id,
+        )
+    _check_qualifiers(result, relation_evidence, material)
     return result
 
 
@@ -785,17 +798,34 @@ def _listed_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
     return cues
 
 
+def _overlaps(anchors: list[Anchor], spans: tuple[Anchor, ...]) -> bool:
+    return any(
+        a.source_id == span.source_id and a.start < span.end and span.start < a.end
+        for a in anchors
+        for span in spans
+    )
+
+
 def _check_qualifiers(
     result: ValidatedArtifact,
     evidence: dict[str, list[Anchor]],
-    last_evidence_byte: int,
+    material: list[Anchor],
 ) -> None:
     source = result.artifact.sources[0]
+    groups = find_illustrations(source)
+    examples: tuple[Anchor, ...] = ()
     if (
-        prefix := terminal_illustration_prefix(source)
-    ) is not None and last_evidence_byte <= len(prefix):
+        groups
+        and (prefix := prefix_before_illustrations(source, groups)) is not None
+        and prefix.decode().strip()
+        and all(anchor.end <= len(prefix) for anchor in material)
+    ):
         # Only a verified illustration suffix outside all evidence is out of rule scope.
         source = ingest_source(source.id, prefix, source.metadata)
+    elif groups and not _overlaps(
+        material, spans := interleaved_illustration_spans(source, groups)
+    ):
+        examples = spans
     embedded_cues = {
         match.start("cue"): (match, kind)
         for patterns, kind in (
@@ -929,6 +959,8 @@ def _check_qualifiers(
         )
         end = start + len(cue[0].encode("utf-8"))
         previous_char, previous_byte = cue.end(), end
+        if any(span.start <= start and end <= span.end for span in examples):
+            continue
         covering = [
             anchor for anchor in withheld if anchor.start <= start and end <= anchor.end
         ]

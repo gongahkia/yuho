@@ -14,6 +14,7 @@ from .illustrations import (
     IllustrationGroup,
     IllustrationView,
     find_illustrations,
+    interleaved_illustration_spans,
     prefix_before_illustrations,
     render_illustrations,
 )
@@ -37,9 +38,13 @@ def analyze(data: bytes, *, metadata: SourceMetadata | None = None) -> Analysis:
     if not groups:
         validated = extract(source, RulesExtractor())
     elif (prefix := prefix_before_illustrations(source, groups)) is None:
-        validated = _illustration_issue(
-            source,
-            "The rule text and illustrations could not be separated. Select the rule text to analyze it.",
+        validated = (
+            extract(source, RulesExtractor())
+            if interleaved_illustration_spans(source, groups)
+            else _illustration_issue(
+                source,
+                "The rule text and illustrations could not be separated. Select the rule text to analyze it.",
+            )
         )
     elif not prefix.decode().strip():
         validated = _illustration_issue(

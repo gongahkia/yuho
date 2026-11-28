@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from .layout import ILLUSTRATION_HEADING, illustration_boundary
+from .layout import ILLUSTRATION_HEADING, SECTION_HEADING, illustration_boundary
 from .mermaid import escape_label
 from .source import Anchor, Source
 
@@ -120,6 +120,48 @@ def terminal_illustration_prefix(source: Source) -> bytes | None:
     groups = find_illustrations(source)
     prefix = prefix_before_illustrations(source, groups) if groups else None
     return prefix if prefix is not None and prefix.decode().strip() else None
+
+
+def interleaved_illustration_spans(
+    source: Source, groups: tuple[IllustrationGroup, ...]
+) -> tuple[Anchor, ...]:
+    """Separate illustrations only at explicit within-provision boundaries."""
+    if not groups:
+        return ()
+    raw = source.original_bytes()
+    if sum(
+        bool(ILLUSTRATION_HEADING.fullmatch(line.text)) for line in _lines(source)
+    ) != len(groups):
+        return ()
+    spans = tuple(
+        Anchor(
+            source_id=source.id,
+            start=group.heading.start,
+            end=group.examples[-1].anchor.end,
+        )
+        for group in groups
+    )
+    before = raw[: spans[0].start].decode().rstrip()
+    if not before.endswith("."):
+        return ()
+    interleaved = False
+    next_starts = (*[span.start for span in spans[1:]], len(raw))
+    for group, span, next_start in zip(groups, spans, next_starts, strict=True):
+        if any(
+            not raw[item.anchor.start : item.anchor.end].endswith(b".")
+            for item in group.examples
+            if item.kind == "example"
+        ):
+            return ()
+        continuation = raw[span.end : next_start].decode().strip()
+        if continuation:
+            line = continuation.splitlines()[0]
+            if not illustration_boundary(line) or SECTION_HEADING.match(line):
+                return ()
+            interleaved = True
+            if next_start < len(raw) and not continuation.endswith("."):
+                return ()
+    return spans if interleaved else ()
 
 
 def render_illustrations(

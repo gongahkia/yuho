@@ -4,6 +4,7 @@ import re
 from collections.abc import Iterator
 
 SECTION_HEADING = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
+NUMBERED_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 ILLUSTRATION_HEADING = re.compile(r"Illustrations?\s*(?:\.[—–]?|[:—–])?", re.IGNORECASE)
 _ILLUSTRATION_BOUNDARY = re.compile(
     r"^(?:\(\d+[A-Z]?\)|Provided that\b"
@@ -11,6 +12,7 @@ _ILLUSTRATION_BOUNDARY = re.compile(
     re.IGNORECASE,
 )
 MAX_RULE_CHARACTERS = 2048
+MAX_SCOPE_BLOCKS = 26
 _INLINE_SUBSECTION = re.compile(r"(?:\A|(?<=\.)[^\S\r\n]+)\((\d+)\)[^\S\r\n]+")
 # The empty group has the same position as the physical marker's indentation.
 _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
@@ -20,6 +22,31 @@ _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
 
 def illustration_boundary(text: str) -> bool:
     return bool(SECTION_HEADING.match(text) or _ILLUSTRATION_BOUNDARY.match(text))
+
+
+def complete_subsections(text: str) -> list[re.Match[str]]:
+    """Identify consecutive, complete physical subsections for bounded parsing."""
+    marks = list(NUMBERED_SUBSECTION.finditer(text))
+    if not 2 <= len(marks) <= MAX_SCOPE_BLOCKS or marks[0].start() != 0:
+        return []
+    if any(SECTION_HEADING.match(line.lstrip()) for line in text.splitlines()):
+        return []
+    labels = [mark[1] for mark in marks]
+    if any(
+        not label.isascii() or not label.isdecimal() or len(label) > 4
+        for label in labels
+    ):
+        return []
+    first = int(labels[0])
+    if not first or labels != [str(first + index) for index in range(len(labels))]:
+        return []
+    ends = [*(mark.start() for mark in marks[1:]), len(text)]
+    if any(
+        not text[mark.end() : end].rstrip().endswith(".")
+        for mark, end in zip(marks, ends, strict=True)
+    ):
+        return []
+    return marks
 
 
 def inline_subsections(text: str) -> list[re.Match[str]]:

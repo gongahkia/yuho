@@ -8,11 +8,16 @@ import pytest
 
 from yuho.analysis import analyze, render_analysis
 from yuho.cli import main
+from yuho.diagnostics import CompilerError
+from yuho.extract import Evidence, ground_proposal, prepare_selection
+from yuho.rules import RulesExtractor
 from yuho.source import Anchor
 from yuho.validate import load_artifact
 
 
 RULE = "The clerk must issue the café permit."
+FIRST_SUBSECTION = f"71.—(1) {RULE}\r\n"
+SECOND_SUBSECTION = "(2) The registrar shall issue a receipt under subsection (1)."
 ILLUSTRATION = (
     "Illustrations\r\n"
     "  (a) A clerk issues a café permit.\r\n"
@@ -76,15 +81,94 @@ def test_interleaved_and_illustration_only_inputs_keep_the_map():
     assert analyze(b"The registrar must publish an illustration.").illustrations is None
 
 
-def test_cli_produces_both_diagrams_and_source_maps(tmp_path):
+@pytest.mark.parametrize("long", [False, True])
+def test_interleaved_subsections_preserve_rule_links_and_illustration_qualifiers(long):
+    first = FIRST_SUBSECTION
+    example = "If the café is closed, the clerk waits unless the manager opens it."
+    illustrations = "Illustration\r\n  " + example + "\r\n"
+    second = SECOND_SUBSECTION
+    if long:
+        second += "".join(
+            f"\r\n({number}) The clerk must retain ledger {number} "
+            + "for the historical record " * 12
+            + "permanently."
+            for number in range(3, 13)
+        )
+    raw = (first + illustrations + second).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    assert result.illustrations is not None
+    assert result.diagram == analyze((first + second).encode()).diagram
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert all(
+        anchor["end"] <= len(first.encode())
+        or anchor["start"] >= len((first + illustrations).encode())
+        for item in (*result.source_map["nodes"], *result.source_map["edges"])
+        for anchor in item["anchors"]
+    )
+    assert any(
+        source.recover_text(Anchor.model_validate(anchor)) == example
+        for node in result.illustrations.source_map["nodes"]
+        for anchor in node["anchors"]
+    )
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    assert ground_proposal(selection, proposal).artifact == artifact
+    node = proposal.nodes[0]
+    forged = node.model_copy(
+        update={"evidence": (*node.evidence, Evidence(segment="s0", excerpt=example))}
+    )
+    cites_illustration = proposal.model_copy(
+        update={"nodes": (forged, *proposal.nodes[1:])}
+    )
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        ground_proposal(selection, cites_illustration)
+
+
+def test_operating_exception_after_illustration_remains_in_extraction_scope():
+    source = (
+        RULE
+        + "\nIllustration\n  A clerk issued a permit.\n"
+        + "Exception.—The duty does not apply if the permit has expired."
+    )
+    result = analyze(source.encode())
+    artifact = result.validated.artifact
+    assert artifact.status == "unsupported"
+    (original,) = artifact.sources
+    assert [original.recover_text(node.anchors[0]) for node in artifact.nodes] == [
+        RULE,
+        "Exception.—The duty does not apply if the permit has expired.",
+    ]
+    assert result.illustrations is not None
+
+
+def test_plausible_but_incomplete_illustration_boundary_abstains_on_whole_selection():
+    text = (
+        "71.—(1) The clerk must issue the café permit.\n"
+        "Illustration\n  An incomplete example\n"
+        "(2) The registrar must file a receipt."
+    )
+    result = analyze(text.encode())
+    assert result.validated.artifact.status == "unsupported"
+    assert "could not be separated" in result.diagram
+
+
+@pytest.mark.parametrize(
+    "text",
+    [RULE + "\n" + ILLUSTRATION, FIRST_SUBSECTION + ILLUSTRATION + SECOND_SUBSECTION],
+)
+def test_cli_produces_both_diagrams_and_source_maps(tmp_path, text):
     source = tmp_path / "selection.txt"
-    source.write_bytes((RULE + "\n" + ILLUSTRATION).encode())
+    source.write_bytes(text.encode())
     archive = tmp_path / "analysis.zip"
     assert main(["analyze", str(source), "--output", str(archive)]) == 0
     artifact_path = tmp_path / "ast.json"
     output = tmp_path / "rules.mmd"
     with ZipFile(archive) as bundle:
         manifest = json.loads(bundle.read("manifest.json"))
+        assert manifest["status"] == "interpreted"
         assert {"illustrations.mmd", "illustrations.map.json"} <= manifest[
             "files"
         ].keys()
@@ -104,26 +188,32 @@ def test_cli_produces_both_diagrams_and_source_maps(tmp_path):
         )
 
 
-def test_mermaid_parser_accepts_the_illustration_tree(tmp_path):
+@pytest.mark.parametrize(
+    "text",
+    [RULE + "\n" + ILLUSTRATION, FIRST_SUBSECTION + ILLUSTRATION + SECOND_SUBSECTION],
+)
+def test_mermaid_parser_accepts_the_rule_and_illustration_diagrams(tmp_path, text):
     prefix = os.environ.get("YUHO_MERMAID_TEST_PREFIX")
     if not prefix:
         pytest.skip("set YUHO_MERMAID_TEST_PREFIX to run Mermaid parser integration")
-    illustration = analyze((RULE + "\n" + ILLUSTRATION).encode()).illustrations
+    result = analyze(text.encode())
+    illustration = result.illustrations
     assert illustration is not None
-    diagram = tmp_path / "illustrations.mmd"
-    mapping = tmp_path / "illustrations.map.json"
-    diagram.write_text(illustration.diagram)
-    mapping.write_text(json.dumps(illustration.source_map))
-    check = subprocess.run(
-        [
-            "node",
-            Path(__file__).with_name("check_mermaid.mjs"),
-            prefix,
-            diagram,
-            mapping,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert check.returncode == 0, check.stderr
+    for view in (result, illustration):
+        diagram = tmp_path / "diagram.mmd"
+        mapping = tmp_path / "diagram.map.json"
+        diagram.write_text(view.diagram)
+        mapping.write_text(json.dumps(view.source_map))
+        check = subprocess.run(
+            [
+                "node",
+                Path(__file__).with_name("check_mermaid.mjs"),
+                prefix,
+                diagram,
+                mapping,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert check.returncode == 0, check.stderr
