@@ -327,6 +327,24 @@ def _dishonesty_routes(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _taking_by_movement(graph: _Graph, passage: _Passage) -> list[Test]:
+    clause, explanations = _numbered_explanations(passage)
+    taking = clause.match(
+        r"whoever,\s*(?P<intent>intending\s+to\s+take\s+(?P<fault>dishonestly)"
+        r"\s+any\s+movable\s+property\s+out\s+of\s+the\s+possession\s+of\s+"
+        r"[^,.;]+?\s+without\s+[^,.;]+?\s+consent),\s*"
+        r"(?P<movement>moves\s+that\s+property\s+in\s+order\s+to\s+such\s+taking),\s*"
+        r"(?P<effect>is\s+said\s+to\s+commit\s+[^\W\d_]+(?:-[^\W\d_]+)*\.)"
+    )
+    intention = graph.atom(taking["intent"])
+    graph.mention(intention, taking["fault"])
+    condition = graph.group("all", intention, graph.atom(taking["movement"]))
+    return [
+        graph.rule(condition, graph.effect("state", taking["effect"]), wording=clause),
+        *(graph.effect("state", explanation) for explanation in explanations),
+    ]
+
+
 def _award_status(graph: _Graph, sections: _Sections) -> list[Test]:
     status, variation, made, saving = _require_sections(sections, "1", "2", "3", "4")
     award = status.match(
@@ -840,11 +858,14 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
 )
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dishonesty_routes,
+    _taking_by_movement,
 )
 
 
-def propose_structured(selection: Selection) -> ExtractionProposal | None:
-    passage = _provision_body(selection.source.text)
+def propose_structured(
+    selection: Selection, *, text: str | None = None
+) -> ExtractionProposal | None:
+    passage = _provision_body(selection.source.text if text is None else text)
     sections = _subsections(passage)
     graph = _Graph(selection)
     candidates = (

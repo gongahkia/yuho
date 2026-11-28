@@ -23,8 +23,9 @@ from .ast import (
     SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .illustrations import terminal_illustration_prefix
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans
-from .source import Anchor, Record, Source, recover_span
+from .source import Anchor, Record, Source, ingest_source, recover_span
 from .validate import (
     MAX_ANCHORS,
     MAX_LINKS,
@@ -38,7 +39,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v20"
+GROUNDING_VERSION = "yuho.source-grounding/v21"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -369,9 +370,10 @@ def ground_proposal(
     segments = {segment.id: segment for segment in selection.segments}
     original = source.original_bytes()
     anchor_count = 0
+    last_evidence_byte = 0
 
     def resolve(items: tuple[Evidence, ...], node_id: str) -> tuple[Anchor, ...]:
-        nonlocal anchor_count
+        nonlocal anchor_count, last_evidence_byte
         anchor_count += len(items)
         if anchor_count > MAX_ANCHORS:
             raise CompilerError(
@@ -423,6 +425,7 @@ def ground_proposal(
                     source.id,
                 )
             anchors.append(anchor)
+            last_evidence_byte = max(last_evidence_byte, anchor.end)
         return tuple(anchors)
 
     kinds: dict[str, Kind] = {}
@@ -526,7 +529,7 @@ def ground_proposal(
             )
         ) from None
     result = validate_artifact(artifact)
-    _check_qualifiers(result, relation_evidence)
+    _check_qualifiers(result, relation_evidence, last_evidence_byte)
     return result
 
 
@@ -780,9 +783,16 @@ def _listed_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
 
 
 def _check_qualifiers(
-    result: ValidatedArtifact, evidence: dict[str, list[Anchor]]
+    result: ValidatedArtifact,
+    evidence: dict[str, list[Anchor]],
+    last_evidence_byte: int,
 ) -> None:
     source = result.artifact.sources[0]
+    if (
+        prefix := terminal_illustration_prefix(source)
+    ) is not None and last_evidence_byte <= len(prefix):
+        # Only a verified illustration suffix outside all evidence is out of rule scope.
+        source = ingest_source(source.id, prefix, source.metadata)
     embedded_cues = {
         match.start("cue"): (match, kind)
         for patterns, kind in (

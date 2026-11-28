@@ -127,6 +127,10 @@ def test_checked_in_manifest_runs_rules_and_replay(
                 "ita_s37b_3_5",
             },
         ),
+        (
+            "YUHO_RULES_PENAL_CODE_VALIDATION_MANIFEST",
+            {"pc_s23", "pc_s24", "pc_s378", "pc_s379"},
+        ),
     ],
 )
 def test_rules_match_frozen_statutory_regression_cases(tmp_path, variable, expected):

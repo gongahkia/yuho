@@ -116,6 +116,12 @@ def prefix_before_illustrations(
     return data[: groups[0].heading.start]
 
 
+def terminal_illustration_prefix(source: Source) -> bytes | None:
+    groups = find_illustrations(source)
+    prefix = prefix_before_illustrations(source, groups) if groups else None
+    return prefix if prefix is not None and prefix.decode().strip() else None
+
+
 def render_illustrations(
     sources: tuple[Source, ...], groups: tuple[IllustrationGroup, ...]
 ) -> IllustrationView | None:

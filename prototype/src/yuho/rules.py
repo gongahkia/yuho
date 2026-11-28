@@ -16,6 +16,7 @@ from .extract import (
     interrupted_verb_segments,
 )
 
+from .illustrations import terminal_illustration_prefix
 from .layout import MAX_RULE_CHARACTERS, inline_paragraphs, inline_subsections
 from .layout import SECTION_HEADING as _SECTION
 from .rule_draft import Draft as _Draft
@@ -26,7 +27,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v32"
+RULES_VERSION = "yuho.rules-baseline/v33"
 MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the
@@ -1727,8 +1728,11 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
 
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
-        original = selection.source.text
-        wording = original.removeprefix("\ufeff").strip()
+        source = selection.source
+        original = source.text
+        prefix = terminal_illustration_prefix(source)
+        operative = prefix.decode() if prefix is not None else original
+        wording = operative.removeprefix("\ufeff").strip()
         text = wording.removesuffix(".")
         draft = _Draft()
         within_limit = len(text) <= MAX_RULE_CHARACTERS
@@ -1743,7 +1747,9 @@ class RulesExtractor:
             )
         elif within_limit and (scoped := _scoped_proposal(selection, wording)):
             return scoped
-        elif within_limit and (structured := propose_structured(selection)):
+        elif within_limit and (
+            structured := propose_structured(selection, text=operative)
+        ):
             return structured
         elif within_limit and (
             _AMBIGUOUS.search(text)

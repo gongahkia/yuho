@@ -8,8 +8,15 @@ from pathlib import Path
 import pytest
 from yuho.diagnostics import CompilerError
 from yuho.enrich import enrich
-from yuho.extract import ReplayExtractor, extract, prepare_selection
+from yuho.extract import (
+    Evidence,
+    ReplayExtractor,
+    extract,
+    ground_proposal,
+    prepare_selection,
+)
 from yuho.graph import project, source_map
+from yuho.layout import MAX_RULE_CHARACTERS
 from yuho.mermaid import to_mermaid
 from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
@@ -91,6 +98,58 @@ def test_dishonesty_routes_require_the_same_actor_and_group_both_standards(
     assert source.recover_text(citation.anchors[0]) == "wrongful loss"
     assert source.recover_text(rule.condition.anchors[0]) == "if\u00a0—"
     assert source.recover_text(both.anchors[0]) == f"{standard} and {knowledge}."
+
+
+def test_taking_by_movement_retains_explanations_and_long_illustration_source():
+    rule = (
+        "Whoever, intending to take dishonestly any movable property out of the "
+        "possession of C without C’s consent, moves that property in order to "
+        "such taking, is said to commit misappropriation."
+    )
+    explanation = (
+        "\u00a0\u00a0Explanation 1.—The possessor may give consent in writing."
+    )
+    prefix = f"27.\u00a0{rule}\r\n{explanation}\r\n"
+    example = "(a) If C hands over a café key, " + "the person waits. " * 150
+    source = _source(f"{prefix}Illustrations\r\n{example}")
+    assert len(source.text) > MAX_RULE_CHARACTERS
+    selection = prepare_selection(source)
+    extractor = RulesExtractor()
+    proposal = extractor.propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "interpreted"
+    assert artifact.sources == (source,)
+    assert artifact.nodes == extract(_source(prefix), extractor).artifact.nodes
+    nodes = {node.id: node for node in artifact.nodes}
+    conditional, note = (nodes[root] for root in artifact.roots)
+    assert conditional.kind == "conditional"
+    assert nodes[conditional.condition.to].kind == "all"
+    assert source.recover_text(conditional.anchors[0]) == rule
+    assert source.recover_text(note.anchors[0]) == explanation
+
+    # Grounding still checks illustration cues if a proposal cites an illustration.
+    quoted_examples = proposal.model_copy(
+        update={
+            "nodes": tuple(
+                node.model_copy(
+                    update={
+                        "evidence": (
+                            *node.evidence,
+                            Evidence(segment="s0", excerpt=example.rstrip()),
+                        )
+                    }
+                )
+                if node.id == conditional.id
+                else node
+                for node in proposal.nodes
+            )
+        }
+    )
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        ground_proposal(selection, quoted_examples)
+
+    interleaved = _source(f"{source.text}\r\n28. The clerk shall issue a receipt.")
+    assert extract(interleaved, extractor).artifact.status == "unsupported"
 
 
 def test_named_offence_punishment_preserves_trigger_and_sanction_ownership():
