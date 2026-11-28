@@ -5,7 +5,9 @@ from threading import Thread
 
 import pytest
 
-from yuho.source import MAX_SOURCE_BYTES
+from yuho.ast import Artifact, Effect, Link, Reference
+from yuho.source import Anchor, MAX_SOURCE_BYTES, SourceMetadata, ingest_source
+from yuho.validate import MAX_ARTIFACT_BYTES
 from yuho.workbench import create_server
 
 
@@ -81,6 +83,62 @@ def test_workbench_serves_local_assets_and_exact_source_ranges(workbench):
     assert json.loads(response.read())["unresolved_references"] == 1
 
 
+def test_workbench_inspects_a_saved_cross_provision_artifact(workbench):
+    left = ingest_source("first", b"The permit has the meaning given in section 2.")
+    right = ingest_source(
+        "second",
+        "A café permit is a paper licence.\r\n".encode(),
+        SourceMetadata(provision="2"),
+    )
+    mention = Anchor(source_id=left.id, start=36, end=45)
+    assert left.recover_text(mention) == "section 2"
+    target = Anchor(source_id=right.id, start=0, end=len(right.original_bytes()) - 2)
+    artifact = Artifact(
+        schema_version="yuho.semantic-ast/v1",
+        status="interpreted",
+        sources=(left, right),
+        roots=("first_effect", "second_effect"),
+        nodes=(
+            Effect(
+                id="first_effect",
+                kind="effect",
+                mode="state",
+                anchors=(mention,),
+                references=(Link(to="citation", anchors=(mention,)),),
+            ),
+            Reference(
+                id="citation",
+                kind="reference",
+                anchors=(mention,),
+                resolution="local",
+                target=Link(to="second_effect", anchors=(mention, target)),
+            ),
+            Effect(id="second_effect", kind="effect", mode="state", anchors=(target,)),
+        ),
+    )
+    headers = {"Content-Type": "application/octet-stream"}
+    body = artifact.model_dump_json().encode()
+    workbench.request("POST", "/api/inspect", body, headers)
+    response = workbench.getresponse()
+    assert response.status == 200
+    payload = json.loads(response.read())
+    assert payload["sources"] == {left.id: left.text, right.id: right.text}
+    sources = payload["source_map"]["sources"]
+    assert sources[1]["metadata"]["provision"] == "2"
+    edge = next(
+        edge for edge in payload["source_map"]["edges"] if edge["kind"] == "refers_to"
+    )
+    assert edge["target"] == "n_second_effect"
+    assert edge["anchors"] == [mention.model_dump(), target.model_dump()]
+
+    workbench.request(
+        "POST", "/api/inspect", body.replace("café".encode(), b"Cafe"), headers
+    )
+    response = workbench.getresponse()
+    assert response.status == 422
+    assert json.loads(response.read())["diagnostics"][0]["code"] == "SOURCE_DIGEST"
+
+
 @pytest.mark.parametrize(
     ("method", "path", "body", "headers", "status"),
     [
@@ -102,6 +160,16 @@ def test_workbench_serves_local_assets_and_exact_source_ranges(workbench):
             {
                 "Content-Type": "application/octet-stream",
                 "Content-Length": str(MAX_SOURCE_BYTES + 1),
+            },
+            413,
+        ),
+        (
+            "POST",
+            "/api/inspect",
+            b"",
+            {
+                "Content-Type": "application/octet-stream",
+                "Content-Length": str(MAX_ARTIFACT_BYTES + 1),
             },
             413,
         ),

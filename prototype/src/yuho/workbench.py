@@ -8,10 +8,11 @@ from importlib.resources import files
 from pathlib import Path
 from socket import socket
 
-from .analysis import analyze
+from .analysis import analyze, render_analysis
 from .ast import Issue, Reference
 from .diagnostics import CompilerError, Diagnostic
 from .source import MAX_SOURCE_BYTES
+from .validate import MAX_ARTIFACT_BYTES, load_artifact
 
 
 class _WorkbenchHandler(BaseHTTPRequestHandler):
@@ -75,11 +76,12 @@ class _WorkbenchHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._local():
             return
-        if self.path != "/api/analyze":
+        inspect = self.path == "/api/inspect"
+        if not inspect and self.path != "/api/analyze":
             self._error(404, "No resource at this path.")
             return
         if self.headers.get_all("Content-Type") != ["application/octet-stream"]:
-            self._error(415, "Send the pasted text as UTF-8 bytes.")
+            self._error(415, "Send the input as UTF-8 bytes.")
             return
         lengths = self.headers.get_all("Content-Length", [])
         if (
@@ -92,15 +94,18 @@ class _WorkbenchHandler(BaseHTTPRequestHandler):
             self._error(400, "Expected a single byte length for the pasted text.")
             return
         length = int(lengths[0])
-        if length > MAX_SOURCE_BYTES:
-            self._error(413, f"The selection exceeds {MAX_SOURCE_BYTES:,} UTF-8 bytes.")
+        limit = MAX_ARTIFACT_BYTES if inspect else MAX_SOURCE_BYTES
+        if length > limit:
+            self._error(413, f"The input exceeds {limit:,} UTF-8 bytes.")
             return
         data = self.rfile.read(length)
         if len(data) != length:
-            self._error(400, "The request ended before the selection was received.")
+            self._error(400, "The request ended before the input was received.")
             return
         try:
-            analysis = analyze(data)
+            analysis = (
+                render_analysis(load_artifact(data)) if inspect else analyze(data)
+            )
         except CompilerError as error:
             self._json(422, {"diagnostics": [asdict(d) for d in error.diagnostics]})
             return
@@ -111,6 +116,11 @@ class _WorkbenchHandler(BaseHTTPRequestHandler):
                 "status": artifact.status,
                 "diagram": analysis.diagram,
                 "source_map": analysis.source_map,
+                "sources": (
+                    {source.id: source.text for source in artifact.sources}
+                    if inspect
+                    else None
+                ),
                 "unresolved_references": sum(
                     isinstance(node, Reference) and node.resolution == "unresolved"
                     for node in artifact.nodes

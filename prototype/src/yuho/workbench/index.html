@@ -12,7 +12,7 @@
   <header class="masthead">
     <span class="brand">Yuho</span>
     <span>Statutory workbench</span>
-    <span class="mode">Offline rules</span>
+    <span class="mode">Offline</span>
   </header>
   <main>
     <div class="intro">
@@ -22,10 +22,17 @@
     <div class="workspace">
       <section class="panel source" aria-labelledby="source-heading">
         <h2 id="source-heading"><label for="source">Source text</label></h2>
+        <div class="source-picker" id="source-switch" hidden>
+          <label for="source-picker">Artifact source</label>
+          <select id="source-picker"></select>
+        </div>
         <textarea id="source" placeholder="Paste statutory text here…" spellcheck="false" autocomplete="off"></textarea>
         <div class="actions">
           <button type="button" id="analyze" disabled>Analyze text</button>
           <button type="button" id="selection" disabled>Analyze selection</button>
+          <button type="button" id="return-to-paste" hidden>Back to paste</button>
+          <button type="button" id="open-artifact">Open AST JSON</button>
+          <input id="artifact-file" type="file" accept="application/json,.json" hidden>
         </div>
       </section>
       <section class="panel output" aria-labelledby="diagram-heading">

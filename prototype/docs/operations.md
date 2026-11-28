@@ -25,6 +25,8 @@ Paste a provision with its indentation and punctuation. **Analyze text** uses th
 
 The workbench accepts requests on IPv4 loopback and serves Mermaid locally. The compiler receives the pasted bytes available to the browser and keeps the analysis in memory. The result shows ambiguous or unsupported regions, unresolved references, and grounded parts of partial interpretations. Where a relationship has no explicit source span, the evidence panel says so.
 
+Use **Open AST JSON** to inspect a saved analysis or authored reference. The workbench validates it and renders the diagram from the saved AST. Each source opens read-only, and clicking an anchored node or edge switches to the cited provision. **Back to paste** returns to your earlier text.
+
 ## Import a saved Penal Code capture
 
 Save the whole Act in Singapore Statutes Online and keep the HTML with its capture record. Run the importer over that local file.

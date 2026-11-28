@@ -24,7 +24,10 @@ class Analysis:
 
 def analyze(data: bytes, *, metadata: SourceMetadata | None = None) -> Analysis:
     source = ingest_source("selection", data, metadata)
-    validated = extract(source, RulesExtractor())
+    return render_analysis(extract(source, RulesExtractor()))
+
+
+def render_analysis(validated: ValidatedArtifact) -> Analysis:
     graph = project(validated)
     return Analysis(validated, to_mermaid(graph), source_map(graph))
 

@@ -3,6 +3,11 @@
 const editor = document.querySelector("#source");
 const analyzeButton = document.querySelector("#analyze");
 const selectionButton = document.querySelector("#selection");
+const pasteButton = document.querySelector("#return-to-paste");
+const openButton = document.querySelector("#open-artifact");
+const fileInput = document.querySelector("#artifact-file");
+const sourcePicker = document.querySelector("#source-picker");
+const sourceSwitch = document.querySelector("#source-switch");
 const status = document.querySelector("#status");
 const issues = document.querySelector("#issues");
 const diagram = document.querySelector("#diagram");
@@ -94,7 +99,7 @@ function textChanged() {
 }
 
 editor.addEventListener("paste", (event) => {
-  if (!event.clipboardData || !event.clipboardData.types.includes("text/plain")) return;
+  if (editor.readOnly || !event.clipboardData?.types.includes("text/plain")) return;
   event.preventDefault();
   const inserted = event.clipboardData.getData("text/plain");
   const { selectionStart, selectionEnd } = editor;
@@ -104,6 +109,7 @@ editor.addEventListener("paste", (event) => {
 });
 
 editor.addEventListener("input", () => {
+  if (editor.readOnly) return;
   // Browsers normalize textarea newlines. Keep new edits while retaining original
   // CR and CRLF bytes for parts of the text outside the edit.
   const next = editor.value;
@@ -124,24 +130,64 @@ editor.addEventListener("input", () => {
 
 document.addEventListener("selectionchange", updateButtons);
 editor.addEventListener("select", updateButtons);
-analyzeButton.addEventListener("click", () => run(0, rawText.length));
+analyzeButton.addEventListener("click", () => analyzeRange(0, rawText.length));
 selectionButton.addEventListener("click", () => {
-  run(rawOffset(editor.selectionStart), rawOffset(editor.selectionEnd));
+  analyzeRange(rawOffset(editor.selectionStart), rawOffset(editor.selectionEnd));
 });
 itemPicker.addEventListener("change", () => showEvidence(itemPicker.value));
+openButton.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files[0];
+  if (file) run("/api/inspect", file);
+  fileInput.value = "";
+});
+pasteButton.addEventListener("click", () => {
+  editor.readOnly = false;
+  editor.value = displayText;
+  analyzeButton.hidden = selectionButton.hidden = false;
+  pasteButton.hidden = sourceSwitch.hidden = true;
+  textChanged();
+});
+sourcePicker.addEventListener("change", () => {
+  if (result?.sources) displaySource(sourcePicker.value);
+});
+
+function displaySource(id) {
+  sourcePicker.value = id;
+  editor.value = display(result.sources.get(id).text);
+}
+
+function openSources(texts, metadata) {
+  const sources = new Map();
+  sourcePicker.replaceChildren();
+  for (const {id, metadata: origin} of metadata) {
+    const label = origin?.provision ? "Provision " + origin.provision : id;
+    sources.set(id, {text: texts[id], bytes: encoder.encode(texts[id]), label});
+    sourcePicker.add(new Option(label, id));
+  }
+  editor.readOnly = true;
+  pasteButton.hidden = false;
+  analyzeButton.hidden = selectionButton.hidden = true;
+  sourceSwitch.hidden = false;
+  return sources;
+}
 
 function showRange(anchor, button, highlight) {
-  const start = decoder.decode(result.bytes.subarray(0, anchor.start)).length;
-  const text = decoder.decode(result.bytes.subarray(anchor.start, anchor.end));
+  const source = result.sources?.get(anchor.source_id);
+  const bytes = source?.bytes ?? result.bytes;
+  const start = decoder.decode(bytes.subarray(0, anchor.start)).length;
+  const text = decoder.decode(bytes.subarray(anchor.start, anchor.end));
   excerpt.textContent = text;
   for (const range of ranges.children) {
     range.setAttribute("aria-pressed", String(range === button));
   }
+  if (source && sourcePicker.value !== anchor.source_id) displaySource(anchor.source_id);
   if (highlight) {
-    const offset = result.offset + start;
+    const original = source?.text ?? rawText;
+    const offset = source ? start : result.offset + start;
     editor.focus({ preventScroll: true });
-    editor.setSelectionRange(display(rawText.slice(0, offset)).length,
-      display(rawText.slice(0, offset + text.length)).length);
+    editor.setSelectionRange(display(original.slice(0, offset)).length,
+      display(original.slice(0, offset + text.length)).length);
   }
 }
 
@@ -155,7 +201,9 @@ function showEvidence(id, highlight = true) {
   for (const anchor of item.anchors) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = "Bytes " + anchor.start + "–" + anchor.end;
+    const label = result.sources?.get(anchor.source_id)?.label;
+    button.textContent = (label ? label + " · " : "") +
+      "Bytes " + anchor.start + "–" + anchor.end;
     button.setAttribute("aria-pressed", "false");
     button.addEventListener("click", () => showRange(anchor, button, true));
     ranges.append(button);
@@ -187,16 +235,20 @@ function bindDiagram() {
   }
 }
 
-async function run(offset, end) {
+function analyzeRange(offset, end) {
+  run("/api/analyze", encoder.encode(rawText.slice(offset, end)), offset);
+}
+
+async function run(path, bytes, offset = 0) {
   const job = ++requestNumber;
   pending?.abort();
   pending = new AbortController();
   resetResult();
-  setStatus("working", "Analyzing text…");
-  const bytes = encoder.encode(rawText.slice(offset, end));
+  const inspecting = path === "/api/inspect";
+  setStatus("working", inspecting ? "Opening artifact…" : "Analyzing text…");
   let payload;
   try {
-    const response = await fetch("/api/analyze", {
+    const response = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: bytes,
@@ -212,7 +264,7 @@ async function run(offset, end) {
   }
   if (job !== requestNumber) return;
 
-  setStatus(payload.status, statusText[payload.status]);
+  setStatus(payload.status, (inspecting ? "Opened artifact · " : "") + statusText[payload.status]);
   for (const issue of payload.issues) {
     const line = document.createElement("li");
     line.textContent = issue.reason;
@@ -222,8 +274,8 @@ async function run(offset, end) {
     const line = document.createElement("li");
     const count = payload.unresolved_references;
     line.textContent = count === 1
-      ? "One reference could not be resolved within the excerpt."
-      : count + " references could not be resolved within the excerpt.";
+      ? "One reference remains unresolved."
+      : count + " references remain unresolved.";
     issues.append(line);
   }
   issues.hidden = issues.childElementCount === 0;
@@ -236,7 +288,9 @@ async function run(offset, end) {
       labels.get(edge.source) + " → " + labels.get(edge.target);
     items.set(edge.id, { ...edge, label });
   }
-  result = { offset, bytes, items };
+  const sources = inspecting ? openSources(payload.sources, payload.source_map.sources) : null;
+  result = { offset, bytes, items, sources };
+  if (sources) displaySource(sourcePicker.value);
   for (const [id, item] of items) {
     itemPicker.add(new Option(item.label, id));
   }
