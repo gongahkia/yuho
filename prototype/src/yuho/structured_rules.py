@@ -19,6 +19,10 @@ _HEADING = re.compile(r"\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _ROMAN = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
+_EXPLANATION = re.compile(
+    r"^[^\S\r\n]*Explanation[^\S\r\n]+([1-9]\d*)\.[—–][^\S\r\n]*",
+    re.IGNORECASE | re.MULTILINE,
+)
 
 
 class _Unmatched(Exception):
@@ -206,6 +210,47 @@ _LINE_GAP = r"(?:[^\S\r\n]*\r?\n)+"
 def _require_dedent(parent: str, actual: str) -> None:
     if len(actual) >= len(parent) or not parent.startswith(actual):
         raise _Unmatched
+
+
+def _numbered_explanations(
+    passage: _Passage,
+) -> tuple[_Passage, list[_Passage]]:
+    if (first := _EXPLANATION.search(passage.text)) is None:
+        return passage, []
+    explanations: list[_Passage] = []
+    offset = first.start()
+    for line in passage.text[offset:].splitlines(keepends=True):
+        wording = line.rstrip()
+        if wording:
+            match = _EXPLANATION.match(wording)
+            if (
+                match is None
+                or match[1] != str(len(explanations) + 1)
+                or not wording.endswith(".")
+                or len(wording) <= match.end() + 1
+            ):
+                raise _Unmatched
+            # The indentation belongs to the archived explanation row.
+            explanations.append(_Passage(passage.start + offset, wording))
+        offset += len(line)
+    return passage.slice(0, first.start()), explanations
+
+
+def _numbered_copular_definitions(graph: _Graph, sections: _Sections) -> list[Test]:
+    if tuple(sections) != tuple(str(number) for number in range(1, len(sections) + 1)):
+        raise _Unmatched
+    *previous, last = sections.values()
+    last, explanations = _numbered_explanations(last)
+    roots = []
+    for definition in (*previous, last):
+        parts = definition.match(
+            r'(?:a|an)\s+(?:"(?P<straight>[^"\r\n]+)"|“(?P<curly>[^”\r\n]+)”)'
+            r"\s+is\s+(?P<meaning>[^.!?\r\n]+)\."
+        )
+        term = parts["straight" if parts.match["straight"] is not None else "curly"]
+        roots.append(graph.definition(definition, term, parts["meaning"]))
+    roots.extend(graph.effect("state", explanation) for explanation in explanations)
+    return roots
 
 
 def _award_status(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -708,6 +753,7 @@ def _group_shareholding(graph: _Graph, sections: _Sections) -> list[Test]:
 
 
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _numbered_copular_definitions,
     _award_status,
     _marriage_licensing,
     _conditional_exemption_orders,

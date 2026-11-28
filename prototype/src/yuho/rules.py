@@ -26,7 +26,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v30"
+RULES_VERSION = "yuho.rules-baseline/v31"
 MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the

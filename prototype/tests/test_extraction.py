@@ -22,6 +22,41 @@ def _source(text):
     return ingest_source("selection", text.encode())
 
 
+def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
+    first = "An “entry card” is paper issued for temporary access."
+    second = 'A "reader" is equipment for checking admission.'
+    explanation = "\u00a0\u00a0Explanation 1.—An entry card may bear a date."
+    source = _source(f"71.—(1)\u00a0{first}\r\n(2) {second}\r\n{explanation}\r\n")
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    card, reader, note = (nodes[root] for root in artifact.roots)
+    assert card.kind == reader.kind == "definition"
+    assert card.mode == reader.mode == "means"
+    assert [source.recover_text(node.anchors[0]) for node in (card, reader, note)] == [
+        first,
+        second,
+        explanation,
+    ]
+    assert source.recover_text(card.term[0]) == "entry card"
+    assert card.term[0].start == source.original_bytes().index(b"entry card")
+    assert source.recover_text(reader.meaning[0]) == "equipment for checking admission"
+    assert note.kind == "effect" and note.mode == "state"
+
+
+def test_numbered_definitions_do_not_absorb_text_after_an_explanation():
+    source = _source(
+        "71.—(1) A “permit” is a written licence.\n"
+        "(2) An “issuer” is a designated officer.\n"
+        "  Explanation 1.—A permit may be dated.\n"
+        "  Unless a court directs otherwise, its term is limited."
+    )
+    assert extract(source, RulesExtractor()).artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 def test_named_offence_punishment_preserves_trigger_and_sanction_ownership():
     trigger = "Whoever commits forgery"
     sanctions = (
