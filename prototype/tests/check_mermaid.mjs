@@ -15,8 +15,18 @@ mermaid.initialize({ startOnLoad: false, securityLevel: "strict", flowchart: { h
 const text = readFileSync(diagramPath, "utf8");
 const mapping = JSON.parse(readFileSync(mapPath, "utf8"));
 const { db } = await mermaid.mermaidAPI.getDiagramFromText(text);
-assert.deepEqual([...db.getVertices().keys()], mapping.nodes.map(({ id }) => id));
-assert.deepEqual(
-    db.getEdges().map(({ id, start, end }) => [id, start, end]),
-    mapping.edges.map(({ id, source, target }) => [id, source, target]),
-);
+if (mapping.schema_version === "yuho.illustration-map/v1") {
+    const ordered = [];
+    function visit(node, parent = null) {
+        ordered.push([node.nodeId, parent]);
+        for (const child of node.children) visit(child, node.nodeId);
+    }
+    visit(db.getMindmap());
+    assert.deepEqual(ordered, mapping.nodes.map(({id, parent}) => [id, parent]));
+} else {
+    assert.deepEqual([...db.getVertices().keys()], mapping.nodes.map(({ id }) => id));
+    assert.deepEqual(
+        db.getEdges().map(({ id, start, end }) => [id, start, end]),
+        mapping.edges.map(({ id, source, target }) => [id, source, target]),
+    );
+}

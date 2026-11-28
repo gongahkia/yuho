@@ -12,6 +12,9 @@ const status = document.querySelector("#status");
 const issues = document.querySelector("#issues");
 const diagram = document.querySelector("#diagram");
 const diagramError = document.querySelector("#diagram-error");
+const illustrations = document.querySelector("#illustrations");
+const illustrationDiagram = document.querySelector("#illustration-diagram");
+const illustrationError = document.querySelector("#illustration-error");
 const evidence = document.querySelector("#evidence");
 const itemPicker = document.querySelector("#evidence-item");
 const ranges = document.querySelector("#anchors");
@@ -80,6 +83,10 @@ function updateButtons() {
 function resetResult() {
   result = undefined;
   diagram.replaceChildren();
+  diagram.hidden = false;
+  illustrationDiagram.replaceChildren();
+  illustrations.hidden = true;
+  illustrationError.hidden = true;
   issues.replaceChildren();
   issues.hidden = true;
   evidence.hidden = true;
@@ -194,7 +201,7 @@ function showRange(anchor, button, highlight) {
 function showEvidence(id, highlight = true) {
   const item = result.items.get(id);
   itemPicker.value = id;
-  for (const target of diagram.querySelectorAll("[data-evidence-id]")) {
+  for (const target of document.querySelectorAll(".diagram [data-evidence-id]")) {
     target.setAttribute("aria-pressed", String(target.dataset.evidenceId === id));
   }
   ranges.replaceChildren();
@@ -211,20 +218,26 @@ function showEvidence(id, highlight = true) {
   if (item.anchors.length > 0) {
     showRange(item.anchors[0], ranges.firstElementChild, highlight);
   } else {
-    excerpt.textContent = "No explicit source span for this link.";
+    excerpt.textContent = "No explicit source span for this item.";
   }
 }
 
-function bindDiagram() {
-  for (const target of diagram.querySelectorAll("g.node, path.flowchart-link, g.edgeLabel")) {
+function bindDiagram(container) {
+  for (const target of container.querySelectorAll("g.node, path.flowchart-link, g.edgeLabel")) {
     const nodeId = /^flowchart-(n_[A-Za-z0-9_]+)-\d+$/.exec(target.id)?.[1];
-    const id = nodeId ?? target.getAttribute("data-id") ?? target.id;
+    // Mermaid numbers mind-map SVG nodes in their authored order.
+    const index = /^node_(\d+)$/.exec(target.id)?.[1];
+    const mindmapId = target.classList.contains("mindmap-node") && index !== undefined
+      ? "i_" + index
+      : undefined;
+    const id = nodeId ?? mindmapId ?? target.getAttribute("data-id") ?? target.id;
     const item = result.items.get(id);
     if (!item) continue;
     target.dataset.evidenceId = id;
     target.setAttribute("tabindex", "0");
     target.setAttribute("role", "button");
     target.setAttribute("aria-label", item.label);
+    target.setAttribute("aria-pressed", String(itemPicker.value === id));
     target.addEventListener("click", () => showEvidence(id));
     target.addEventListener("keydown", (event) => {
       if (event.key === " " || event.key === "Enter") {
@@ -237,6 +250,25 @@ function bindDiagram() {
 
 function analyzeRange(offset, end) {
   run("/api/analyze", encoder.encode(rawText.slice(offset, end)), offset);
+}
+
+async function drawDiagram(container, errorField, text, job) {
+  if (job !== requestNumber) return;
+  try {
+    if (!renderer) throw new Error("Mermaid is unavailable.");
+    const {svg} = await renderer.render(container.id + "-" + job, text);
+    if (job !== requestNumber) return;
+    container.innerHTML = svg;
+    bindDiagram(container);
+  } catch {
+    if (job !== requestNumber) return;
+    errorField.textContent = "The diagram could not be drawn. Source evidence is still available.";
+    errorField.hidden = false;
+  }
+}
+
+function addOptions(items, parent) {
+  for (const [id, item] of items) parent.append(new Option(item.label, id));
 }
 
 async function run(path, bytes, offset = 0) {
@@ -289,27 +321,32 @@ async function run(path, bytes, offset = 0) {
     items.set(edge.id, { ...edge, label });
   }
   const sources = inspecting ? openSources(payload.sources, payload.source_map.sources) : null;
-  result = { offset, bytes, items, sources };
+  const illustrationItems = new Map(
+    (payload.illustrations?.source_map.nodes ?? []).map((node) => [node.id, node]),
+  );
+  result = { offset, bytes, items: new Map([...items, ...illustrationItems]), sources };
   if (sources) displaySource(sourcePicker.value);
-  for (const [id, item] of items) {
-    itemPicker.add(new Option(item.label, id));
+  if (illustrationItems.size > 0) {
+    const ruleOptions = document.createElement("optgroup");
+    ruleOptions.label = "Rule evidence";
+    addOptions(items, ruleOptions);
+    const illustrationOptions = document.createElement("optgroup");
+    illustrationOptions.label = "Illustrations";
+    addOptions(illustrationItems, illustrationOptions);
+    itemPicker.append(ruleOptions, illustrationOptions);
+  } else {
+    addOptions(items, itemPicker);
   }
-  if (items.size > 0) {
+  if (result.items.size > 0) {
     evidence.hidden = false;
     showEvidence(itemPicker.value, false);
   }
 
-  try {
-    if (!renderer) throw new Error("Mermaid is unavailable.");
-    const { svg } = await renderer.render("yuho-diagram-" + job, payload.diagram);
-    if (job !== requestNumber) return;
-    diagram.innerHTML = svg;
-    bindDiagram();
-    showEvidence(itemPicker.value, false);
-  } catch {
-    if (job !== requestNumber) return;
-    diagramError.textContent = "The diagram could not be drawn. Source evidence is still available.";
-    diagramError.hidden = false;
+  diagram.hidden = !!payload.illustrations && !["interpreted", "partial"].includes(payload.status);
+  illustrations.hidden = !payload.illustrations;
+  if (!diagram.hidden) await drawDiagram(diagram, diagramError, payload.diagram, job);
+  if (payload.illustrations) {
+    await drawDiagram(illustrationDiagram, illustrationError, payload.illustrations.diagram, job);
   }
 }
 

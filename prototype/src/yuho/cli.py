@@ -5,12 +5,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import experiment
-from .analysis import analyze, publish_bundle
+from .analysis import analyze, publish_bundle, render_analysis
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import enrich
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
-from .mermaid import to_mermaid
 from .review_compiler import compile_review
 from .review_parser import parse_review
 from .rules import RulesExtractor
@@ -227,32 +226,40 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
 
-        graph = project(validated)
-        mapping = _json(source_map(graph))
         if args.command == "inspect":
-            sys.stdout.write(mapping)
+            sys.stdout.write(_json(source_map(project(validated))))
             return 0
 
+        diagrams = render_analysis(validated)
         map_path = (
             args.source_map
             if args.source_map is not None
             else Path(f"{args.output}.map.json")
         )
-        _publish(
-            (
-                (args.output, to_mermaid(graph).encode("utf-8")),
-                (map_path, mapping.encode("utf-8")),
+        files = [
+            (args.output, diagrams.diagram.encode("utf-8")),
+            (map_path, _json(diagrams.source_map).encode("utf-8")),
+        ]
+        output = {
+            "output": str(args.output),
+            "source_map": str(map_path),
+            "status": artifact.status,
+        }
+        if illustrations := diagrams.illustrations:
+            mindmap_path = Path(f"{args.output}.illustrations.mmd")
+            mindmap_map = Path(f"{args.output}.illustrations.map.json")
+            files.extend(
+                (
+                    (mindmap_path, illustrations.diagram.encode("utf-8")),
+                    (mindmap_map, _json(illustrations.source_map).encode("utf-8")),
+                )
             )
-        )
-        sys.stdout.write(
-            _json(
-                {
-                    "output": str(args.output),
-                    "source_map": str(map_path),
-                    "status": artifact.status,
-                }
+            output.update(
+                illustrations=str(mindmap_path),
+                illustration_source_map=str(mindmap_map),
             )
-        )
+        _publish(tuple(files))
+        sys.stdout.write(_json(output))
         return 0
     except CompilerError as error:
         return _report(1, *error.diagnostics)

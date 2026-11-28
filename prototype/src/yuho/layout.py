@@ -4,12 +4,22 @@ import re
 from collections.abc import Iterator
 
 SECTION_HEADING = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
+ILLUSTRATION_HEADING = re.compile(r"Illustrations?\s*(?:\.[—–]?|[:—–])?", re.IGNORECASE)
+_ILLUSTRATION_BOUNDARY = re.compile(
+    r"^(?:\(\d+[A-Z]?\)|Provided that\b"
+    r"|(?:(?:\w+\s+)?Exceptions?|Explanations?)(?:\s+\d+)?\s*[:.—])",
+    re.IGNORECASE,
+)
 MAX_RULE_CHARACTERS = 2048
 _INLINE_SUBSECTION = re.compile(r"(?:\A|(?<=\.)[^\S\r\n]+)\((\d+)\)[^\S\r\n]+")
 # The empty group has the same position as the physical marker's indentation.
 _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
 _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
+
+
+def illustration_boundary(text: str) -> bool:
+    return bool(SECTION_HEADING.match(text) or _ILLUSTRATION_BOUNDARY.match(text))
 
 
 def inline_subsections(text: str) -> list[re.Match[str]]:

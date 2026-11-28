@@ -6,13 +6,21 @@ from hashlib import sha256
 from pathlib import Path
 
 from .archive import publish_zip
+from .ast import SCHEMA_VERSION, Artifact, Issue
 from .diagnostics import CompilerError, Diagnostic
 from .extract import GROUNDING_VERSION, extract
 from .graph import project, source_map
+from .illustrations import (
+    IllustrationGroup,
+    IllustrationView,
+    find_illustrations,
+    prefix_before_illustrations,
+    render_illustrations,
+)
 from .mermaid import to_mermaid
 from .rules import RULES_VERSION, RulesExtractor
-from .source import SourceMetadata, ingest_source
-from .validate import MAX_ARTIFACT_BYTES, ValidatedArtifact
+from .source import Anchor, Source, SourceMetadata, ingest_source
+from .validate import MAX_ARTIFACT_BYTES, ValidatedArtifact, validate_artifact
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,16 +28,67 @@ class Analysis:
     validated: ValidatedArtifact
     diagram: str
     source_map: dict[str, object]
+    illustrations: IllustrationView | None
 
 
 def analyze(data: bytes, *, metadata: SourceMetadata | None = None) -> Analysis:
     source = ingest_source("selection", data, metadata)
-    return render_analysis(extract(source, RulesExtractor()))
+    groups = find_illustrations(source)
+    if not groups:
+        validated = extract(source, RulesExtractor())
+    elif (prefix := prefix_before_illustrations(source, groups)) is None:
+        validated = _illustration_issue(
+            source,
+            "The rule text and illustrations could not be separated. Select the rule text to analyze it.",
+        )
+    elif not prefix.decode().strip():
+        validated = _illustration_issue(
+            source, "The selection contains illustrations only."
+        )
+    else:
+        rules_source = ingest_source(source.id, prefix, metadata)
+        extracted = extract(rules_source, RulesExtractor()).artifact
+        validated = validate_artifact(
+            extracted.model_copy(update={"sources": (source,)})
+        )
+    return render_analysis(validated, groups=groups)
 
 
-def render_analysis(validated: ValidatedArtifact) -> Analysis:
+def _illustration_issue(source: Source, reason: str) -> ValidatedArtifact:
+    issue = Issue(
+        id="illustration_scope",
+        kind="issue",
+        status="unsupported",
+        reason=reason,
+        anchors=(
+            Anchor(source_id=source.id, start=0, end=len(source.original_bytes())),
+        ),
+    )
+    return validate_artifact(
+        Artifact(
+            schema_version=SCHEMA_VERSION,
+            sources=(source,),
+            status="unsupported",
+            roots=(issue.id,),
+            nodes=(issue,),
+        )
+    )
+
+
+def render_analysis(
+    validated: ValidatedArtifact, *, groups: tuple[IllustrationGroup, ...] | None = None
+) -> Analysis:
     graph = project(validated)
-    return Analysis(validated, to_mermaid(graph), source_map(graph))
+    if groups is None:
+        groups = tuple(
+            group for source in graph.sources for group in find_illustrations(source)
+        )
+    return Analysis(
+        validated,
+        to_mermaid(graph),
+        source_map(graph),
+        render_illustrations(graph.sources, groups),
+    )
 
 
 def _json(value: object) -> bytes:
@@ -49,6 +108,9 @@ def publish_bundle(path: Path, analysis: Analysis) -> None:
         "diagram.mmd": analysis.diagram.encode("utf-8"),
         "source-map.json": _json(analysis.source_map),
     }
+    if illustrations := analysis.illustrations:
+        files["illustrations.mmd"] = illustrations.diagram.encode("utf-8")
+        files["illustrations.map.json"] = _json(illustrations.source_map)
     manifest = {
         "schema_version": "yuho.analysis-bundle/v1",
         "status": artifact.status,

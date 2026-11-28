@@ -116,6 +116,9 @@ class _WorkbenchHandler(BaseHTTPRequestHandler):
                 "status": artifact.status,
                 "diagram": analysis.diagram,
                 "source_map": analysis.source_map,
+                "illustrations": (
+                    asdict(analysis.illustrations) if analysis.illustrations else None
+                ),
                 "sources": (
                     {source.id: source.text for source in artifact.sources}
                     if inspect

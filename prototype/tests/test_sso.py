@@ -26,6 +26,7 @@ CAPTURE = """
         <tr><td><p>Illustrations</p></td></tr>
         <tr><td><p>(a) A permit marked “é”.</p></td></tr>
         <tr><td><p>(b) A permit with two labels.</p></td></tr>
+        <tr><td><p>First Exception.—A permit issued before July.</p></td></tr>
       </tbody></table>
       <table class="tbl table">
         <tr><td>Group</td><td colspan="2">Label</td></tr>
@@ -76,6 +77,7 @@ def test_saved_html_preserves_table_roles_ranges_and_schedule(tmp_path):
             "illustration_heading",
             "illustration",
             "illustration",
+            "table_row",
         ]
         cell = examples["rows"][2]["cells"][0]
         assert (

@@ -27,6 +27,8 @@ The workbench accepts requests on IPv4 loopback and serves Mermaid locally. The 
 
 Use **Open AST JSON** to inspect a saved analysis or authored reference. The workbench validates it and renders the diagram from the saved AST. Each source opens read-only, and clicking an anchored node or edge switches to the cited provision. **Back to paste** returns to your earlier text.
 
+Explicitly labelled illustrations appear in a separate Mermaid mind map. Select a branch to read its exact source wording. When the illustrations form a clearly marked suffix, Yuho analyzes the preceding rule text and keeps the full selection in the source map. For interleaved text it displays the mind map and asks you to select the rule passage for extraction.
+
 ## Import a saved Penal Code capture
 
 Save the whole Act in Singapore Statutes Online and keep the HTML with its capture record. Run the importer over that local file.
@@ -59,6 +61,8 @@ uv run --project prototype --offline --locked --python 3.12 yuho analyze \
 ```
 
 The archive contains the exact selection, its validated AST, Mermaid diagram, source map, and a manifest with the extraction and grounding versions, interpretation status, byte lengths, and SHA-256 digests. The command publishes a complete owner-only file and refuses to overwrite an existing output. Exit status zero means a bundle was written. Read the interpretation status in the manifest to distinguish a complete interpretation from partial results and abstentions.
+
+When present, the illustration mind map and its byte ranges are saved as \`illustrations.mmd\` and \`illustrations.map.json\`. \`yuho render\` also writes the two illustration files alongside its flowchart, using the requested output path as the filename prefix.
 
 If a known statutory excerpt omits its section heading, you can supply a label such as `--provision '175A(10)'`. The compiler keeps the label in the AST's source metadata and uses it to distinguish citations to other provisions. The selection bytes stay unchanged. Reuse the same context when reproducing the archive.
 

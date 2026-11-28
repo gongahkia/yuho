@@ -11,6 +11,7 @@ from typing import Literal
 
 from .archive import publish_zip
 from .diagnostics import CompilerError, Diagnostic
+from .layout import ILLUSTRATION_HEADING, illustration_boundary
 from .source import MAX_SOURCE_BYTES
 
 MAX_HTML_BYTES = 16 * 1024 * 1024
@@ -23,7 +24,6 @@ _LAYOUT_DEPTH = {"p1_1": 1, "p2_1": 2, "p3_1": 3, "p4_1": 4}
 _SECTION_ID = re.compile(r"pr(\d+[A-Z]*)-")
 _SCHEDULE_ID = re.compile(r"Sc([A-Z0-9]*)-")
 _EXPLANATION = re.compile(r"^Explanations?(?:\s+\d+)?\s*(?:[.—–:]|$)", re.IGNORECASE)
-_ILLUSTRATIONS = re.compile(r"Illustrations?\s*[:.—]?", re.IGNORECASE)
 _SAVED_URL = re.compile(r"saved from url=\(\d+\)(https://sso\.agc\.gov\.sg/[^\s]+)")
 _ATTRIBUTION = (
     "Singapore legislation is subject to Singapore Government copyright and is "
@@ -188,6 +188,8 @@ class _TextLayout:
         table_start = self.size
         rows = []
         illustration = False
+        illustration_indent = 0
+        illustration_heading_indent = 0
         elements = (
             descendant
             for child in table.children
@@ -210,6 +212,7 @@ class _TextLayout:
             )
             if not cells:
                 continue
+            first_line = len(self.lines)
             locations = []
             for cell in cells:
                 start = self.size
@@ -220,15 +223,32 @@ class _TextLayout:
                     Cell(start, end, _span(cell, "rowspan"), _span(cell, "colspan"))
                 )
             lead = "".join(cells[0].text(omit_notes=True)).strip()
+            row_indent = 0
+            if first_line < len(self.lines):
+                line = self.lines[first_line]
+                row_indent = len(line) - len(line.lstrip())
             kind: Literal[
                 "explanation", "illustration_heading", "illustration", "table_row"
             ]
-            if _ILLUSTRATIONS.fullmatch(lead) and len(cells) == 1:
+            if ILLUSTRATION_HEADING.fullmatch(lead) and len(cells) == 1:
                 kind, illustration = "illustration_heading", True
+                illustration_heading_indent = row_indent
+                illustration_indent = row_indent
             elif _EXPLANATION.match(lead):
                 kind, illustration = "explanation", False
             else:
+                if illustration and (
+                    illustration_boundary(lead)
+                    or (
+                        row_indent < illustration_indent
+                        and illustration_indent > illustration_heading_indent
+                        and not lead.startswith("[")
+                    )
+                ):
+                    illustration = False
                 kind = "illustration" if illustration else "table_row"
+                if illustration:
+                    illustration_indent = max(illustration_indent, row_indent)
             rows.append(Row(kind, tuple(locations)))
         if not rows:
             raise _error("A content table contained no rows.")
