@@ -188,6 +188,48 @@ def test_named_offence_punishment_preserves_trigger_and_sanction_ownership():
 
 
 @pytest.mark.parametrize(
+    "trigger", ["Whoever trespasses", "Whoever trespasses by impersonation"]
+)
+def test_offence_verb_punishment_anchors_trigger_and_sanction_separately(trigger):
+    sanctions = (
+        "shall be punished with imprisonment for a term which may extend to "
+        "2\u00a0years, or with fine, or with both."
+    )
+    source = _source(f"71.\u00a0\u00a0{trigger} {sanctions}")
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    by_id = {node.id: node for node in artifact.nodes}
+    (rule,) = (by_id[root] for root in artifact.roots)
+    assert rule.kind == "conditional"
+    condition, effect = by_id[rule.condition.to], by_id[rule.then.to]
+    assert condition.kind == "atom" and not condition.references
+    assert effect.kind == "effect" and effect.mode == "require"
+    assert condition.anchors == rule.condition.anchors
+    assert effect.anchors == rule.then.anchors
+    assert source.recover_text(condition.anchors[0]) == trigger
+    assert source.recover_text(effect.anchors[0]) == sanctions
+    (penalty,) = enrich(artifact).penalties
+    assert penalty.owner == effect.id and penalty.choice == "one_or_both"
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        "Whoever commits",
+        "Whoever trespasses and refuses to leave",
+        "Whoever trespasses unless the clerk authorises entry",
+        "Whoever trespasses shall be guilty of an offence and",
+    ],
+)
+def test_offence_verb_punishment_abstains_on_unhandled_trigger_scope(trigger):
+    source = _source(f"{trigger} shall be punished with fine.")
+    assert extract(source, RulesExtractor()).artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
+@pytest.mark.parametrize(
     "sanctions",
     [
         "imprisonment for 2 years or with fine.",
