@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from yuho.diagnostics import CompilerError
+from yuho.enrich import enrich
 from yuho.extract import ReplayExtractor, extract, prepare_selection
 from yuho.graph import project, source_map
 from yuho.mermaid import to_mermaid
@@ -19,6 +20,57 @@ FIXTURES = Path(__file__).with_name("fixtures") / "extraction"
 
 def _source(text):
     return ingest_source("selection", text.encode())
+
+
+def test_named_offence_punishment_preserves_trigger_and_sanction_ownership():
+    trigger = "Whoever commits forgery"
+    sanctions = (
+        "shall be punished with imprisonment for a term which may extend to "
+        "2\u00a0years, or with fine, or with both."
+    )
+    wording = f"{trigger} {sanctions}"
+    source = _source(f"71.\u00a0\u00a0{wording}")
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    by_id = {node.id: node for node in artifact.nodes}
+    (rule,) = (by_id[root] for root in artifact.roots)
+    assert rule.kind == "conditional"
+    assert source.recover_text(rule.anchors[0]) == wording
+    assert source.recover_text(rule.condition.anchors[0]) == trigger
+    assert source.recover_text(rule.then.anchors[0]) == sanctions
+    condition = by_id[rule.condition.to]
+    assert condition.kind == "atom"
+    (mention,) = condition.references
+    reference = by_id[mention.to]
+    assert reference.kind == "reference"
+    assert reference.resolution == "outside_selection"
+    assert source.recover_text(reference.anchors[0]) == "forgery"
+    (penalty,) = enrich(artifact).penalties
+    assert penalty.owner == rule.then.to
+    assert penalty.choice == "one_or_both"
+    imprisonment, fine = penalty.sanctions
+    assert imprisonment.kind == "imprisonment" and imprisonment.quantity_anchor
+    assert (
+        source.recover_text(imprisonment.quantity_anchor)
+        == "may extend to 2\u00a0years"
+    )
+    assert fine.kind == "fine" and fine.quantity_anchor is None
+
+
+@pytest.mark.parametrize(
+    "sanctions",
+    [
+        "imprisonment for 2 years or with fine.",
+        "fine unless the court grants an exemption.",
+        "fine or with fine, or with both.",
+    ],
+)
+def test_named_offence_punishment_abstains_on_unhandled_sanction_scope(sanctions):
+    source = _source(f"Whoever commits forgery shall be punished with {sanctions}")
+    assert extract(source, RulesExtractor()).artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
 
 
 @pytest.mark.parametrize(

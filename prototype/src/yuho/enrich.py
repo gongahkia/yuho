@@ -359,12 +359,35 @@ def _effect_spans(
     return spans
 
 
-def _sanction(wording: str, part: Anchor, quantities: tuple[Quantity, ...]) -> Sanction:
-    kind: Literal["fine", "imprisonment"] = (
-        "fine" if wording.startswith(("fine", "a fine")) else "imprisonment"
+def _sanction_kind(wording: str) -> Literal["fine", "imprisonment"]:
+    return "fine" if wording.startswith(("fine", "a fine")) else "imprisonment"
+
+
+def _penalty_choice(
+    match: re.Match[str],
+) -> Literal["single", "both_required", "one_or_both"] | None:
+    join = (match["join"] or "").lower()
+    if (join == "or" and not match["both"]) or (join == "and" and match["both"]):
+        return None
+    return "one_or_both" if join == "or" else "both_required" if join else "single"
+
+
+def is_complete_penalty_effect(wording: str) -> bool:
+    match = _PENALTY.fullmatch(wording.removesuffix("."))
+    return (
+        match is not None
+        and _penalty_choice(match) is not None
+        and (
+            not match["second"]
+            or _sanction_kind(match["first"].lower())
+            != _sanction_kind(match["second"].lower())
+        )
     )
+
+
+def _sanction(wording: str, part: Anchor, quantities: tuple[Quantity, ...]) -> Sanction:
     return Sanction(
-        kind=kind,
+        kind=_sanction_kind(wording),
         anchor=part,
         quantity_anchor=quantities[0].anchor if len(quantities) == 1 else None,
         life=wording.split()[-1] == "life",
@@ -637,10 +660,8 @@ def infer_penalties(
         text = raw.decode("utf-8")
         offsets = source_offsets(text)
         for match in _PENALTY.finditer(text):
-            join = (match["join"] or "").lower()
-            if (join == "or" and not match["both"]) or (
-                join == "and" and match["both"]
-            ):
+            choice = _penalty_choice(match)
+            if choice is None:
                 continue
             anchor = Anchor(
                 source_id=source_id,
@@ -676,11 +697,7 @@ def infer_penalties(
                         owner=owner,
                         anchor=anchor,
                         sanctions=tuple(sanctions),
-                        choice="one_or_both"
-                        if join == "or"
-                        else "both_required"
-                        if join
-                        else "single",
+                        choice=choice,
                     )
                 )
         authored = [penalty for penalty in review.values() if penalty is not None]

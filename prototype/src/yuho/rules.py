@@ -4,6 +4,7 @@ from itertools import pairwise
 from typing import Literal
 
 from .diagnostics import CompilerError
+from .enrich import is_complete_penalty_effect
 from .extract import (
     DEFINITION_SEQUENCE_ALTERNATIVE,
     Evidence,
@@ -25,7 +26,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v29"
+RULES_VERSION = "yuho.rules-baseline/v30"
 MAX_SCOPE_BLOCKS = 26
 
 # This baseline treats accepted clause text as opaque. It only extracts the
@@ -197,6 +198,11 @@ _CONVICTION_LIABILITY = re.compile(
     r"(a\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+[^,.;]+?)\s+"
     r"(shall\s+be\s+liable)\s+(on\s+conviction)\s+(to\s+[^;\r\n]+)\.",
     re.IGNORECASE,
+)
+_NAMED_OFFENCE_PUNISHMENT = re.compile(
+    r"(?P<trigger>whoever\s+commits\s+(?P<name>[^\W\d_]+(?:-[^\W\d_]+)*))\s+"
+    r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
+    re.IGNORECASE | re.DOTALL,
 )
 _DISCLOSURE_DUTY = re.compile(
     r"([^,.;]+?\s+is\s+not\s+excused\s+from\s+giving\s+[^,.;]+?)\s+"
@@ -816,6 +822,21 @@ def _offence_or_disclosure(draft: _Draft, clause: str) -> str | None:
         return None
     effect = draft.node("effect", wording, value="state", excerpts=evidence)
     return _guarded(draft, guard, effect, evidence)
+
+
+def _named_offence_punishment(draft: _Draft, text: str) -> str | None:
+    match = _NAMED_OFFENCE_PUNISHMENT.fullmatch(text)
+    if match is None or not is_complete_penalty_effect(match["sanctions"]):
+        return None
+    trigger, name, sanctions = match.groups()
+    condition = draft.node("atom", trigger)
+    reference = draft.node("reference", name, value="outside_selection")
+    draft.link(condition, "mentions", reference, name)
+    effect = draft.node("effect", sanctions, value="require")
+    root = draft.node("conditional", text)
+    draft.link(root, "when", condition, trigger)
+    draft.link(root, "then", effect, sanctions)
+    return root
 
 
 def _admissibility_rule(
@@ -1525,7 +1546,10 @@ def _scoped_proposal(selection: Selection, text: str) -> ExtractionProposal | No
     if period := _period_rules(draft, text, subsections):
         roots = period
     elif not subsections:
-        roots = _paragraphs(draft, selection, text, section)
+        punishment = _named_offence_punishment(draft, text)
+        roots = (
+            [punishment] if punishment else _paragraphs(draft, selection, text, section)
+        )
     elif subsections[0].start() == 0 and len(subsections) <= MAX_SCOPE_BLOCKS:
         if len(subsections) == 1 and not _READING_LEAD.match(
             text[subsections[0].end() :]

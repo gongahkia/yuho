@@ -60,6 +60,8 @@ Rules v24–v28 recognize additional complete subsection and paragraph patterns,
 
 Rules v29 can recover consecutive numbered subsections separated by sentence endings and selected lettered lists with an explicit lead and sibling delimiters in a single-line paste. Grounding v20 derives exact `nN` slices from these markers to distinguish repeated evidence. Rules for dedented or nested clauses still require the line boundaries that establish their scope.
 
+Rules v30 recognize a standalone punishment clause whose trigger names a single-word offence and whose whole consequence fits the existing sanction grammar. The offence reference stays outside the selection. The punishment retains its own wording and evidence, so enrichment can assign duration limits to imprisonment and represent an expressly permitted combination of fine and imprisonment.
+
 ## OpenAI adapter and offline tests
 
 The optional `openai` extra supplies the official SDK. `OpenAIExtractor` receives a caller-provided SDK client and model. The `extract` command exposes rules and replay. The adapter uses Responses Structured Outputs with the compact proposal schema and the packaged [versioned prompt](../src/yuho/extraction-prompt-v5.txt). Prompt v5 cites both the opening exception clause and the proviso heading on every exception link they govern and connects explicit local overrides to affected limits. The adapter passes selections as data, provides no tools, requests `store=false`, caps the source payload at 16 KiB and output at 4,096 tokens, and sets a 15-second SDK timeout. SDK retries default to zero and can be explicitly raised to one for transient errors. Refusals, incomplete responses, malformed outputs and grounding errors do not trigger a repair request.
