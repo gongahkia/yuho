@@ -1095,6 +1095,63 @@ def test_adopted_definitions_keep_the_local_exception_and_the_foreign_override_s
         ] == [("“file”", "sections 13"), ("“write”", "13A")]
 
 
+def test_converse_is_a_separate_explicit_statement():
+    raw = (
+        "A person is said to have “reason to accept” a thing, if they have sufficient "
+        "cause to believe that thing, but not otherwise."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional) and rule.otherwise
+    assert source.recover_text(rule.condition.anchors[0]).startswith(
+        "if they have sufficient"
+    )
+    assert source.recover_text(rule.otherwise.anchors[0]) == "but not otherwise"
+
+
+def test_inclusive_term_keeps_scope_and_split_label_evidence():
+    raw = (
+        "An offence described in this Act or in any written law for the time being in force "
+        "as being punishable with imprisonment for a specified term or upwards includes an "
+        "offence for which the specified term is the maximum term of imprisonment."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    (definition, *references) = artifact.nodes
+    assert isinstance(definition, Definition) and definition.mode == "includes"
+    assert [source.recover_text(anchor) for anchor in definition.term] == [
+        "An offence described",
+        "as being punishable with imprisonment for a specified term or upwards",
+    ]
+    assert source.recover_text(definition.meaning[0]) == (
+        "an offence for which the specified term is the maximum term of imprisonment"
+    )
+    assert [source.recover_text(ref.anchors[0]) for ref in references] == [
+        "this Act",
+        "any written law for the time being in force",
+    ]
+
+
+def test_introductory_relational_definition_needs_no_the_words_prefix():
+    raw = (
+        "33B. “Renewal period”, in relation to any notice under this Act, "
+        "means the period stated in the notice."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    definition = next(node for node in artifact.nodes if isinstance(node, Definition))
+    assert [source.recover_text(anchor) for anchor in definition.meaning] == [
+        "in relation to any notice under this Act",
+        "the period stated in the notice",
+    ]
+
+
 def test_contextual_definition_links_the_two_exceptions_and_the_borrowed_meaning():
     raw = (
         "15.—(1) Except in the Chapters and sections mentioned in subsections\u00a0(2) and (3), "

@@ -27,10 +27,12 @@ class Draft:
         value: str | None = None,
         reason: str | None = None,
         excerpts: tuple[str | Evidence, ...] = (),
-        term: str | Evidence = "",
+        term: str | Evidence | tuple[str | Evidence, ...] = "",
         meaning: tuple[str | Evidence, ...] = (),
     ) -> str:
         key = f"p{len(self.nodes) + 1}"
+        if not isinstance(term, tuple):
+            term = (term,) if term else ()
         self.nodes.append(
             ProposedNode(
                 id=key,
@@ -38,7 +40,7 @@ class Draft:
                 evidence=_evidence(*(excerpts or (text,))),
                 value=value,
                 reason=reason,
-                term=_evidence(term) if term else (),
+                term=_evidence(*term),
                 meaning=_evidence(*meaning),
             )
         )

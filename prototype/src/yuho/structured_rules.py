@@ -200,7 +200,7 @@ class _Graph:
     def definition(
         self,
         anchor: _Passage,
-        term: _Passage,
+        term: _Passage | tuple[_Passage, ...],
         *meaning: _Passage,
         mode: Literal["means", "includes", "excludes"] = "means",
     ) -> Test:
@@ -209,7 +209,9 @@ class _Graph:
             "definition",
             evidence,
             value=mode,
-            term=self.evidence(term),
+            term=tuple(
+                map(self.evidence, (term,) if isinstance(term, _Passage) else term)
+            ),
             meaning=tuple(map(self.evidence, meaning)),
         )
         return node, (evidence,)
@@ -3154,6 +3156,43 @@ def _public_disturbance_classification(graph: _Graph, passage: _Passage) -> list
     ]
 
 
+def _classification_with_express_converse(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    wording = passage.match(
+        r'(?P<effect>A\s+person\s+is\s+said\s+to\s+have\s+(?:"[^";.]+"|“[^”;.]+”)\s+a\s+thing),?\s+'
+        rf"(?P<condition>if\s+{_COMPARATIVE_PRONOUN}\s+(?:has|have)\s+sufficient\s+cause\s+"
+        r"to\s+believe\s+that\s+thing),\s*(?P<converse>but\s+not\s+otherwise)\."
+    )
+    rule = graph.rule(
+        graph.atom(wording["condition"]),
+        graph.effect("state", wording["effect"]),
+        wording=passage,
+    )
+    converse = graph.effect("state", wording["converse"])
+    graph.draft.link(rule[0], "otherwise", converse[0], *converse[1])
+    return [rule]
+
+
+def _inclusive_specified_term(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<lead>An\s+offence\s+described)\s+in\s+(?P<local>this\s+(?:Act|Code))\s+or\s+in\s+"
+        r"(?P<other>any\s+written\s+law\s+for\s+the\s+time\s+being\s+in\s+force)\s+"
+        r"(?P<kind>as\s+being\s+punishable\s+with\s+imprisonment\s+for\s+a\s+specified\s+term\s+or\s+upwards)\s+"
+        r"includes\s+(?P<inclusion>an\s+offence\s+for\s+which\s+the\s+specified\s+term\s+is\s+"
+        r"the\s+maximum\s+term\s+of\s+imprisonment)\."
+    )
+    definition = graph.definition(
+        passage,
+        (wording["lead"], wording["kind"]),
+        wording["inclusion"],
+        mode="includes",
+    )
+    for authority in ("local", "other"):
+        graph.mention(definition, wording[authority])
+    return [definition]
+
+
 def _classified_injury(graph: _Graph, passage: _Passage) -> list[Test]:
     explanation = _EXPLANATION_SUFFIX.search(passage.text)
     sentence = passage.slice(0, explanation.start()) if explanation else passage
@@ -3641,6 +3680,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _definitions_in_other_laws,
     _assembly_membership,
     _public_disturbance_classification,
+    _classification_with_express_converse,
+    _inclusive_specified_term,
     _classified_injury,
     _classified_movement,
     _refusal_on_required_act,

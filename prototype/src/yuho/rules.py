@@ -40,7 +40,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_specified_offences, propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v77"
+RULES_VERSION = "yuho.rules-baseline/v78"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -605,7 +605,7 @@ def _introduced_definitions(draft: _Draft, clause: str) -> list[str]:
     for index, wording in enumerate(definitions):
         wording = wording.strip()
         match = _INTRODUCED_DEFINITION.fullmatch(wording)
-        if match is None or (index == 0 and not match["intro"]):
+        if match is None or (index == 0 and not (match["intro"] or match["relation"])):
             return []
         term, mode, meaning = match["term"], match["mode"].lower(), match["meaning"]
         relation = match["relation"]
