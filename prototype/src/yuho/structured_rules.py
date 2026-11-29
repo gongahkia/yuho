@@ -21,6 +21,7 @@ from .enrich import (
     match_life_or_term,
 )
 from .extract import (
+    CODE_PUNISHMENT_SCOPE,
     COMPARATIVE_PENALTY_EXCLUSION,
     SERIES_CAUSATION,
     Evidence,
@@ -2085,6 +2086,33 @@ def _mistake_and_fault(graph: _Graph, sections: _Sections) -> list[Test]:
                 )
             )
     return rules
+
+
+def _mistake_of_law_and_fault(graph: _Graph, sections: _Sections) -> list[Test]:
+    general, burden = _require_sections(sections, "1", "2")
+    words = general.match(
+        r"(?P<claim>A\s+person[’']s\s+mistake\s+of\s+law\s+or\s+ignorance\s+of\s+the\s+law)\s+"
+        r"(?P<effect>is\s+not\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence)\s+"
+        r"(?P<unless>unless\s+(?P<override>it\s+is\s+otherwise\s+provided\s+by\s+(?P<law>written\s+law)))\."
+    )
+    proof = burden.match(
+        r"To\s+avoid\s+doubt,\s*(?P<claim>where\s+a\s+person\s+alleges\s+a\s+mistake\s+of\s+law\s+or\s+ignorance\s+of\s+the\s+law\s+"
+        r"that\s+may\s+negate\s+the\s+fault\s+element\s+of\s+the\s+offence\s+that\s+the\s+person\s+is\s+charged\s+with),\s*"
+        rf"(?P<burden>{_FAULT_BURDEN})\."
+    )
+    rule = graph.rule(
+        graph.atom(words["claim"]), graph.effect("state", words["effect"])
+    )
+    return [
+        graph.exception(
+            rule,
+            words["unless"],
+            graph.mention(graph.atom(words["override"]), words["law"]),
+        ),
+        graph.rule(
+            graph.atom(proof["claim"]), graph.effect("require", proof["burden"])
+        ),
+    ]
 
 
 def _mistake_explanation(
@@ -11950,6 +11978,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _intention_definition,
     _fault_definitions_with_substitution,
     _mistake_and_fault,
+    _mistake_of_law_and_fault,
     _accident_and_fault,
     _intoxication_defences,
     _effect_of_intoxication,
@@ -17097,6 +17126,145 @@ def _trial_for_foreign_offence(graph: _Graph, passage: _Passage) -> list[Test]:
     return [graph.rule(condition, effect, wording=passage)]
 
 
+def _domestic_punishment_under_code(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        rf"(?P<person>Every\s+person)\s+(?P<effect>{CODE_PUNISHMENT_SCOPE.pattern})\s+"
+        r"(?P<contrary>for\s+every\s+act\s+or\s+omission\s+contrary\s+to\s+the\s+provisions\s+thereof),\s*"
+        rf"(?P<location>of\s+which\s+{_COMPARATIVE_PRONOUN}\s+is\s+guilty\s+within\s+Singapore)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all", graph.atom(words["contrary"]), graph.atom(words["location"])
+            ),
+            graph.mention(
+                graph.effect("state", words["person"], words["effect"]), words["code"]
+            ),
+            wording=passage,
+        )
+    ]
+
+
+def _preservation_of_other_laws(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<scope>Nothing\s+in\s+this\s+(?:Code|Act)\s+is\s+intended\s+to\s+repeal,\s*vary,\s*suspend,?\s*or\s+affect\s+any\s+of\s+the\s+provisions)\s+"
+        r"(?P<service>of\s+any\s+Act\s+for\s+punishing\s+mutiny\s+and\s+desertion\s+of\s+officers\s+or\s+servicemen\s+in\s+the\s+Singapore\s+Armed\s+Forces),\s*or\s+"
+        r"(?P<other>of\s+any\s+other\s+law\s+for\s+the\s+time\s+being\s+in\s+force)\."
+    )
+    return [
+        graph.mention(graph.effect("state", words["scope"], words[key]), words[key])
+        for key in ("service", "other")
+    ]
+
+
+def _possession_on_anothers_account(graph: _Graph, passage: _Passage) -> list[Test]:
+    rule_text, explanation = _split_unnumbered_tail(passage, r"Explanation\.[—–]")
+    words = rule_text.match(
+        r"When\s+(?P<holder>property\s+is\s+in\s+the\s+possession\s+of\s+a\s+person[’']s\s+spouse,\s*clerk\s+or\s+servant),\s*"
+        r"(?P<account>on\s+account\s+of\s+that\s+person),\s*"
+        r"(?P<effect>it\s+is\s+in\s+that\s+person[’']s\s+possession\s+within\s+the\s+meaning\s+of\s+(?P<code>this\s+Code))\."
+    )
+    scope = explanation.match(
+        r"Explanation\.[—–]\s*(?P<temporary>A\s+person\s+employed\s+temporarily\s+or\s+on\s+a\s+particular\s+occasion\s+"
+        r"in\s+the\s+capacity\s+of\s+a\s+clerk\s+or\s+servant)\s+"
+        r"(?P<classification>is\s+a\s+clerk\s+or\s+servant\s+within\s+the\s+meaning\s+of\s+(?P<here>this\s+section))\."
+    )
+    holder = graph.atom(words["holder"])
+    return [
+        graph.rule(
+            graph.group("all", holder, graph.atom(words["account"])),
+            graph.mention(graph.effect("state", words["effect"]), words["code"]),
+            wording=rule_text,
+        ),
+        graph.rule(
+            graph.atom(scope["temporary"]),
+            graph.mention(
+                graph.effect("state", scope["classification"]),
+                scope["here"],
+                target=holder,
+            ),
+            wording=explanation,
+        ),
+    ]
+
+
+def _counterfeit_and_deception_presumption(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    sentence, notes = _numbered_explanations(passage)
+    if len(notes) != 2:
+        raise _Unmatched
+    words = sentence.match(
+        r'(?P<effect>A\s+person\s+is\s+said\s+to\s+[“"]counterfeit[”"])\s+who\s+'
+        r"(?P<resembles>causes\s+one\s+thing\s+to\s+resemble\s+another\s+thing),\s*"
+        r"(?P<intent>intending\s+by\s+means\s+of\s+that\s+resemblance\s+to\s+practise\s+deception),\s*or\s+"
+        r"(?P<likely>knowing\s+it\s+to\s+be\s+likely\s+that\s+deception\s+will\s+thereby\s+be\s+practised)\."
+    )
+    exact = (
+        notes[0]
+        .slice(0)
+        .match(
+            r"Explanation\s+1\.[—–]\s*(?P<scope>It\s+is\s+not\s+essential\s+to\s+counterfeiting\s+that\s+the\s+imitation\s+should\s+be\s+exact)\."
+        )
+    )
+    assumed = (
+        notes[1]
+        .slice(0)
+        .match(
+            r"Explanation\s+2\.[—–]\s*(?P<creation>Where\s+a\s+person\s+causes\s+one\s+thing\s+to\s+resemble\s+another\s+thing)\s+and\s+"
+            r"(?P<deceive>the\s+resemblance\s+is\s+such\s+that\s+a\s+person\s+might\s+be\s+deceived\s+thereby),\s*"
+            r"(?P<presumption>it\s+shall\s+be\s+presumed)\s+(?P<until>until\s+(?P<proof>the\s+contrary\s+is\s+proved))\s+"
+            r"(?P<inference>that\s+the\s+person\s+so\s+causing\s+the\s+one\s+thing\s+to\s+resemble\s+the\s+other\s+thing\s+intended\s+by\s+"
+            r"means\s+of\s+that\s+resemblance\s+to\s+practise\s+deception\s+or\s+knew\s+it\s+to\s+be\s+likely\s+that\s+deception\s+would\s+thereby\s+be\s+practised)\."
+        )
+    )
+    similarity = graph.atom(words["resembles"])
+    fault = graph.group("any", graph.atom(words["intent"]), graph.atom(words["likely"]))
+    presumption = graph.rule(
+        graph.group(
+            "all", graph.atom(assumed["creation"]), graph.atom(assumed["deceive"])
+        ),
+        graph.mention(
+            graph.effect("state", assumed["presumption"], assumed["inference"]),
+            assumed["inference"],
+            target=fault,
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", similarity, fault),
+            graph.effect("state", words["effect"]),
+            wording=sentence,
+        ),
+        graph.mention(
+            graph.effect("state", exact["scope"]), exact["scope"], target=similarity
+        ),
+        graph.exception(presumption, assumed["until"], graph.atom(assumed["proof"])),
+    ]
+
+
+def _illegality_and_bound_to_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r'(?P<finding>The\s+word\s+[“"]illegal[”"]\s+or\s+[“"]unlawful[”"]\s+is\s+applicable\s+to\s+every\s*thing)\s+'
+        r"(?P<offence>which\s+is\s+an\s+offence),\s*or\s+(?P<prohibited>which\s+is\s+prohibited\s+by\s+law),\s*or\s+"
+        r"(?P<civil>which\s+furnishes\s+ground\s+for\s+a\s+civil\s+action)\s*:\s*and\s+"
+        r'(?P<duty>a\s+person\s+is\s+said\s+to\s+be\s+[“"]legally\s+bound\s+to\s+do[”"])\s+'
+        r"(?P<omission>whatever\s+it\s+is\s+(?P<ref>illegal\s+or\s+unlawful)\s+in\s+(?:him|her|them|that\s+person)\s+to\s+omit)\."
+    )
+    criteria = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[key]), words[key])
+            for key in ("offence", "prohibited", "civil")
+        ),
+    )
+    illegality = graph.rule(criteria, graph.effect("state", words["finding"]))
+    omission = graph.mention(
+        graph.atom(words["omission"]), words["ref"], target=illegality
+    )
+    return [illegality, graph.rule(omission, graph.effect("state", words["duty"]))]
+
+
 def _deemed_local_act(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<actor>Every\s+(?:public\s+servant|person))\s+who,\s+being\s+"
@@ -20938,6 +21106,11 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _omitted_offence_report,
     _false_offence_report,
     _trial_for_foreign_offence,
+    _domestic_punishment_under_code,
+    _preservation_of_other_laws,
+    _possession_on_anothers_account,
+    _counterfeit_and_deception_presumption,
+    _illegality_and_bound_to_act,
     _deemed_local_act,
     _definitions_with_shared_scope,
     _codewide_exceptions,

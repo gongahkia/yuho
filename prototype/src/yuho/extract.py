@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v53"
+GROUNDING_VERSION = "yuho.source-grounding/v54"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -770,6 +770,10 @@ COMPARATIVE_PENALTY_EXCLUSION = re.compile(
     r"(?P<exclusion>(?:he|she|that\s+person|the\s+person)\s+shall\s+not\s+be\s+punished\s+with\s+caning)\b",
     re.IGNORECASE,
 )
+CODE_PUNISHMENT_SCOPE = re.compile(
+    r"shall\s+be\s+liable\s+to\s+punishment\s+under\s+(?P<code>this\s+(?:Code|Act))\s+and\s+not\s+(?P<cue>otherwise)\b",
+    re.I,
+)
 _ORDER_PROVISION_LEAD = re.compile(
     r"A\s+block\s+exemption\s+order\s+may\s+provide", re.IGNORECASE
 )
@@ -1183,7 +1187,7 @@ def _check_qualifiers(
         for patterns, kind in (
             (_EMBEDDED_CUES, None),
             (_EMBEDDED_TEST_CUES, "atom"),
-            ((COMPARATIVE_PENALTY_EXCLUSION,), "effect"),
+            ((COMPARATIVE_PENALTY_EXCLUSION, CODE_PUNISHMENT_SCOPE), "effect"),
             (_ORDER_PROVISION_CUES, "order_provision"),
             ((DEFINITION_SEQUENCE_ALTERNATIVE,), "definition"),
             (
