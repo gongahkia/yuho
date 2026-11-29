@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v44"
+GROUNDING_VERSION = "yuho.source-grounding/v45"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -656,6 +656,7 @@ _EMBEDDED_CUES = tuple(
         r"\(whether by \w+(?: \w+)* or (?P<cue>otherwise)\)",
         r"\bby[^\S\r\n]+any[^\S\r\n]+means[^\S\r\n]+\(electronic[^\S\r\n]+or[^\S\r\n]+(?P<cue>otherwise)\)",
         r"\b(?P<cue>otherwise) than by way of \w+",
+        r"\b(?P<cue>otherwise)[^\S\r\n]+than[^\S\r\n]+on[^\S\r\n]+grave[^\S\r\n]+and[^\S\r\n]+sudden[^\S\r\n]+provocation\b",
         r"\bit is expressly (?P<cue>provided that) \w+",
         r"\boffered or (?P<cue>provided that) involves\b",
         r"\bwould (?P<cue>otherwise) have been (?:liable|entitled)\b",

@@ -11829,6 +11829,142 @@ def _assault_classification(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+_ASSAULT_OR_FORCE = r"Whoever\s+(?P<assault>assaults)\s+or\s+(?P<force>uses\s+criminal\s+force)\s+(?P<recipient>(?:to|on)\s+any\s+person)"
+
+
+def _assault_or_force(graph: _Graph, words: _Capture) -> Test:
+    return graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[k], words["recipient"]), words[k])
+            for k in ("assault", "force")
+        ),
+    )
+
+
+def _assault_connected_to_public_duty(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        _ASSAULT_OR_FORCE
+        + r"\s+(?P<servant>being\s+a\s+public\s+servant)\s+"
+        + rf"(?P<execution>in\s+the\s+execution\s+of\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*or\s+"
+        + rf"(?P<prevents>with\s+intent\s+to\s+prevent\s+or\s+deter\s+that\s+person\s+from\s+discharging\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*or\s+"
+        + rf"(?P<consequence>in\s+consequence\s+of\s+anything\s+done\s+or\s+attempted\s+to\s+be\s+done\s+by\s+such\s+person\s+in\s+the\s+lawful\s+discharge\s+of\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    condition = graph.group(
+        "all",
+        _assault_or_force(graph, words),
+        graph.mention(graph.atom(words["servant"]), words["servant"]),
+        graph.group(
+            "any",
+            *(graph.atom(words[k]) for k in ("execution", "prevents", "consequence")),
+        ),
+    )
+    return [graph.rule(condition, graph.effect("require", words["penalty"]))]
+
+
+def _assault_during_other_offence(graph: _Graph, passage: _Passage) -> list[Test]:
+    if re.search(r"\bin\s+committing\b", passage.text, re.I):
+        words = passage.match(
+            _ASSAULT_OR_FORCE
+            + r",\s*in\s+(?P<commission>committing)\s+or\s+(?P<attempt>attempting\s+to\s+commit)\s+"
+            + r"(?P<theft>theft\s+of\s+any\s+property\s+which\s+that\s+person\s+is\s+then\s+wearing\s+or\s+carrying),\s*"
+            + _PRISON_WITH_OPTIONAL_ADDITIONAL
+            + r"\."
+        )
+
+        def condition() -> Test:
+            return graph.group(
+                "all",
+                _assault_or_force(graph, words),
+                graph.group(
+                    "any",
+                    *(
+                        graph.mention(
+                            graph.atom(words[k], words["theft"]), words["theft"]
+                        )
+                        for k in ("commission", "attempt")
+                    ),
+                ),
+            )
+
+        return _separate_sanctions(graph, words, condition)
+    words = passage.match(
+        _ASSAULT_OR_FORCE
+        + r",\s*(?P<trying>in\s+attempting\s+(?P<confinement>wrongfully\s+to\s+confine\s+that\s+person)),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    attempt = graph.mention(graph.atom(words["trying"]), words["confinement"])
+    return [
+        graph.rule(
+            graph.group("all", _assault_or_force(graph, words), attempt),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _nonmitigating_provocation(
+    graph: _Graph, passage: _Passage, penalty: Test
+) -> list[Test]:
+    words = passage.match(
+        _EXPLANATION_LABEL
+        + r"(?P<outcome>Grave\s+and\s+sudden\s+provocation\s+will\s+not\s+mitigate\s+the\s+punishment\s+for\s+an\s+offence\s+under\s+(?P<here>this\s+section)),\s*"
+        + r"(?P<first>if\s+the\s+provocation\s+is\s+sought\s+or\s+voluntarily\s+provoked\s+by\s+the\s+offender\s+as\s+an\s+excuse\s+for\s+the\s+offence);\s*or\s*"
+        + r"(?P<second>if\s+the\s+offender\s+knows\s+or\s+has\s+reason\s+to\s+believe\s+that\s+the\s+provocation\s+is\s+given\s+by\s+anything\s+done\s+in\s+obedience\s+to\s+the\s+law\s+"
+        + r"or\s+by\s+a\s+public\s+servant\s+in\s+the\s+lawful\s+exercise\s+of\s+the\s+powers\s+of\s+such\s+public\s+servant);\s*or\s*"
+        + r"(?:\[Act\s+\d+\s+of\s+\d{4}\s+wef\s+\d{2}/\d{2}/\d{4}\]\s*)?"
+        + r"(?P<third>if\s+the\s+provocation\s+is\s+given\s+by\s+anything\s+done\s+in\s+the\s+lawful\s+exercise\s+of\s+(?P<defence>the\s+right\s+of\s+private\s+defence))\.\s*"
+        + r"(?P<fact>Whether\s+the\s+provocation\s+was\s+grave\s+and\s+sudden\s+enough\s+to\s+mitigate\s+the\s+offence,\s*is\s+a\s+question\s+of\s+fact)\."
+    )
+    scope = graph.group(
+        "any",
+        graph.atom(words["first"]),
+        graph.atom(words["second"]),
+        graph.mention(graph.atom(words["third"]), words["defence"]),
+    )
+    disqualification = graph.rule(
+        scope,
+        graph.mention(
+            graph.effect("state", words["outcome"]), words["here"], target=penalty
+        ),
+    )
+    return [
+        disqualification,
+        graph.mention(
+            graph.effect("state", words["fact"]), words["fact"], target=penalty
+        ),
+    ]
+
+
+def _assault_with_provocation_scope(graph: _Graph, passage: _Passage) -> list[Test]:
+    body, explanation = _split_unnumbered_tail(passage, r"Explanation\.[^\S\r\n]*[—–]")
+    words = body.match(
+        _ASSAULT_OR_FORCE
+        + r"(?:,\s*(?P<intent>intending\s+thereby\s+to\s+dishonour\s+that\s+person),)?\s+"
+        + r"(?P<scope>(?P<except>otherwise\s+than\s+)?on\s+grave\s+and\s+sudden\s+provocation\s+given\s+by\s+that\s+person),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    premises = [_assault_or_force(graph, words), graph.atom(words["scope"])]
+    if words.match["intent"]:
+        premises.append(graph.atom(words["intent"]))
+    penalty = graph.rule(
+        graph.group("all", *premises), graph.effect("require", words["penalty"])
+    )
+    if words.match["except"] and not words.match["intent"]:
+        return [penalty, *_nonmitigating_provocation(graph, explanation, penalty)]
+    dependency = explanation.match(
+        _EXPLANATION_LABEL
+        + rf"This\s+section\s+is\s+(?P<cue>subject\s+to\s+(?P<ref>the\s+same\s+explanation\s+as\s+section\s+{_SECTION_NUMBER}))\."
+    )
+    return [graph.subject_to(penalty, dependency["cue"], dependency["ref"])]
+
+
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<unlawful>unlawfully)\s+"
@@ -15934,6 +16070,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _force_classification,
     _criminal_force_classification,
     _assault_classification,
+    _assault_connected_to_public_duty,
+    _assault_during_other_offence,
+    _assault_with_provocation_scope,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _concealed_wrongful_confinement,
