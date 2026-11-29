@@ -154,12 +154,17 @@ _FINE_AMOUNT = (
     rf"\$(?:{_NUMBER}))?"
 )
 _SANCTION = rf"(?:(?:imprisonment|jail){_TERM}|(?:a\s+)?fine{_FINE_AMOUNT})"
-_PENALTY_WORDING = (
-    rf"\b(?:shall\s+be\s+punished\s+with|is\s+liable\s+on\s+conviction\s+to)\s+"
+_SANCTIONS = (
     rf"(?P<first>{_SANCTION})\b"
     rf"(?:(?:\s*,\s*|\s+)(?P<join>or|and)\s+(?:with\s+)?(?P<second>{_SANCTION})\b"
     r"(?P<both>(?:\s*,\s*|\s+)or\s+(?:with\s+)?both\b)?)?"
 )
+_PENALTY_WORDING = (
+    r"\b(?:shall\s+be\s+punished\s+with|is\s+liable\s+on\s+conviction\s+to)\s+"
+    + _SANCTIONS
+)
+LETTERED_PENALTY = rf"be\s+punished\s+with\s+{_SANCTIONS}"
+PENALTY_CATEGORY = r"in\s+the\s+case\s+of\s+an\s+individual|in\s+any\s+other\s+case"
 _PENALTY = re.compile(_PENALTY_WORDING + r"(?=\s*(?:[.!?](?!\d)|$))", re.IGNORECASE)
 _EXTENDED_PENALTY = re.compile(
     _PENALTY_WORDING
@@ -745,6 +750,11 @@ def _scoped_penalties(
                         node.id, phrase, match, ("life", "term"), "one_of", quantities
                     )
                 )
+        elif len(node.anchors) == 2 and node.mode == "require":
+            if penalty := _lettered_penalty(
+                node, sources, guards.get(node.id, set()), quantities
+            ):
+                result.append(penalty)
         elif len(node.anchors) == 2 and node.mode == "state":
             modal, phrase = node.anchors
             if modal.source_id != phrase.source_id or modal.end >= phrase.start:
@@ -781,6 +791,51 @@ def _scoped_penalties(
                     )
                 )
     return result
+
+
+def _lettered_penalty(
+    effect: Effect,
+    sources: dict[str, bytes],
+    guards: set[Anchor],
+    quantities: tuple[Quantity, ...],
+) -> Penalty | None:
+    modal, phrase = effect.anchors
+    if modal.source_id != phrase.source_id or not guards or modal.end >= phrase.start:
+        return None
+    raw = sources[phrase.source_id]
+    if not re.fullmatch(r"shall\s*[—–:]", raw[modal.start : modal.end].decode(), re.I):
+        return None
+    gap = raw[modal.end : phrase.start].decode()
+    category = re.fullmatch(
+        r"\r?\n(?P<indent>[ \t]*)\(a\)[^\S\r\n]+"
+        r"(?:(?P<individual>in\s+the\s+case\s+of\s+an\s+individual),[^\S\r\n]+|"
+        r"in\s+the\s+case\s+of\s+an\s+individual,[^\r\n]+;[^\S\r\n]+or[^\S\r\n]*"
+        r"\r?\n(?P=indent)\(b\)[^\S\r\n]+(?P<other>in\s+any\s+other\s+case),[^\S\r\n]+)",
+        gap,
+        re.I,
+    )
+    if category is None:
+        return None
+    group = "individual" if category["individual"] is not None else "other"
+    criterion = Anchor(
+        source_id=phrase.source_id,
+        start=modal.end + len(gap[: category.start(group)].encode()),
+        end=modal.end + len(gap[: category.end(group)].encode()),
+    )
+    if criterion not in guards:
+        return None
+    match = re.fullmatch(
+        LETTERED_PENALTY, raw[phrase.start : phrase.end].decode(), re.I
+    )
+    if match is None or (choice := _penalty_choice(match)) is None:
+        return None
+    if match["second"] and _sanction_kind(match["first"].lower()) == _sanction_kind(
+        match["second"].lower()
+    ):
+        return None
+    return _matched_penalty(
+        effect.id, phrase, match, ("first", "second"), choice, quantities
+    )
 
 
 def _matched_penalty(

@@ -3,13 +3,114 @@ from hashlib import sha256
 from zipfile import ZipFile
 
 import pytest
-
 from yuho.analysis import analyze
-from yuho.ast import Reference
+from yuho.ast import Conditional, Effect, Issue, Qualified, Reference
 from yuho.cli import main
 from yuho.enrich import enrich
 from yuho.layout import MAX_RULE_CHARACTERS
 from yuho.validate import load_artifact
+
+
+def test_omission_penalty_tiers_use_their_own_category_and_sanctions():
+    categories = (
+        "  (a) in the case of an individual, be punished with imprisonment for a term "
+        "which may extend to {term}, or with fine which may extend to ${fine}, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine which may extend to $11,000.\r\n"
+    )
+    raw = (
+        "8.—(1)\u00a0 A person who, being legally bound to give any notice or to furnish information "
+        "on any subject to any public servant, as such, intentionally omits to give such notice or "
+        "to furnish such information in the manner and at the time required by law, shall —\r\n"
+        + categories.format(term="two months", fine="2,500")
+        + "(2) If the notice or information required to be given respects the commission of an "
+        "offence, or is required for the purpose of preventing the commission of an offence or "
+        "in order to the apprehension of an offender, any person who is guilty of an offence "
+        "under subsection (1) shall —\r\n"
+        + categories.format(term="8\u00a0months", fine="7,000")
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert artifact.sources[0].original_bytes() == raw
+    by_id = {node.id: node for node in artifact.nodes}
+    assert all(isinstance(by_id[root], Conditional) for root in artifact.roots)
+    conditions = {
+        node.then.to: node.condition
+        for node in by_id.values()
+        if isinstance(node, Conditional)
+    }
+    assert len(artifact.penalties) == 4
+    expected = [
+        ("in the case of an individual", "one_or_both", ("2", "2500")),
+        ("in any other case", "single", ("11000",)),
+        ("in the case of an individual", "one_or_both", ("8", "7000")),
+        ("in any other case", "single", ("11000",)),
+    ]
+    local_cites = [node for node in by_id.values() if isinstance(node, Reference)]
+    assert len(local_cites) == 2
+    assert all(
+        node.resolution == "local" and node.target == local_cites[0].target
+        for node in local_cites
+    )
+    for penalty, (category, choice, values) in zip(
+        artifact.penalties, expected, strict=True
+    ):
+        assert (
+            artifact.sources[0].recover_text(conditions[penalty.owner].anchors[-1])
+            == category
+        )
+        assert penalty.choice == choice
+        owned = {
+            q.anchor: str(q.value)
+            for q in artifact.quantities
+            if q.owner == penalty.owner
+        }
+        assert (
+            tuple(
+                owned[s.quantity_anchor] for s in penalty.sanctions if s.quantity_anchor
+            )
+            == values
+        )
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+
+
+def test_mistake_defence_does_not_qualify_prosecutions_burden():
+    raw = (
+        "5.—(1) Unless otherwise provided by written law, nothing is an offence which is done by "
+        "any person who by reason of a mistake of fact or in ignorance of a fact in good faith "
+        "believes herself to be bound by law to do it or justified by law in doing it.\r\n"
+        "(2) To avoid doubt, where a person alleges a mistake of fact or ignorance of a fact that "
+        "may negate the fault element of the offence that the person is charged with, the "
+        "prosecution must prove the fault element in order to establish liability under the offence.\r\n"
+        "    Explanation 1.—Where the physical and fault elements of an offence are proven, "
+        "and the accused person proves the defence under subsection\u00a0(1), the accused person "
+        "is not guilty of that offence.\r\n"
+        "    Explanation 2.—Further questions of scope arise on the café facts.\r\n"
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    by_id = {node.id: node for node in artifact.nodes}
+    qualified, burden, finding, issue = (by_id[root] for root in artifact.roots)
+    assert isinstance(qualified, Qualified)
+    assert isinstance(burden, Conditional) and isinstance(finding, Conditional)
+    proof = by_id[burden.then.to]
+    assert isinstance(proof, Effect) and proof.mode == "require"
+    assert source.recover_text(proof.anchors[0]).startswith(
+        "the prosecution must prove"
+    )
+    refs = [node for node in by_id.values() if isinstance(node, Reference)]
+    assert [
+        (source.recover_text(node.anchors[0]), node.resolution) for node in refs
+    ] == [
+        ("written law", "outside_selection"),
+        ("subsection\u00a0(1)", "local"),
+    ]
+    assert refs[1].target and refs[1].target.to == qualified.id
+    assert isinstance(issue, Issue)
+    assert source.recover_text(issue.anchors[0]).strip() == (
+        "Explanation 2.—Further questions of scope arise on the café facts."
+    )
 
 
 @pytest.mark.parametrize(

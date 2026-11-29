@@ -101,6 +101,10 @@ capped term, or for separately grounded fine liability conditional on the
 absence of a life sentence. `one_of` records the exclusive prison alternatives.
 The finite term owns its cap. The fine belongs to a distinct effect whose owning
 conditional carries the exact sentencing criterion.
+The same version recognizes a penalty on a lettered category branch where
+the governing `shall` is shared. The penalty belongs to the effect that cites
+the shared modal and the branch's own sanction wording, and the owning
+conditional must cite the category on that branch.
 
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation

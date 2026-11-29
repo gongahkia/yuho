@@ -9,8 +9,10 @@ from typing import Literal
 from .diagnostics import CompilerError
 from .enrich import (
     CONDITIONAL_FINE,
+    LETTERED_PENALTY,
     LIFE_OR_TERM,
     NON_LIFE_CONDITION,
+    PENALTY_CATEGORY,
     is_complete_penalty_effect,
     match_additional_sanction,
     match_imprisonment_range,
@@ -909,6 +911,191 @@ def _incapacity_exception(graph: _Graph, sections: _Sections) -> list[Test]:
     return rules
 
 
+def _omission_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    basic, specified = _require_sections(sections, "1", "2")
+    first, basic_cases, _ = _list_parts(basic, ("a", "b"))
+    second, specified_cases, _ = _list_parts(specified, ("a", "b"))
+    offence = first.match(
+        r"A\s+person\s+who,\s*(?P<duty>being\s+legally\s+bound\s+to\s+give\s+any\s+notice\s+or\s+to\s+furnish\s+information\s+"
+        r"on\s+any\s+subject\s+to\s+any\s+public\s+servant,\s*as\s+such),\s*"
+        r"(?P<omission>intentionally\s+omits\s+to\s+give\s+such\s+notice\s+or\s+to\s+furnish\s+such\s+information\s+"
+        r"in\s+the\s+manner\s+and\s+at\s+the\s+time\s+required\s+by\s+law),\s*(?P<modal>shall\s*[—–:])"
+    )
+    tier = second.match(
+        r"(?P<intro>If\s+the\s+notice\s+or\s+information\s+required\s+to\s+be\s+given)\s+"
+        r"(?P<concerns>respects\s+the\s+commission\s+of\s+an\s+offence),\s*or\s+"
+        r"(?P<required>is\s+required)\s+(?P<prevent>for\s+the\s+purpose\s+of\s+preventing\s+the\s+commission\s+of\s+an\s+offence)"
+        r"\s+or\s+(?P<apprehend>in\s+order\s+to\s+the\s+apprehension\s+of\s+an\s+offender),\s*"
+        r"(?P<guilty>any\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<cite>subsection\s+\(1\)))"
+        r"\s+(?P<modal>shall\s*[—–:])"
+    )
+    cases: list[_Capture] = []
+    for pair in (basic_cases, specified_cases):
+        individual, other = (
+            part.match(
+                rf"(?P<category>{PENALTY_CATEGORY}),\s*(?P<terms>{LETTERED_PENALTY}){close}"
+            )
+            for part, close in zip(pair, (r";\s*or", r"\."), strict=True)
+        )
+        if (
+            not re.match(r"in\s+the\s+case\b", individual["category"].text, re.I)
+            or not re.match(r"in\s+any\s+other\b", other["category"].text, re.I)
+            or any(
+                not is_complete_penalty_effect("shall " + branch["terms"].text)
+                for branch in (individual, other)
+            )
+        ):
+            raise _Unmatched
+        cases.extend((individual, other))
+
+    def liability() -> Test:
+        return graph.group(
+            "all", graph.atom(offence["duty"]), graph.atom(offence["omission"])
+        )
+
+    def enhanced() -> Test:
+        circumstances = graph.group(
+            "any",
+            graph.atom(tier["intro"], tier["concerns"]),
+            graph.atom(tier["intro"], tier["required"], tier["prevent"]),
+            graph.atom(tier["intro"], tier["required"], tier["apprehend"]),
+        )
+        guilt = graph.mention(graph.atom(tier["guilty"]), tier["cite"], target=primary)
+        return graph.group("all", circumstances, guilt)
+
+    primary = liability()
+    return [
+        graph.rule(
+            graph.group("all", predicate, graph.atom(branch["category"])),
+            graph.effect("require", modal, branch["terms"]),
+        )
+        for branch, predicate, modal in (
+            (cases[0], primary, offence["modal"]),
+            (cases[1], liability(), offence["modal"]),
+            (cases[2], enhanced(), tier["modal"]),
+            (cases[3], enhanced(), tier["modal"]),
+        )
+    ]
+
+
+_FAULT_BURDEN = (
+    r"the\s+prosecution\s+must\s+prove\s+the\s+fault\s+element\s+in\s+"
+    r"order\s+to\s+establish\s+liability\s+under\s+the\s+offence"
+)
+
+
+def _mistake_and_fault(graph: _Graph, sections: _Sections) -> list[Test]:
+    defence, proof = _require_sections(sections, "1", "2")
+    proof, explanations = _numbered_explanations(proof)
+    opening = defence.match(
+        r"(?P<unless>Unless\s+(?P<override>otherwise\s+provided\s+by\s+(?P<law>written\s+law))),\s*"
+        r"(?P<effect>nothing\s+is\s+an\s+offence)\s+(?P<person>which\s+is\s+done\s+by\s+any\s+person\s+who)\s+"
+        r"(?P<mistake>by\s+reason\s+of\s+a\s+mistake\s+of\s+fact)\s+or\s+(?P<ignorance>in\s+ignorance\s+of\s+a\s+fact)\s+"
+        r"(?P<belief>in\s+good\s+faith\s+believes\s+(?:himself|herself|themselves)\s+to\s+be)\s+"
+        r"(?P<bound>bound\s+by\s+law\s+to\s+do\s+it)\s+or\s+(?P<justified>justified\s+by\s+law\s+in\s+doing\s+it)\."
+    )
+    charge = proof.match(
+        r"To\s+avoid\s+doubt,\s*(?P<guard>where\s+a\s+person\s+alleges\s+a\s+mistake\s+of\s+fact\s+or\s+ignorance\s+of\s+a\s+fact\s+"
+        r"that\s+may\s+negate\s+the\s+fault\s+element\s+of\s+the\s+offence\s+that\s+the\s+person\s+is\s+charged\s+with),\s*"
+        rf"(?P<burden>{_FAULT_BURDEN})\."
+    )
+    mistake = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(opening["person"], opening[key])
+                    for key in ("mistake", "ignorance")
+                ),
+            ),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(opening["belief"], opening[key])
+                    for key in ("bound", "justified")
+                ),
+            ),
+        ),
+        graph.effect("state", opening["effect"]),
+    )
+    qualified = graph.exception(
+        mistake,
+        opening["unless"],
+        graph.mention(graph.atom(opening["override"]), opening["law"]),
+    )
+    obligation = graph.effect("require", charge["burden"])
+    rules = [qualified, graph.rule(graph.atom(charge["guard"]), obligation)]
+    for explanation in explanations:
+        node_count, link_count = len(graph.draft.nodes), len(graph.draft.links)
+        try:
+            rules.extend(
+                _mistake_explanation(graph, explanation, qualified, obligation)
+            )
+        except _Unmatched:
+            del graph.draft.nodes[node_count:]
+            del graph.draft.links[link_count:]
+            rules.append(
+                graph.ambiguity(
+                    explanation, "The scope of this explanation remains unresolved."
+                )
+            )
+    return rules
+
+
+def _mistake_explanation(
+    graph: _Graph, explanation: _Passage, qualified: Test, obligation: Test
+) -> list[Test]:
+    marker = _EXPLANATION.match(explanation.text)
+    assert marker
+    body = explanation.slice(marker.end())
+    if marker[1] == "1":
+        finding = body.match(
+            r"(?P<elements>Where\s+the\s+physical\s+and\s+fault\s+elements\s+of\s+an\s+offence\s+are\s+proven),\s*and\s+"
+            r"(?P<test>the\s+accused\s+person\s+proves\s+the\s+defence\s+under\s+(?P<cite>subsection\s+\(1\))),\s*"
+            r"(?P<effect>the\s+accused\s+person\s+is\s+not\s+guilty\s+of\s+that\s+offence)\."
+        )
+        return [
+            graph.rule(
+                graph.group(
+                    "all",
+                    graph.atom(finding["elements"]),
+                    graph.mention(
+                        graph.atom(finding["test"]), finding["cite"], target=qualified
+                    ),
+                ),
+                graph.effect("state", finding["effect"]),
+                wording=explanation,
+            )
+        ]
+    if marker[1] == "2":
+        finding = body.match(
+            r"(?P<allegation>Where\s+an\s+alleged\s+mistake\s+of\s+fact\s+or\s+ignorance\s+of\s+a\s+fact\s+may\s+negate\s+the\s+fault\s+element\s+of\s+an\s+offence),\s*"
+            r"(?P<no_need>the\s+accused\s+person\s+does\s+not\s+need\s+to\s+rely\s+on\s+(?P<cite>the\s+defence\s+of\s+mistake))\.\s+"
+            r"(?P<permission>The\s+accused\s+person\s+may\s+allege\s+the\s+mistake\s+of\s+fact\s+or\s+ignorance\s+of\s+the\s+fact\s+"
+            r"for\s+the\s+purpose\s+of\s+raising\s+a\s+reasonable\s+doubt\s+that\s+the\s+accused\s+person\s+had\s+the\s+requisite\s+fault\s+element\s+"
+            r"as\s+a\s+result\s+of\s+labouring\s+under\s+the\s+mistake\s+of\s+fact\s+or\s+ignorance\s+of\s+fact)\.\s+"
+            rf"(?P<burden>{_FAULT_BURDEN})\."
+        )
+        return [
+            graph.rule(graph.atom(finding["allegation"]), effect)
+            for effect in (
+                graph.mention(
+                    graph.effect("state", finding["no_need"]),
+                    finding["cite"],
+                    target=qualified,
+                ),
+                graph.effect("permit", finding["permission"]),
+                graph.mention(
+                    graph.effect("require", finding["burden"]),
+                    finding["burden"],
+                    target=obligation,
+                ),
+            )
+        ]
+    raise _Unmatched
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _numbered_copular_definitions,
     _award_status,
@@ -921,6 +1108,8 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _advisory_referral,
     _group_shareholding,
     _incapacity_exception,
+    _omission_penalty_tiers,
+    _mistake_and_fault,
 )
 
 
