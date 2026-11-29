@@ -4946,6 +4946,44 @@ def _concealment_guard(graph: _Graph, trigger: _Passage) -> Test:
     )
 
 
+def _concealment_to_facilitate_design(graph: _Graph, passage: _Passage) -> list[Test]:
+    word = _COMPARATIVE_NOUN
+    wording = passage.match(
+        r"Whoever\s+(?P<act>by\s+any\s+act),?\s+or\s+"
+        r"(?P<omission>by\s+any\s+illegal\s+omission),?\s+"
+        rf"(?P<conceals>conceals\s+the\s+existence\s+of\s+a\s+design\s+to\s+{word}\s+"
+        rf"(?P<object>{word})(?:\s+against\s+the\s+{word}(?:\s+{word}){{0,2}})?),\s*"
+        r"(?P<intent>intending\s+by\s+such\s+concealment\s+to\s+facilitate),?\s+or\s+"
+        r"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+such\s+concealment\s+will\s+facilitate),?\s+"
+        rf"(?P<outcome>the\s+{word}\s+of\s+such\s+(?P=object)),\s*"
+        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment[^;.!?\r\n]+?),\s*"
+        r"and\s+(?P<additional>shall\s+also\s+[^;.!?\r\n]+)\."
+    )
+    if re.search(
+        r"\b(?:if|unless|when|and|or|by|without|except)\b",
+        wording["conceals"].text,
+        re.I,
+    ):
+        raise _Unmatched
+
+    def condition() -> Test:
+        means = graph.group(
+            "any",
+            graph.atom(wording["act"]),
+            graph.mention(graph.atom(wording["omission"]), wording["omission"]),
+        )
+        fault = graph.group(
+            "any",
+            *(
+                graph.atom(wording[mode], wording["outcome"])
+                for mode in ("intent", "knowledge")
+            ),
+        )
+        return graph.group("all", means, graph.atom(wording["conceals"]), fault)
+
+    return _separate_sanctions(graph, wording, condition)
+
+
 _CONCEALMENT_COMMISSION = (
     r"(?P<trigger>Whoever,\s*[^;.!?\r\n]+?),\s*"
     r"(?P<modal>shall),\s*(?P<committed>if\s+(?:that|the)\s+offence\s+is\s+committed),\s*"
@@ -6684,6 +6722,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _abetment_with_presence,
     _punishment_for_cited_abetment,
     _territorial_abetment,
+    _concealment_to_facilitate_design,
     _conditional_custody_and_common_fine,
     _conditional_fractions_and_fine,
     _conditional_sentencing_with_intervening_tier,

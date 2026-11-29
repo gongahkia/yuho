@@ -1646,6 +1646,51 @@ def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
     assert max_fine.value == 2750 and max_fine.owner == fine.then.to
 
 
+def test_concealment_keeps_the_alternative_means_and_fault_on_both_sanctions():
+    raw = (
+        "18. Whoever by any act, or by any illegal omission, conceals the existence of "
+        "a design to commit theft, intending by such concealment to facilitate, or knowing "
+        "it to be likely that such concealment will facilitate, the commission of such "
+        "theft, shall be punished with imprisonment for a term which may extend to "
+        "9\u00a0months, and shall also be liable to fine."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    for index, root in enumerate(artifact.roots):
+        rule = nodes[root]
+        assert isinstance(rule, Conditional)
+        guard = nodes[rule.condition.to]
+        assert isinstance(guard, All)
+        means, concealment, fault = (nodes[link.to] for link in guard.members)
+        assert isinstance(means, Any) and isinstance(fault, Any)
+        assert [source.recover_text(link.anchors[0]) for link in means.members] == [
+            "by any act",
+            "by any illegal omission",
+        ]
+        assert source.recover_text(concealment.anchors[0]).endswith(
+            "design to commit theft"
+        )
+        assert [source.recover_text(link.anchors[0]) for link in fault.members] == [
+            "intending by such concealment to facilitate",
+            "knowing it to be likely that such concealment will facilitate",
+        ]
+        assert all(
+            source.recover_text(link.anchors[1]) == "the commission of such theft"
+            for link in fault.members
+        )
+        effect = nodes[rule.then.to]
+        assert isinstance(effect, Effect)
+        assert effect.mode == ("require" if index == 0 else "state")
+    assert len(artifact.roots) == 2
+    prison = nodes[artifact.roots[0]]
+    assert isinstance(prison, Conditional)
+    (term,) = artifact.quantities
+    assert term.value == 9 and term.owner == prison.then.to
+
+
 def test_relative_custody_fractions_keep_the_shared_basis_and_fine_choice():
     raw = (
         "19. Whoever, intending to facilitate, or knowing it to be likely that she will "
