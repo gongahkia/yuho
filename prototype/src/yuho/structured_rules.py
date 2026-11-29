@@ -17948,6 +17948,159 @@ def _gratification_for_inducing_officer(graph: _Graph, passage: _Passage) -> lis
     ]
 
 
+def _officer_gratification_explanations(
+    graph: _Graph,
+    notes: _Passage,
+    rule: Test,
+    receipt: Test,
+    exception: Test,
+    motive: Test,
+) -> list[Test]:
+    words = notes.match(
+        r'Explanations\.[—–]\s*[“"]Expecting\s+to\s+be\s+a\s+public\s+(?:servant|officer)[”"]\.\s*'
+        r"(?P<if>If)\s+(?P<pretence>a\s+person\s+not\s+expecting\s+to\s+be\s+in\s+office\s+obtains\s+a\s+gratification\s+"
+        rf"by\s+deceiving\s+others\s+into\s+a\s+belief\s+that\s+{_COMPARATIVE_PRONOUN}\s+is\s+about\s+to\s+be\s+in\s+office,\s*"
+        rf"and\s+that\s+{_COMPARATIVE_PRONOUN}\s+will\s+then\s+serve\s+them),\s*"
+        rf"(?P<possible>{_COMPARATIVE_PRONOUN}\s+may\s+be\s+guilty\s+of\s+(?P<cheating>cheating)),\s*but\s+"
+        rf"(?P<no_offence>{_COMPARATIVE_PRONOUN}\s+is\s+not\s+guilty\s+of\s+the\s+offence\s+defined\s+in\s+(?P<here>this\s+section))\.\s*"
+        r'[“"]Gratification[”"]\.\s*(?P<gratification>The\s+word\s+[“"]gratification[”"]\s+is\s+not\s+restricted\s+to\s+'
+        r"pecuniary\s+gratifications,\s*or\s+to\s+gratifications\s+estimable\s+in\s+money)\.\s*"
+        r'[“"]Legal\s+remuneration[”"]\.\s*(?P<remuneration>The\s+words\s+[“"]legal\s+remuneration[”"]\s+are\s+not\s+restricted\s+'
+        rf"to\s+remuneration\s+which\s+a\s+public\s+(?:servant|officer)\s+can\s+lawfully\s+demand,\s*but\s+include\s+"
+        rf"all\s+remuneration\s+which\s+{_COMPARATIVE_PRONOUN}\s+is\s+permitted\s+by\s+law\s+to\s+accept)\.\s*"
+        r'[“"]A\s+motive\s+or\s+reward\s+for\s+doing[”"]\.\s*'
+        r"(?P<recipient>A\s+person\s+who\s+receives\s+a\s+gratification)\s+"
+        rf"(?P<assurance>as\s+a\s+motive\s+for\s+doing\s+what\s+{_COMPARATIVE_PRONOUN}\s+does\s+not\s+intend\s+to\s+do),\s*or\s+"
+        rf"(?P<reward>as\s+a\s+reward\s+for\s+doing\s+what\s+{_COMPARATIVE_PRONOUN}\s+has\s+not\s+done),\s*"
+        r"(?P<included>comes\s+within\s+these\s+words)\."
+    )
+    return [
+        graph.rule(
+            graph.atom(words["pretence"]),
+            graph.mention(graph.effect("state", words["possible"]), words["cheating"]),
+            cue=words["if"],
+        ),
+        graph.rule(
+            graph.atom(words["pretence"]),
+            graph.mention(
+                graph.effect("state", words["no_offence"]), words["here"], target=rule
+            ),
+            cue=words["if"],
+        ),
+        graph.mention(
+            graph.effect("state", words["gratification"]),
+            words["gratification"],
+            target=receipt,
+        ),
+        graph.mention(
+            graph.effect("state", words["remuneration"]),
+            words["remuneration"],
+            target=exception,
+        ),
+        graph.rule(
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words["recipient"], words[key])
+                    for key in ("assurance", "reward")
+                ),
+            ),
+            graph.mention(
+                graph.effect("state", words["included"]),
+                words["included"],
+                target=motive,
+            ),
+        ),
+    ]
+
+
+def _gratification_by_public_officer(graph: _Graph, passage: _Passage) -> list[Test]:
+    sentence, notes = _split_unnumbered_tail(passage, r"Explanations\.[—–]")
+    words = sentence.match(
+        r"Whoever,\s*(?P<actual>being)\s+or\s+(?P<expected>expecting\s+to\s+be)\s+"
+        r"(?P<actor>a\s+public\s+(?:servant|officer)),\s*"
+        rf"(?P<receipt>{_ACCEPT_OR_OBTAIN},\s*from\s+any\s+person,\s*{_BENEFICIARY},\s*any\s+gratification\s+whatever),\s*"
+        r"(?P<except>other\s+than)\s+(?P<remuneration>legal\s+remuneration),\s*"
+        r"(?P<motive>as\s+a\s+motive\s+or\s+reward)\s+"
+        r"(?P<act>for\s+doing\s+or\s+forbearing\s+to\s+do\s+any\s+official\s+act),\s*or\s+"
+        r"(?P<favour>for\s+showing\s+or\s+forbearing\s+to\s+show,\s*"
+        r"in\s+the\s+exercise\s+of\s+(?:his|her|their)\s+official\s+functions,\s*favour\s+or\s+disfavour\s+to\s+any\s+person),\s*or\s+"
+        r"(?P<service>for\s+rendering\s+or\s+attempting\s+to\s+render\s+any\s+service\s+or\s+disservice\s+to\s+any\s+person),?\s+"
+        rf"(?P<bodies>{_OFFICIAL_BODIES}),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    status = graph.group(
+        "any",
+        *(graph.atom(words[key], words["actor"]) for key in ("actual", "expected")),
+    )
+    receipt = graph.atom(words["receipt"])
+    exception = graph.negate(words["except"], graph.atom(words["remuneration"]))
+    motive = graph.atom(words["motive"])
+    purposes = graph.group(
+        "any",
+        graph.atom(words["act"]),
+        graph.atom(words["favour"]),
+        graph.atom(words["service"], words["bodies"]),
+    )
+    rule = graph.rule(
+        graph.group("all", status, receipt, exception, motive, purposes),
+        graph.effect("require", words["penalty"]),
+        wording=sentence,
+    )
+    return [
+        rule,
+        *_officer_gratification_explanations(
+            graph, notes, rule, receipt, exception, motive
+        ),
+    ]
+
+
+def _officer_receives_valuable_thing(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<official>being\s+a\s+public\s+(?P<role>servant|officer)),\s*"
+        rf"(?P<receipt>{_ACCEPT_OR_OBTAIN},\s*{_BENEFICIARY},\s*any\s+valuable\s+thing),\s*"
+        r"(?P<none>without\s+consideration),\s*or\s+"
+        rf"(?P<inadequate>for\s+a\s+consideration\s+which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+be\s+inadequate),\s*"
+        rf"(?P<direct>from\s+any\s+person\s+whom\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+have\s+been,\s*or\s+to\s+be,\s*"
+        r"or\s+to\s+be\s+likely\s+to\s+be\s+concerned\s+in\s+any\s+proceedings\s+or\s+business\s+transacted,\s*"
+        r"or\s+about\s+to\s+be\s+transacted,\s*by\s+such\s+public\s+(?P=role)),\s*or\s+"
+        r"(?P<connected>having\s+any\s+connection\s+with\s+the\s+official\s+functions\s+of\s+(?:himself|herself|themselves)\s+"
+        rf"or\s+of\s+any\s+public\s+(?P=role)\s+to\s+whom\s+{_COMPARATIVE_PRONOUN}\s+is\s+subordinate),\s*or\s+"
+        rf"(?P<related>from\s+any\s+person\s+whom\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+be\s+interested\s+in\s+or\s+related\s+to\s+"
+        r"(?P<ref>the\s+person\s+so\s+concerned)),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    participant = graph.atom(words["direct"])
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["official"]),
+                graph.atom(words["receipt"]),
+                graph.group(
+                    "any", graph.atom(words["none"]), graph.atom(words["inadequate"])
+                ),
+                graph.group(
+                    "any",
+                    participant,
+                    graph.mention(
+                        graph.atom(words["related"]), words["ref"], target=participant
+                    ),
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+        ),
+        graph.ambiguity(
+            words["connected"],
+            "The connection to official functions could qualify the giver or the proceedings or business. The selection leaves that attachment unresolved.",
+        ),
+    ]
+
+
 def _abetment_by_affected_officer(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"Whoever,\s*(?P<actor>being\s+a\s+public\s+(?:servant|officer)),\s*"
@@ -20573,6 +20726,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _failure_by_riot_beneficiary_or_agent,
     _land_interest_and_assembly_omissions,
     _gratification_for_inducing_officer,
+    _gratification_by_public_officer,
+    _officer_receives_valuable_thing,
     _abetment_by_affected_officer,
     _official_duty_and_penalty,
     _assumed_public_office_conduct,
