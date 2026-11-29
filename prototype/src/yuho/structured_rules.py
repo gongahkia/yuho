@@ -5580,6 +5580,130 @@ def _self_or_residual_resistance(graph: _Graph, passage: _Passage) -> list[Test]
     return [graph.rule(condition, graph.effect("require", wording["penalty"])), *notes]
 
 
+_PUBLIC_SERVANT_CONDUCT = r"Whoever,\s*(?P<actor>being\s+a\s+public\s+servant),\s*"
+_PUBLIC_SERVANT_PENALTY = r",\s*(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+
+
+def _public_servant_purposes(graph: _Graph, passage: _Passage) -> Test:
+    choices: list[Test] = []
+    saving = passage
+    if re.match(
+        r"(?:intending(?:\s+thereby)?\s+to|with\s+intent\s+to)\s+cause\b",
+        passage.text,
+        re.I,
+    ):
+        harm = passage.match(
+            r"(?P<intent>(?:intending(?:\s+thereby)?\s+to|with\s+intent\s+to)\s+cause),?\s+or\s+"
+            rf"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+{_COMPARATIVE_PRONOUN}\s+"
+            r"(?:will,\s*by\s+such\s+disobedience,\s*|(?:will|may)\s+thereby\s+)cause),?\s+"
+            r"(?P<result>injury\s+to\s+any\s+person|loss\s+or\s+injury\s+to\s+the\s+public\s+or\s+to\s+any\s+person)"
+            r"(?:,?\s+or\s+(?P<saving>with\s+intent\s+thereby\s+to\s+save\b[^.;!?]+))?"
+        )
+        choices.extend(
+            graph.atom(harm[basis], harm["result"]) for basis in ("intent", "knowledge")
+        )
+        if not harm.match["saving"]:
+            return graph.group("any", *choices)
+        saving = harm["saving"]
+    relief = saving.match(
+        r"(?P<person_intent>(?P<intending>(?:intending|with\s+intent)\s+thereby\s+to)\s+save),?\s+or\s+"
+        rf"(?P<person_knowledge>(?P<likely>knowing\s+it\s+to\s+be\s+likely\s+that\s+{_COMPARATIVE_PRONOUN}\s+"
+        r"will\s+thereby)\s+save),?\s+"
+        r"(?P<person>any\s+person\s+from\s+legal\s+punishment)"
+        r"(?:,?\s+or\s+(?P<lesser>subject\s+(?:him|her|them|that\s+person)\s+to\s+a\s+lesser\s+"
+        r"punishment\s+than\s+that\s+to\s+which\s+(?:he|she|they|that\s+person)\s+(?:is|are)\s+liable))?,?\s+or\s+"
+        r"(?P<property_intent>with\s+intent\s+to\s+save),?\s+or\s+"
+        rf"(?P<property_knowledge>knowing\s+that\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+likely\s+thereby\s+to\s+save),?\s+"
+        r"(?P<property>any\s+property\s+from\s+forfeiture\s+or\s+(?:any|other)\s+charge\s+to\s+which\s+it\s+is\s+liable\s+by\s+law)"
+    )
+    choices.extend(
+        graph.atom(relief[key], relief[result])
+        for result in ("person", "property")
+        for key in (f"{result}_intent", f"{result}_knowledge")
+    )
+    if relief.match["lesser"]:
+        choices.extend(
+            graph.atom(relief[basis], relief["lesser"])
+            for basis in ("intending", "likely")
+        )
+    return graph.group("any", *choices)
+
+
+def _knowing_disobedience_by_public_servant(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    wording = passage.match(
+        _PUBLIC_SERVANT_CONDUCT
+        + r"(?P<disobeys>knowingly\s+disobeys\s+(?P<direction>any\s+direction\s+of\s+the\s+law\s+as\s+to\s+"
+        rf"the\s+way\s+in\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+to\s+conduct\s+"
+        r"(?:himself|herself|themselves)\s+as\s+such\s+public\s+servant)),\s*"
+        r"(?P<purpose>[^.;!?]+?)" + _PUBLIC_SERVANT_PENALTY
+    )
+    if not is_complete_penalty_effect(wording["penalty"].text):
+        raise _Unmatched
+    criteria = graph.group(
+        "all",
+        graph.atom(wording["actor"]),
+        graph.mention(graph.atom(wording["disobeys"]), wording["direction"]),
+        _public_servant_purposes(graph, wording["purpose"]),
+    )
+    return [
+        graph.rule(
+            criteria, graph.effect("require", wording["penalty"]), wording=passage
+        )
+    ]
+
+
+def _incorrect_record_by_public_servant(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        _PUBLIC_SERVANT_CONDUCT
+        + r"and\s+(?P<assignment>being,\s*as\s+such\s+public\s+servant,\s*charged\s+with)\s+"
+        r"(?P<duty>the\s+preparation(?:\s+or\s+translation)?)\s+"
+        r"(?P<object>of\s+any\s+(?:document\s+or\s+electronic\s+record|record\s+or\s+other\s+writing)),\s*"
+        r"(?P<frames>frames)(?:\s+or\s+(?P<translates>translates))?\s+"
+        r"(?P<work>that\s+(?:document\s+or\s+electronic\s+record|record\s+or\s+writing))\s+"
+        rf"(?P<manner>in\s+a\s+manner\s+which\s+{_COMPARATIVE_PRONOUN})\s+"
+        r"(?P<knows>knows|know)(?:\s+or\s+(?P<believes>believes|believe))?\s+"
+        r"(?P<incorrect>to\s+be\s+incorrect),\s*(?P<purpose>[^.;!?]+?)"
+        + _PUBLIC_SERVANT_PENALTY
+    )
+    if not is_complete_penalty_effect(wording["penalty"].text) or (
+        "document" in wording["object"].text.casefold()
+    ) != ("document" in wording["work"].text.casefold()):
+        raise _Unmatched
+    assignment = graph.mention(
+        graph.atom(wording["assignment"], wording["duty"], wording["object"]),
+        wording["assignment"],
+    )
+    acts = [
+        graph.mention(
+            graph.atom(wording[verb], wording["work"]),
+            wording["work"],
+            target=assignment,
+        )
+        for verb in ("frames", "translates")
+        if wording.match[verb]
+    ]
+    fault = [
+        graph.atom(wording["manner"], wording[basis], wording["incorrect"])
+        for basis in ("knows", "believes")
+        if wording.match[basis]
+    ]
+    criteria = graph.group(
+        "all",
+        graph.atom(wording["actor"]),
+        assignment,
+        graph.group("any", *acts) if len(acts) > 1 else acts[0],
+        graph.group("any", *fault) if len(fault) > 1 else fault[0],
+        _public_servant_purposes(graph, wording["purpose"]),
+    )
+    return [
+        graph.rule(
+            criteria, graph.effect("require", wording["penalty"]), wording=passage
+        )
+    ]
+
+
 def _unlawful_judicial_determination(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         rf"Whoever,\s*(?P<actor>being\s+a\s+public\s+servant),\s*{_CORRUPTION_OR_INJURY},\s*"
@@ -7548,6 +7672,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _residual_custody_conduct,
     _intentional_custody_conduct,
     _negligent_escape_from_custody,
+    _knowing_disobedience_by_public_servant,
+    _incorrect_record_by_public_servant,
     _unlawful_judicial_determination,
     _self_or_residual_resistance,
     _resistance_with_penalty_tiers,

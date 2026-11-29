@@ -1646,6 +1646,49 @@ def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
     assert max_fine.value == 2750 and max_fine.owner == fine.then.to
 
 
+def test_public_servant_disobedience_keeps_each_relief_purpose_under_its_fault():
+    raw = (
+        "44. Whoever, being a public servant, knowingly disobeys any direction of the law "
+        "as to the way in which she is to conduct herself as such public servant, intending "
+        "thereby to save, or knowing it to be likely that she will thereby save, any person "
+        "from legal punishment, or subject her to a lesser punishment than that to which she "
+        "is liable, or with intent to save, or knowing that she is likely thereby to save, "
+        "any property from forfeiture or any charge to which it is liable by law, shall be "
+        "punished with imprisonment for a term which may extend to 8\u00a0months, or with "
+        "fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = [nodes[id_] for id_ in artifact.roots]
+    assert isinstance(root, Conditional)
+    guard = nodes[root.condition.to]
+    assert isinstance(guard, All)
+    _, conduct, purpose = [nodes[link.to] for link in guard.members]
+    assert source.recover_text(conduct.anchors[0]).startswith("knowingly disobeys")
+    assert isinstance(purpose, Any)
+    assert [source.recover_text(link.anchors[0]) for link in purpose.members] == [
+        "intending thereby to save",
+        "knowing it to be likely that she will thereby save",
+        "with intent to save",
+        "knowing that she is likely thereby to save",
+        "intending thereby to",
+        "knowing it to be likely that she will thereby",
+    ]
+    assert all(
+        source.recover_text(link.anchors[-1]).startswith(
+            "subject her to a lesser punishment"
+        )
+        for link in purpose.members[-2:]
+    )
+    (penalty,) = artifact.penalties
+    (maximum,) = artifact.quantities
+    assert penalty.choice == "one_or_both" and maximum.value == 8
+    assert penalty.owner == maximum.owner == root.then.to
+
+
 def test_screening_preserves_both_acts_and_the_relative_sentence_dependency():
     raw = (
         "32. Whoever, knowing or having reason to believe that an offence has been committed, "
