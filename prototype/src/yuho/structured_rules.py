@@ -20273,6 +20273,117 @@ def _fraudulent_court_order(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+_DISHONEST_OR_FRAUDULENT = r"dishonestly\s+or\s+fraudulently"
+
+
+def _property_distribution_trigger(
+    graph: _Graph, passage: _Passage
+) -> tuple[Test, Test]:
+    words = passage.match(
+        rf"(?P<fault>{_DISHONEST_OR_FRAUDULENT})\s+(?P<earlier>removes,\s*conceals,?\s+or\s+delivers\s+to\s+any\s+person),\s*or\s+"
+        r"(?P<transfer>transfers\s+or\s+causes\s+to\s+be\s+transferred\s+to\s+any\s+person),\s*"
+        r"(?P<consideration>without\s+adequate\s+consideration),\s*(?P<property>any\s+property),\s*"
+        r"(?P<intent>intending\s+thereby\s+to\s+prevent),\s*or\s+"
+        rf"(?P<likely>knowing\s+it\s+to\s+be\s+likely\s+that\s+{_COMPARATIVE_PRONOUN}\s+will\s+thereby\s+prevent),\s*"
+        r"(?P<distribution>the\s+distribution\s+of\s+that\s+property\s+(?P<law>according\s+to\s+law)\s+"
+        r"among\s+(?:his|her|their)\s+creditors\s+or\s+the\s+creditors\s+of\s+any\s+other\s+person)"
+    )
+    transfer = graph.atom(
+        words["fault"], words["transfer"], words["consideration"], words["property"]
+    )
+    obstruction = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[key], words["distribution"]), words["law"])
+            for key in ("intent", "likely")
+        ),
+    )
+    issue = graph.ambiguity(
+        words["earlier"],
+        "The attachment of the consideration requirement to the earlier removal, concealment or delivery routes remains unresolved.",
+    )
+    return graph.group("all", transfer, obstruction), issue
+
+
+def _disallowed_debt_availability(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        rf"(?P<fault>{_DISHONEST_OR_FRAUDULENT})\s+"
+        r"(?P<debt>prevents\s+any\s+debt\s+or\s+demand\s+due\s+to\s+(?:himself|herself|themselves)\s+or\s+to\s+any\s+other\s+person\s+"
+        r"from\s+being\s+made\s+available\s+(?P<law>according\s+to\s+law)\s+for\s+payment\s+of\s+(?:his|her|their)\s+debts\s+or\s+the\s+debts\s+of\s+such\s+other\s+person)"
+    )
+    return graph.mention(graph.atom(words["fault"], words["debt"]), words["law"])
+
+
+def _false_consideration_or_beneficiary(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        rf"(?P<fault>{_DISHONEST_OR_FRAUDULENT})\s+"
+        r"(?P<act>signs,\s*executes,?\s+or\s+becomes\s+a\s+party\s+to\s+any\s+deed\s+or\s+instrument)\s+"
+        r"(?P<purpose>which\s+purports\s+to\s+transfer\s+or\s+subject\s+to\s+any\s+charge\s+any\s+property,?\s+or\s+any\s+interest\s+therein),\s*and\s+"
+        r"(?P<false>which\s+contains\s+any\s+false\s+statement)\s+"
+        r"(?P<consideration>relating\s+to\s+the\s+consideration\s+for\s+such\s+transfer\s+or\s+charge),\s*or\s+"
+        r"(?P<beneficiary>relating\s+to\s+the\s+person\s+or\s+persons\s+for\s+whose\s+use\s+or\s+benefit\s+it\s+is\s+really\s+intended\s+to\s+operate)"
+    )
+    return graph.group(
+        "all",
+        graph.atom(words["fault"], words["act"]),
+        graph.atom(words["purpose"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(words["false"], words[key])
+                for key in ("consideration", "beneficiary")
+            ),
+        ),
+    )
+
+
+def _concealment_or_release(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        rf"(?P<conceal>{_DISHONEST_OR_FRAUDULENT}\s+conceals\s+or\s+removes\s+"
+        r"(?P<property>any\s+property\s+of\s+(?:himself|herself|themselves)\s+or\s+any\s+other\s+person)),\s*or\s+"
+        rf"(?P<assist>{_DISHONEST_OR_FRAUDULENT}\s+assists\s+in\s+the\s+concealment\s+or\s+removal\s+(?P<ref>thereof)),\s*or\s+"
+        rf"(?P<release>dishonestly\s+releases\s+any\s+demand\s+or\s+claim\s+to\s+which\s+{_COMPARATIVE_PRONOUN}\s+is\s+entitled)"
+    )
+    concealment = graph.atom(words["conceal"])
+    return graph.group(
+        "any",
+        concealment,
+        graph.mention(
+            graph.atom(words["assist"]),
+            words["ref"],
+            target=concealment,
+            target_excerpt=words["property"],
+        ),
+        graph.atom(words["release"]),
+    )
+
+
+def _property_and_creditor_dishonesty(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        rf"Whoever\s+(?P<conduct>{_DISHONEST_OR_FRAUDULENT}\s+"
+        r"(?P<verb>removes|prevents|signs|conceals)\b[^.;!?]+?),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    verb = words["verb"].text.casefold()
+    if verb == "removes":
+        condition, issue = _property_distribution_trigger(graph, words["conduct"])
+        return [graph.rule(condition, graph.effect("require", words["penalty"])), issue]
+    parse = {
+        "prevents": _disallowed_debt_availability,
+        "signs": _false_consideration_or_beneficiary,
+        "conceals": _concealment_or_release,
+    }[verb]
+    return [
+        graph.rule(
+            parse(graph, words["conduct"]),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _false_charge_sentence_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"Whoever,\s*(?P<intent>with\s+intent\s+to\s+cause\s+injury\s+to\s+any\s+person),\s*"
@@ -21224,6 +21335,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _course_of_justice_obstruction,
     _preventing_court_taking,
     _fraudulent_court_order,
+    _property_and_creditor_dishonesty,
     _false_charge_sentence_tiers,
     _property_recovery_gratification,
     _evidentiary_record_interference,
