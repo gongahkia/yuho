@@ -1802,6 +1802,157 @@ def _external_piracy_and_sentence(graph: _Graph, sections: _Sections) -> list[Te
     ]
 
 
+def _representation_scope_rules(
+    graph: _Graph, provision: _Passage
+) -> tuple[Test, Test, Test, Test]:
+    lead, (definition, false, expression, system), _ = _list_parts(
+        provision, ("a", "b", "c", "d")
+    )
+    scope = lead.match(
+        rf"For\s+the\s+purposes\s+of\s+this\s+section\s+and\s+(?P<reference>section\s+{_PROVISION_CITATION})\s*[—–:]"
+    )
+    meaning = definition.match(
+        r'(?P<term>[“"]representation[”"])\s+(?P<means>means)\s+'
+        r"(?P<definition>any\s+representation\s+as\s+to\s+fact\s+or\s+law,\s*including\s+"
+        r"a\s+representation\s+as\s+to\s+the\s+state\s+of\s+mind\s+of\s+the\s+person\s+making\s+the\s+representation,\s*or\s+any\s+other\s+person);"
+    )
+    untruth = false.match(
+        r"(?P<effect>a\s+person\s+makes\s+a\s+false\s+representation)\s+(?P<if>if)\s+"
+        r"(?P<actual>it\s+is\s+untrue\s+or\s+misleading),\s*and\s+"
+        r"(?P<knows>that\s+person\s+knows\s+that\s+it)\s+(?P<is>is),\s*or\s+(?P<might>might\s+be),\s*"
+        r"(?P<incorrect>untrue\s+or\s+misleading);"
+    )
+    form = expression.match(
+        r"(?P<effect>a\s+representation\s+may\s+be\s+express\s+or\s+implied);\s*and"
+    )
+    deemed = system.match(
+        r"(?P<effect>a\s+representation\s+may\s+be\s+regarded\s+as\s+made)\s+(?P<if>if)\s+"
+        r"(?P<submitted>it\s+\(or\s+anything\s+implying\s+it\)\s+is\s+submitted\s+in\s+any\s+form\s+to\s+any\s+system\s+or\s+device\s+"
+        r"designed\s+to\s+receive,\s*convey\s+or\s+respond\s+to\s+communications\s+\(with\s+or\s+without\s+human\s+intervention\))\."
+    )
+    defined = graph.mention(
+        graph.definition(meaning["means"], meaning["term"], meaning["definition"]),
+        scope["reference"],
+    )
+    finding = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(untruth["actual"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(untruth["knows"], untruth[key], untruth["incorrect"])
+                    for key in ("is", "might")
+                ),
+            ),
+        ),
+        graph.mention(
+            graph.effect("state", untruth["effect"]), untruth["effect"], target=defined
+        ),
+        cue=untruth["if"],
+    )
+    forms = graph.mention(
+        graph.effect("state", form["effect"]), form["effect"], target=defined
+    )
+    submission = graph.rule(
+        graph.atom(deemed["submitted"]),
+        graph.mention(
+            graph.effect("state", deemed["effect"]), deemed["effect"], target=defined
+        ),
+        cue=deemed["if"],
+    )
+    return defined, finding, forms, submission
+
+
+def _financial_interest_deception(graph: _Graph, sections: _Sections) -> list[Test]:
+    if tuple(sections) not in (("1", "2", "3", "4"), ("1", "2", "3", "4", "5")):
+        raise _Unmatched
+    provision, facts, sentencing, limit, *glossary = sections.values()
+    lead, (false_rep, non_disclosure, abuse), _ = _list_parts(
+        provision, ("a", "b", "c")
+    )
+    opening = lead.match(
+        r"(?P<guilt>A\s+person\s+shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<if>if)\s+"
+        rf"{_COMPARATIVE_PRONOUN},\s*(?P<fault>fraudulently\s+or\s+dishonestly)\s*[—–:]"
+    )
+    false = false_rep.match(r"(?P<action>makes\s+a\s+false\s+representation);")
+    omissions = non_disclosure.match(
+        r"(?P<action>fails\s+to\s+disclose\s+to\s+another\s+person\s+information\s+which\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+is\s+under\s+a\s+legal\s+duty\s+to\s+disclose);\s*or"
+    )
+    position = abuse.match(
+        r"(?P<action>abuses,\s*whether\s+by\s+act\s+or\s+omission,\s*a\s+position\s+which\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+occupies\s+in\s+which\s+{_COMPARATIVE_PRONOUN}\s+is\s+expected\s+to\s+"
+        r"safeguard,\s*or\s+not\s+to\s+act\s+against,\s*the\s+financial\s+interests\s+of\s+another\s+person)\."
+    )
+    materiality = facts.match(
+        r"(?P<effect>A\s+person\s+may\s+be\s+guilty\s+of\s+an\s+offence\s+(?P<scope>under\s+subsection\s+\(1\))\s+"
+        r"whether\s+or\s+not\s+the\s+acts\s+in\s+subsection\s+\(1\)\(a\),\s*\(b\)\s+or\s+\(c\)\s+were\s+material)\."
+    )
+    conviction = sentencing.match(
+        r"(?P<guilty>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+\(1\)))\s+"
+        r"(?P<sentence>shall\s+on\s+conviction\s+(?P<penalty>be\s+punished\s+with\s+[^.;!?]+))\."
+    )
+    if not is_complete_penalty_effect("shall " + conviction["penalty"].text):
+        raise _Unmatched
+    notes = _representation_scope_rules(graph, glossary[0]) if glossary else ()
+    representation = graph.mention(
+        graph.atom(false["action"]), false["action"], target=notes[1] if notes else None
+    )
+    acts = graph.group(
+        "any",
+        representation,
+        graph.mention(graph.atom(omissions["action"]), omissions["action"]),
+        graph.atom(position["action"]),
+    )
+    rule = graph.rule(
+        graph.group("all", graph.atom(opening["fault"]), acts),
+        graph.effect("state", opening["guilt"]),
+        cue=opening["if"],
+    )
+    if glossary:
+        exclusion = limit.match(
+            r"(?P<cue>This\s+section\s+does\s+not\s+apply\s+where)\s+"
+            r"(?P<acts>the\s+false\s+representation,\s*failure\s+to\s+disclose\s+or\s+abuse\s+of\s+position\s+mentioned\s+in\s+"
+            r"(?P<scope>subsection\s+\(1\)))\s+"
+            r"(?P<contract>is\s+directly\s+connected\s+with\s+a\s+written\s+or\s+oral\s+contract\s+for\s+the\s+supply\s+of\s+goods\s+or\s+services)\."
+        )
+        restriction = graph.mention(
+            graph.atom(exclusion["acts"], exclusion["contract"]),
+            exclusion["scope"],
+            target=acts,
+        )
+    else:
+        exclusion = limit.match(
+            r"(?P<cue>This\s+section\s+does\s+not\s+apply\s+to)\s+"
+            r"(?P<acts>any\s+act\s+mentioned\s+in\s+(?P<scope>subsection\s+\(1\)))\s+"
+            rf"(?P<other>which\s+would\s+constitute\s+an\s+offence\s+under\s+(?P<reference>section\s+{_PROVISION_CITATION}))\."
+        )
+        restriction = graph.group(
+            "all",
+            graph.mention(
+                graph.atom(exclusion["acts"]), exclusion["scope"], target=acts
+            ),
+            graph.mention(graph.atom(exclusion["other"]), exclusion["reference"]),
+        )
+    qualified = graph.exception(rule, exclusion["cue"], restriction)
+    return [
+        qualified,
+        graph.mention(
+            graph.effect("state", materiality["effect"]),
+            materiality["scope"],
+            target=qualified,
+        ),
+        graph.rule(
+            graph.mention(
+                graph.atom(conviction["guilty"]), conviction["ref"], target=qualified
+            ),
+            graph.effect("require", conviction["sentence"]),
+        ),
+        *notes,
+    ]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -11974,6 +12125,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _interference_with_reporting_or_testimony,
     _robbery_classification,
     _external_piracy_and_sentence,
+    _financial_interest_deception,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
