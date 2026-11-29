@@ -15,6 +15,7 @@ from .ast import (
     INTERRUPTED_ENRICHED_SCHEMA_VERSION,
     LETTERED_ENRICHED_SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
+    STATUTORY_PENALTY_SCHEMA_VERSION,
     All,
     Any,
     Artifact,
@@ -179,6 +180,13 @@ _PENALTY_WORDING = (
 LETTERED_PENALTY = rf"be\s+punished\s+with\s+{_SANCTIONS}"
 PENALTY_CATEGORY = r"in\s+the\s+case\s+of\s+an\s+individual|in\s+any\s+other\s+case"
 _PENALTY = re.compile(_PENALTY_WORDING + r"(?=\s*(?:[.!?](?!\d)|$))", re.IGNORECASE)
+_THAT_TERM = re.compile(r"\bfor\s+a\s+term\s+that\s+may\s+extend\s+to\b", re.I)
+_PENALTY_WITH_THAT_TERM = re.compile(
+    _PENALTY_WORDING.replace(
+        r"(?:which\s+)?", r"(?:(?:which|that(?=\s+may\s+extend\s+to\b))\s+)?"
+    ),
+    re.I,
+)
 _EXTENDED_PENALTY = re.compile(
     _PENALTY_WORDING
     + r"(?=\s*(?:[.!?](?!\d)|$|,?\s+and\s+shall\s+also\s+(?:be\s+liable\s+to|be\s+punished\s+with)\b))",
@@ -440,16 +448,23 @@ def _penalty_choice(
     return "one_or_both" if join == "or" else "both_required" if join else "single"
 
 
-def is_complete_penalty_effect(wording: str) -> bool:
-    match = _PENALTY.fullmatch(wording.removesuffix("."))
+def _complete_penalty_choice(
+    match: re.Match[str] | None,
+) -> Literal["single", "both_required", "one_or_both"] | None:
+    if match is None or (
+        match["second"]
+        and _sanction_kind(match["first"].lower())
+        == _sanction_kind(match["second"].lower())
+    ):
+        return None
+    return _penalty_choice(match)
+
+
+def is_complete_penalty_effect(wording: str, *, that_term: bool = False) -> bool:
+    pattern = _PENALTY_WITH_THAT_TERM if that_term else _PENALTY
     return (
-        match is not None
-        and _penalty_choice(match) is not None
-        and (
-            not match["second"]
-            or _sanction_kind(match["first"].lower())
-            != _sanction_kind(match["second"].lower())
-        )
+        _complete_penalty_choice(pattern.fullmatch(wording.removesuffix(".")))
+        is not None
     )
 
 
@@ -1293,7 +1308,7 @@ _SANCTION_ITEM_END = r"(?:;[^\S\r\n]*(?:or|and)?|\.)[^\S\r\n]*\r?"
 
 
 def _sanction_item_tests(
-    modal: Anchor, phrase: Anchor, raw: bytes
+    modal: Anchor, phrase: Anchor, raw: bytes, *, shared_shall: bool = False
 ) -> tuple[Anchor, ...]:
     gap = raw[modal.end : phrase.start].decode()
     labels = list(_SANCTION_ITEM_LABEL.finditer(gap))
@@ -1317,8 +1332,20 @@ def _sanction_item_tests(
     opening = gap[labels[-1].end() :]
     ending = raw[phrase.end :].split(b"\n", 1)[0].decode()
     test = _SANCTION_ITEM_TEST
+    if shared_shall and not opening:
+        return ()
     if opening:
-        if not re.fullmatch(_SANCTION_ITEM_END, ending, re.I):
+        tail_pattern = (
+            r"(?:,?[^\S\r\n]+and[^\S\r\n]+(?P<extra>shall[^\r\n.;]+))?"
+            if shared_shall
+            else ""
+        )
+        tail = re.fullmatch(tail_pattern + _SANCTION_ITEM_END, ending, re.I)
+        if tail is None or (
+            shared_shall
+            and tail["extra"]
+            and match_additional_sanction(tail["extra"]) is None
+        ):
             return ()
         match = re.fullmatch(rf"(?P<first>{test}),[^\S\r\n]+", opening, re.I)
         start = phrase.start - len(opening.encode())
@@ -1350,6 +1377,8 @@ def _conditional_list_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
     quantities: tuple[Quantity, ...],
+    *,
+    shared_shall: bool = False,
 ) -> list[Penalty]:
     by_id = {node.id: node for node in nodes}
     results = []
@@ -1368,12 +1397,12 @@ def _conditional_list_penalties(
             continue
         raw = sources[modal.source_id]
         if not re.fullmatch(
-            r"shall[^\S\r\n]+be[^\S\r\n]+punished",
+            r"shall" if shared_shall else r"shall[^\S\r\n]+be[^\S\r\n]+punished",
             raw[modal.start : modal.end].decode(),
             re.I,
         ):
             continue
-        tests = _sanction_item_tests(modal, phrase, raw)
+        tests = _sanction_item_tests(modal, phrase, raw, shared_shall=shared_shall)
         if not tests:
             continue
         if len(tests) == 1:
@@ -1399,28 +1428,55 @@ def _conditional_list_penalties(
             ):
                 continue
         wording = raw[phrase.start : phrase.end].decode()
-        if match := re.fullmatch(r"with\s+" + _LIFE_OR_TERM_SANCTIONS, wording, re.I):
+        prefix = r"be\s+punished\s+with\s+" if shared_shall else r"with\s+"
+        if match := re.fullmatch(prefix + _LIFE_OR_TERM_SANCTIONS, wording, re.I):
             maximum = _value(match["maximum"])
             if maximum is None or maximum <= 0:
                 continue
             penalty = _matched_penalty(
                 effect.id, phrase, match, ("life", "term"), "one_of", quantities
             )
-        elif (
-            (match := re.fullmatch(r"with\s+" + _SANCTIONS, wording, re.I))
-            and (choice := _penalty_choice(match)) is not None
-            and (
-                not match["second"]
-                or _sanction_kind(match["first"].lower())
-                != _sanction_kind(match["second"].lower())
-            )
-        ):
+        elif (match := re.fullmatch(prefix + _SANCTIONS, wording, re.I)) and (
+            choice := _complete_penalty_choice(match)
+        ) is not None:
             penalty = _matched_penalty(
                 effect.id, phrase, match, ("first", "second"), choice, quantities
             )
         else:
             continue
         results.append(penalty)
+    return results
+
+
+def _that_term_penalties(
+    nodes: tuple[Node, ...], sources: dict[str, bytes], quantities: tuple[Quantity, ...]
+) -> list[Penalty]:
+    results = []
+    for effect in nodes:
+        if (
+            not isinstance(effect, Effect)
+            or effect.mode != "require"
+            or len(effect.anchors) != 1
+        ):
+            continue
+        (phrase,) = effect.anchors
+        wording = (
+            sources[phrase.source_id][phrase.start : phrase.end]
+            .decode()
+            .removesuffix(".")
+        )
+        if not _THAT_TERM.search(wording):
+            continue
+        match = _PENALTY_WITH_THAT_TERM.fullmatch(wording)
+        if (
+            match is not None
+            and (choice := _complete_penalty_choice(match)) is not None
+        ):
+            results.append(
+                _matched_penalty(
+                    effect.id, phrase, match, ("first", "second"), choice, quantities
+                )
+            )
     return results
 
 
@@ -1437,6 +1493,7 @@ def infer_penalties(
     interrupted: bool = False,
     inline: bool = False,
     conditional_list: bool = False,
+    statutory: bool = False,
 ) -> tuple[Penalty, ...]:
     result = (
         _scoped_penalties(
@@ -1457,6 +1514,11 @@ def infer_penalties(
         result.extend(_inline_penalties(nodes, sources, quantities))
     if conditional_list:
         result.extend(_conditional_list_penalties(nodes, sources, quantities))
+    if statutory:
+        result.extend(
+            _conditional_list_penalties(nodes, sources, quantities, shared_shall=True)
+        )
+        result.extend(_that_term_penalties(nodes, sources, quantities))
     if len(result) > MAX_FACTS_PER_KIND:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
@@ -1562,7 +1624,13 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    conditional_list = bool(_conditional_list_penalties(artifact.nodes, sources, ()))
+    statutory = bool(
+        _conditional_list_penalties(artifact.nodes, sources, (), shared_shall=True)
+        or _that_term_penalties(artifact.nodes, sources, ())
+    )
+    conditional_list = statutory or bool(
+        _conditional_list_penalties(artifact.nodes, sources, ())
+    )
     inline = conditional_list or bool(_inline_penalties(artifact.nodes, sources, ()))
     initial_labels = _scoped_penalties(artifact.nodes, sources, ())
     all_labels = _scoped_penalties(artifact.nodes, sources, (), later_labels=True)
@@ -1587,7 +1655,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
+        schema_version=STATUTORY_PENALTY_SCHEMA_VERSION
+        if statutory
+        else CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
         if conditional_list
         else INLINE_SANCTION_SCHEMA_VERSION
         if inline
@@ -1621,5 +1691,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             interrupted=interrupted,
             inline=inline,
             conditional_list=conditional_list,
+            statutory=statutory,
         ),
     )

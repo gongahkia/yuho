@@ -5,9 +5,11 @@ from yuho.analysis import analyze
 from yuho.ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
+    EXTENDED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
+    STATUTORY_PENALTY_SCHEMA_VERSION,
     All,
     Artifact,
     Conditional,
@@ -141,6 +143,62 @@ def test_shared_sentencing_verb_keeps_each_condition_and_cap_with_its_own_item()
     )
     with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
         validate_artifact(swapped)
+
+
+def test_shared_shall_types_only_the_term_owned_by_the_exact_lettered_guard():
+    raw = (
+        "32. Whoever, knowing or having reason to believe that an offence has been committed, "
+        "causes any evidence of the commission of that offence to disappear with the intention "
+        "of screening the offender from legal punishment, or with that intention gives any "
+        "information respecting the offence which she knows or believes to be false, shall\u00a0—\r\n"
+        "  (a) if the offence which she knows or believes to have been committed is punishable "
+        "with death, be punished with imprisonment for a term which may extend to 8\u00a0years, "
+        "and shall also be liable to fine;\r\n"
+        "  (b) if the offence is punishable with imprisonment for life or with imprisonment "
+        "which may extend to 18 years, shall be punished with imprisonment for a term which "
+        "may extend to 6 years, and shall also be liable to fine; and\r\n"
+        "  (c) if the offence is punishable with imprisonment for any term not extending to "
+        "18 years, shall be punished with imprisonment for a term which may extend to "
+        "one‑third part of the longest term of the imprisonment provided for the offence, "
+        "or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.schema_version == STATUTORY_PENALTY_SCHEMA_VERSION
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    rows = {node.id: node for node in artifact.nodes}
+    first, fine, later = [rows[root] for root in artifact.roots[:3]]
+    assert isinstance(first, Conditional) and isinstance(later, Conditional)
+    assert isinstance(fine, Conditional)
+    by_owner = {penalty.owner: penalty for penalty in artifact.penalties}
+    penalty = by_owner[first.then.to]
+    assert penalty.choice == "single"
+    (term,) = penalty.sanctions
+    assert term.quantity_anchor is not None
+    assert source.recover_text(term.quantity_anchor) == "may extend to 8\u00a0years"
+    assert source.recover_text(penalty.anchor).startswith(
+        "be punished with imprisonment"
+    )
+    assert by_owner[fine.then.to].sanctions[0].kind == "fine"
+    old = artifact.model_copy(
+        update={
+            "schema_version": EXTENDED_ENRICHED_SCHEMA_VERSION,
+            "penalties": tuple(fact for fact in artifact.penalties if fact != penalty),
+        }
+    )
+    assert load_artifact(old.model_dump_json().encode()).artifact == old
+    replacements = {
+        first.id: first.model_copy(update={"condition": later.condition}),
+        later.id: later.model_copy(update={"condition": first.condition}),
+    }
+    shifted = artifact.model_copy(
+        update={
+            "nodes": tuple(replacements.get(node.id, node) for node in artifact.nodes)
+        }
+    )
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        validate_artifact(shifted)
 
 
 def test_sentence_condition_belongs_to_the_fine_alternative_only():

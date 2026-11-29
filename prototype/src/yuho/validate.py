@@ -17,6 +17,7 @@ from .ast import (
     LETTERED_ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
+    STATUTORY_PENALTY_SCHEMA_VERSION,
     STATEMENTS,
     TESTS,
     All,
@@ -123,6 +124,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         INTERRUPTED_ENRICHED_SCHEMA_VERSION,
         INLINE_SANCTION_SCHEMA_VERSION,
         CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
+        STATUTORY_PENALTY_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -428,8 +430,10 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
+        statutory = artifact.schema_version == STATUTORY_PENALTY_SCHEMA_VERSION
         conditional_list = (
-            artifact.schema_version == CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
+            statutory
+            or artifact.schema_version == CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
         )
         inline = (
             conditional_list
@@ -473,6 +477,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             interrupted=interrupted,
             inline=inline,
             conditional_list=conditional_list,
+            statutory=statutory,
         ):
             raise CompilerError(
                 Diagnostic(

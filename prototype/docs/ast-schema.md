@@ -145,6 +145,12 @@ trailing condition. Two express alternative conditions require an
 alternative group. Earlier schema versions retain their original
 inference rules.
 
+Enrichment writes v12 when a lettered list shares a leading “shall” and
+the owning guard cites the exact condition before the item's sentencing
+verb. The annotation covers only that item's sanction phrase. A separate
+additional sanction keeps its own owner. Version 12 also recognises
+“for a term that may extend to” in a contiguous sentencing effect.
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.

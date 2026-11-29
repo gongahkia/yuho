@@ -3180,15 +3180,7 @@ def _unlawful_exercise_of_custody_powers(
         r"(?P<convicted>Any\s+person\s+convicted\s+of\s+an\s+offence\s+under\s+(?P<cite>subsection\s+\(1\)))\s+"
         r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
     )
-    # Check the sanction grammar with either relative pronoun while retaining the original evidence.
-    if not is_complete_penalty_effect(
-        re.sub(
-            r"(\bfor\s+a\s+term\s+)that(?=\s+may\s+extend\s+to\b)",
-            r"\1which",
-            conviction["penalty"].text,
-            flags=re.I,
-        )
-    ):
+    if not is_complete_penalty_effect(conviction["penalty"].text, that_term=True):
         raise _Unmatched
     office = graph.group(
         "any",

@@ -31,6 +31,9 @@ INLINE_SANCTION_SCHEMA_VERSION: Literal["yuho.semantic-ast/v10"] = (
 CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION: Literal["yuho.semantic-ast/v11"] = (
     "yuho.semantic-ast/v11"
 )
+STATUTORY_PENALTY_SCHEMA_VERSION: Literal["yuho.semantic-ast/v12"] = (
+    "yuho.semantic-ast/v12"
+)
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -208,6 +211,7 @@ class EnrichedArtifact(Record):
         "yuho.semantic-ast/v9",
         "yuho.semantic-ast/v10",
         "yuho.semantic-ast/v11",
+        "yuho.semantic-ast/v12",
     ]
     sources: tuple[Source, ...]
     status: Interpretation

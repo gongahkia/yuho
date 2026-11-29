@@ -1869,6 +1869,10 @@ def test_custody_authority_links_offence_and_conviction_to_their_own_clauses():
     )
     (quantity,) = artifact.quantities
     assert quantity.value == 13 and quantity.owner == sentence.then.to
+    (penalty,) = artifact.penalties
+    assert penalty.owner == quantity.owner and penalty.choice == "one_or_both"
+    imprisonment, fine = penalty.sanctions
+    assert imprisonment.quantity_anchor == quantity.anchor and fine.kind == "fine"
 
 
 def test_residual_resistance_keeps_separate_targets_and_marks_unclear_fault_scope():
