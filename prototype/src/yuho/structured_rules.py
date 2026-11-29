@@ -1953,6 +1953,59 @@ def _financial_interest_deception(graph: _Graph, sections: _Sections) -> list[Te
     ]
 
 
+def _remote_communication_finding(graph: _Graph, sections: _Sections) -> list[Test]:
+    classification, glossary = _require_sections(sections, "1", "2")
+    words = classification.match(
+        r'(?P<finding>A\s+person\s+\((?P<actor>[A-Z])\)\s+is\s+said\s+to\s+[“"]cheat\s+by\s+remote\s+communication[”"])\s+'
+        r"(?P<if>if)\s+(?P<cheats>(?P=actor)\s+cheats\s+by\s+deceiving\s+another\s+person\s+\((?P<target>[A-Z])\)),\s*and\s+"
+        r"(?P<means>the\s+deception\s+is\s+conducted\s+mainly\s+by\s+way\s+of\s+(?P<ref>remote\s+communication\s+with\s+(?P=target)))\."
+    )
+    lead, (internet, device, broadcast, other), indent = _list_parts(
+        glossary, ("a", "b", "c", "d")
+    )
+    definition = lead.match(
+        r'(?P<scope>In\s+this\s+section),\s*(?P<term>[“"]remote\s+communication[”"])\s+'
+        r"(?P<means>means)\s+(?P<method>communication\s+through)\s*[—–:]"
+    )
+    internet.match(r"the\s+Internet;")
+    device.match(r"telephone\s+or\s+any\s+other\s+communication\s+device;")
+    broadcast.match(r"television\s+or\s+radio;\s*or")
+    tail = other.match(
+        r"(?P<other>any\s+other\s+kind\s+of\s+electronic\s+or\s+other\s+technology\s+for\s+facilitating\s+communication),"
+        rf"{_LINE_GAP}(?P<indent>[ \t]*)(?P<except>but\s+excludes)\s+"
+        r"(?P<order>any\s+specific\s+system\s+or\s+method\s+of\s+communication\s+that\s+the\s+Minister,\s*"
+        r"(?P<gazette>by\s+order\s+in\s+the\s+Gazette),\s*declares\s+is\s+not\s+remote\s+communication\s+for\s+the\s+purposes\s+of\s+this\s+section)\."
+    )
+    _require_dedent(indent, tail.match["indent"])
+    meaning = graph.definition(
+        definition["scope"],
+        definition["term"],
+        definition["method"],
+        *_list_wording(
+            (internet, device, broadcast, tail["other"]), join="or", final=""
+        ),
+    )
+    qualified = graph.exception(
+        meaning,
+        tail["except"],
+        graph.mention(graph.atom(tail["order"]), tail["gazette"]),
+    )
+    trigger = graph.group(
+        "all",
+        graph.mention(graph.atom(words["cheats"]), words["cheats"]),
+        graph.mention(graph.atom(words["means"]), words["ref"], target=qualified),
+    )
+    return [
+        graph.rule(
+            trigger,
+            graph.effect("state", words["finding"]),
+            cue=words["if"],
+            wording=classification,
+        ),
+        qualified,
+    ]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -12126,6 +12179,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _robbery_classification,
     _external_piracy_and_sentence,
     _financial_interest_deception,
+    _remote_communication_finding,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
