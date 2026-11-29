@@ -397,6 +397,74 @@ def test_compound_sentence_abstains_on_unhandled_sanction_scope(tail):
     }
 
 
+@pytest.mark.parametrize("target", ["b", "c"])
+def test_only_if_exception_qualifies_the_cited_paragraph_alone(target):
+    raw = (
+        "6.—(1) Nothing is an offence which is done by a person who, at the time of doing it, "
+        "by reason of unsoundness of mind, is —\r\n"
+        "  (a) incapable of knowing the nature of the act;\r\n"
+        "  (b) incapable of knowing that what the person is doing is wrong; or\r\n"
+        "  (c) completely deprived of any power to control their actions.\r\n"
+        f"(2) Subsection (1)({target}) applies only if the person is incapable of knowing that their act —\r\n"
+        "  (a) is wrong by the ordinary standards of reasonable and honest persons; and\r\n"
+        "  (b) is wrong as contrary to law."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    roots = [nodes[key] for key in artifact.roots]
+    affected = "abc".index(target)
+    assert [root.kind for root in roots] == [
+        "qualified" if i == affected else "conditional" for i in range(3)
+    ]
+    qualified = roots[affected]
+    modifier = nodes[qualified.modifiers[0].to]
+    requirement = nodes[modifier.condition.to]
+    assert requirement.kind == "not" and nodes[requirement.operand.to].kind == "all"
+    (reference,) = (node for node in artifact.nodes if node.kind == "reference")
+    assert reference.target.to == qualified.target.to == modifier.target.to
+    assert source.recover_text(reference.anchors[0]) == f"Subsection (1)({target})"
+
+
+def test_compulsion_proviso_stays_on_same_rule_as_opening_exclusions():
+    provision = (
+        "Except murder and offences against the State punishable with death, nothing is an offence "
+        "which is done by a person who is compelled to do it by threats, which, at the time of doing it, "
+        "reasonably cause the apprehension that instant death to that person or any other person "
+        "will otherwise be the consequence:\r\n"
+        "Provided that the person doing the act did not of their own accord, or from a reasonable "
+        "apprehension of harm to themself short of instant death, place themself in the situation "
+        "by which they became subject to such constraint."
+    )
+    artifact = analyze(provision.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = (nodes[key] for key in artifact.roots)
+    assert root.kind == "qualified"
+    rule = nodes[root.target.to]
+    exclusion = nodes[root.modifiers[0].to]
+    assert rule.kind == "conditional" and exclusion.target.to == rule.id
+    guard = nodes[rule.condition.to]
+    assert guard.kind == "all"
+    assert source.recover_text(guard.members[1].anchors[0]).startswith("Provided that")
+    excluded = nodes[exclusion.condition.to]
+    assert excluded.kind == "any"
+    assert [source.recover_text(item.anchors[0]) for item in excluded.members] == [
+        "murder",
+        "offences against the State punishable with death",
+    ]
+    changed = provision.replace(
+        "did not of their own accord", "did of their own accord"
+    )
+    assert analyze(changed.encode()).validated.artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 def test_no_offence_declaration_keeps_alternative_legal_grounds():
     raw = (
         "Nothing is an offence which is done by a person who is bound by law to do it "

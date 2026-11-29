@@ -849,6 +849,51 @@ def _group_shareholding(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _incapacity_exception(graph: _Graph, sections: _Sections) -> list[Test]:
+    routes, limitation = _require_sections(sections, "1", "2")
+    lead, (nature, wrong, control), _ = _list_parts(routes, ("a", "b", "c"))
+    opening = lead.match(
+        r"(Nothing\s+is\s+an\s+offence)\s+(which\s+is\s+done\s+by\s+a\s+person\s+who,\s*"
+        r"at\s+the\s+time\s+of\s+doing\s+it,\s*by\s+reason\s+of\s+unsoundness\s+of\s+mind,\s*is)\s*[—–:]"
+    )
+    grounds = (
+        nature.match(r"(incapable\s+of\s+knowing\s+the\s+nature\s+of\s+the\s+act);")[1],
+        wrong.match(
+            r"(incapable\s+of\s+knowing\s+that\s+what\s+(?:he|she|the\s+person)\s+is\s+doing\s+is\s+wrong);\s*or"
+        )[1],
+        control.match(
+            r"(completely\s+deprived\s+of\s+any\s+power\s+to\s+control\s+(?:his|her|their)\s+actions)\."
+        )[1],
+    )
+    lead, (standards, law), _ = _list_parts(limitation, ("a", "b"))
+    scope = lead.match(
+        r"(?P<cue>(?P<reference>Subsection\s+\(1\)\((?P<target>[abc])\))\s+applies\s+only\s+if)\s+"
+        r"(?P<test>the\s+person\s+is\s+incapable\s+of\s+knowing\s+that\s+(?:his|her|their)\s+act)\s*[—–:]"
+    )
+    standards_test = standards.match(
+        r"(is\s+wrong\s+by\s+the\s+ordinary\s+standards\s+of\s+reasonable\s+and\s+honest\s+persons);\s*and"
+    )[1]
+    law_test = law.match(r"(is\s+wrong\s+as\s+contrary\s+to\s+law)\.")[1]
+    rules = [
+        graph.rule(graph.atom(opening[2], ground), graph.effect("state", opening[1]))
+        for ground in grounds
+    ]
+    index = "abc".index(scope["target"].text.casefold())
+    target = rules[index]
+    requirement = graph.group(
+        "all",
+        graph.mention(
+            graph.atom(scope["test"], standards_test), scope["reference"], target=target
+        ),
+        graph.atom(scope["test"], law_test),
+        wording=(scope["test"], standards_test, law_test),
+    )
+    rules[index] = graph.exception(
+        target, scope["cue"], graph.negate(scope["cue"], requirement)
+    )
+    return rules
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _numbered_copular_definitions,
     _award_status,
@@ -860,6 +905,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _expedited_order,
     _advisory_referral,
     _group_shareholding,
+    _incapacity_exception,
 )
 
 
@@ -941,6 +987,60 @@ def _reason_limited_no_offence(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _compulsion_exception(graph: _Graph, passage: _Passage) -> list[Test]:
+    rule, explanations = _numbered_explanations(passage)
+    wording = rule.match(
+        r"(?P<exclusion>Except\s+(?P<murder>murder)\s+and\s+"
+        r"(?P<state>offences\s+against\s+the\s+State\s+punishable\s+with\s+death)),\s*"
+        r"(?P<effect>nothing\s+is\s+an\s+offence)\s+"
+        r"(?P<threat>which\s+is\s+done\s+by\s+a\s+person\s+who\s+is\s+compelled\s+to\s+do\s+it\s+by\s+threats,\s*"
+        r"which,\s*at\s+the\s+time\s+of\s+doing\s+it,\s*reasonably\s+cause\s+the\s+apprehension\s+"
+        r"that\s+instant\s+death\s+to\s+that\s+person\s+or\s+any\s+other\s+person\s+will\s+otherwise\s+be\s+the\s+consequence):\s*"
+        r"(?P<proviso>Provided\s+that\s+the\s+person\s+doing\s+the\s+act\s+did\s+not\s+of\s+(?:his|her|their)\s+own\s+accord,\s*"
+        r"or\s+from\s+a\s+reasonable\s+apprehension\s+of\s+harm\s+to\s+(?:himself|herself|themself)\s+short\s+of\s+instant\s+death,\s*"
+        r"place\s+(?:himself|herself|themself)\s+in\s+the\s+situation\s+by\s+which\s+(?:he|she|they)\s+became\s+subject\s+to\s+such\s+constraint)\."
+    )
+    rule_test = graph.group(
+        "all", graph.atom(wording["threat"]), graph.atom(wording["proviso"])
+    )
+    core = graph.rule(rule_test, graph.effect("state", wording["effect"]))
+    exclusions = graph.group(
+        "any", graph.atom(wording["murder"]), graph.atom(wording["state"])
+    )
+    qualified = graph.exception(core, wording["exclusion"], exclusions)
+    if not explanations:
+        return [qualified]
+    return [qualified, *_compulsion_explanations(graph, explanations, qualified)]
+
+
+def _compulsion_explanations(
+    graph: _Graph, explanations: list[_Passage], target: Test
+) -> list[Test]:
+    if len(explanations) != 2:
+        raise _Unmatched
+    first, second = explanations
+    voluntary = first.slice(0).match(
+        r"Explanation\s+1\.[—–]\s*(A\s+person\s+who,\s*of\s+his\s+own\s+accord,\s*or\s+by\s+reason\s+of\s+a\s+threat\s+"
+        r"of\s+being\s+beaten,\s*joins\s+gang[‑-]robbers\s+knowing\s+their\s+character),\s*"
+        r"(is\s+not\s+entitled\s+to\s+the\s+benefit\s+of\s+(this\s+exception)\s+on\s+the\s+ground\s+of\s+"
+        r"his\s+having\s+been\s+compelled\s+by\s+his\s+associates\s+to\s+do\s+anything\s+that\s+is\s+an\s+offence\s+by\s+law)\."
+    )
+    seized = second.slice(0).match(
+        r"Explanation\s+2\.[—–]\s*(A\s+person\s+seized\s+by\s+gang[‑-]robbers,\s*and\s+forced\s+by\s+threat\s+of\s+"
+        r"instant\s+death\s+to\s+do\s+a\s+thing\s+which\s+is\s+an\s+offence\s+by\s+law)\s+[—–]\s+"
+        r"for\s+example,\s+[^—–\r\n]+[—–]\s+"
+        r"(is\s+entitled\s+to\s+the\s+benefit\s+of\s+(this\s+exception))\."
+    )
+    return [
+        graph.rule(
+            graph.atom(parts[1]),
+            graph.mention(graph.effect("state", parts[2]), parts[3], target=target),
+            wording=passage,
+        )
+        for parts, passage in ((voluntary, first), (seized, second))
+    ]
+
+
 def _separate_sanctions(
     graph: _Graph, terms: _Capture, condition: Callable[[], Test]
 ) -> list[Test]:
@@ -1008,6 +1108,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _declaration_of_no_offence,
     _reason_limited_no_offence,
     _named_offence_sentence,
+    _compulsion_exception,
 )
 
 
