@@ -3475,6 +3475,161 @@ def _conditional_sentencing_with_intervening_tier(
     ]
 
 
+_ARMED_FORCES = (
+    rf"the\s+(?P<territory>{_TERRITORY})\s+Armed\s+Forces\s+or\s+"
+    r"any\s+visiting\s+forces\s+lawfully\s+present\s+in\s+(?P=territory)"
+)
+_COVERED_SERVICEMAN = (
+    rf"(?:an|any)\s+officer\s+or\s+(?:a|any)\s+serviceman\s+in\s+{_ARMED_FORCES}"
+)
+
+
+def _military_assault_or_desertion_penalty(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    wording = passage.match(
+        r"(?P<conduct>Whoever\s+(?P<act>abets\s+(?:an\s+assault\s+by|the\s+desertion\s+of))\s+"
+        rf"{_COVERED_SERVICEMAN}),?\s+"
+        r"(?:(?P<officer>on\s+any\s+superior\s+officer\s+being\s+in\s+the\s+execution\s+of\s+(?:his|her|their)\s+office),\s+)?"
+        r"(?P<modal>shall)(?:,\s*(?P<result>if\s+such\s+assault\s+(?:be|is)\s+committed\s+"
+        r"in\s+consequence\s+of\s+that\s+abetment),)?\s+"
+        r"(?P<sentence>be\s+punished\s+with\s+[^.!?;\r\n]+?)"
+        r"(?:,\s*and\s+(?P<additional>shall\s+also\s+be\s+liable\s+to\s+[^.!?;\r\n]+))?\."
+    )
+    assault = re.search(r"\bassault\b", wording["act"].text, re.I) is not None
+    if assault != bool(wording.match["officer"]) or (
+        wording.match["result"] and not assault
+    ):
+        raise _Unmatched
+    custody = wording["sentence"]
+    if not is_complete_penalty_effect("shall " + custody.text):
+        raise _Unmatched
+    if (
+        wording.match["additional"]
+        and match_additional_sanction(wording["additional"].text) is None
+    ):
+        raise _Unmatched
+
+    def guard() -> Test:
+        abetment = graph.mention(graph.atom(wording["conduct"]), wording["act"])
+        if not assault:
+            return abetment
+        requirements = [abetment, graph.atom(wording["officer"])]
+        if wording.match["result"]:
+            requirements.append(graph.atom(wording["result"]))
+        return graph.group("all", *requirements)
+
+    penalty = (
+        graph.effect("require", wording["modal"], custody)
+        if wording.match["result"]
+        else graph.effect(
+            "require",
+            passage.slice(wording.match.start("modal"), wording.match.end("sentence")),
+        )
+    )
+    rules = [graph.rule(guard(), penalty)]
+    if wording.match["additional"]:
+        rules.append(graph.rule(guard(), graph.effect("state", wording["additional"])))
+    return rules
+
+
+def _resulting_mutiny_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<conduct>Whoever\s+(?P<act>abets\s+the\s+committing\s+of\s+mutiny)\s+by\s+"
+        rf"{_COVERED_SERVICEMAN}),?\s+"
+        r"(?P<modal>shall),\s*(?P<result>if\s+mutiny\s+(?:be|is)\s+committed\s+in\s+consequence\s+of\s+that\s+abetment),\s*"
+        r"(?P<sentence>be\s+punished\s+with\s+death\s+or\s+with\s+imprisonment\s+for\s+life,\s*"
+        r"or\s+with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d{0,2}\s+years?),\s*"
+        r"and\s+(?P<additional>shall),\s*(?P<not_capital>if\s+(?:he|she|the\s+person)\s+is\s+not\s+"
+        r"sentenced\s+to\s+death\s+or\s+imprisonment\s+for\s+life),\s*"
+        r"(?P<fine>also\s+be\s+liable\s+to\s+(?:a\s+)?fine)\."
+    )
+
+    def guard() -> tuple[Test, Test]:
+        return (
+            graph.mention(graph.atom(wording["conduct"]), wording["act"]),
+            graph.atom(wording["result"]),
+        )
+
+    return [
+        graph.rule(
+            graph.group("all", *guard()),
+            graph.effect("require", wording["modal"], wording["sentence"]),
+        ),
+        graph.rule(
+            graph.group("all", *guard(), graph.atom(wording["not_capital"])),
+            graph.effect("state", wording["additional"], wording["fine"]),
+        ),
+    ]
+
+
+def _harbouring_deserter_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Whoever\s+(?P<knowing>knowing)\s+or\s+(?P<suspicion>having\s+reason\s+to\s+believe)\s+"
+        rf"(?P<desertion>that\s+{_COVERED_SERVICEMAN}\s+has\s+deserted),\s*"
+        r"(?P<harbour>harbours\s+such\s+officer\s+or\s+serviceman)\s+"
+        r"(?P<intent>with\s+the\s+intention\s+of\s+preventing\s+the\s+officer\s+or\s+serviceman\s+from\s+being\s+apprehended),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.!?;\r\n]+)\."
+    )
+    if not is_complete_penalty_effect(wording["penalty"].text):
+        raise _Unmatched
+    awareness = graph.group(
+        "any",
+        *(
+            graph.atom(wording[mode], wording["desertion"])
+            for mode in ("knowing", "suspicion")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                awareness,
+                graph.atom(wording["harbour"]),
+                graph.atom(wording["intent"]),
+            ),
+            graph.effect("require", wording["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
+def _concealment_despite_ignorance(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<actor>The\s+master\s+or\s+person\s+in\s+charge\s+of\s+a\s+merchant\s+vessel),\s*"
+        rf"(?P<concealed>on\s+board\s+of\s+which\s+any\s+deserter\s+from\s+{_ARMED_FORCES}\s+is\s+concealed),\s*"
+        r"(?P<modal>shall),\s*(?P<ignorance>though\s+ignorant\s+of\s+such\s+concealment),\s*"
+        r"(?P<fine>be\s+punished\s+with\s+[^;.!?\r\n]+?),\s*"
+        r"(?P<criterion>if\s+(?:he|she|the\s+person)\s+might\s+have\s+known\s+of\s+such\s+concealment),\s*"
+        r"(?P<neglect>but\s+for\s+some\s+neglect\s+of\s+(?:his|her|their)\s+duty\s+as\s+such\s+master\s+or\s+person\s+in\s+charge),\s*or\s+"
+        r"(?P<discipline>but\s+for\s+some\s+want\s+of\s+discipline\s+on\s+board\s+of\s+the\s+vessel)\."
+    )
+    if not is_complete_penalty_effect("shall " + wording["fine"].text):
+        raise _Unmatched
+    test = graph.group(
+        "all",
+        graph.atom(wording["actor"], wording["concealed"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(wording["criterion"], wording[cause])
+                for cause in ("neglect", "discipline")
+            ),
+        ),
+    )
+    fine = graph.effect("require", wording["modal"], wording["fine"])
+    rule = graph.rule(test, fine, wording=passage)
+    return [
+        rule,
+        graph.mention(
+            graph.effect("state", wording["ignorance"]),
+            wording["ignorance"],
+            target=rule,
+            target_excerpt=wording["fine"],
+        ),
+    ]
+
+
 def _comparative_inclusion(
     graph: _Graph, passage: _Passage, operative: Test, antecedent: _Passage
 ) -> Test:
@@ -4888,6 +5043,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _conditional_custody_and_common_fine,
     _conditional_fractions_and_fine,
     _conditional_sentencing_with_intervening_tier,
+    _military_assault_or_desertion_penalty,
+    _resulting_mutiny_penalty,
+    _harbouring_deserter_penalty,
+    _concealment_despite_ignorance,
     _omitted_offence_report,
     _false_offence_report,
     _trial_for_foreign_offence,

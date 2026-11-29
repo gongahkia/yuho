@@ -809,6 +809,75 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_resulting_mutiny_reserves_the_extra_fine_for_noncapital_finite_sentence():
+    raw = (
+        "58. Whoever abets the committing of mutiny by an officer or any serviceman "
+        "in the Northern Isles Armed Forces or any visiting forces lawfully present "
+        "in Northern Isles shall, if mutiny is committed in consequence of that abetment, "
+        "be punished with death or with imprisonment for life, or with imprisonment "
+        "for a term which may extend to 12 years, and shall, if she is not sentenced to "
+        "death or imprisonment for life, also be liable to a fine."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    base, additional = (nodes[root] for root in artifact.roots)
+    assert isinstance(base, Conditional) and isinstance(additional, Conditional)
+    for rule in (base, additional):
+        guard = nodes[rule.condition.to]
+        assert isinstance(guard, All)
+        assert source.recover_text(guard.members[1].anchors[0]) == (
+            "if mutiny is committed in consequence of that abetment"
+        )
+        assert len(guard.members) == (2 if rule is base else 3)
+    sentence = nodes[base.then.to]
+    assert isinstance(sentence, Effect) and sentence.mode == "require"
+    recovered = source.recover_text(sentence.anchors[-1])
+    assert recovered == (
+        "be punished with death or with imprisonment for life, or with imprisonment "
+        "for a term which may extend to 12 years"
+    )
+    fine = nodes[additional.then.to]
+    assert isinstance(fine, Effect) and fine.mode == "state"
+    guard = nodes[additional.condition.to]
+    assert source.recover_text(guard.members[-1].anchors[0]) == (
+        "if she is not sentenced to death or imprisonment for life"
+    )
+
+
+def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
+    raw = (
+        "55. The master or person in charge of a merchant vessel, on board of which "
+        "any deserter from the Coastal Armed Forces or any visiting forces lawfully "
+        "present in Coastal is concealed, shall, though ignorant of such concealment, "
+        "be punished with a fine not exceeding $2,750, if she might have known of such "
+        "concealment, but for some neglect of her duty as such master or person in charge, "
+        "or but for some want of discipline on board of the vessel."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    fine, concession = (nodes[root] for root in artifact.roots)
+    assert isinstance(fine, Conditional)
+    guard = nodes[fine.condition.to]
+    assert isinstance(guard, All)
+    assert "ignorant" not in " ".join(source.recover_text(a) for a in guard.anchors)
+    alternatives = nodes[guard.members[-1].to]
+    assert isinstance(alternatives, Any)
+    assert all(
+        source.recover_text(link.anchors[0])
+        == "if she might have known of such concealment"
+        for link in alternatives.members
+    )
+    assert isinstance(concession, Effect) and concession.mode == "state"
+    (link,) = concession.references
+    assert nodes[link.to].target.to == fine.id
+    (max_fine,) = artifact.quantities
+    assert max_fine.value == 2750 and max_fine.owner == fine.then.to
+
+
 def test_relative_custody_fractions_keep_the_shared_basis_and_fine_choice():
     raw = (
         "19. Whoever, intending to facilitate, or knowing it to be likely that she will "
