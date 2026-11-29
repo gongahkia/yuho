@@ -839,6 +839,62 @@ def test_refusal_requires_a_matching_demand_and_competent_official(
     assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
 
 
+def test_assistance_penalties_preserve_the_scope_of_the_enhanced_demand():
+    cases = (
+        "  (a) in the case of an individual, be punished with imprisonment for a term "
+        "which may extend to {months} months, or with fine, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine which may extend to {fine}."
+    )
+    raw = (
+        "61.—(1) A person who, being bound by law to render or furnish assistance to any public "
+        "officer in the execution of the public officer's public duty, intentionally omits to "
+        "give such assistance, shall —\r\n"
+        + cases.format(months=2, fine="$950")
+        + "\r\n(2) If such assistance is demanded of the person mentioned in subsection\u00a0(1) by "
+        "a public officer legally competent to make such demand for the purposes of executing "
+        "any process lawfully issued by a court, or of preventing the commission of an offence, "
+        "or of suppressing a riot or an affray, or of apprehending a person charged with or "
+        "guilty of an offence, or of having escaped from lawful custody, the person who is "
+        "guilty of an offence under that subsection shall —\r\n"
+        + cases.format(months=7, fine="$1,150")
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    *rules, issue = (nodes[root] for root in artifact.roots)
+    assert all(isinstance(rule, Conditional) for rule in rules)
+    assert isinstance(issue, Issue)
+    assert (
+        source.recover_text(issue.anchors[0])
+        == "or of having escaped from lawful custody"
+    )
+    for index, (rule, value) in enumerate(zip(rules, (2, 950, 7, 1150), strict=True)):
+        penalty = artifact.penalties[index]
+        quantity = next(q for q in artifact.quantities if q.owner == penalty.owner)
+        assert penalty.owner == rule.then.to and quantity.value == value
+        condition = nodes[rule.condition.to]
+        assert isinstance(condition, All)
+        if index >= 2:
+            enhanced = nodes[condition.members[0].to]
+            assert isinstance(enhanced, All)
+            demand, purposes, guilt = (nodes[link.to] for link in enhanced.members)
+            assert isinstance(purposes, Any) and len(purposes.members) == 4
+            assert any(
+                source.recover_text(anchor).startswith("of apprehending")
+                for link in purposes.members
+                for anchor in link.anchors
+            )
+            assert len(demand.references) == 2
+            (prerequisite,) = (nodes[ref.to] for ref in guilt.references)
+            assert (
+                isinstance(prerequisite, Reference)
+                and prerequisite.resolution == "local"
+            )
+            assert source.recover_text(prerequisite.anchors[0]) == "that subsection"
+
+
 def test_refusal_to_answer_reuses_the_person_penalty_categories():
     raw = (
         "A person who, being legally bound to state the truth on any subject to any public "

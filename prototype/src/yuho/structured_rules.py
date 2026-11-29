@@ -1030,6 +1030,66 @@ def _omission_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     )
 
 
+def _assistance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    basic, specified = _require_sections(sections, "1", "2")
+    first, basic_cases, _ = _list_parts(basic, ("a", "b"))
+    second, specified_cases, _ = _list_parts(specified, ("a", "b"))
+    offence = first.match(
+        r"A\s+person\s+who,\s*(?P<duty>being\s+bound\s+(?P<law>by\s+law)\s+to\s+"
+        r"render\s+or\s+furnish\s+assistance\s+to\s+any\s+public\s+(?P<role>servant|officer)\s+"
+        r"in\s+the\s+execution\s+of\s+the\s+public\s+(?P=role)[’']s\s+public\s+duty),\s*"
+        r"(?P<omission>intentionally\s+omits\s+to\s+give\s+such\s+assistance),\s*"
+        r"(?P<modal>shall\s*[—–:])"
+    )
+    role = offence["role"].text
+    tier = second.match(
+        r"(?P<demand>If\s+such\s+assistance\s+is\s+demanded\s+of\s+the\s+person\s+mentioned\s+in\s+"
+        rf"(?P<cite>subsection\s+\(1\))\s+by\s+a\s+public\s+{role}\s+"
+        r"(?P<competence>legally\s+competent\s+to\s+make\s+such\s+demand))\s+"
+        r"(?P<purpose>for\s+the\s+purposes)\s+"
+        r"(?P<execute>of\s+executing\s+any\s+process\s+lawfully\s+issued\s+by\s+a\s+court),\s*or\s+"
+        r"(?P<prevent>of\s+preventing\s+the\s+commission\s+of\s+an\s+offence),\s*or\s+"
+        r"(?P<suppress>of\s+suppressing\s+a\s+riot\s+or\s+an\s+affray),\s*or\s+"
+        r"(?P<apprehend>of\s+apprehending\s+a\s+person\s+charged\s+with\s+or\s+guilty\s+of\s+an\s+offence),\s*"
+        r"(?P<escape>or\s+of\s+having\s+escaped\s+from\s+lawful\s+custody),\s*"
+        r"(?P<guilty>the\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+"
+        r"(?P<that>that\s+subsection))\s+(?P<modal>shall\s*[—–:])"
+    )
+
+    def liability() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(offence["duty"]), offence["law"]),
+            graph.atom(offence["omission"]),
+        )
+
+    def enhanced() -> Test:
+        demand = graph.mention(graph.atom(tier["demand"]), tier["cite"], target=primary)
+        graph.mention(demand, tier["competence"])
+        purposes = graph.group(
+            "any",
+            *(
+                graph.atom(tier["purpose"], tier[route])
+                for route in ("execute", "prevent", "suppress", "apprehend")
+            ),
+        )
+        guilt = graph.mention(graph.atom(tier["guilty"]), tier["that"], target=primary)
+        return graph.group("all", demand, purposes, guilt)
+
+    primary = liability()
+    return [
+        *_person_penalty_rules(
+            graph,
+            (basic_cases, (primary, liability()), offence["modal"]),
+            (specified_cases, (enhanced(), enhanced()), tier["modal"]),
+        ),
+        graph.ambiguity(
+            tier["escape"],
+            "It is unclear what the words about escaping lawful custody qualify.",
+        ),
+    ]
+
+
 def _person_penalty_rules(
     graph: _Graph,
     *tiers: tuple[tuple[_Passage, ...], tuple[Test, Test], _Passage],
@@ -2022,6 +2082,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _group_shareholding,
     _incapacity_exception,
     _omission_penalty_tiers,
+    _assistance_penalty_tiers,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
