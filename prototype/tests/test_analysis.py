@@ -1646,6 +1646,47 @@ def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
     assert max_fine.value == 2750 and max_fine.owner == fine.then.to
 
 
+def test_custody_authority_links_offence_and_conviction_to_their_own_clauses():
+    raw = (
+        "30A.—(1) Whoever, being in an office that gives her legal authority to commit "
+        "persons for trial or to confinement, or to keep persons in confinement —\r\n"
+        "  (a) corruptly or with intent to cause injury to any person, commits the person "
+        "or any other person for trial or to confinement, or keeps the person or any other "
+        "person in confinement, in the exercise of that authority; and\r\n"
+        "  (b) knowing that in doing so she is acting contrary to law,\r\n"
+        "shall be guilty of an offence.\r\n"
+        "(2) Any person convicted of an offence under subsection (1) shall be punished "
+        "with imprisonment for a term that may extend to 13\u00a0months, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    offence, sentence = [nodes[root] for root in artifact.roots]
+    assert isinstance(offence, Conditional) and isinstance(sentence, Conditional)
+    guard = nodes[offence.condition.to]
+    assert isinstance(guard, All)
+    powers, action, exercise, fault, knowledge = [
+        nodes[link.to] for link in guard.members
+    ]
+    for element, count in ((powers, 3), (action, 3), (fault, 2)):
+        assert isinstance(element, Any) and len(element.members) == count
+    assert source.recover_text(knowledge.anchors[0]).endswith("acting contrary to law")
+    (exercise_ref,) = [nodes[ref.to] for ref in exercise.references]
+    (conviction_ref,) = [
+        nodes[ref.to] for ref in nodes[sentence.condition.to].references
+    ]
+    assert (
+        exercise_ref.target.to == powers.id and conviction_ref.target.to == offence.id
+    )
+    assert source.recover_text(sentence.then.anchors[0]).endswith(
+        "or with fine, or with both"
+    )
+    (quantity,) = artifact.quantities
+    assert quantity.value == 13 and quantity.owner == sentence.then.to
+
+
 def test_residual_resistance_keeps_separate_targets_and_marks_unclear_fault_scope():
     raw = (
         "19D. Whoever, in any case not provided for in section 7 or 9A, or in any other "

@@ -3145,6 +3145,94 @@ def _fault_and_physical_elements(graph: _Graph, sections: _Sections) -> list[Tes
     ]
 
 
+_CORRUPTION_OR_INJURY = r"(?P<corrupt>corruptly)\s+or\s+(?P<injury>with\s+intent\s+to\s+cause\s+injury\s+to\s+any\s+person)"
+
+
+def _corruption_or_injury(graph: _Graph, wording: _Capture) -> Test:
+    return graph.group(
+        "any", graph.atom(wording["corrupt"]), graph.atom(wording["injury"])
+    )
+
+
+def _unlawful_exercise_of_custody_powers(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    offence, sentence = _require_sections(sections, "1", "2")
+    lead, (act, knowledge), indent = _list_parts(offence, ("a", "b"))
+    pronoun = _COMPARATIVE_PRONOUN
+    authority = lead.match(
+        r"Whoever,\s*(?P<office>being\s+in\s+an\s+office\s+that\s+gives\s+(?:him|her|them|the\s+person)\s+legal\s+authority)\s+"
+        r"(?P<committal>to\s+commit\s+persons)\s+(?P<trial>for\s+trial)\s+or\s+"
+        r"(?P<confine>to\s+confinement),?\s+or\s+(?P<keep>to\s+keep\s+persons\s+in\s+confinement)\s*[—–:]"
+    )
+    actions = act.match(
+        rf"{_CORRUPTION_OR_INJURY},\s*(?P<committal>commits\s+the\s+person\s+or\s+any\s+other\s+person)\s+"
+        r"(?P<trial>for\s+trial)\s+or\s+(?P<confine>to\s+confinement),?\s+or\s+"
+        r"(?P<keep>keeps\s+the\s+person\s+or\s+any\s+other\s+person\s+in\s+confinement),\s*"
+        r"(?P<exercise>in\s+the\s+exercise\s+of\s+(?P<source>that\s+authority));\s+and"
+    )
+    knowing = knowledge.match(
+        rf"(?P<knowledge>knowing\s+that\s+in\s+doing\s+so\s+{pronoun}\s+(?:is|are)\s+acting\s+contrary\s+to\s+law),"
+        rf"{_LINE_GAP}(?P<dedent>[ \t]*)(?P<guilty>shall\s+be\s+guilty\s+of\s+an\s+offence)\."
+    )
+    _require_dedent(indent, knowing.match["dedent"])
+    conviction = sentence.match(
+        r"(?P<convicted>Any\s+person\s+convicted\s+of\s+an\s+offence\s+under\s+(?P<cite>subsection\s+\(1\)))\s+"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    # Check the sanction grammar with either relative pronoun while retaining the original evidence.
+    if not is_complete_penalty_effect(
+        re.sub(
+            r"(\bfor\s+a\s+term\s+)that(?=\s+may\s+extend\s+to\b)",
+            r"\1which",
+            conviction["penalty"].text,
+            flags=re.I,
+        )
+    ):
+        raise _Unmatched
+    office = graph.group(
+        "any",
+        *(
+            graph.atom(authority["office"], authority["committal"], authority[way])
+            for way in ("trial", "confine")
+        ),
+        graph.atom(authority["office"], authority["keep"]),
+    )
+    conduct = graph.group(
+        "any",
+        *(
+            graph.atom(actions["committal"], actions[way])
+            for way in ("trial", "confine")
+        ),
+        graph.atom(actions["keep"]),
+    )
+    exercise = graph.mention(
+        graph.atom(actions["exercise"]),
+        actions["source"],
+        target=office,
+        target_excerpt=authority["office"],
+    )
+    rule = graph.rule(
+        graph.group(
+            "all",
+            office,
+            conduct,
+            exercise,
+            _corruption_or_injury(graph, actions),
+            graph.mention(graph.atom(knowing["knowledge"]), knowing["knowledge"]),
+        ),
+        graph.effect("state", knowing["guilty"]),
+    )
+    penalty = graph.rule(
+        graph.mention(
+            graph.atom(conviction["convicted"]), conviction["cite"], target=rule
+        ),
+        graph.effect("require", conviction["penalty"]),
+        wording=sentence,
+    )
+    return [rule, penalty]
+
+
 def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     definition, continued = _require_sections(sections, "1", "2")
     lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
@@ -3453,6 +3541,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _definition_with_additional_inclusions,
     _series_of_acts_and_omissions,
     _fault_and_physical_elements,
+    _unlawful_exercise_of_custody_powers,
     _forms_of_abetment,
     _criminal_conspiracy,
     _residual_abetment_discretion,
@@ -5288,6 +5377,39 @@ def _self_or_residual_resistance(graph: _Graph, passage: _Passage) -> list[Test]
     return [graph.rule(condition, graph.effect("require", wording["penalty"])), *notes]
 
 
+def _unlawful_judicial_determination(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        rf"Whoever,\s*(?P<actor>being\s+a\s+public\s+servant),\s*{_CORRUPTION_OR_INJURY},\s*"
+        r"(?P<makes>makes)\s+or\s+(?P<pronounces>pronounces)\s+"
+        r"(?P<proceeding>in\s+any\s+stage\s+of\s+a\s+judicial\s+proceeding),?\s+"
+        r"(?P<determination>any\s+report,\s*order,\s*verdict,?\s+or\s+decision)\s+"
+        rf"(?P<knowledge>which\s+{_COMPARATIVE_PRONOUN}\s+(?:knows|know)\s+to\s+be\s+contrary\s+to\s+law),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(wording["penalty"].text):
+        raise _Unmatched
+    condition = graph.group(
+        "all",
+        graph.atom(wording["actor"]),
+        _corruption_or_injury(graph, wording),
+        graph.group(
+            "any",
+            *(
+                graph.atom(
+                    wording[way], wording["proceeding"], wording["determination"]
+                )
+                for way in ("makes", "pronounces")
+            ),
+        ),
+        graph.mention(graph.atom(wording["knowledge"]), wording["knowledge"]),
+    )
+    return [
+        graph.rule(
+            condition, graph.effect("require", wording["penalty"]), wording=passage
+        )
+    ]
+
+
 def _resistance_with_penalty_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
     lead, items, _ = _list_parts(passage, ("a", "b", "c", "d", "e"))
     base = lead.match(
@@ -7118,6 +7240,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _residual_custody_conduct,
     _intentional_custody_conduct,
     _negligent_escape_from_custody,
+    _unlawful_judicial_determination,
     _self_or_residual_resistance,
     _resistance_with_penalty_tiers,
     _concealment_to_facilitate_design,
