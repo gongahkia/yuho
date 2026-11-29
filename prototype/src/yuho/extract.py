@@ -23,6 +23,7 @@ from .ast import (
     SubjectTo,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .enrich import ADDITIONAL_SANCTION_CHOICE
 from .illustrations import (
     find_illustrations,
     interleaved_illustration_spans,
@@ -43,7 +44,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v27"
+GROUNDING_VERSION = "yuho.source-grounding/v28"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -826,6 +827,25 @@ def _overlaps(anchors: list[Anchor], spans: tuple[Anchor, ...]) -> bool:
     )
 
 
+def _sanction_if_offsets(nodes: dict[str, Node], source: Source) -> set[int]:
+    starts: set[int] = set()
+    for node in nodes.values():
+        if (
+            not isinstance(node, Effect)
+            or node.mode != "state"
+            or len(node.anchors) != 1
+        ):
+            continue
+        (anchor,) = node.anchors
+        if anchor.source_id != source.id:
+            continue
+        wording = source.recover_text(anchor)
+        match = ADDITIONAL_SANCTION_CHOICE.fullmatch(wording)
+        if match and match["cue"]:
+            starts.add(anchor.start + len(wording[: match.start("cue")].encode()))
+    return starts
+
+
 def _check_qualifiers(
     result: ValidatedArtifact,
     evidence: dict[str, list[Anchor]],
@@ -908,7 +928,11 @@ def _check_qualifiers(
         for anchor in node.anchors
     )
     raw = source.original_bytes()
-    structured_if = _offence_if_offsets(nodes, raw) | _listed_if_offsets(nodes, raw)
+    structured_if = (
+        _offence_if_offsets(nodes, raw)
+        | _listed_if_offsets(nodes, raw)
+        | _sanction_if_offsets(nodes, source)
+    )
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     partial_boundaries = boundaries
     if result.artifact.status == "partial":

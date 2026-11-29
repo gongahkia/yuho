@@ -6,6 +6,7 @@ from hashlib import sha256
 from pydantic import ValidationError
 
 from .ast import (
+    ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
@@ -111,6 +112,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         ENRICHED_SCHEMA_VERSION,
         EXTENDED_ENRICHED_SCHEMA_VERSION,
         SCOPED_ENRICHED_SCHEMA_VERSION,
+        ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -416,7 +418,10 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        scoped = artifact.schema_version == SCOPED_ENRICHED_SCHEMA_VERSION
+        alternatives = artifact.schema_version == ALTERNATIVE_ENRICHED_SCHEMA_VERSION
+        scoped = (
+            alternatives or artifact.schema_version == SCOPED_ENRICHED_SCHEMA_VERSION
+        )
         extended = scoped or artifact.schema_version == EXTENDED_ENRICHED_SCHEMA_VERSION
         if artifact.quantities != infer_quantities(
             artifact.nodes, sources, legacy=legacy, extended=extended
@@ -434,6 +439,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             artifact.quantities,
             extended=extended,
             scoped=scoped,
+            alternatives=alternatives,
         ):
             raise CompilerError(
                 Diagnostic(

@@ -6,6 +6,7 @@ from itertools import accumulate
 from typing import Literal, cast
 
 from .ast import (
+    ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
@@ -14,6 +15,7 @@ from .ast import (
     Atom,
     Comparison,
     Conditional,
+    ConditionalSanction,
     Definition,
     DurationUnit,
     Effect,
@@ -189,8 +191,18 @@ LIFE_OR_TERM = (
     r"(?P<term>(?:imprisonment\s+)?for\s+a\s+term\s+(?:which\s+may\s+extend\s+to|"
     rf"not\s+exceeding)\s+(?P<maximum>{_NUMBER})\s+(?:{_DURATION}))"
 )
-NON_LIFE_CONDITION = r"if\s+(?:he|she|the\s+person)\s+is\s+not\s+sentenced\s+to\s+imprisonment\s+for\s+life"
+_NON_LIFE = (
+    r"(?:he|she|the\s+person)\s+is\s+not\s+sentenced\s+to\s+imprisonment\s+for\s+life"
+)
+NON_LIFE_CONDITION = rf"if\s+{_NON_LIFE}"
 CONDITIONAL_FINE = rf"also\s+be\s+liable\s+to\s+(?P<fine>(?:a\s+)?fine{_FINE_AMOUNT})"
+ADDITIONAL_SANCTION_CHOICE = re.compile(
+    rf"\bshall\s+also\s+be\s+liable\s+to\s+(?:"
+    rf"(?P<fine_first>(?:a\s+)?fine{_FINE_AMOUNT})\s+or\s+to\s+(?P<caning_second>caning)"
+    rf"|(?P<caning_first>caning)\s+or\s+(?P<condition>(?P<cue>if)\s+{_NON_LIFE}),?\s+"
+    rf"liable\s+to\s+(?P<fine_second>(?:a\s+)?fine{_FINE_AMOUNT}))\b",
+    re.I,
+)
 _PENALTY_GLUE = re.compile(rb"[,\s]*(?:with[,\s]*)?", re.IGNORECASE)
 _REVIEW_PENALTY_LEAD = re.compile(
     r".+\b(?:is\s+(?:also\s+)?liable(?:\s+on\s+conviction)?\s+to|"
@@ -866,6 +878,66 @@ def _matched_penalty(
     )
 
 
+def _alternative_penalties(
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    quantities: tuple[Quantity, ...],
+) -> list[Penalty]:
+    penalties = []
+    for node in nodes:
+        if (
+            not isinstance(node, Effect)
+            or node.mode != "state"
+            or len(node.anchors) != 1
+        ):
+            continue
+        (phrase,) = node.anchors
+        wording = sources[phrase.source_id][phrase.start : phrase.end].decode()
+        match = ADDITIONAL_SANCTION_CHOICE.fullmatch(wording)
+        if match is None:
+            continue
+        if match["condition"] is None:
+            penalty = _matched_penalty(
+                node.id,
+                phrase,
+                match,
+                ("fine_first", "caning_second"),
+                "one_of",
+                quantities,
+            )
+        else:
+            penalty = _matched_penalty(
+                node.id,
+                phrase,
+                match,
+                ("caning_first", "fine_second"),
+                "one_of",
+                quantities,
+            )
+            offsets = source_offsets(wording)
+            condition = Anchor(
+                source_id=phrase.source_id,
+                start=phrase.start + offsets[match.start("condition")],
+                end=phrase.start + offsets[match.end("condition")],
+            )
+            caning, fine = penalty.sanctions
+            penalty = penalty.model_copy(
+                update={
+                    "sanctions": (
+                        caning,
+                        ConditionalSanction(
+                            kind=fine.kind,
+                            anchor=fine.anchor,
+                            quantity_anchor=fine.quantity_anchor,
+                            condition_anchor=condition,
+                        ),
+                    )
+                }
+            )
+        penalties.append(penalty)
+    return penalties
+
+
 def infer_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
@@ -873,8 +945,11 @@ def infer_penalties(
     *,
     extended: bool = False,
     scoped: bool = False,
+    alternatives: bool = False,
 ) -> tuple[Penalty, ...]:
     result = _scoped_penalties(nodes, sources, quantities) if scoped else []
+    if alternatives:
+        result.extend(_alternative_penalties(nodes, sources, quantities))
     if len(result) > MAX_FACTS_PER_KIND:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
@@ -980,7 +1055,8 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    scoped = bool(_scoped_penalties(artifact.nodes, sources, ()))
+    alternatives = bool(_alternative_penalties(artifact.nodes, sources, ()))
+    scoped = alternatives or bool(_scoped_penalties(artifact.nodes, sources, ()))
     extended = scoped or any(
         match_imprisonment_range(wording) or match_additional_sanction(wording)
         for node in artifact.nodes
@@ -991,7 +1067,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=SCOPED_ENRICHED_SCHEMA_VERSION
+        schema_version=ALTERNATIVE_ENRICHED_SCHEMA_VERSION
+        if alternatives
+        else SCOPED_ENRICHED_SCHEMA_VERSION
         if scoped
         else EXTENDED_ENRICHED_SCHEMA_VERSION
         if extended
@@ -1002,6 +1080,11 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
         nodes=artifact.nodes,
         quantities=quantities,
         penalties=infer_penalties(
-            artifact.nodes, sources, quantities, extended=extended, scoped=scoped
+            artifact.nodes,
+            sources,
+            quantities,
+            extended=extended,
+            scoped=scoped,
+            alternatives=alternatives,
         ),
     )

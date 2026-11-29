@@ -106,6 +106,11 @@ the governing `shall` is shared. The penalty belongs to the effect that cites
 the shared modal and the branch's own sanction wording, and the owning
 conditional must cite the category on that branch.
 
+Enrichment writes v6 for an express fine or caning choice. One liability
+effect owns both alternatives. When the fine depends on the absence of a
+life sentence, the fine sanction carries a separate exact
+`condition_anchor`. The condition is absent from the caning sanction.
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.

@@ -13,6 +13,9 @@ EXTENDED_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v4"] = (
     "yuho.semantic-ast/v4"
 )
 SCOPED_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v5"] = "yuho.semantic-ast/v5"
+ALTERNATIVE_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v6"] = (
+    "yuho.semantic-ast/v6"
+)
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -165,11 +168,17 @@ class Sanction(Record):
     life: bool = False
 
 
+class ConditionalSanction(Sanction):
+    condition_anchor: Anchor
+
+
 class Penalty(Record):
     owner: Identifier
     anchor: Anchor
     choice: Literal["single", "both_required", "one_or_both", "one_of"]
-    sanctions: tuple[Sanction, ...] = Field(min_length=1, max_length=2)
+    sanctions: tuple[ConditionalSanction | Sanction, ...] = Field(
+        min_length=1, max_length=2
+    )
 
 
 class EnrichedArtifact(Record):
@@ -178,6 +187,7 @@ class EnrichedArtifact(Record):
         "yuho.semantic-ast/v3",
         "yuho.semantic-ast/v4",
         "yuho.semantic-ast/v5",
+        "yuho.semantic-ast/v6",
     ]
     sources: tuple[Source, ...]
     status: Interpretation

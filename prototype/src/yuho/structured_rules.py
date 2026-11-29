@@ -8,6 +8,7 @@ from typing import Literal
 
 from .diagnostics import CompilerError
 from .enrich import (
+    ADDITIONAL_SANCTION_CHOICE,
     CONDITIONAL_FINE,
     LETTERED_PENALTY,
     LIFE_OR_TERM,
@@ -1688,6 +1689,55 @@ def _resulting_execution_penalty(graph: _Graph, passage: _Passage) -> list[Test]
     ]
 
 
+def _excluded_sanction_choices(graph: _Graph, passage: _Passage) -> list[Test]:
+    citation = r"[1-9]\d{0,3}[A-Z]{0,2}"
+    parts = passage.match(
+        r"Whoever,\s*(?P<exception>except\s+(?P<lead>in\s+the\s+case\s+provided\s+for\s+by\s+section)\s+"
+        rf"(?P<cites>{citation}(?:(?:,\s*{citation}){{0,8}}\s+or\s+{citation})?)),\s*"
+        r"(?P<conduct>voluntarily\s+causes\s+grievous\s+hurt)(?:\s+(?P<means>by\s+means\s+of\s+[^;.!?\r\n]+?))?,\s*"
+        r"(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment[^;.!?\r\n]+?),\s*and\s+"
+        r"(?P<choice>shall\s+also\s+be\s+liable\s+to\s+[^;.!?\r\n]+)\."
+    )
+    choice = ADDITIONAL_SANCTION_CHOICE.fullmatch(parts["choice"].text)
+    if choice is None:
+        raise _Unmatched
+    prison = parts["prison"].text
+    if choice["condition"]:
+        if match_life_or_term(prison) is None:
+            raise _Unmatched
+    elif not is_complete_penalty_effect(prison):
+        raise _Unmatched
+    citations = parts["cites"]
+    exclusions = [
+        citations.slice(*match.span())
+        for match in re.finditer(citation, citations.text, re.I)
+    ]
+    if len({part.text.casefold() for part in exclusions}) != len(exclusions):
+        raise _Unmatched
+
+    def qualified(effect: Test) -> Test:
+        conduct = graph.atom(parts["conduct"])
+        if parts.match["means"]:
+            conduct = graph.group("all", conduct, graph.atom(parts["means"]))
+        rule = graph.rule(conduct, effect)
+        outside_cases = [
+            graph.mention(graph.atom(parts["lead"], target), target)
+            for target in exclusions
+        ]
+        return graph.exception(
+            rule,
+            parts["exception"],
+            graph.group("any", *outside_cases)
+            if len(outside_cases) > 1
+            else outside_cases[0],
+        )
+
+    return [
+        qualified(graph.effect("require", parts["prison"])),
+        qualified(graph.effect("state", parts["choice"])),
+    ]
+
+
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dishonesty_routes,
     _taking_by_movement,
@@ -1697,6 +1747,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
+    _excluded_sanction_choices,
     _compulsion_exception,
     _explained_misappropriation,
 )

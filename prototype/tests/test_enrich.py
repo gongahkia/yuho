@@ -3,12 +3,14 @@ from decimal import Decimal
 import pytest
 from yuho.analysis import analyze
 from yuho.ast import (
+    ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
     All,
     Artifact,
     Conditional,
+    ConditionalSanction,
     Effect,
 )
 from yuho.cli import main
@@ -89,6 +91,39 @@ def test_life_alternative_rule_does_not_ignore_a_following_proviso():
     artifact = enrich(analyze(raw).validated.artifact)
     assert artifact.status in {"ambiguous", "unsupported"}
     assert not artifact.penalties
+
+
+def test_sentence_condition_belongs_to_the_fine_alternative_only():
+    criterion = "if she is not sentenced to imprisonment for life"
+    raw = (
+        "14A. Whoever, except in the case provided for by section 3B, voluntarily causes grievous hurt, "
+        "shall be punished with imprisonment for life or for a term not exceeding 11\u00a0years, "
+        f"and shall also be liable to caning or {criterion}, liable to a fine of $3,000.\r\n"
+    ).encode()
+    result = enrich(analyze(raw).validated.artifact)
+    assert result.status == "interpreted"
+    assert result.schema_version == ALTERNATIVE_ENRICHED_SCHEMA_VERSION
+    prison, choice = result.penalties
+    assert choice.choice == "one_of" and prison.owner != choice.owner
+    caning, fine = choice.sanctions
+    assert caning.kind == "caning" and not isinstance(caning, ConditionalSanction)
+    assert isinstance(fine, ConditionalSanction) and fine.kind == "fine"
+    (source,) = result.sources
+    assert source.original_bytes() == raw
+    assert source.recover_text(fine.condition_anchor) == criterion
+    assert fine.quantity_anchor is not None
+    assert source.recover_text(fine.quantity_anchor) == "$3,000"
+    assert load_artifact(result.model_dump_json().encode()).artifact == result
+    changed = choice.model_copy(
+        update={
+            "sanctions": (
+                caning,
+                fine.model_copy(update={"condition_anchor": caning.anchor}),
+            )
+        }
+    )
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        validate_artifact(result.model_copy(update={"penalties": (prison, changed)}))
 
 
 @pytest.mark.parametrize(
