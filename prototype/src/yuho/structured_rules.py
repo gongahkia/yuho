@@ -4891,6 +4891,80 @@ def _counterfactual_abetment_penalty(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
+def _offence_with_intent_and_listed_acts(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    lead, acts, _ = _lettered_list(passage)
+    word = _COMPARATIVE_NOUN
+    wording = lead.match(
+        rf"(?P<effect>A\s+person\s+commits\s+{word}(?:\s+{word}){{0,3}}?)\s+who,\s*"
+        r"(?P<intent>with\s+intent\s+to\s+destroy),\s*(?P<extent>in\s+whole\s+or\s+in\s+part),\s*"
+        r"(?P<national>a\s+national),\s*(?P<ethnical>an\s+ethnical),\s*"
+        r"(?P<racial>a\s+racial),?\s+or\s+(?P<religious>a\s+religious)\s+(?P<group>group),\s*"
+        r"commits\s+any\s+of\s+the\s+following\s+acts\s*[—–:]"
+    )
+    branches = _list_wording(acts, join="or")
+    if any(
+        not re.match(r"(?:[^\W\d_]+ly\s+)?[^\W\d_]+ing\s+", branch.text, re.I)
+        for branch in branches
+    ):
+        raise _Unmatched
+    condition = graph.group(
+        "all",
+        graph.group(
+            "any",
+            *(
+                graph.atom(
+                    wording["intent"],
+                    wording["extent"],
+                    wording[category],
+                    wording["group"],
+                )
+                for category in ("national", "ethnical", "racial", "religious")
+            ),
+        ),
+        graph.group("any", *(graph.atom(branch) for branch in branches)),
+    )
+    return [graph.rule(condition, graph.effect("state", wording["effect"]))]
+
+
+def _punishment_for_act_and_other_cases(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, paragraphs, _ = _list_parts(passage, ("a", "b"))
+    word = _COMPARATIVE_NOUN
+    wording = lead.match(
+        rf"(?P<offence>Whoever\s+commits\s+(?P<name>{word}(?:\s+{word}){{0,3}}?))\s+"
+        r"(?P<modal>shall)\s*[—–:]"
+    )
+    first, second = _list_wording(paragraphs, join="or")
+    aggravated = first.match(
+        r"(?P<test>if\s+(?P<class>the\s+offence\s+consists\s+of\s+the\s+killing\s+of\s+any\s+person)),\s*"
+        r"(?P<penalty>be\s+punished\s+with\s+death)"
+    )
+    ordinary = second.match(
+        r"(?P<other>in\s+any\s+other\s+case),\s*(?P<penalty>be\s+punished\s+with\s+[^.;!?]+)"
+    )
+    if match_life_or_term("shall " + ordinary["penalty"].text) is None:
+        raise _Unmatched
+
+    def offence() -> Test:
+        return graph.mention(graph.atom(wording["offence"]), wording["name"])
+
+    return [
+        graph.rule(
+            graph.group("all", offence(), graph.atom(aggravated["test"])),
+            graph.effect("require", wording["modal"], aggravated["penalty"]),
+        ),
+        graph.rule(
+            graph.group(
+                "all",
+                offence(),
+                graph.negate(ordinary["other"], graph.atom(aggravated["class"])),
+            ),
+            graph.effect("require", wording["modal"], ordinary["penalty"]),
+        ),
+    ]
+
+
 def _public_or_group_abetment_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<trigger>Whoever\s+(?P<offence>abets\s+the\s+commission\s+of\s+an\s+offence))\s+"
@@ -7750,6 +7824,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _comparative_punishment,
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
+    _offence_with_intent_and_listed_acts,
+    _punishment_for_act_and_other_cases,
     _public_or_group_abetment_penalty,
     _abetment_of_an_offence,
     _abetment_of_a_different_result,

@@ -1689,6 +1689,36 @@ def test_public_servant_disobedience_keeps_each_relief_purpose_under_its_fault()
     assert penalty.owner == maximum.owner == root.then.to
 
 
+def test_residual_sentence_excludes_the_first_conduct_class_under_the_same_offence():
+    raw = (
+        "14B. Whoever commits the offence shall\u00a0—\r\n"
+        "  (a) if the offence consists of the killing of any person, be punished with death; or\r\n"
+        "  (b) in any other case, be punished with imprisonment for life or with "
+        "imprisonment for a term which may extend to 14\u00a0years."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    first, residual = [nodes[root] for root in artifact.roots]
+    assert isinstance(first, Conditional) and isinstance(residual, Conditional)
+    for rule in (first, residual):
+        criteria = nodes[rule.condition.to]
+        assert isinstance(criteria, All)
+        assert (
+            source.recover_text(criteria.members[0].anchors[0])
+            == "Whoever commits the offence"
+        )
+    criterion = nodes[nodes[residual.condition.to].members[-1].to]
+    assert isinstance(criterion, Not)
+    assert source.recover_text(criterion.anchors[0]) == "in any other case"
+    assert source.recover_text(criterion.operand.anchors[0]) == (
+        "the offence consists of the killing of any person"
+    )
+    assert source.recover_text(residual.then.anchors[-1]).endswith("14\u00a0years")
+
+
 def test_compounding_exception_applies_to_each_local_gratification_tier():
     raw = (
         "34B. Whoever gives or causes, or offers or agrees to give or cause, any "
