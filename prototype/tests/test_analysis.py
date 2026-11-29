@@ -717,6 +717,59 @@ def test_listed_methods_share_the_object_and_preserve_a_multiword_method():
     assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
 
 
+def test_reciprocal_number_readings_share_the_express_context_exception():
+    raw = (
+        "3. Unless the contrary appears from the context, words importing the plural "
+        "number include the singular number and words importing the singular number "
+        "include the plural number."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    assert len(artifact.roots) == 2
+    for root, (number, included) in zip(
+        artifact.roots, (("plural", "singular"), ("singular", "plural")), strict=True
+    ):
+        statement = nodes[root]
+        assert isinstance(statement, Qualified)
+        assert source.recover_text(statement.anchors[0]) == "Unless"
+        assert source.recover_text(nodes[statement.target.to].anchors[0]) == (
+            f"words importing the {number} number include the {included} number"
+        )
+        (exception,) = (nodes[link.to] for link in statement.modifiers)
+        test = nodes[exception.condition.to]
+        (context,) = (nodes[link.to] for link in test.references)
+        assert context.resolution == "outside_selection"
+        assert source.recover_text(context.anchors[0]) == (
+            "the contrary appears from the context"
+        )
+
+
+def test_punishment_inventory_does_not_assign_a_sentence_to_an_offence():
+    raw = (
+        "51. The punishments to which offenders are liable under the provisions of this "
+        "Act are —\r\n  (a) imprisonment;\r\n  (b) fine;\r\n  (c) caning.\r\n"
+        "  Explanation.—Caning shall be with a rattan."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert not artifact.penalties
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    inventory, method = (nodes[root] for root in artifact.roots)
+    assert isinstance(inventory, Definition)
+    assert [source.recover_text(anchor) for anchor in inventory.meaning] == [
+        "imprisonment",
+        "fine",
+        "caning",
+    ]
+    assert isinstance(method, Effect) and method.mode == "require"
+    (reference,) = (nodes[link.to] for link in method.references)
+    assert isinstance(reference, Reference) and reference.target.to == inventory.id
+    assert source.recover_text(reference.target.anchors[-1]) == "caning"
+
+
 def test_intent_and_knowledge_share_the_outcome_and_both_sanctions():
     raw = (
         "7. Whoever commits sabotage by flooding or fire, intending to cause, or knowing "

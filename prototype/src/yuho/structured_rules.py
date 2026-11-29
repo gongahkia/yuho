@@ -3552,6 +3552,118 @@ def _contextual_extension_of_words(graph: _Graph, passage: _Passage) -> list[Tes
     return [graph.exception(extension, wording["cue"], exception)]
 
 
+def _statutory_title(graph: _Graph, passage: _Passage) -> list[Test]:
+    title_word = r"(?-i:[A-Z])[^\W\d_]+(?:-[^\W\d_]+)*"
+    passage.match(
+        r"This\s+Act\s+(?:is|may\s+be\s+cited\s+as)\s+the\s+"
+        rf"{title_word}(?:\s+(?:(?:and|of|for|the)\s+)?{title_word}){{0,10}}\s+[12][0-9]{{3}}\."
+    )
+    return [graph.effect("state", passage)]
+
+
+def _act_wide_explanations(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<subject>Every\s+expression)\s+(?P<explained>which\s+is\s+explained\s+in\s+"
+        r"(?P<origin>any\s+part\s+of\s+this\s+(?P<statute>Act|Code)))\s+"
+        r"(?P<effect>is\s+used\s+in\s+(?P<scope>every\s+part\s+of\s+this\s+(?P=statute))"
+        r"\s+in\s+conformity\s+with\s+the\s+explanation)\."
+    )
+    explained = graph.mention(
+        graph.atom(wording["subject"], wording["explained"]), wording["origin"]
+    )
+    applies = graph.mention(
+        graph.effect("state", wording["subject"], wording["effect"]), wording["scope"]
+    )
+    return [graph.rule(explained, applies, wording=passage)]
+
+
+def _reciprocal_number_usage(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<cue>Unless)\s+(?P<context>the\s+contrary\s+appears\s+from\s+the\s+context),\s*"
+        r"(?P<first>words\s+importing\s+the\s+(?P<number1>singular|plural)\s+number"
+        r"\s+include\s+the\s+(?P<number2>singular|plural)\s+number),?\s+and\s+"
+        r"(?P<second>words\s+importing\s+the\s+(?P=number2)\s+number"
+        r"\s+include\s+the\s+(?P=number1)\s+number)\."
+    )
+    if wording["number1"].text.casefold() == wording["number2"].text.casefold():
+        raise _Unmatched
+    return [
+        graph.exception(
+            graph.effect("state", wording[clause]),
+            wording["cue"],
+            graph.mention(graph.atom(wording["context"]), wording["context"]),
+        )
+        for clause in ("first", "second")
+    ]
+
+
+def _two_kinds(graph: _Graph, passage: _Passage) -> list[Test]:
+    head = _COMPARATIVE_NOUN
+    item = rf"{head}(?:\s+{head}){{0,9}}?"
+    wording = passage.match(
+        rf"(?P<term>{head}(?:\s+{head}){{0,3}}?)\s+is\s+of\s+(?:2|two)\s+kinds\s*:\s*"
+        rf"(?P<first>{item}),?\s+and\s+(?P<second>{item})\."
+    )
+    if (
+        any(
+            re.search(
+                r"\b(?:and|or|if|when|except|unless|where|means)\b",
+                wording[arm].text,
+                re.I,
+            )
+            for arm in ("first", "second")
+        )
+        or wording["first"].text.casefold() == wording["second"].text.casefold()
+    ):
+        raise _Unmatched
+    return [
+        graph.definition(passage, wording["term"], wording["first"], wording["second"])
+    ]
+
+
+def _available_punishments(graph: _Graph, passage: _Passage) -> list[Test]:
+    heading = re.search(r"^[^\S\r\n]*Explanation\.[—–]", passage.text, re.I | re.M)
+    inventory = passage.slice(0, heading.start()) if heading else passage
+    lead, items, _ = _lettered_list(inventory)
+    wording = lead.match(
+        r"(?P<term>The\s+punishments\s+to\s+which\s+offenders\s+are\s+liable\s+under\s+"
+        r"the\s+provisions\s+of\s+(?P<statute>this\s+(?:Act|Code)))\s+are\s*[—–:]"
+    )
+    punishments = _list_wording(items)
+    for punishment in punishments:
+        punishment.match(r"death|imprisonment|forfeiture\s+of\s+property|fine|caning")
+    if len({" ".join(kind.text.casefold().split()) for kind in punishments}) != len(
+        punishments
+    ):
+        raise _Unmatched
+    definition = graph.mention(
+        graph.definition(lead, wording["term"], *punishments), wording["statute"]
+    )
+    if heading is None:
+        return [definition]
+    explanation = passage.slice(heading.end()).match(
+        rf"(?P<method>(?P<sanction>{_COMPARATIVE_NOUN})\s+shall\s+be\s+with\s+an?\s+{_COMPARATIVE_NOUN})\."
+    )
+    sanction = explanation["sanction"]
+    match = next(
+        (
+            kind
+            for kind in punishments
+            if kind.text.casefold() == sanction.text.casefold()
+        ),
+        None,
+    )
+    if match is None:
+        raise _Unmatched
+    method = graph.mention(
+        graph.effect("require", explanation["method"]),
+        sanction,
+        target=definition,
+        target_excerpt=match,
+    )
+    return [definition, method]
+
+
 def _individual_liability_in_joint_act(graph: _Graph, passage: _Passage) -> list[Test]:
     if re.match(r"When\s+", passage.text, re.I):
         wording = passage.match(
@@ -4359,6 +4471,11 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _voluntary_causation,
     _negative_good_faith_classification,
     _contextual_extension_of_words,
+    _statutory_title,
+    _act_wide_explanations,
+    _reciprocal_number_usage,
+    _two_kinds,
+    _available_punishments,
     _individual_liability_in_joint_act,
     _combined_act_and_omission,
     _cooperation_in_several_acts,
