@@ -2223,6 +2223,108 @@ def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     return [*rules, *_separate_sanctions(graph, special, timed_guard)]
 
 
+_COMPARATIVE_NOUN = r"[^\W\d_]+(?:-[^\W\d_]+)*"
+_COMPARATIVE_RECORD = rf"(?:electronic\s+)?{_COMPARATIVE_NOUN}"
+_COMPARATIVE_PRONOUN = r"(?:he|she|they|(?:that|the)\s+person)"
+
+
+def _use_with_fault(graph: _Graph, trigger: _Passage) -> Test:
+    use = trigger.match(
+        r"(?P<actor>Whoever\s+(?:corruptly|fraudulently\s+or\s+dishonestly))\s+"
+        r"(?P<use>uses)(?:\s+or\s+(?P<attempt>attempts\s+to\s+use))?\s+"
+        r"(?P<object>[^,.;]+?),?\s+(?P<fault>knowing\s+[^.;]+|which\s+[^.;]+)"
+    )
+    subject = use["object"]
+    kind = rf"{_COMPARATIVE_RECORD}(?:\s+or\s+{_COMPARATIVE_RECORD})?"
+    subject.match(
+        rf"as\s+(?:true\s+or\s+genuine\s+evidence|true|genuine)\s+any\s+(?:such\s+)?{kind}"
+        rf"|any\s+(?:such\s+)?(?P<kind>{_COMPARATIVE_NOUN})\s+as\s+a\s+true\s+(?P=kind)"
+    )
+    antecedent = re.search(rf"\bany\s+such\s+{kind}", subject.text, re.I)
+
+    def action(*parts: _Passage) -> Test:
+        node = graph.atom(*parts)
+        if antecedent:
+            graph.mention(node, subject.slice(*antecedent.span()))
+        return node
+
+    if use.match["attempt"]:
+        conduct = graph.group(
+            "any",
+            *(action(use["actor"], use[verb], subject) for verb in ("use", "attempt")),
+        )
+    else:
+        conduct = action(trigger.slice(0, use.match.end("object")))
+
+    fault = use["fault"]
+    predicate = (
+        rf"false(?:\s+or\s+fabricated)?(?:\s+in\s+(?:any|a)\s+material\s+point)?"
+        rf"|a\s+forged\s+{_COMPARATIVE_RECORD}(?:\s+or\s+forged\s+{_COMPARATIVE_RECORD})?"
+    )
+    knowledge = fault.match(
+        rf"(?:knowing\s+(?:the\s+same|it)\s+|which\s+{_COMPARATIVE_PRONOUN}\s+"
+        r"(?P<knows>knows)(?:\s+or\s+(?P<belief>has\s+reason\s+to\s+believe))?\s+)"
+        rf"(?P<predicate>to\s+be\s+(?:{predicate}))"
+    )
+    if knowledge.match["belief"]:
+        condition = graph.group(
+            "any",
+            *(
+                graph.atom(knowledge[verb], knowledge["predicate"])
+                for verb in ("knows", "belief")
+            ),
+            wording=(fault,),
+        )
+    else:
+        condition = graph.atom(fault)
+    return graph.group("all", conduct, condition)
+
+
+def _residual_punishment_guard(
+    graph: _Graph, trigger: _Passage, scope: _Passage
+) -> Test:
+    role = trigger.match(
+        rf"Whoever\s+is\s+a\s+party\s+to\s+an?\s+(?:{_COMPARATIVE_NOUN}\s+){{0,3}}"
+        rf"(?P<offence>{_COMPARATIVE_NOUN})"
+    )
+    offence = role["offence"].text
+    condition = scope.match(
+        r"(?:if|where)\s+no\s+express\s+provision\s+is\s+made\s+in\s+"
+        r"(?P<authority>this\s+(?:Act|Code|Part))\s+for\s+the\s+punishment\s+"
+        rf"of\s+such\s+an?\s+{offence}"
+    )
+    return graph.group(
+        "all",
+        graph.atom(trigger),
+        graph.mention(graph.atom(scope), condition["authority"]),
+    )
+
+
+def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
+    clause = passage.match(
+        r"(?P<trigger>Whoever\s+[^.;!?]+?)\s*,?\s+(?P<modal>shall)"
+        r"(?:,\s*(?P<scope>(?:if|where)\s+[^,.;!?]+),\s*|\s+)"
+        r"(?P<punishment>be\s+punished\s+in\s+the\s+same\s+manner\s+as\s+if\s+"
+        rf"(?P<comparator>{_COMPARATIVE_PRONOUN}\s+[^,.;:!?]+))\."
+    )
+    comparator = clause["comparator"]
+    if re.search(
+        r"\b(?:and|if|where|when|unless|except|despite|otherwise|subject\s+to|provided|"
+        r"may|must|shall|also|only|however|with\s+(?:a\s+)?(?:fine|imprisonment|caning))\b",
+        comparator.text,
+        re.IGNORECASE,
+    ):
+        raise _Unmatched
+    if clause.match["scope"]:
+        test = _residual_punishment_guard(graph, clause["trigger"], clause["scope"])
+        effect = graph.effect("require", clause["modal"], clause["punishment"])
+    else:
+        test = _use_with_fault(graph, clause["trigger"])
+        effect = graph.effect("require", passage.slice(clause.match.start("modal"), -1))
+    # the comparator supplies the sentencing basis, never an element of the trigger
+    return [graph.rule(test, graph.mention(effect, comparator), wording=passage)]
+
+
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     headings = list(_EXPLANATION.finditer(passage.text))
     if [heading[1] for heading in headings] != ["1", "2"]:
@@ -2500,6 +2602,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _declaration_of_no_offence,
     _reason_limited_no_offence,
     _named_offence_sentence,
+    _comparative_punishment,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,

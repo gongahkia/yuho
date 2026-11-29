@@ -238,6 +238,90 @@ def test_risk_definition_keeps_the_reasonableness_condition_local():
     )
 
 
+def test_comparative_punishment_preserves_attempt_and_destination_scope():
+    raw = (
+        "77A.\u00a0Whoever corruptly uses or attempts to use any such licence "
+        "as a true licence, knowing it to be false in a material point, "
+        "shall be punished in the same manner as if she falsified a licence."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert not artifact.penalties
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    condition = nodes[rule.condition.to]
+    assert isinstance(condition, All)
+    routes, fault = condition.members
+    assert source.recover_text(fault.anchors[0]) == (
+        "knowing it to be false in a material point"
+    )
+    actions = nodes[routes.to]
+    assert isinstance(actions, Any)
+    for route, verb in zip(actions.members, ("uses", "attempts to use"), strict=True):
+        assert tuple(source.recover_text(a) for a in route.anchors) == (
+            "Whoever corruptly",
+            verb,
+            "any such licence as a true licence",
+        )
+        (link,) = nodes[route.to].references
+        antecedent = nodes[link.to]
+        assert isinstance(antecedent, Reference)
+        assert antecedent.resolution == "outside_selection"
+        assert source.recover_text(antecedent.anchors[0]) == "any such licence"
+    effect = nodes[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "require"
+    (link,) = effect.references
+    destination = nodes[link.to]
+    assert isinstance(destination, Reference)
+    assert destination.resolution == "outside_selection"
+    assert source.recover_text(destination.anchors[0]) == "she falsified a licence"
+
+    for ending in (
+        b"a licence, subject to section 42.",
+        b"a licence with a fine of $300.",
+    ):
+        withheld = analyze(raw.replace(b"a licence.", ending)).validated.artifact
+        assert withheld.status in {"ambiguous", "unsupported"}
+
+
+def test_comparative_punishment_requires_the_absence_of_an_express_penalty():
+    raw = (
+        "Whoever is a party to a licensing scheme shall, if no express provision "
+        "is made in this Part for the punishment of such a scheme, be punished in "
+        "the same manner as if the person had abetted the offence."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert not artifact.penalties
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    condition = nodes[rule.condition.to]
+    assert isinstance(condition, All)
+    assert [source.recover_text(member.anchors[0]) for member in condition.members] == [
+        "Whoever is a party to a licensing scheme",
+        "if no express provision is made in this Part for the punishment of such a scheme",
+    ]
+    assert [source.recover_text(anchor) for anchor in rule.then.anchors] == [
+        "shall",
+        "be punished in the same manner as if the person had abetted the offence",
+    ]
+    assert [
+        (source.recover_text(node.anchors[0]), node.resolution)
+        for node in nodes.values()
+        if isinstance(node, Reference)
+    ] == [
+        ("this Part", "outside_selection"),
+        ("the person had abetted the offence", "outside_selection"),
+    ]
+
+
 def test_schedule_links_available_rows_and_leaves_section_dependencies_open():
     raw = (
         "THE SCHEDULE\r\nSection 4B(2) and (3)\r\n"
