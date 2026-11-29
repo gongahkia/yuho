@@ -308,6 +308,79 @@ def test_punishment_withholds_fault_when_additional_scope_is_unresolved(text):
     }
 
 
+def test_no_offence_declaration_keeps_alternative_legal_grounds():
+    raw = (
+        "Nothing is an offence which is done by a person who is bound by law to do it "
+        "or justified by law in doing it."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[key] for key in artifact.roots)
+    assert rule.kind == "conditional" and rule.otherwise is None
+    group = nodes[rule.condition.to]
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert group.kind == "any"
+    assert [source.recover_text(link.anchors[-1]) for link in group.members] == [
+        "bound by law to do it",
+        "justified by law in doing it",
+    ]
+    then = nodes[rule.then.to]
+    assert then.kind == "effect" and then.mode == "state"
+    assert source.recover_text(then.anchors[0]) == "Nothing is an offence"
+
+
+def test_no_offence_for_a_child_requires_age_and_maturity_in_the_qualified_range():
+    age = "which is done by a child of or above 11\u00a0years and below 13"
+    maturity = (
+        "who has not attained sufficient maturity of understanding to judge of the "
+        "nature and consequence of their conduct on that occasion"
+    )
+    raw = f"Nothing is an offence {age}, {maturity}.".encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert rule.kind == "conditional"
+    guard = nodes[rule.condition.to]
+    assert guard.kind == "all"
+    assert [source.recover_text(link.anchors[0]) for link in guard.members] == [
+        age,
+        maturity,
+    ]
+
+
+def test_reason_limited_declaration_keeps_the_limitation_on_the_consequence():
+    reason = (
+        "Nothing is an offence by reason that it causes, or that it is intended to cause, "
+        "or that it is known to be likely to cause, any harm"
+    )
+    condition = "if that harm is so slight that no person of ordinary sense and temper would complain of such harm"
+    result = analyze(f"{reason}, {condition}.".encode())
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    rule = next(node for node in artifact.nodes if node.kind == "conditional")
+    assert rule.otherwise is None
+    assert source.recover_text(rule.condition.anchors[0]) == condition
+    assert source.recover_text(rule.then.anchors[0]) == reason
+
+
+@pytest.mark.parametrize(
+    "grounds",
+    [
+        "which is done by a child below 10 years of age unless the court orders otherwise",
+        "which is done by a child of or above 12 years and below 10, who has not attained sufficient maturity of understanding to judge of the nature and consequence of their conduct on that occasion",
+        "which is done by a person who is bound by law to do it and justified by law in doing it",
+    ],
+)
+def test_no_offence_rules_abstain_on_unhandled_grounds(grounds):
+    artifact = analyze(f"Nothing is an offence {grounds}.".encode()).validated.artifact
+    assert artifact.status in {"ambiguous", "unsupported"}
+
+
 def test_long_physical_subsections_keep_local_references_and_exact_source():
     parts = ["(1) The clerk must file the café record."]
     parts.append("(2) The registrar shall issue a receipt under subsection (1).")

@@ -856,9 +856,91 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _advisory_referral,
     _group_shareholding,
 )
+
+
+def _no_offence_for_child(graph: _Graph, grounds: _Passage) -> Test:
+    child = r"which\s+is\s+done\s+by\s+a\s+child"
+    age = r"[1-9][0-9]{0,2}"
+    if re.fullmatch(rf"{child}\s+below\s+{age}\s+years\s+of\s+age", grounds.text, re.I):
+        return graph.atom(grounds)
+    wording = grounds.match(
+        rf"(?P<age>{child}\s+of\s+or\s+above\s+(?P<minimum>{age})\s+years\s+and\s+below\s+(?P<maximum>{age})),\s*"
+        r"(?P<maturity>who\s+has\s+not\s+attained\s+sufficient\s+maturity\s+of\s+understanding\s+"
+        r"to\s+judge\s+of\s+the\s+nature\s+and\s+consequence\s+of\s+(?:his|her|their)\s+conduct\s+on\s+that\s+occasion)"
+    )
+    if int(wording["minimum"].text) >= int(wording["maximum"].text):
+        raise _Unmatched
+    return graph.group(
+        "all", graph.atom(wording["age"]), graph.atom(wording["maturity"])
+    )
+
+
+def _no_offence_for_judge(graph: _Graph, grounds: _Passage) -> Test:
+    wording = grounds.match(
+        r"(?P<actor>which\s+is\s+done\s+by\s+a\s+judge\s+when\s+acting\s+judicially)\s+"
+        r"(?P<actual>(?P<exercise>in\s+the\s+exercise\s+of\s+any\s+power)\s+which\s+is),\s*or\s+"
+        r"(?P<belief>which\s+in\s+good\s+faith\s+(?:he|she|the\s+judge)\s+believes\s+to\s+be),\s*"
+        r"(?P<grant>given\s+to\s+(?:him|her|the\s+judge)\s+by\s+law)"
+    )
+    grant = wording["grant"]
+    routes = graph.group(
+        "any",
+        graph.atom(wording["actual"], grant),
+        graph.atom(wording["exercise"], wording["belief"], grant),
+    )
+    return graph.group("all", graph.atom(wording["actor"]), routes)
+
+
+def _declaration_of_no_offence(graph: _Graph, passage: _Passage) -> list[Test]:
+    statement = passage.match(r"(Nothing\s+is\s+an\s+offence)\s+([^.!?;:\r\n]+)\.")
+    grounds = statement[2]
+    start = re.match(
+        r"which\s+is\s+done\s+by\s+a\s+(child|judge|person)\b", grounds.text, re.I
+    )
+    actor = start[1].casefold() if start else ""
+    if actor == "child":
+        condition = _no_offence_for_child(graph, grounds)
+    elif actor == "judge":
+        condition = _no_offence_for_judge(graph, grounds)
+    elif actor == "person":
+        wording = grounds.match(
+            r"(which\s+is\s+done\s+by\s+a\s+person\s+who\s+is)\s+"
+            r"(bound\s+by\s+law\s+to\s+do\s+it)\s+or\s+(justified\s+by\s+law\s+in\s+doing\s+it)"
+        )
+        condition = graph.group(
+            "any",
+            graph.atom(wording[1], wording[2]),
+            graph.atom(wording[1], wording[3]),
+        )
+    else:
+        right = grounds.match(
+            r"which\s+is\s+done\s+in\s+the\s+exercise\s+of\s+the\s+(right\s+of\s+private\s+defence)"
+        )[1]
+        condition = graph.mention(graph.atom(grounds), right)
+    return [graph.rule(condition, graph.effect("state", statement[1]), wording=passage)]
+
+
+def _reason_limited_no_offence(graph: _Graph, passage: _Passage) -> list[Test]:
+    statement = passage.match(
+        r"(Nothing\s+is\s+an\s+offence\s+by\s+reason\s+that\s+it\s+causes,\s*or\s+that\s+it\s+is\s+"
+        r"intended\s+to\s+cause,\s*or\s+that\s+it\s+is\s+known\s+to\s+be\s+likely\s+to\s+cause,\s*any\s+harm),\s*"
+        r"(if\s+that\s+harm\s+is\s+so\s+slight\s+that\s+no\s+person\s+of\s+ordinary\s+sense\s+and\s+"
+        r"temper\s+would\s+complain\s+of\s+such\s+harm)\."
+    )
+    return [
+        graph.rule(
+            graph.atom(statement[2]),
+            graph.effect("state", statement[1]),
+            wording=passage,
+        )
+    ]
+
+
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dishonesty_routes,
     _taking_by_movement,
+    _declaration_of_no_offence,
+    _reason_limited_no_offence,
 )
 
 
