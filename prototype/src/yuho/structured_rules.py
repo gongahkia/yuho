@@ -18810,6 +18810,129 @@ def _provocation_with_intended_consequence(
     ]
 
 
+def _threat_to_alarm_or_compel(graph: _Graph, passage: _Passage) -> list[Test]:
+    sentence, explanation = _split_unnumbered_tail(passage, r"Explanation\.[—–]")
+    words = sentence.match(
+        r"Whoever\s+(?P<threat>threatens\s+another\s+with\s+any\s+injury)\s+"
+        r"(?P<self>to\s+(?:his|her|their|that\s+person[’']s)\s+person,\s*reputation\s+or\s+property),\s*or\s+"
+        r"(?P<related>to\s+the\s+person\s+or\s+reputation\s+of\s+any\s*one\s+in\s+whom\s+that\s+person\s+is\s+interested),\s*"
+        r"(?P<intent>with\s+intent)\s+(?P<alarm>to\s+cause\s+alarm\s+to\s+that\s+person),\s*or\s+"
+        r"(?P<induce>to\s+cause\s+that\s+person)\s+"
+        r"(?P<act>to\s+do\s+any\s+act\s+which\s+(?:he|she|that\s+person)\s+is\s+not\s+legally\s+bound\s+to\s+do),\s*or\s+"
+        r"(?P<omit>to\s+omit\s+to\s+do\s+any\s+act\s+which\s+that\s+person\s+is\s+legally\s+entitled\s+to\s+do),\s*"
+        r"(?P<avoid>as\s+the\s+means\s+of\s+avoiding\s+the\s+execution\s+of\s+such\s+threat),\s*"
+        r"(?P<effect>commits\s+[^.;!?]+)\."
+    )
+    words["effect"].match(r"commits\s+criminal\s+intimidation")
+    scope = explanation.match(
+        r"Explanation\.[—–]\s*(?P<deceased>A\s+threat\s+to\s+injure\s+the\s+reputation\s+"
+        r"of\s+any\s+deceased\s+person\s+in\s+whom\s+the\s+person\s+threatened\s+is\s+interested),\s*"
+        r"(?P<included>is\s+within\s+(?P<scope>this\s+section))\."
+    )
+    injury = graph.group(
+        "any",
+        *(
+            graph.atom(words["threat"], words[subject])
+            for subject in ("self", "related")
+        ),
+    )
+    intent = graph.group(
+        "any",
+        graph.atom(words["intent"], words["alarm"]),
+        *(
+            graph.mention(
+                graph.atom(
+                    words["intent"], words["induce"], words[conduct], words["avoid"]
+                ),
+                words[conduct],
+            )
+            for conduct in ("act", "omit")
+        ),
+    )
+    rule = graph.rule(
+        graph.group("all", injury, intent),
+        graph.effect("state", words["effect"]),
+        wording=sentence,
+    )
+    return [
+        rule,
+        graph.rule(
+            graph.atom(scope["deceased"]),
+            graph.mention(
+                graph.effect("state", scope["included"]), scope["scope"], target=injury
+            ),
+            wording=explanation,
+        ),
+    ]
+
+
+_NAMED_OFFENCE_COMMISSION = (
+    r"Whoever\s+(?P<conduct>commits\s+the\s+offence\s+of\s+"
+    rf"(?P<offence>{_COMPARATIVE_NOUN}(?:\s+(?!(?:by|and|or|without|when|while|shall|may)\b){_COMPARATIVE_NOUN}){{0,3}}))"
+)
+
+
+def _aggravated_threat_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        _NAMED_OFFENCE_COMMISSION
+        + r"\s+(?P<basic>shall\s+be\s+punished\s+with\s+[^.;!?]+);\s*and\s+"
+        r"(?P<if>if)\s+(?P<purpose>the\s+threat\s+is)\s+(?P<death>(?P<verb>to\s+cause)\s+death)"
+        r"\s+or\s+(?P<hurt>grievous\s+hurt),\s*or\s+"
+        r"(?P<fire>to\s+cause\s+the\s+destruction\s+of\s+any\s+property\s+by\s+fire),\s*or\s+"
+        r"(?P<capital>(?P<other>to\s+cause\s+an\s+offence\s+punishable)\s+with\s+death)\s+or\s+"
+        r"(?P<term>with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d*\s+years\s+or\s+more),\s*"
+        r"(?P<higher>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not all(
+        is_complete_penalty_effect(words[tier].text) for tier in ("basic", "higher")
+    ):
+        raise _Unmatched
+    threats = graph.group(
+        "any",
+        graph.atom(words["purpose"], words["death"]),
+        graph.atom(words["purpose"], words["verb"], words["hurt"]),
+        graph.atom(words["purpose"], words["fire"]),
+        graph.mention(graph.atom(words["purpose"], words["capital"]), words["capital"]),
+        graph.mention(
+            graph.atom(words["purpose"], words["other"], words["term"]), words["other"]
+        ),
+    )
+    tiers = graph.rule(
+        threats,
+        graph.effect("require", words["higher"]),
+        cue=words["if"],
+    )
+    basic = graph.effect("require", words["basic"])
+    graph.draft.link(tiers[0], "otherwise", basic[0], *basic[1])
+    return [
+        graph.rule(
+            graph.mention(graph.atom(words["conduct"]), words["offence"]),
+            tiers,
+            wording=passage,
+        )
+    ]
+
+
+def _anonymous_offence_additional_sentence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        _NAMED_OFFENCE_COMMISSION
+        + r"\s+(?P<anonymous>by\s+an\s+anonymous\s+communication),\s*or\s+"
+        r"(?P<conceal>by\s+having\s+taken\s+precautions\s+to\s+conceal\s+the\s+name\s+or\s+abode\s+of\s+the\s+person\s+from\s+whom\s+the\s+threat\s+comes),\s*"
+        r"(?P<term>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+[^,.;!?]+),\s*"
+        rf"(?P<addition>in\s+addition\s+to\s+the\s+punishment\s+provided\s+for\s+the\s+offence\s+by\s+(?P<basis>section\s+{_PROVISION_CITATION}))\."
+    )
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(words["conduct"]), words["offence"]),
+        graph.group(
+            "any", graph.atom(words["anonymous"]), graph.atom(words["conceal"])
+        ),
+    )
+    return _cumulative_penalty_with_reference(graph, words, condition)
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19142,6 +19265,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _false_report_to_influence_authority,
     _intentional_inducement_by_threat,
     _provocation_with_intended_consequence,
+    _threat_to_alarm_or_compel,
+    _aggravated_threat_sentence,
+    _anonymous_offence_additional_sentence,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
