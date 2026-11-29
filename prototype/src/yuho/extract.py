@@ -44,7 +44,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v31"
+GROUNDING_VERSION = "yuho.source-grounding/v32"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -603,6 +603,7 @@ _EMBEDDED_CUES = tuple(
         r"\boffered or (?P<cue>provided that) involves\b",
         r"\bwould (?P<cue>otherwise) have been (?:liable|entitled)\b",
         r"\bwould not (?P<cue>otherwise) be visible\b",
+        r"\bnot\s+(?P<cue>otherwise)\s+prohibited\s+by\s+law\b",
         r"\bwill (?P<cue>otherwise) be the consequence of\b",
         r"\bapprehension\s+that\s+instant\s+death[^:;\r\n]*\bwill\s+(?P<cue>otherwise)\s+be\s+the\s+consequence(?=:)",
         r"\bbecame\s+(?P<cue>subject\s+to)\s+such\s+constraint\b",

@@ -1712,6 +1712,101 @@ def _mistake_explanation(
     raise _Unmatched
 
 
+def _accident_and_fault(graph: _Graph, sections: _Sections) -> list[Test]:
+    protection, allegation = _require_sections(sections, "1", "2")
+    safeguards = (
+        r"(?P<act>in\s+the\s+doing\s+of\s+a\s+lawful\s+act)\s+"
+        r"(?P<manner>in\s+a\s+lawful\s+manner),\s*(?P<means>by\s+lawful\s+means),?\s+and\s+"
+        r"(?P<care>with\s+proper\s+care\s+and\s+caution)"
+    )
+    defence = protection.match(
+        r"(?P<effect>Nothing\s+is\s+an\s+offence)\s+(?P<by>which\s+is\s+done\s+by)\s+"
+        rf"(?P<accident>accident)\s+or\s+(?P<misfortune>misfortune)\s+{safeguards}\."
+    )
+    marker = _EXPLANATION_SUFFIX.search(allegation.text)
+    if marker is None:
+        raise _Unmatched
+    definition = allegation.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}(?P<term>A\s+lawful\s+act)\s+(?P<scope>in\s+this\s+section)\s+is\s+"
+        r"(?P<meaning>any\s+act\s+which\s+is\s+not\s+an\s+offence\s+under\s+(?P<code>this\s+(?:Act|Code))"
+        r"\s+or\s+(?P<other>any\s+written\s+law)\s+and\s+which\s+is\s+not\s+otherwise\s+"
+        r"prohibited\s+(?P<law>by\s+law))\."
+    )
+    body = allegation.slice(0, marker.start())
+    intro, items, indent = _list_parts(body, ("a", "b"))
+    intro.match(r"To\s+avoid\s+doubt,\s*where\s*[—–:]")
+    first = items[0].match(
+        rf"(?P<allegation>a\s+person\s+alleges\s+any\s+act\s+is\s+done\s+by\s+accident\s+or\s+misfortune\s+"
+        rf"{safeguards});\s*and"
+    )
+    second = items[1].match(
+        r"(?P<fault>the\s+doing\s+of\s+the\s+act\s+allegedly\s+by\s+accident\s+or\s+misfortune\s+may\s+negate\s+"
+        r"the\s+fault\s+element\s+of\s+the\s+offence\s+that\s+the\s+person\s+is\s+charged\s+with),\s*"
+        rf"\r?\n(?P<indent>[^\S\r\n]*)(?P<burden>{_FAULT_BURDEN})\."
+    )
+    _require_dedent(indent, second.match["indent"])
+    lawful = graph.definition(
+        definition["scope"], definition["term"], definition["meaning"]
+    )
+    for dependency in ("code", "other", "law"):
+        graph.mention(lawful, definition[dependency])
+    accident = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(defence["by"], defence[route])
+                    for route in ("accident", "misfortune")
+                ),
+            ),
+            graph.mention(
+                graph.atom(defence["act"]),
+                defence["act"],
+                target=lawful,
+                target_excerpt=definition["term"],
+            ),
+            *(graph.atom(defence[part]) for part in ("manner", "means", "care")),
+        ),
+        graph.effect("state", defence["effect"]),
+        wording=protection,
+    )
+    burden = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(first["allegation"]), first["act"], target=lawful),
+            graph.atom(second["fault"]),
+        ),
+        graph.effect("require", second["burden"]),
+    )
+    return [accident, burden, lawful]
+
+
+def _necessary_defence_and_public_authority(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    proportionality, recourse = _require_sections(sections, "1", "2")
+    limit = proportionality.match(
+        r"(?P<right>The\s+right\s+of\s+private\s+defence)\s+does\s+not\s+extend\s+to\s+the\s+inflicting\s+"
+        r"of\s+more\s+harm\s+than\s+it\s+is\s+reasonably\s+necessary\s+in\s+the\s+circumstances\."
+    )
+    opportunity = recourse.match(
+        r"(?P<state>There\s+is\s+no\s+(?P<right>right\s+of\s+private\s+defence))\s+in\s+cases\s+in\s+which\s+"
+        r"(?P<test>there\s+is\s+reasonable\s+opportunity\s+to\s+have\s+recourse\s+to\s+the\s+"
+        r"protection\s+of\s+a\s+public\s+authority\s+in\s+the\s+circumstances)\."
+    )
+    return [
+        graph.mention(graph.effect("state", proportionality), limit["right"]),
+        graph.rule(
+            graph.atom(opportunity["test"]),
+            graph.mention(
+                graph.effect("state", opportunity["state"]), opportunity["right"]
+            ),
+            wording=recourse,
+        ),
+    ]
+
+
 def _scheduled_offence(
     graph: _Graph,
     sections: _Sections,
@@ -2677,6 +2772,8 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _intention_definition,
     _fault_definitions_with_substitution,
     _mistake_and_fault,
+    _accident_and_fault,
+    _necessary_defence_and_public_authority,
     _scheduled_offence,
     _contextual_offence_meanings,
     _definition_with_additional_inclusions,
@@ -2760,6 +2857,99 @@ def _reason_limited_no_offence(graph: _Graph, passage: _Passage) -> list[Test]:
         graph.rule(
             graph.atom(statement[2]),
             graph.effect("state", statement[1]),
+            wording=passage,
+        )
+    ]
+
+
+def _court_order_protection(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<subject>Nothing)\s+(?P<pursuant>which\s+is\s+done\s+in\s+pursuance\s+of),?\s+or\s+"
+        r"(?P<warranted>which\s+is\s+warranted\s+by),?\s+"
+        r"(?P<order>the\s+judgment\s+or\s+order\s+of\s+a\s+court\s+of\s+justice),\s*"
+        r"(?P<current>if\s+done\s+while\s+the\s+judgment\s+or\s+order\s+remains\s+in\s+force),\s*"
+        r"(?P<effect>is\s+an\s+offence),\s*"
+        r"(?P<jurisdiction>notwithstanding\s+the\s+court\s+may\s+have\s+had\s+no\s+jurisdiction\s+"
+        r"to\s+pass\s+the\s+judgment\s+or\s+order),\s*"
+        r"(?P<belief>provided\s+(?:that\s+)?the\s+person\s+doing\s+the\s+act\s+"
+        r"(?P<good_faith>in\s+good\s+faith)\s+believes\s+that\s+the\s+court\s+had\s+such\s+jurisdiction)\."
+    )
+    authority = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(wording[route], wording["order"]), wording["order"]
+            )
+            for route in ("pursuant", "warranted")
+        ),
+    )
+    protected = graph.rule(
+        graph.group(
+            "all",
+            authority,
+            graph.atom(wording["current"]),
+            graph.mention(graph.atom(wording["belief"]), wording["good_faith"]),
+        ),
+        graph.effect("state", wording["subject"], wording["effect"]),
+    )
+    return [
+        protected,
+        graph.mention(
+            graph.effect("state", wording["jurisdiction"]),
+            wording["jurisdiction"],
+            target=protected,
+            target_excerpt=wording["belief"],
+        ),
+    ]
+
+
+def _good_faith_harm_prevention(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    body = passage.slice(0, marker.start()) if marker else passage
+    wording = body.match(
+        r"(?P<effect>Nothing\s+is\s+an\s+offence\s+merely\s+by\s+reason\s+of\s+its\s+being\s+done\s+"
+        r"with\s+the\s+knowledge\s+that\s+it\s+is\s+likely\s+to\s+cause\s+harm),\s*"
+        r"(?P<faith>if\s+it\s+(?:be|is)\s+done\s+(?P<faith_term>in\s+good\s+faith))\s+"
+        r"(?P<purpose>for\s+the\s+purpose\s+of\s+preventing\s+or\s+avoiding\s+other\s+harm\s+to\s+person\s+or\s+property)\."
+    )
+    protected = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(wording["faith"]), wording["faith_term"]),
+            graph.atom(wording["purpose"]),
+        ),
+        graph.effect("state", wording["effect"]),
+        wording=body,
+    )
+    if not marker:
+        return [protected]
+    explanation = passage.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}(?P<question>It\s+is\s+a\s+question\s+of\s+fact\s+(?P<here>in\s+such\s+a\s+case)\s+"
+        r"whether\s+the\s+harm\s+to\s+be\s+prevented\s+or\s+avoided\s+was\s+of\s+such\s+a\s+nature\s+and\s+so\s+imminent\s+"
+        r"as\s+to\s+justify\s+or\s+excuse\s+the\s+risk\s+of\s+doing\s+the\s+act\s+with\s+the\s+knowledge\s+"
+        r"that\s+it\s+was\s+likely\s+to\s+cause\s+harm)\."
+    )
+    return [
+        protected,
+        graph.mention(
+            graph.effect("state", explanation["question"]),
+            explanation["here"],
+            target=protected,
+            target_excerpt=wording["purpose"],
+        ),
+    ]
+
+
+def _good_faith_communication(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<effect>No\s+communication\s+made\s+(?P<faith>in\s+good\s+faith)\s+is\s+an\s+offence\s+by\s+"
+        r"reason\s+of\s+any\s+harm\s+to\s+the\s+person\s+to\s+whom\s+it\s+is\s+made),\s*"
+        r"(?P<condition>if\s+it\s+is\s+made\s+for\s+the\s+benefit\s+of\s+that\s+person)\."
+    )
+    return [
+        graph.rule(
+            graph.atom(wording["condition"]),
+            graph.mention(graph.effect("state", wording["effect"]), wording["faith"]),
             wording=passage,
         )
     ]
@@ -5035,6 +5225,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _taking_by_movement,
     _declaration_of_no_offence,
     _reason_limited_no_offence,
+    _court_order_protection,
+    _good_faith_harm_prevention,
+    _good_faith_communication,
     _named_offence_sentence,
     _comparative_punishment,
     _residual_abetment_penalty,

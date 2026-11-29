@@ -809,6 +809,52 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_accident_defence_has_a_separate_prosecution_burden_and_shared_definition():
+    safeguards = (
+        "by accident or misfortune in the doing of a lawful act in a lawful manner, "
+        "by lawful means, and with proper care and caution"
+    )
+    raw = (
+        f"61.—(1) Nothing is an offence which is done {safeguards}.\r\n"
+        "(2) To avoid doubt, where —\r\n"
+        f"  (a) a person alleges any act is done {safeguards}; and\r\n"
+        "  (b) the doing of the act allegedly by accident or misfortune may negate "
+        "the fault element of the offence that the person is charged with,\r\n"
+        "the prosecution must prove the fault element in order to establish liability "
+        "under the offence.\r\n"
+        "Explanation.—A lawful act in this section is any act which is not an offence "
+        "under this Act or any written law and which is not otherwise prohibited by law."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    protection, burden, definition = (nodes[root] for root in artifact.roots)
+    assert isinstance(protection, Conditional) and isinstance(burden, Conditional)
+    assert isinstance(definition, Definition)
+    assert source.recover_text(definition.meaning[0]).endswith(
+        "and which is not otherwise prohibited by law"
+    )
+    defence = nodes[protection.condition.to]
+    assert isinstance(defence, All) and len(defence.members) == 5
+    assert isinstance(nodes[defence.members[0].to], Any)
+    trigger = nodes[burden.condition.to]
+    assert isinstance(trigger, All) and len(trigger.members) == 2
+    assert "may negate the fault element" in source.recover_text(
+        trigger.members[1].anchors[0]
+    )
+    obligation = nodes[burden.then.to]
+    assert isinstance(obligation, Effect) and obligation.mode == "require"
+    assert source.recover_text(obligation.anchors[0]).startswith(
+        "the prosecution must prove the fault element"
+    )
+    for condition in (defence.members[1], trigger.members[0]):
+        predicate = nodes[condition.to]
+        (reference,) = (nodes[ref.to] for ref in predicate.references)
+        assert isinstance(reference, Reference) and reference.target.to == definition.id
+
+
 def test_resulting_mutiny_reserves_the_extra_fine_for_noncapital_finite_sentence():
     raw = (
         "58. Whoever abets the committing of mutiny by an officer or any serviceman "
