@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v41"
+GROUNDING_VERSION = "yuho.source-grounding/v42"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -265,6 +265,22 @@ def shared_citation_segments(selection: Selection) -> tuple[Segment, ...]:
     return tuple(slices)
 
 
+def definition_term_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Address an unquoted defined term that repeats in its own definition."""
+    pattern = re.compile(
+        r"^[^\S\r\n]*(?:\([a-z]\)[^\S\r\n]+)?(?:an?[^\S\r\n]+)?"
+        r"(?P<term>[^\W\d_]+(?:[ -][^\W\d_]+){0,3}?)"
+        r"(?=[^\S\r\n]+(?:means|includes)[^\S\r\n]+)",
+        re.I,
+    )
+    slices: list[Segment] = []
+    for line in selection.segments[1:] or selection.segments[:1]:
+        if match := pattern.match(line.text):
+            start = line.start + len(line.text[: match.start("term")].encode())
+            slices.append(Segment(f"d{len(slices) + 1}", start, match["term"]))
+    return tuple(slices)
+
+
 def load_proposal(data: bytes) -> ExtractionProposal:
     if len(data) > MAX_PROPOSAL_BYTES:
         raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Proposal exceeds 256 KiB."))
@@ -433,10 +449,11 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cjmnr])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnr])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
+                    "d": definition_term_segments,
                     "j": shared_citation_segments,
                     "m": interrupted_verb_segments,
                     "n": inline_scope_segments,

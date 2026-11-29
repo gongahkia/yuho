@@ -26,6 +26,7 @@ from .extract import (
     ExtractionProposal,
     Selection,
     clause_segments,
+    definition_term_segments,
     ground_proposal,
     interrupted_verb_segments,
     schedule_number_segments,
@@ -95,6 +96,7 @@ class _Graph:
             *clause_segments(selection),
             *interrupted_verb_segments(selection),
             *shared_citation_segments(selection),
+            *definition_term_segments(selection),
         ]
         text = selection.source.text
         self.byte_offsets = [0]
@@ -5744,6 +5746,491 @@ def _cheating_services_penalty(graph: _Graph, sections: _Sections) -> list[Test]
     return [offence, _conviction_penalty(graph, penalty, (offence,)), note]
 
 
+_TRUST_ENTRUSTMENT = (
+    r"(?P<entrusted>being\s+in\s+any\s+manner\s+entrusted)"
+    r"(?P<capacity>\s+in\s+such\s+capacity)?\s+(?P<property>with\s+property),?\s+or\s+"
+    r"(?P<dominion>with\s+any\s+dominion\s+over\s+property)"
+)
+_TRUST_OFFENCE_TAIL = (
+    r"(?P<offence>commits\s+(?P<breach>criminal\s+breach\s+of\s+trust)\s+"
+    r"in\s+respect\s+of\s+(?:that|such)\s+property),\s*"
+)
+_TRUST_SENTENCE = (
+    r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+"
+    r"(?P<custody>imprisonment\s+for\s+a\s+term\s+which\s+may\s+"
+    r"extend\s+to\s+[1-9]\d{0,2}\s+years?)),?\s+and\s+"
+    r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+fine)\."
+)
+
+
+def _entrustment_guard(graph: _Graph, wording: _Capture) -> Test:
+    scope = (wording["capacity"],) if wording.match["capacity"] else ()
+    return graph.group(
+        "any",
+        *(
+            graph.atom(wording["entrusted"], *scope, wording[branch])
+            for branch in ("property", "dominion")
+        ),
+    )
+
+
+def _trust_breach_requirement(graph: _Graph, words: _Capture) -> Test:
+    return graph.mention(graph.atom(words["offence"]), words["breach"])
+
+
+def _basic_breach_of_trust(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*" + _TRUST_ENTRUSTMENT + r",\s*"
+        r"(?P<fault>dishonestly)\s+(?P<misappropriates>misappropriates)\s+or\s+"
+        r"(?P<converts>converts\s+to\s+(?:his|her|their)\s+own\s+use)\s+(?P<object>that\s+property),?\s+or\s+"
+        r"(?P<other_fault>dishonestly)\s+(?P<use>uses)\s+or\s+(?P<dispose>disposes\s+of)\s+(?P<used>that\s+property)\s+"
+        r"(?P<violation>in\s+violation\s+of)\s+(?P<law>any\s+direction\s+of\s+law\s+prescribing\s+the\s+mode\s+in\s+"
+        r"which\s+such\s+trust\s+is\s+to\s+be\s+discharged),?\s+or\s+of\s+"
+        r"(?P<contract>any\s+legal\s+contract,\s*express\s+or\s+implied,\s*which\s+(?:he|she|they)\s+has\s+made\s+"
+        r"touching\s+the\s+discharge\s+of\s+such\s+trust),?\s+"
+        r"(?P<relative>or\s+intentionally\s+suffers\s+any\s+other\s+person\s+to\s+do\s+so),\s*"
+        r'(?P<effect>commits\s+[“"]criminal\s+breach\s+of\s+trust[”"])\.'
+    )
+    using = graph.group(
+        "all",
+        graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(words["other_fault"], words[action], words["used"]),
+                    words["other_fault"],
+                )
+                for action in ("use", "dispose")
+            ),
+        ),
+        graph.group(
+            "any",
+            *(
+                graph.mention(graph.atom(words["violation"], words[limb]), words[limb])
+                for limb in ("law", "contract")
+            ),
+        ),
+    )
+    taking = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words["fault"], words[act], words["object"]), words["fault"]
+            )
+            for act in ("misappropriates", "converts")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                _entrustment_guard(graph, words),
+                graph.group("any", taking, using),
+            ),
+            graph.effect("state", words["effect"]),
+        ),
+        graph.ambiguity(
+            words["relative"],
+            "The text makes intentionally allowing another person to act an alternative. It does not expressly say which earlier acts “to do so” refers to.",
+        ),
+    ]
+
+
+def _trust_for_transport_or_storage(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<entrusted>being\s+entrusted\s+with\s+property\s+for\s+the\s+purpose\s+of)\s+"
+        r"(?P<transport>transportation\s+for\s+hire)\s+or\s+"
+        r"(?P<storage>storage\s+for\s+rent\s+or\s+charge),\s*"
+        + _TRUST_OFFENCE_TAIL
+        + _TRUST_SENTENCE
+    )
+
+    def condition() -> Test:
+        return graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words["entrusted"], words[branch])
+                    for branch in ("transport", "storage")
+                ),
+            ),
+            _trust_breach_requirement(graph, words),
+        )
+
+    return _separate_sanctions(graph, words, condition)
+
+
+def _trust_in_employment(graph: _Graph, sections: _Sections) -> list[Test]:
+    core, explanation = _require_sections(sections, "1", "2")
+    words = core.match(
+        r"Whoever,\s*(?P<role>being\s+an\s+(?P<employee>employee)),\s*and\s+"
+        + _TRUST_ENTRUSTMENT
+        + r",\s*"
+        + _TRUST_OFFENCE_TAIL
+        + _TRUST_SENTENCE
+    )
+    if not words.match["capacity"]:
+        raise _Unmatched
+    heading, clauses, _ = _list_parts(explanation, ("a", "b"))
+    heading.match(r"For\s+the\s+purposes\s+of\s+subsection\s+\(1\)\s*[—–:]")
+    meaning, extension = _list_wording(clauses, join="and")
+    first = meaning.match(
+        r"an\s+(?P<term>employee)\s+includes\s+"
+        r"(?P<description>a\s+person\s+who\s+is\s+engaged\s+in\s+a\s+capacity\s+with\s+the\s+same\s+fundamental\s+qualities\s+as\s+an\s+employee)"
+    )
+    second = extension.match(
+        r"A\s+person\s+(?P<ordinary>may\s+be\s+an\s+employee)\s+or\s+engaged\s+in\s+the\s+capacity\s+mentioned\s+in\s+(?P<scope>paragraph\s+\(a\))\s+"
+        r"even\s+though\s+that\s+person\s+does\s+not\s+receive\s+any\s+salary\s+or\s+other\s+remuneration\s+"
+        r"arising\s+from\s+the\s+person[’']s\s+employment\s+or\s+engagement"
+    )
+    definition = graph.definition(
+        meaning, first["term"], first["description"], mode="includes"
+    )
+    roles = []
+
+    def condition() -> Test:
+        role = graph.mention(
+            graph.atom(words["role"]), words["employee"], target=definition
+        )
+        roles.append(role)
+        return graph.group(
+            "all",
+            role,
+            _entrustment_guard(graph, words),
+            _trust_breach_requirement(graph, words),
+        )
+
+    punishment = _separate_sanctions(graph, words, condition)
+    note = graph.mention(
+        graph.effect("state", extension), second["scope"], target=definition
+    )
+    for role in roles:
+        graph.mention(note, second["ordinary"], target=role)
+    return [*punishment, definition, note]
+
+
+_QUOTED_DEFINITION = re.compile(
+    r'^[^\S\r\n]*(?P<term>“[^”\r\n]+”|"[^"\r\n]+")(?=\s+(?:means|includes)\b|,\s*in\s+relation\s+to\b)',
+    re.I | re.M,
+)
+
+
+def _quoted_definition_blocks(passage: _Passage) -> dict[str, _Passage]:
+    markers = list(_QUOTED_DEFINITION.finditer(passage.text))
+    if not 2 <= len(markers) <= MAX_SCOPE_BLOCKS:
+        raise _Unmatched
+    passage.slice(0, markers[0].start()).match(r"In\s+this\s+section\s*[—–:]")
+    ends = [*(marker.start() for marker in markers[1:]), len(passage.text)]
+    blocks = {}
+    for marker, end in zip(markers, ends, strict=True):
+        term = marker["term"][1:-1].casefold()
+        block = passage.slice(marker.start(), end)
+        ending = "." if end == len(passage.text) else ";"
+        if (
+            term in blocks
+            or not block.text.endswith(ending)
+            or len(block.text) > MAX_RULE_CHARACTERS
+        ):
+            raise _Unmatched
+        blocks[term] = block
+    return blocks
+
+
+def _director_definitions(graph: _Graph, passage: _Passage) -> tuple[Test, ...]:
+    heading, clauses, _ = _list_parts(passage, ("a", "b"))
+    label = heading.match(r'(?P<term>[“"]director[”"])\s+includes\s*[—–:]')
+    officer, member = _list_wording(clauses, join="or", final=";")
+    appointed = officer.match(
+        r"(?P<position>any\s+person\s+occupying\s+the\s+position\s+of\s+director\s+of\s+a\s+corporation\s+"
+        r"by\s+whatever\s+name\s+called),\s*and\s+includes\s+"
+        r"(?P<direction>a\s+person\s+in\s+accordance\s+with\s+whose\s+directions\s+or\s+instructions\s+"
+        r"the\s+directors\s+or\s+the\s+majority\s+of\s+the\s+directors\s+of\s+a\s+corporation\s+are\s+accustomed\s+to\s+act),\s*and\s+"
+        r"(?P<alternates>an\s+alternate\s+or\s+substitute\s+director)"
+    )
+    collective = member.match(
+        r"(?P<member>a\s+member\s+of\s+a\s+corporation)\s+(?P<when>in\s+the\s+case\s+where\s+the\s+affairs\s+"
+        r"of\s+the\s+corporation\s+are\s+managed\s+by\s+its\s+members),\s*and\s+includes\s+"
+        r"(?P<direction>a\s+person\s+in\s+accordance\s+with\s+whose\s+directions\s+or\s+instructions\s+the\s+members\s+or\s+"
+        r"the\s+majority\s+of\s+the\s+members\s+of\s+such\s+corporation\s+are\s+accustomed\s+to\s+act),\s*and\s+"
+        r"(?P<alternates>an\s+alternate\s+or\s+substitute\s+member)"
+    )
+    return (
+        graph.definition(
+            heading,
+            label["term"],
+            appointed["position"],
+            appointed["direction"],
+            appointed["alternates"],
+            mode="includes",
+        ),
+        graph.rule(
+            graph.atom(collective["when"]),
+            graph.definition(
+                heading,
+                label["term"],
+                collective["member"],
+                collective["direction"],
+                collective["alternates"],
+                mode="includes",
+            ),
+        ),
+    )
+
+
+def _association_officer_definitions(
+    graph: _Graph, passage: _Passage
+) -> tuple[Test, ...]:
+    head, alternatives, _ = _list_parts(passage, ("a", "b", "c"))
+    words = head.match(
+        r'(?P<term>[“"]officer[”"]),\s*(?P<scope>in\s+relation\s+to\s+an\s+unincorporated\s+association\s+'
+        r"\(other\s+than\s+a\s+partnership\)),\s*means\s+"
+        r"(?P<standard>the\s+president,\s*the\s+secretary\s+or\s+any\s+member\s+of\s+the\s+committee\s+of\s+"
+        r"the\s+unincorporated\s+association),\s*and\s+includes\s*[—–:]"
+    )
+    added = _list_wording(alternatives, join="and", final=";")
+    return (
+        graph.rule(
+            graph.atom(words["scope"]),
+            graph.definition(head, words["term"], words["standard"]),
+        ),
+        graph.rule(
+            graph.atom(words["scope"]),
+            graph.definition(head, words["term"], *added, mode="includes"),
+        ),
+    )
+
+
+def _trust_roles_definitions(
+    graph: _Graph, passage: _Passage
+) -> dict[str, tuple[Test, ...]]:
+    blocks = _quoted_definition_blocks(passage)
+    if set(blocks) != {
+        "director",
+        "fiduciary",
+        "key executive",
+        "officer",
+        "partner",
+        "partnership",
+    }:
+        raise _Unmatched
+    fiduciary = blocks["fiduciary"].match(
+        r'(?P<term>[“"]fiduciary[”"])\s+means\s+(?P<core>a\s+person\s+who\s+has\s+undertaken\s+to\s+act\s+for\s+or\s+'
+        r"on\s+behalf\s+of\s+another\s+person\s+in\s+a\s+matter\s+in\s+circumstances\s+which\s+give\s+rise\s+to\s+"
+        r"a\s+relationship\s+of\s+trust,\s*confidence\s+and\s+loyalty),\s*and\s+"
+        r"(?P<examples>includes\s+but\s+is\s+not\s+limited\s+to\s+an\s+executor,\s*an\s+administrator,\s*a\s+liquidator,\s*"
+        r"a\s+receiver\s+and\s+a\s+trustee\s+\(other\s+than\s+the\s+trustee\s+of\s+an\s+implied,\s*a\s+constructive\s+or\s+a\s+resulting\s+trust\));"
+    )
+    executive = blocks["key executive"].match(
+        r'(?P<term>[“"]key\s+executive[”"])\s+means\s+(?P<core>a\s+person\s+who,\s*whether\s+or\s+not\s+an\s+employee\s+'
+        r"of\s+the\s+corporation,\s*unincorporated\s+association\s+or\s+partnership,\s*and\s+whether\s+acting\s+alone\s+or\s+together\s+"
+        r"with\s+any\s+other\s+person,\s*has\s+general\s+control\s+and\s+management\s+of\s+the\s+administration\s+of\s+"
+        r"that\s+corporation,\s*unincorporated\s+association\s+or\s+partnership);"
+    )
+    partner = blocks["partner"].match(
+        r'(?P<term>[“"]partner[”"])\s+includes\s+(?P<core>a\s+person\s+purporting\s+to\s+act\s+as\s+a\s+partner);'
+    )
+    partnership = blocks["partnership"].match(
+        r'(?P<term>[“"]partnership[”"])\s+includes\s+(?P<limited>a\s+limited\s+partnership)\s+and\s+'
+        r"(?P<limited_liability>a\s+limited\s+liability\s+partnership\s+within\s+the\s+meaning\s+of\s+"
+        rf"(?P<act>section\s+{_PROVISION_CITATION}\s+of\s+the\s+[A-Z][^.;!?\r\n]+?\s+Act\s+\d{{4}}))\."
+    )
+    return {
+        "director": _director_definitions(graph, blocks["director"]),
+        "fiduciary": (
+            graph.definition(fiduciary.passage, fiduciary["term"], fiduciary["core"]),
+            graph.definition(
+                fiduciary.passage,
+                fiduciary["term"],
+                fiduciary["examples"],
+                mode="includes",
+            ),
+        ),
+        "key executive": (
+            graph.definition(executive.passage, executive["term"], executive["core"]),
+        ),
+        "officer": _association_officer_definitions(graph, blocks["officer"]),
+        "partner": (
+            graph.definition(
+                partner.passage, partner["term"], partner["core"], mode="includes"
+            ),
+        ),
+        "partnership": (
+            graph.mention(
+                graph.definition(
+                    partnership.passage,
+                    partnership["term"],
+                    partnership["limited"],
+                    partnership["limited_liability"],
+                    mode="includes",
+                ),
+                partnership["act"],
+            ),
+        ),
+    }
+
+
+def _trust_role_tests(
+    graph: _Graph,
+    clauses: tuple[_Passage, ...],
+    definitions: dict[str, tuple[Test, ...]],
+) -> Test:
+    public, trades, profession, director, officer, partner, executive, fiduciary = (
+        clauses
+    )
+    positions = trades.match(
+        r"(?P<capacity>in\s+the\s+way\s+of\s+(?:his|her|their)\s+trade,\s*profession\s+or\s+business\s+as)\s+"
+        r"(?P<positions>a\s+banker,\s*a\s+merchant,\s*a\s+factor,\s*a\s+broker,\s*an\s+attorney\s+or\s+an\s+agent)"
+    )
+    listings = positions["positions"]
+    jobs = [
+        listings.slice(*match.span())
+        for match in re.finditer(r"an?\s+[^\s,]+", listings.text, re.I)
+    ]
+    trade_classes = graph.group(
+        "any", *(graph.atom(positions["capacity"], job) for job in jobs)
+    )
+    professional = profession.match(
+        r"(?P<role>in\s+(?:his|her|their)\s+professional\s+capacity)\s+\((?P<except>other\s+than)\s+"
+        r"(?P<excluded>by\s+way\s+of\s+a\s+trade,\s*profession\s+or\s+business\s+mentioned\s+in\s+(?P<paragraph>paragraph\s+\(b\)))\)"
+    )
+    independent = graph.group(
+        "all",
+        graph.atom(professional["role"]),
+        graph.negate(
+            professional["except"],
+            graph.mention(
+                graph.atom(professional["excluded"]),
+                professional["paragraph"],
+                target=trade_classes,
+            ),
+        ),
+    )
+    capacity = r"in\s+(?:his|her|their)\s+capacity\s+as\s+"
+    servant = public.match(capacity + r"(?P<reference>a\s+public\s+servant)")
+    roles = [
+        graph.mention(graph.atom(public), servant["reference"]),
+        trade_classes,
+        independent,
+    ]
+    for clause, term, entity in (
+        (director, "director", r"of\s+a\s+corporation"),
+        (officer, "officer", r"of\s+an\s+unincorporated\s+association"),
+        (partner, "partner", r"in\s+a\s+partnership"),
+        (
+            executive,
+            "key executive",
+            r"of\s+a\s+corporation,\s*an\s+unincorporated\s+association\s+or\s+a\s+partnership",
+        ),
+        (fiduciary, "fiduciary", ""),
+    ):
+        clause.match(capacity + rf"an?\s+{term}" + (rf"\s+{entity}" if entity else ""))
+        role = graph.atom(clause)
+        for target in definitions[term]:
+            graph.mention(role, clause, target=target)
+        if partnership := re.search(r"\bpartnership$", clause.text, re.I):
+            graph.mention(
+                role,
+                clause.slice(*partnership.span()),
+                target=definitions["partnership"][0],
+            )
+        roles.append(role)
+    return graph.group("any", *roles)
+
+
+def _trust_role_clarifications(
+    graph: _Graph, passage: _Passage, definitions: dict[str, tuple[Test, ...]]
+) -> list[Test]:
+    heading, clauses, _ = _list_parts(passage, ("a", "b"))
+    heading.match(
+        r"For\s+the\s+purposes\s+of\s+this\s+section\s+and\s+to\s+avoid\s+doubt\s*[—–:]"
+    )
+    unpaid, agreement = _list_wording(clauses, join="and")
+    words = unpaid.match(
+        r"a\s+person\s+may\s+be\s+a\s+(?P<director>director\s+of\s+a\s+corporation),\s*"
+        r"(?P<officer>officer\s+of\s+an\s+unincorporated\s+association),\s*(?P<partner>partner\s+in\s+a\s+partnership),\s*"
+        r"(?P<executive>key\s+executive\s+of\s+a\s+corporation,\s*unincorporated\s+association\s+or\s+partnership)\s+"
+        r"even\s+though\s+that\s+person\s+does\s+not\s+receive\s+any\s+salary\s+or\s+other\s+remuneration\s+"
+        r"from\s+that\s+corporation,\s*unincorporated\s+association\s+or\s+partnership,\s*as\s+the\s+case\s+may\s+be"
+    )
+    disclaimer = agreement.match(
+        r"a\s+person\s+(?P<fiduciary>may\s+be\s+a\s+fiduciary)\s+even\s+though\s+it\s+is\s+stated\s+in\s+a\s+contract\s+or\s+an\s+"
+        r"agreement\s+between\s+the\s+parties\s+that\s+a\s+fiduciary\s+relationship\s+does\s+not\s+arise"
+    )
+    notes = graph.effect("state", unpaid)
+    for label, key in (
+        ("director", "director"),
+        ("officer", "officer"),
+        ("partner", "partner"),
+        ("executive", "key executive"),
+    ):
+        for meaning in definitions[key]:
+            graph.mention(notes, words[label], target=meaning)
+    fiducial = graph.effect("state", agreement)
+    for meaning in definitions["fiduciary"]:
+        graph.mention(fiducial, disclaimer["fiduciary"], target=meaning)
+    return [notes, fiducial]
+
+
+def _trust_in_listed_roles(graph: _Graph, sections: _Sections) -> list[Test]:
+    operative, terms, notes = _require_sections(sections, "1", "2", "3")
+    closing = re.search(
+        r"^([ \t]*)commits\s+criminal\s+breach\s+of\s+trust\b",
+        operative.text,
+        re.I | re.M,
+    )
+    if closing is None:
+        raise _Unmatched
+    lead, items, indent = _list_parts(
+        operative.slice(0, closing.start()), tuple("abcdefgh")
+    )
+    _require_dedent(indent, closing[1])
+    trigger = lead.match(r"Whoever,\s*" + _TRUST_ENTRUSTMENT + r"\s*[—–:]")
+    tail = operative.slice(closing.start())
+    sentence = tail.match(_TRUST_OFFENCE_TAIL + _TRUST_SENTENCE)
+    definitions = _trust_roles_definitions(graph, terms)
+    roles = _trust_role_tests(
+        graph, _list_wording(items, join="or", final=","), definitions
+    )
+    sanctions = tail.slice(
+        sentence.match.start("custody"), sentence.match.end("additional")
+    )
+    outcome = graph.rule(
+        graph.group(
+            "all",
+            _entrustment_guard(graph, trigger),
+            roles,
+            _trust_breach_requirement(graph, sentence),
+        ),
+        graph.sanction_group(
+            "all_of",
+            sanctions,
+            graph.effect("require", sentence["custody"]),
+            graph.effect("state", sentence["additional"]),
+        ),
+        wording=operative,
+    )
+    guidance = _trust_role_clarifications(graph, notes, definitions)
+    return [
+        outcome,
+        *(definition for group in definitions.values() for definition in group),
+        *guidance,
+    ]
+
+
+def _bounded_rule_block(passage: _Passage) -> bool:
+    if (
+        sum(len(line) + 1 for line in passage.text.splitlines() if line.strip()) - 1
+        <= MAX_RULE_CHARACTERS
+    ):
+        return True
+    try:
+        _quoted_definition_blocks(passage)
+    except _Unmatched:
+        return False
+    return True
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
@@ -5752,6 +6239,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _personal_information_without_consent,
     _cheating_inducement_penalties,
     _cheating_services_penalty,
+    _trust_in_employment,
+    _trust_in_listed_roles,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -11005,6 +11494,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _linked_confinement_classification,
     _assembly_by_listed_common_object,
     _assembly_force_classification,
+    _basic_breach_of_trust,
+    _trust_for_transport_or_storage,
     _cheating_by_deceptive_inducement,
     _cheating_by_personation,
     _cheating_against_protected_interest,
@@ -11059,12 +11550,7 @@ def propose_structured(
     sections = _subsections(passage)
     # Illustration masking keeps offsets by leaving blank lines in the rule text.
     if bounded_sections and (
-        not sections
-        or any(
-            sum(len(line) + 1 for line in part.text.splitlines() if line.strip()) - 1
-            > MAX_RULE_CHARACTERS
-            for part in sections.values()
-        )
+        not sections or not all(_bounded_rule_block(part) for part in sections.values())
     ):
         return None
     graph = _Graph(selection)

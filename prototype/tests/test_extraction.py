@@ -1173,6 +1173,26 @@ def test_no_invented_or_normalized_evidence(excerpt, segment, code):
         _replay(text, _payload(text, [node]))
 
 
+def test_unquoted_definition_term_cites_its_first_exact_occurrence():
+    text = (
+        "Café rules.\r\n  (a) an employee includes a volunteer who acts as an employee."
+    )
+    wording = "an employee includes a volunteer who acts as an employee"
+    proposed = _proposed_node("role", "definition", wording, value="includes")
+    proposed["term"] = [{"segment": "d1", "excerpt": "employee"}]
+    proposed["meaning"] = [
+        {"segment": "s0", "excerpt": "a volunteer who acts as an employee"}
+    ]
+    artifact = _replay(text, _payload(text, [proposed])).artifact
+    (definition,) = artifact.nodes
+    (span,) = definition.term
+    assert span.start == text.encode().index(b"employee")
+    assert artifact.sources[0].recover_text(span) == "employee"
+    proposed["term"][0]["segment"] = "s0"
+    with pytest.raises(CompilerError, match="EVIDENCE_AMBIGUOUS"):
+        _replay(text, _payload(text, [proposed]))
+
+
 def test_offence_if_must_link_the_same_person_to_the_failure():
     text = (
         "9.—(1) A permit holder commits an offence if the person, "
