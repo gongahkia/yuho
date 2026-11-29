@@ -3072,6 +3072,61 @@ def _omitted_submission(graph: _Graph, passage: _Passage) -> list[Test]:
     )
 
 
+def _absconding_penalty_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<act>Whoever\s+absconds)\s+"
+        r"(?P<warrant>in\s+order\s+to\s+avoid\s+being\s+arrested\s+on\s+a\s+warrant),?\s+or\s+"
+        r"(?P<service>to\s+avoid\s+being\s+served\s+with\s+a\s+summons,\s+a\s+notice,\s*or\s+an\s+order)\s+"
+        r"(?P<issued>proceeding\s+from\s+any\s+public\s+(?P<role>servant|officer),\s*"
+        r"(?P<authority>legally\s+competent,\s*as\s+such\s+public\s+(?P=role),\s*"
+        r"to\s+issue\s+such\s+warrant,\s*summons,\s*notice\s+or\s+order)),\s*"
+        r"(?P<basic>(?P<modal>shall\s+be\s+punished)\s+with\s+[^;]+);\s*"
+        r"(?P<alternative>or,\s*(?=if))(?P<court>if\s+the\s+summons,\s*notice\s+or\s+order\s+is\s+"
+        r"to\s+attend\s+in\s+person\s+or\s+by\s+agent,\s*or\s+to\s+produce"
+        r"\s+a\s+document\s+or\s+an\s+electronic\s+record\s+before\s+a\s+court\s+of\s+justice),\s*"
+        r"(?P<enhanced>with\s+[^.;]+)\."
+    )
+    basic, modal, enhanced = (wording[key] for key in ("basic", "modal", "enhanced"))
+    if not (
+        is_complete_penalty_effect(basic.text)
+        and is_complete_penalty_effect(f"{modal.text} {enhanced.text}")
+    ):
+        raise _Unmatched
+
+    def issued() -> Test:
+        return graph.mention(graph.atom(wording["issued"]), wording["authority"])
+
+    court = wording["court"]
+    ordinary = graph.group(
+        "all",
+        graph.atom(wording["act"]),
+        issued(),
+        graph.group(
+            "any",
+            graph.atom(wording["warrant"]),
+            graph.atom(wording["service"]),
+        ),
+    )
+    switching_condition = graph.group(
+        "all", graph.atom(wording["service"]), graph.atom(court)
+    )
+    court_service = graph.group(
+        "all",
+        graph.atom(wording["act"]),
+        issued(),
+        graph.atom(wording["service"]),
+        graph.atom(court),
+    )
+    return [
+        graph.exception(
+            graph.rule(ordinary, graph.effect("require", basic)),
+            wording["alternative"],
+            switching_condition,
+        ),
+        graph.rule(court_service, graph.effect("require", modal, enhanced)),
+    ]
+
+
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     headings = list(_EXPLANATION.finditer(passage.text))
     if [heading[1] for heading in headings] != ["1", "2"]:
@@ -3362,6 +3417,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _refusal_on_required_act,
     _refusal_to_answer,
     _omitted_submission,
+    _absconding_penalty_tiers,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,

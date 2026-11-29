@@ -976,6 +976,41 @@ def test_false_information_preserves_later_definitions_across_an_illustration():
     assert highlighted.status == "interpreted" and len(highlighted.roots) == 4
 
 
+def test_court_service_switches_the_applicable_penalty():
+    raw = (
+        "52A. Whoever absconds in order to avoid being arrested on a warrant, or to avoid "
+        "being served with a summons, a notice, or an order proceeding from any public officer, "
+        "legally competent, as such public officer, to issue such warrant, summons, notice or order, "
+        "shall be punished with imprisonment for a term which may extend to 2 months, or with fine, "
+        "or with both; or, if the summons, notice or order is to attend in person or by agent, "
+        "or to produce a document or an electronic record before a court of justice, "
+        "with imprisonment for a term which may extend to 8 months, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    ordinary, court = (nodes[root] for root in artifact.roots)
+    assert isinstance(ordinary, Qualified) and isinstance(court, Conditional)
+    assert source.recover_text(ordinary.anchors[0]) == "or,"
+    (modifier,) = (nodes[link.to] for link in ordinary.modifiers)
+    switching = nodes[modifier.condition.to]
+    assert isinstance(switching, All)
+    service, hearing = switching.members
+    assert source.recover_text(service.anchors[0]).startswith("to avoid being served")
+    assert source.recover_text(hearing.anchors[0]).endswith("before a court of justice")
+    test = nodes[court.condition.to]
+    assert isinstance(test, All)
+    assert test.members[-2].anchors == service.anchors
+    assert test.members[-1].anchors == hearing.anchors
+    regular = nodes[ordinary.target.to]
+    assert [(q.owner, q.value, q.unit) for q in artifact.quantities] == [
+        (regular.then.to, 2, "month"),
+        (court.then.to, 8, "month"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("header", "scope", "references"),
     [
