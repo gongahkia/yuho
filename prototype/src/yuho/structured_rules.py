@@ -5979,24 +5979,33 @@ _QUOTED_DEFINITION = re.compile(
 )
 
 
-def _quoted_definition_blocks(passage: _Passage) -> dict[str, _Passage]:
+_QUOTED_SECTION_RANGE = rf"In\s+this\s+section\s+and\s+in\s+(?P<range>sections\s+{_SECTION_NUMBER}\s+to\s+{_SECTION_NUMBER})\s*[—–:]"
+
+
+def _quoted_definition_rows(
+    passage: _Passage, heading: str
+) -> tuple[_Capture, list[tuple[str, _Passage]]]:
     markers = list(_QUOTED_DEFINITION.finditer(passage.text))
     if not 2 <= len(markers) <= MAX_SCOPE_BLOCKS:
         raise _Unmatched
-    passage.slice(0, markers[0].start()).match(r"In\s+this\s+section\s*[—–:]")
+    scope = passage.slice(0, markers[0].start()).match(heading)
     ends = [*(marker.start() for marker in markers[1:]), len(passage.text)]
-    blocks = {}
+    rows = []
     for marker, end in zip(markers, ends, strict=True):
         term = marker["term"][1:-1].casefold()
         block = passage.slice(marker.start(), end)
         ending = "." if end == len(passage.text) else ";"
-        if (
-            term in blocks
-            or not block.text.endswith(ending)
-            or len(block.text) > MAX_RULE_CHARACTERS
-        ):
+        if not block.text.endswith(ending) or len(block.text) > MAX_RULE_CHARACTERS:
             raise _Unmatched
-        blocks[term] = block
+        rows.append((term, block))
+    return scope, rows
+
+
+def _quoted_definition_blocks(passage: _Passage) -> dict[str, _Passage]:
+    _, rows = _quoted_definition_rows(passage, r"In\s+this\s+section\s*[—–:]")
+    blocks = dict(rows)
+    if len(blocks) != len(rows):
+        raise _Unmatched
     return blocks
 
 
@@ -6288,7 +6297,12 @@ def _bounded_rule_block(passage: _Passage) -> bool:
     ):
         return True
     try:
-        _quoted_definition_blocks(passage)
+        _quoted_definition_rows(
+            passage,
+            _QUOTED_SECTION_RANGE
+            if re.match(_QUOTED_SECTION_RANGE, passage.text, re.I)
+            else r"In\s+this\s+section\s*[—–:]",
+        )
     except _Unmatched:
         pass
     else:
@@ -10228,6 +10242,292 @@ def _intimate_image_possession_or_production(
     ]
 
 
+def _referential_image_definition(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r'(?P<term>[“"]image[”"])\s+(?P<means>means\s+(?P<body>a\s+still,\s*moving,\s*recorded\s+or\s+unrecorded\s+image))\s+'
+        r"and\s+(?P<includes>includes\s+(?P<methods>an\s+image\s+produced\s+by\s+any\s+means))\s+and,\s*"
+        r"(?P<context>where\s+the\s+context\s+requires),\s*(?P<dimension>a\s+three[-‐‑]dimensional\s+image);"
+    )
+    default = graph.definition(words["means"], words["term"], words["body"])
+    media = graph.mention(
+        graph.definition(
+            words["includes"], words["term"], words["methods"], mode="includes"
+        ),
+        words["includes"],
+        target=default,
+    )
+    dimensions = graph.rule(
+        graph.atom(words["context"]),
+        graph.mention(
+            graph.definition(
+                words["dimension"], words["term"], words["dimension"], mode="includes"
+            ),
+            words["dimension"],
+            target=default,
+        ),
+    )
+    return [default, media, dimensions]
+
+
+def _material_with_depictees(graph: _Graph, passage: _Passage) -> Test:
+    lead, clauses, _ = _list_parts(passage, ("a", "b", "c"), nested=True)
+    words = lead.match(
+        r'(?P<term>[“"]child\s+abuse\s+material[”"])\s+(?P<means>means\s+(?P<body>material\s+that\s+depicts\s+an\s+image\s+of\s+any\s+of\s+the\s+following))\s+'
+        r"\((?P<regardless>whether\s+or\s+not\s+any\s+child\s+was\s+involved\s+in\s+the\s+production\s+of\s+the\s+material)\):"
+    )
+    prefix, alternatives, _ = _list_parts(
+        clauses[0], ("i", "ii", "iii", "iv"), marker=_ROMAN
+    )
+    apparent = r"a\s+person\s+who\s+is,\s*or\s+who\s+appears\s+to\s+a\s+reasonable\s+observer\s+to\s+be,\s*or\s+who\s+is\s+implied\s+to\s+be,"
+    person = prefix.match(
+        rf"(?P<age>{apparent}\s*below\s+(?P<limit>[1-9]\d?)\s+years\s+of\s+age)\s*[—–:]"
+    )
+    a = _list_wording(alternatives, join="or", final=";")
+    if any(
+        not re.match(
+            r"(?:as a victim of|engaged in|in the presence of)\b", part.text, re.I
+        )
+        for part in a
+    ):
+        raise _Unmatched
+    b, c = _list_wording(clauses[1:], final=";")
+    extent = person["limit"].text
+    scope = (
+        r"where\s+the\s+depiction\s+is\s+sexual\s+and\s+in\s+circumstances\s+\(whether\s+or\s+not\s+apparent\s+from\s+the\s+depiction\)\s+"
+        r"which\s+reasonable\s+persons\s+would\s+regard\s+as\s+being\s+offensive"
+    )
+    b.match(
+        rf"the\s+genital\s+region\s+or\s+buttocks\s+\(whether\s+exposed\s+or\s+covered\)\s+of\s+{apparent}\s*a\s+person\s+below\s+{extent}\s+years\s+of\s+age,\s*{scope}"
+    )
+    c.match(
+        rf"the\s+breasts\s+\(whether\s+exposed\s+or\s+covered\)\s+of\s+{apparent}\s*a\s+female\s+below\s+{extent}\s+years\s+of\s+age,\s*{scope}"
+    )
+    criteria = graph.group(
+        "any",
+        graph.group(
+            "any", *(graph.atom(words["body"], person["age"], child) for child in a)
+        ),
+        graph.atom(words["body"], b),
+        graph.atom(words["body"], c),
+    )
+    return graph.rule(
+        criteria,
+        graph.definition(
+            words["means"], words["term"], words["regardless"], person["age"], *a, b, c
+        ),
+    )
+
+
+def _listed_meaning(
+    graph: _Graph, passage: _Passage, labels: tuple[str, ...], *, joined: bool = True
+) -> Test:
+    lead, items, _ = _list_parts(passage, labels)
+    words = lead.match(
+        r'(?P<term>[“"][^”"\r\n]+[”"])(?:,\s*(?P<relation>in\s+relation\s+to\s+[^,]+),)?\s+'
+        r"(?P<mode>means|includes)(?:\s+(?P<scope>any\s+of\s+the\s+following\s+conduct,\s*whether\s+done\s+in\s+person,\s*"
+        r"electronically,\s*digitally\s+or\s+in\s+any\s+other\s+way))?\s*[—–:]"
+    )
+    term = (
+        (words["term"], words["relation"])
+        if words.match["relation"]
+        else (words["term"],)
+    )
+    parts = _list_wording(items, join="or" if joined else None, final=";")
+    if words.match["scope"]:
+        parts = (words["scope"], *parts)
+    cue = words["scope"] if words.match["scope"] else lead
+    return graph.definition(
+        cue,
+        term,
+        *parts,
+        mode="includes" if words["mode"].text.casefold() == "includes" else "means",
+    )
+
+
+def _touching_inclusions(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
+    prefix, modes, _ = _list_parts(passage, ("a", "b", "c"))
+    intro = prefix.match(
+        r'(?P<term>[“"]touching[”"])\s+(?P<includes>includes\s+touching)\s*[—–:]'
+    )
+    first, second = _list_wording(modes[:2], final=r";\s*or")
+    trailing = modes[-1].match(
+        r"(?P<through>through\s+anything),\s*\r?\n\s*(?P<includes>and\s+includes)\s+(?P<additional>penetration\s+[^;\r\n]+);"
+    )
+    means = graph.definition(
+        intro["includes"],
+        intro["term"],
+        first,
+        second,
+        trailing["through"],
+        mode="includes",
+    )
+    added = graph.mention(
+        graph.definition(
+            trailing["includes"], intro["term"], trailing["additional"], mode="includes"
+        ),
+        trailing["includes"],
+        target=means,
+    )
+    return means, added
+
+
+def _sex_identification_meanings(graph: _Graph, passage: _Passage) -> list[Test]:
+    heading, sources, _ = _list_parts(passage, ("i", "ii"), marker=_ROMAN)
+    heading.match(
+        r"For\s+the\s+purposes\s+of\s+identifying\s+the\s+sex\s+of\s+a\s+person\s*[—–:]"
+    )
+    card, changed = _list_wording(sources, join="and", final=";")
+    words = card.match(
+        r"(?P<condition>the\s+sex\s+of\s+a\s+person\s+as\s+stated\s+in\s+that\s+person[’']s\s+identity\s+card\s+issued\s+under\s+the\s+"
+        r"(?P<act>National\s+Registration\s+Act\s+\d{4})\s+at\s+the\s+time\s+the\s+sexual\s+activity\s+took\s+place)\s+"
+        r"(?P<proof>is\s+prima\s+facie\s+evidence\s+of\s+the\s+sex\s+of\s+that\s+person)"
+    )
+    identity = changed.match(
+        r"(?P<condition>a\s+person\s+who\s+has\s+undergone\s+a\s+sex\s+reassignment\s+procedure)\s+"
+        r"(?P<meaning>is\s+identified\s+as\s+being\s+of\s+the\s+sex\s+to\s+which\s+that\s+person\s+has\s+been\s+reassigned)"
+    )
+    return [
+        graph.rule(
+            graph.mention(graph.atom(words["condition"]), words["act"]),
+            graph.effect("state", words["proof"]),
+        ),
+        graph.rule(
+            graph.atom(identity["condition"]),
+            graph.effect("state", identity["meaning"]),
+        ),
+    ]
+
+
+def _scoped_activity_meanings(graph: _Graph, passage: _Passage) -> list[Test]:
+    prefix, clauses, _ = _list_parts(passage, tuple("abcdef"), nested=True)
+    scope = prefix.match(
+        rf"In\s+(?P<sections>sections\s+{_SECTION_NUMBER}\s+to\s+{_SECTION_NUMBER})\s*[—–:]"
+    )
+    duration = clauses[0].match(
+        r"(?P<effect>penetration\s+is\s+a\s+continuing\s+act\s+from\s+entry\s+to\s+withdrawal);"
+    )
+    extension = clauses[1].match(
+        r"(?P<term>a\s+reference\s+to\s+a\s+part\s+of\s+the\s+body)\s+(?P<includes>includes)\s+"
+        r"(?P<content>a\s+reference\s+to\s+a\s+part\s+which\s+is\s+surgically\s+constructed\s+\(in\s+particular,\s*through\s+a\s+sex\s+reassignment\s+procedure\));"
+    )
+    heading, criteria, _ = _list_parts(clauses[3], ("i", "ii"), marker=_ROMAN)
+    concept = heading.match(
+        r'(?P<activity>penetration,\s*touching,\s*communication\s+or\s+other\s+activity)\s+is\s+(?P<term>[“"]sexual[”"])\s+(?P<if>if)\s*[—–:]'
+    )
+    nature, potential = _list_wording(criteria, join="or", final=";")
+    nature.match(
+        r"because\s+of\s+its\s+nature\s+it\s+is\s+sexual,\s*whatever\s+its\s+circumstances\s+or\s+any\s+person[’']s\s+purpose\s+in\s+relation\s+to\s+it\s+may\s+be"
+    )
+    interpret = potential.match(
+        r"(?P<potential>because\s+of\s+its\s+nature\s+it\s+may\s+be\s+sexual)\s+and\s+because\s+of\s+"
+        r"(?P<context>its\s+circumstances)\s+or\s+(?P<purpose>the\s+purpose\s+of\s+any\s+person\s+in\s+relation\s+to\s+it)\s+\(or\s+both\)\s+(?P<result>it\s+is\s+sexual)"
+    )
+    sexual = graph.rule(
+        graph.group(
+            "any",
+            graph.atom(nature),
+            graph.group(
+                "all",
+                graph.atom(interpret["potential"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(interpret[k], interpret["result"])
+                        for k in ("context", "purpose")
+                    ),
+                ),
+            ),
+        ),
+        graph.definition(
+            heading, (concept["term"], concept["activity"]), nature, potential
+        ),
+        cue=concept["if"],
+    )
+    observation = clauses[4].match(
+        r"(?P<effect>references\s+to\s+observation\s+\(however\s+expressed\)\s+are\s+to\s+observation\s+whether\s+direct\s+or\s+by\s+looking\s+at\s+an\s+image);"
+    )
+    head, acts, _ = _list_parts(clauses[5], ("i", "ii", "iii"), marker=_ROMAN)
+    privacy = head.match(
+        r"(?P<finding>a\s+person\s+is\s+doing\s+a\s+private\s+act)\s+(?P<if>if)\s+(?P<privacy>under\s+circumstances\s+in\s+which\s+the\s+person\s+has\s+a\s+reasonable\s+expectation\s+of\s+privacy),\s*the\s+person\s*[—–:]"
+    )
+    conditions = _list_wording(acts, join="or")
+    private = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(privacy["privacy"]),
+            graph.group("any", *(graph.atom(act) for act in conditions)),
+        ),
+        graph.effect("state", privacy["finding"]),
+        cue=privacy["if"],
+    )
+    rules = [
+        graph.effect("state", duration["effect"]),
+        graph.definition(
+            extension["includes"],
+            extension["term"],
+            extension["content"],
+            mode="includes",
+        ),
+        *_sex_identification_meanings(graph, clauses[2]),
+        sexual,
+        graph.effect("state", observation["effect"]),
+        private,
+    ]
+    applies = graph.mention(graph.effect("state", prefix), scope["sections"])
+    for rule in rules:
+        graph.mention(applies, scope["sections"], target=rule)
+    return [applies, *rules]
+
+
+def _definitions_with_relational_variants(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    glossary, effect, activity = _require_sections(sections, "1", "2", "3")
+    scope, rows = _quoted_definition_rows(glossary, _QUOTED_SECTION_RANGE)
+    if tuple(term for term, _ in rows) != (
+        "buttocks",
+        "child abuse material",
+        "distribute",
+        "image",
+        "image",
+        "material",
+        "structure",
+        "touching",
+        "vagina",
+    ):
+        raise _Unmatched
+    parts = [part for _, part in rows]
+    distribute = _listed_meaning(graph, parts[2], ("a", "b"), joined=False)
+    specialized = _listed_meaning(graph, parts[4], ("a", "b"))
+    definitions = [
+        _relational_definition(graph, parts[0])[0],
+        _material_with_depictees(graph, parts[1]),
+        distribute,
+        *_referential_image_definition(graph, parts[3]),
+        specialized,
+        _listed_meaning(graph, parts[5], ("a", "b", "c")),
+        _relational_definition(graph, parts[6])[0],
+        *_touching_inclusions(graph, parts[7]),
+        _relational_definition(graph, parts[8])[0],
+    ]
+    heading = graph.mention(graph.effect("state", scope.passage), scope["range"])
+    for definition in definitions:
+        graph.mention(heading, scope["range"], target=definition)
+    applies = effect.match(
+        r'For\s+the\s+purposes\s+of\s+the\s+definition\s+of\s+(?P<term>[“"]distribute[”"]\s+in\s+subsection\s+\(1\)),\s*'
+        r"(?P<effect>a\s+person\s+is\s+treated\s+as\s+having\s+distributed\s+an\s+image\s+or\s+recording\s+whether\s+or\s+not\s+another\s+person\s+views\s+or\s+gains\s+access\s+to\s+the\s+image)\."
+    )
+    clarification = graph.mention(
+        graph.effect("state", applies["effect"]), applies["term"], target=distribute
+    )
+    return [
+        heading,
+        *definitions,
+        clarification,
+        *_scoped_activity_meanings(graph, activity),
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -10924,6 +11224,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _intimate_image_distribution_and_threat,
     _private_observation_and_recording,
     _intimate_image_possession_or_production,
+    _definitions_with_relational_variants,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
