@@ -45,6 +45,9 @@ from .rule_draft import Draft, Test, except_when, guarded, test_group
 _HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
+_LETTER_WITH_INSERTIONS = re.compile(
+    r"^([ \t]*)\(([a-z]{1,2})\)[^\S\r\n]+", re.MULTILINE
+)
 _ROMAN = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
 _TWO_PARAGRAPHS = re.compile(r"^([ \t]*)\(([ab])\)[^\S\r\n]+", re.MULTILINE)
 _EXPLANATION = re.compile(
@@ -11563,6 +11566,136 @@ def _endangerment_with_likely_death(graph: _Graph, passage: _Passage) -> list[Te
     ]
 
 
+def _grievous_hurt_categories(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, branches, _ = _list_parts(
+        passage, ("a", "aa", *tuple("bcdefghi")), marker=_LETTER_WITH_INSERTIONS
+    )
+    words = lead.match(
+        r'(?P<scope>The\s+following\s+kinds\s+of\s+hurt\s+only\s+are\s+designated\s+as\s+(?P<term>[“"]grievous[”"])):'
+    )
+    *categories, extended, last = _list_wording(branches)
+    prolonged = extended.match(
+        r"any\s+hurt\s+(?P<danger>which\s+endangers\s+life),\s*or\s+(?P<causes>which\s+causes\s+the\s+sufferer\s+to\s+be),\s*"
+        r"(?P<time>during\s+the\s+space\s+of\s+[1-9]\d*\s+days),\s*(?P<pain>in\s+severe\s+bodily\s+pain),\s*or\s+"
+        rf"(?P<pursuits>unable\s+to\s+follow\s+{_POSSESSIVE}\s+ordinary\s+pursuits)"
+    )
+    last.match(
+        r"penetration\s+of\s+the\s+vagina\s+or\s+anus,\s*as\s+the\s+case\s+may\s+be,\s*of\s+a\s+person\s+without\s+that\s+person[’']s\s+"
+        r"consent,\s*which\s+causes\s+severe\s+bodily\s+pain"
+    )
+    extended_hurt = graph.group(
+        "any",
+        graph.atom(prolonged["danger"]),
+        *(
+            graph.atom(prolonged["causes"], prolonged["time"], prolonged[name])
+            for name in ("pain", "pursuits")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "any",
+                *(graph.atom(one) for one in categories),
+                extended_hurt,
+                graph.atom(last),
+            ),
+            graph.definition(
+                words["scope"], words["term"], *categories, extended, last
+            ),
+        )
+    ]
+
+
+def _intended_or_known_hurt(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<act>does\s+any\s+act)\s+(?P<intends>with\s+the\s+intention\s+of\s+thereby\s+causing\s+hurt\s+to\s+any\s+person),\s*or\s+"
+        rf"(?P<knows>with\s+the\s+knowledge\s+that\s+{_COMPARATIVE_PRONOUN}\s+is\s+likely\s+thereby\s+to\s+cause\s+hurt\s+to\s+any\s+person),\s*and\s+"
+        r"(?P<result>does\s+thereby\s+cause\s+hurt\s+to\s+any\s+person),\s*(?P<finding>is\s+said\s+[“\"]voluntarily\s+to\s+cause\s+hurt[”\"])\."
+    )
+    fault = graph.group("any", graph.atom(words["intends"]), graph.atom(words["knows"]))
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["act"]),
+                fault,
+                graph.mention(graph.atom(words["result"]), words["result"]),
+            ),
+            graph.effect("state", words["finding"]),
+        )
+    ]
+
+
+def _voluntarily_caused_grievous_hurt(graph: _Graph, passage: _Passage) -> list[Test]:
+    main, explanation = _split_unnumbered_tail(passage, r"Explanation\.[^\S\r\n]*[—–]")
+    words = main.match(
+        r"Whoever\s+(?P<act>voluntarily\s+causes\s+hurt),\s*(?P<if1>if\s+(?P<fault>the\s+hurt\s+which\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+intends\s+to\s+cause\s+or\s+knows\s+(?:himself|herself|themselves)\s+to\s+be\s+likely\s+to\s+cause\s+is\s+grievous\s+hurt)),\s*"
+        rf"and\s+(?P<if2>if\s+(?P<result>the\s+hurt\s+which\s+{_COMPARATIVE_PRONOUN}\s+causes\s+is\s+grievous\s+hurt)),\s*"
+        r"(?P<finding>is\s+said\s+[“\"]voluntarily\s+to\s+cause\s+grievous\s+hurt[”\"])\."
+    )
+    requires = graph.group(
+        "all",
+        graph.mention(graph.atom(words["act"]), words["act"]),
+        graph.atom(words["fault"]),
+        graph.mention(graph.atom(words["result"]), words["result"]),
+    )
+    condition = requires[0], (*requires[1], graph.evidence(words["if2"]))
+    classification = graph.rule(
+        condition, graph.effect("state", words["finding"]), cue=words["if1"]
+    )
+    note = explanation.match(
+        _EXPLANATION_LABEL
+        + r"(?P<negative>A\s+person\s+is\s+not\s+said\s+voluntarily\s+to\s+cause\s+grievous\s+hurt)\s+(?P<except>except\s+when)\s+"
+        + rf"{_COMPARATIVE_PRONOUN}\s+both\s+(?P<actual>causes\s+grievous\s+hurt)\s+and\s+(?P<mental>intends\s+or\s+knows\s+(?:himself|herself|themselves)\s+"
+        + r"to\s+be\s+likely\s+to\s+cause\s+grievous\s+hurt)\.\s*But\s+"
+        + rf"(?P<other>{_COMPARATIVE_PRONOUN}\s+is\s+said\s+voluntarily\s+to\s+cause\s+grievous\s+hurt)\s+(?P<if>if),\s*"
+        + r"(?P<planned>intending\s+or\s+knowing\s+(?:himself|herself|themselves)\s+to\s+be\s+likely\s+to\s+cause\s+grievous\s+hurt\s+of\s+one\s+kind),\s*"
+        + rf"(?P<harm>{_COMPARATIVE_PRONOUN}\s+actually\s+causes\s+grievous\s+hurt\s+of\s+another\s+kind)\."
+    )
+    limitation = graph.exception(
+        graph.mention(
+            graph.effect("state", note["negative"]),
+            note["negative"],
+            target=classification,
+        ),
+        note["except"],
+        graph.group("all", graph.atom(note["actual"]), graph.atom(note["mental"])),
+    )
+    variation = graph.rule(
+        graph.group("all", graph.atom(note["planned"]), graph.atom(note["harm"])),
+        graph.mention(
+            graph.effect("state", note["other"]), note["other"], target=classification
+        ),
+        cue=note["if"],
+    )
+    return [classification, limitation, variation]
+
+
+def _unintended_grievous_hurt_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<hurt>voluntarily\s+causes\s+hurt),\s*(?P<if>if)\s+"
+        rf"(?P<intended>the\s+hurt\s+which\s+{_COMPARATIVE_PRONOUN}\s+intends\s+to\s+cause\s+or\s+knows\s+(?:himself|herself|themselves)\s+"
+        r"to\s+be\s+likely\s+to\s+cause\s+is\s+not\s+grievous),\s*but\s+"
+        rf"(?P<actual>the\s+hurt\s+which\s+{_COMPARATIVE_PRONOUN}\s+actually\s+causes\s+is\s+grievous),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(words["hurt"]), words["hurt"]),
+                graph.atom(words["intended"]),
+                graph.mention(graph.atom(words["actual"]), words["actual"]),
+            ),
+            graph.effect("require", words["penalty"]),
+            cue=words["if"],
+        )
+    ]
+
+
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<unlawful>unlawfully)\s+"
@@ -15604,6 +15737,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _hurt_related_to_public_duty,
     _hurt_on_provocation,
     _endangerment_with_likely_death,
+    _grievous_hurt_categories,
+    _intended_or_known_hurt,
+    _voluntarily_caused_grievous_hurt,
+    _unintended_grievous_hurt_sentence,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
