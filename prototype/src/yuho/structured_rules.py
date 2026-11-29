@@ -167,22 +167,24 @@ class _Graph:
         self,
         owner: Test,
         phrase: _Passage,
-        *,
+        *continuations: _Passage,
         target: Test | None = None,
         target_excerpt: _Passage | None = None,
         unresolved: bool = False,
     ) -> Test:
-        evidence = self.evidence(phrase)
+        evidence = tuple(self.evidence(item) for item in (phrase, *continuations))
         resolution = (
             "local" if target else "unresolved" if unresolved else "outside_selection"
         )
-        reference = self.draft.node("reference", evidence, value=resolution)
-        self.draft.link(owner[0], "mentions", reference, evidence)
+        reference = self.draft.node(
+            "reference", evidence[0], value=resolution, excerpts=evidence
+        )
+        self.draft.link(owner[0], "mentions", reference, *evidence)
         if target:
             anchors = (
-                (evidence, self.evidence(target_excerpt))
+                (*evidence, self.evidence(target_excerpt))
                 if target_excerpt
-                else (evidence,)
+                else evidence
             )
             self.draft.link(reference, "refers_to", target[0], *anchors)
         return owner
@@ -335,6 +337,7 @@ def _list_wording(
 
 
 _SECTION_NUMBER = r"[1-9]\d{0,3}[A-Z]*"
+_COMPARATIVE_PRONOUN = r"(?:he|she|they|(?:that|the)\s+person)"
 _PROVISION_CITATION = rf"{_SECTION_NUMBER}(?:\([0-9A-Za-z]+\))*"
 _EXTERNAL_CITATION = re.compile(
     rf"\b(?:(?:sections?|Parts?)\s+{_PROVISION_CITATION}"
@@ -3693,6 +3696,138 @@ def _death_by_sustained_abuse(graph: _Graph, sections: _Sections) -> list[Test]:
     return [requirement, *definitions]
 
 
+_DEATH_OR_LIFE_WITH_ADDITIONAL = (
+    r"shall\s+be\s+punished\s+with\s+(?P<choices>(?P<death>death)\s+or\s+"
+    r"(?:with\s+)?(?P<life>imprisonment\s+for\s+life)),?\s+and\s+"
+    r"(?:(?P<prior_modal>shall),\s*)?"
+    rf"(?P<condition>if\s+{_COMPARATIVE_PRONOUN}\s+is\s+not\s+"
+    r"(?:punished\s+with|sentenced\s+to)\s+(?P<excluded>death)),\s*"
+    r"(?:(?P<later_modal>shall)\s+)?"
+    r"(?P<additional>also\s+be\s+(?:(?P<liability>liable\s+to)|punished\s+with)\s+"
+    r"caning(?:\s+with\s+not\s+less\s+than\s+[1-9]\d{0,2}\s+strokes?)?)\."
+)
+
+
+def _death_or_life_with_additional(
+    graph: _Graph, wording: _Capture, condition: Callable[[], Test], scope: _Passage
+) -> list[Test]:
+    modals = [
+        wording[name] for name in ("prior_modal", "later_modal") if wording.match[name]
+    ]
+    if len(modals) != 1:
+        raise _Unmatched
+    death = graph.effect("require", wording["death"])
+    sentence = graph.sanction_group(
+        "one_of", wording["choices"], death, graph.effect("require", wording["life"])
+    )
+    without_death = graph.mention(
+        graph.atom(wording["condition"]), wording["excluded"], target=death
+    )
+    mode: Literal["state", "require"] = (
+        "state" if wording.match["liability"] else "require"
+    )
+    return [
+        graph.rule(condition(), sentence, wording=scope),
+        graph.rule(
+            graph.group("all", condition(), without_death),
+            graph.effect(mode, modals[0], wording["additional"]),
+        ),
+    ]
+
+
+_OFFENCE_BY_CITED_PARAGRAPH = (
+    r"(?P<offence>Whoever\s+commits\s+(?P<name>[^;,.:!?\r\n]+?))\s+"
+    r"(?P<relation>within\s+the\s+meaning\s+of)\s+"
+    rf"(?P<section>section\s+(?P<number>{_SECTION_NUMBER}))(?P<first>\([a-z]\))"
+)
+
+
+def _offence_penalty_by_cited_paragraph(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    mandatory, alternative = _require_sections(sections, "1", "2")
+    first = mandatory.match(
+        _OFFENCE_BY_CITED_PARAGRAPH
+        + r"\s+(?P<sentence>shall\s+be\s+punished\s+with\s+death)\."
+    )
+    other = alternative.match(
+        _OFFENCE_BY_CITED_PARAGRAPH
+        + r"(?P<rest>(?:,\s*\([a-z]\))*(?:,\s*|\s+)or\s+\([a-z]\))\s+"
+        + _DEATH_OR_LIFE_WITH_ADDITIONAL
+    )
+    if (
+        first["number"].text.casefold() != other["number"].text.casefold()
+        or first["name"].text.casefold().split()
+        != other["name"].text.casefold().split()
+    ):
+        raise _Unmatched
+    rest = other["rest"]
+    alternatives = [
+        other["first"],
+        *(
+            rest.slice(mark.start(), mark.end())
+            for mark in re.finditer(r"\([a-z]\)", rest.text, re.I)
+        ),
+    ]
+    all_labels = [
+        first["first"].text.casefold(),
+        *(part.text.casefold() for part in alternatives),
+    ]
+    if len(all_labels) != len(set(all_labels)):
+        raise _Unmatched
+
+    def offence(wording: _Capture, paragraph: _Passage) -> Test:
+        return graph.mention(
+            graph.atom(
+                wording["offence"], wording["relation"], wording["section"], paragraph
+            ),
+            wording["section"],
+            paragraph,
+        )
+
+    return [
+        graph.rule(
+            offence(first, first["first"]),
+            graph.effect("require", first["sentence"]),
+            wording=mandatory,
+        ),
+        *_death_or_life_with_additional(
+            graph,
+            other,
+            lambda: graph.group(
+                "any", *(offence(other, part) for part in alternatives)
+            ),
+            alternative,
+        ),
+    ]
+
+
+def _joint_offence_death_or_life(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<actors>If\s+any\s+one\s+of\s+[1-9]\d{0,2}\s+or\s+more\s+persons\s+who\s+are\s+"
+        r"conjointly\s+committing\s+(?P<joint>[^,.!?;\r\n]+)),\s*"
+        r"(?P<acts>commits\s+(?P<offence>[^,.!?;\r\n]+?)\s+in\s+so\s+committing\s+"
+        r"(?P<same>[^,.!?;\r\n]+)),\s*"
+        r"(?P<liable>every\s+one\s+of\s+those\s+persons)\s+"
+        + _DEATH_OR_LIFE_WITH_ADDITIONAL
+    )
+    if (
+        re.sub(r"[-‐‑]", "-", wording["joint"].text.casefold()).split()
+        != re.sub(r"[-‐‑]", "-", wording["same"].text.casefold()).split()
+    ):
+        raise _Unmatched
+
+    def condition() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(wording["actors"]), wording["joint"]),
+            graph.mention(graph.atom(wording["acts"]), wording["offence"]),
+            graph.atom(wording["liable"]),
+        )
+
+    return _death_or_life_with_additional(graph, wording, condition, passage)
+
+
 def _attempted_murder_with_life_sentence(
     graph: _Graph, sections: _Sections
 ) -> list[Test]:
@@ -4309,6 +4444,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _homicide_of_a_different_person,
     _assault_with_combined_sanctions,
     _death_by_sustained_abuse,
+    _offence_penalty_by_cited_paragraph,
     _attempted_murder_with_life_sentence,
     _forms_of_abetment,
     _criminal_conspiracy,
@@ -5192,7 +5328,6 @@ def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
 
 _COMPARATIVE_NOUN = r"[^\W\d_]+(?:-[^\W\d_]+)*"
 _COMPARATIVE_RECORD = rf"(?:electronic\s+)?{_COMPARATIVE_NOUN}"
-_COMPARATIVE_PRONOUN = r"(?:he|she|they|(?:that|the)\s+person)"
 _TERRITORY = rf"{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}}"
 _EXPLANATION_LABEL = r"Explanations?\.[^\S\r\n]*[—–]\s*"
 _EXPLANATION_SUFFIX = re.compile(rf"(?<=\.)\s+{_EXPLANATION_LABEL}", re.I)
@@ -8800,6 +8935,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _abduction_sentencing,
     _armed_assembly_or_rioting,
     _hurt_by_dangerous_means,
+    _joint_offence_death_or_life,
     _homicide_sentencing,
     _causing_death_with_fault,
     _death_by_rash_or_negligent_act,

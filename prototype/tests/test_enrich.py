@@ -13,10 +13,13 @@ from yuho.ast import (
     SCOPED_ENRICHED_SCHEMA_VERSION,
     STATUTORY_PENALTY_SCHEMA_VERSION,
     All,
+    Any,
     Artifact,
+    Atom,
     Conditional,
     ConditionalSanction,
     Effect,
+    Reference,
     SanctionGroup,
 )
 from yuho.cli import main
@@ -99,6 +102,55 @@ def test_life_alternative_rule_does_not_ignore_a_following_proviso():
     artifact = enrich(analyze(raw).validated.artifact)
     assert artifact.status in {"ambiguous", "unsupported"}
     assert not artifact.penalties
+
+
+def test_sentence_choices_link_additional_liability_to_its_exact_cited_paragraphs():
+    text = (
+        "17B.—(1) Whoever commits the landmark offence within the meaning of section\u00a028A(c) shall be punished with death.\r\n"
+        "(2) Whoever commits the landmark offence within the meaning of section\u00a028A(d) or (f) shall be punished with death "
+        "or imprisonment for life and shall, if the person is not punished with death, also be liable to caning."
+    )
+    raw = text.encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    assert artifact.sources[0].original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    mandatory, alternative, extra = [nodes[root] for root in artifact.roots]
+    assert all(
+        isinstance(node, Conditional) for node in (mandatory, alternative, extra)
+    )
+    choices = nodes[alternative.then.to]
+    assert isinstance(choices, SanctionGroup) and choices.mode == "one_of"
+    death, life = [nodes[member.to] for member in choices.members]
+    assert isinstance(death, Effect) and isinstance(life, Effect)
+    typed = enrich(artifact)
+    assert any(
+        penalty.owner == life.id and penalty.sanctions[0].life
+        for penalty in typed.penalties
+    )
+    assert load_artifact(typed.model_dump_json().encode()).artifact == typed
+    guard = nodes[extra.condition.to]
+    assert isinstance(guard, All)
+    branches, sentence = [nodes[member.to] for member in guard.members]
+    assert isinstance(branches, Any) and isinstance(sentence, Atom)
+    assert len(branches.members) == 2
+    for link, label in zip(branches.members, ("(d)", "(f)"), strict=True):
+        branch = nodes[link.to]
+        assert isinstance(branch, Atom)
+        citation = nodes[branch.references[0].to]
+        assert (
+            isinstance(citation, Reference)
+            and citation.resolution == "outside_selection"
+        )
+        assert [
+            raw[anchor.start : anchor.end].decode() for anchor in citation.anchors
+        ] == ["section\u00a028A", label]
+    exclusion = nodes[sentence.references[0].to]
+    assert isinstance(exclusion, Reference) and exclusion.target.to == death.id
+    added = nodes[extra.then.to]
+    assert isinstance(added, Effect) and added.mode == "state"
+    duplicate = text.replace("28A(d) or (f)", "28A(d) or (c)").encode()
+    assert analyze(duplicate).validated.artifact.status != "interpreted"
 
 
 def test_shared_sentencing_verb_keeps_each_condition_and_cap_with_its_own_item():
