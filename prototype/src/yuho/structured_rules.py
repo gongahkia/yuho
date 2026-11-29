@@ -1178,6 +1178,111 @@ def _intention_definition(graph: _Graph, sections: _Sections) -> list[Test]:
     return rules
 
 
+_ACT_FAULT_MODE = r"intentionally|knowingly|rashly|negligently|recklessly"
+_ACT_FAULT_OPTION = rf"(?:{_ACT_FAULT_MODE}|with\s+wilful\s+blindness)\b"
+
+
+def _aware_act(
+    graph: _Graph, conduct: _Passage, subject: str, *, circumstance: bool
+) -> Test:
+    first, separator, certain = (
+        (r"exists", r",\s+(?P<later>will\s+exist),?\s+", r"to\s+exist")
+        if circumstance
+        else (r"will\s+be\s+caused", r",?\s+", r"to\s+be\s+caused")
+    )
+    states = conduct.match(
+        rf"(?P<initial>(?P<lead>does\s+(?:an|any)\s+act\s+with\s+awareness\s+that\s+{subject})"
+        rf"\s+{first}){separator}or\s+(?P<certain>is\s+virtually\s+certain\s+"
+        rf"\(barring\s+an\s+unforeseen\s+intervention\)\s+{certain})"
+    )
+    routes = [graph.atom(states["initial"])]
+    if circumstance:
+        routes.append(graph.atom(states["lead"], states["later"]))
+    routes.append(graph.atom(states["lead"], states["certain"]))
+    return graph.group("any", *routes, wording=(conduct,))
+
+
+def _fault_definition(graph: _Graph, passage: _Passage, mode: str) -> Test:
+    definition = passage.match(
+        rf"Whoever\s+(?P<conduct>[^.;]+?),?\s+"
+        rf"(?P<result>is\s+said\s+to\s+do\s+(?:so|that\s+act)\s+{mode}"
+        r"(?:\s+in\s+respect\s+of\s+that\s+(?P<object>(?:particular\s+)?circumstance|effect))?)"
+        r"(?:,\s*(?P<guard>if\s+it\s+would\s+have\s+been\s+unreasonable\s+to\s+have\s+taken\s+that\s+risk))?\."
+    )
+    conduct = definition["conduct"]
+    if not definition.match["object"]:
+        if definition.match["guard"]:
+            raise _Unmatched
+        objective = conduct.match(
+            r"(?P<omission>omits\s+to\s+do\s+an\s+act\s+(?:which|that)\s+a\s+"
+            r"reasonable\s+person\s+would\s+do),?\s+or\s+"
+            r"(?P<act>does\s+(?:an|any)\s+act\s+(?:which|that)\s+a\s+"
+            r"reasonable\s+person\s+would\s+not\s+do)"
+        )
+        condition = graph.group(
+            "any", graph.atom(objective["omission"]), graph.atom(objective["act"])
+        )
+    else:
+        circumstance = definition["object"].text.casefold().endswith("circumstance")
+        article = "a" if circumstance else "an"
+        subject = r"\s+".join([article, *definition["object"].text.split()])
+        if definition.match["guard"]:
+            eventuality = (
+                r"exists\s+or\s+will\s+exist" if circumstance else r"will\s+be\s+caused"
+            )
+            conduct.match(
+                r"does\s+(?:an|any)\s+act\s+knowing\s+that\s+there\s+is\s+a\s+real\s+risk\s+"
+                rf"that\s+{subject}\s+{eventuality}"
+            )
+            # keep the disjunction within the risk, and qualify both outcomes
+            condition = graph.group(
+                "all", graph.atom(conduct), graph.atom(definition["guard"])
+            )
+        else:
+            condition = _aware_act(graph, conduct, subject, circumstance=circumstance)
+    return graph.rule(
+        condition, graph.effect("state", definition["result"]), wording=passage
+    )
+
+
+def _fault_definitions_with_substitution(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    if len(sections) < 2:
+        raise _Unmatched
+    *definitions, alternative = _require_sections(
+        sections, *(str(index) for index in range(1, len(sections) + 1))
+    )
+    wording = alternative.match(
+        rf"(?P<applicability>Where\s+doing\s+an\s+act\s+(?P<mode>{_ACT_FAULT_MODE})\s+"
+        r"is\s+a\s+fault\s+element\s+of\s+an\s+offence),\s+"
+        r"(?P<result>that\s+fault\s+element\s+is\s+also\s+established)\s+where\s+"
+        rf"(?P<lead>that\s+act\s+is\s+done)\s+(?P<options>{_ACT_FAULT_OPTION}"
+        rf"(?:(?:\s*,\s*{_ACT_FAULT_OPTION})*\s*,?\s+or\s+{_ACT_FAULT_OPTION})?)\."
+    )
+    rules = [
+        _fault_definition(graph, part, wording["mode"].text) for part in definitions
+    ]
+    options = wording["options"]
+    routes = [
+        graph.atom(wording["lead"], options.slice(*match.span()))
+        for match in re.finditer(_ACT_FAULT_OPTION, options.text, re.IGNORECASE)
+    ]
+    condition = graph.group(
+        "all",
+        graph.atom(wording["applicability"]),
+        graph.group("any", *routes, wording=(options,))
+        if len(routes) > 1
+        else routes[0],
+    )
+    return [
+        *rules,
+        graph.rule(
+            condition, graph.effect("state", wording["result"]), wording=alternative
+        ),
+    ]
+
+
 def _mistake_and_fault(graph: _Graph, sections: _Sections) -> list[Test]:
     defence, proof = _require_sections(sections, "1", "2")
     proof, explanations = _numbered_explanations(proof)
@@ -1918,6 +2023,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _omission_penalty_tiers,
     _attendance_penalty_tiers,
     _intention_definition,
+    _fault_definitions_with_substitution,
     _mistake_and_fault,
     _scheduled_offence,
     *_LONG_RULES,

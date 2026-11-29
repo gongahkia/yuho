@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Conditional, Effect, Issue, Qualified, Reference
+from yuho.ast import All, Any, Conditional, Effect, Issue, Qualified, Reference
 from yuho.cli import main
 from yuho.enrich import enrich
 from yuho.layout import MAX_RULE_CHARACTERS
@@ -110,6 +110,131 @@ def test_mistake_defence_does_not_qualify_prosecutions_burden():
     assert isinstance(issue, Issue)
     assert source.recover_text(issue.anchors[0]).strip() == (
         "Explanation 2.—Further questions of scope arise on the café facts."
+    )
+
+
+def test_fault_substitution_is_separate_from_the_objective_definition():
+    raw = (
+        "71A.—(1)\u00a0Whoever omits to do an act that a reasonable person would do, "
+        "or does an act that a reasonable person would not do, is said to do so negligently.\r\n"
+        "(2)\u00a0Where doing an act negligently is a fault element of an offence, "
+        "that fault element is also established where that act is done intentionally, "
+        "recklessly, or with wilful blindness."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    definition, substitution = (nodes[root] for root in artifact.roots)
+    assert isinstance(definition, Conditional) and isinstance(substitution, Conditional)
+    objective = nodes[definition.condition.to]
+    assert isinstance(objective, Any)
+    assert [source.recover_text(member.anchors[0]) for member in objective.members] == [
+        "omits to do an act that a reasonable person would do",
+        "does an act that a reasonable person would not do",
+    ]
+    assert source.recover_text(definition.then.anchors[0]) == (
+        "is said to do so negligently"
+    )
+    scope = nodes[substitution.condition.to]
+    assert isinstance(scope, All)
+    applicability, alternatives = scope.members
+    assert source.recover_text(applicability.anchors[0]) == (
+        "Where doing an act negligently is a fault element of an offence"
+    )
+    choices = nodes[alternatives.to]
+    assert isinstance(choices, Any)
+    assert [
+        tuple(source.recover_text(anchor) for anchor in member.anchors)
+        for member in choices.members
+    ] == [
+        ("that act is done", "intentionally"),
+        ("that act is done", "recklessly"),
+        ("that act is done", "with wilful blindness"),
+    ]
+    assert source.recover_text(substitution.then.anchors[0]) == (
+        "that fault element is also established"
+    )
+
+    for altered in (
+        raw.replace(b"Where doing an act negligently", b"Where doing an act rashly"),
+        raw.replace(b"recklessly, or", b"recklessly, and"),
+        raw + b"\r\n(3) However, subsection (2) does not apply to a corporate actor.",
+    ):
+        withheld = analyze(altered).validated.artifact
+        assert withheld.status in {"ambiguous", "unsupported"}
+        assert all(isinstance(node, Issue) for node in withheld.nodes)
+
+
+def test_awareness_definition_keeps_timing_and_certainty_inside_awareness():
+    raw = (
+        "(1) Whoever does any act with awareness that a circumstance exists, will exist "
+        "or is virtually certain (barring an unforeseen intervention) to exist, "
+        "is said to do that act knowingly in respect of that circumstance.\n"
+        "(2) Where doing an act knowingly is a fault element of an offence, "
+        "that fault element is also established where that act is done intentionally."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    definition, substitution = (nodes[root] for root in artifact.roots)
+    assert isinstance(definition, Conditional) and isinstance(substitution, Conditional)
+    assert source.recover_text(definition.then.anchors[0]).endswith(
+        "in respect of that circumstance"
+    )
+    awareness = nodes[definition.condition.to]
+    assert isinstance(awareness, Any)
+    lead = "does any act with awareness that a circumstance"
+    assert [
+        tuple(source.recover_text(anchor) for anchor in member.anchors)
+        for member in awareness.members
+    ] == [
+        (f"{lead} exists",),
+        (lead, "will exist"),
+        (lead, "is virtually certain (barring an unforeseen intervention) to exist"),
+    ]
+    scope = nodes[substitution.condition.to]
+    assert isinstance(scope, All)
+    assert [
+        tuple(source.recover_text(anchor) for anchor in member.anchors)
+        for member in scope.members
+    ] == [
+        ("Where doing an act knowingly is a fault element of an offence",),
+        ("that act is done", "intentionally"),
+    ]
+
+
+def test_risk_definition_keeps_the_reasonableness_condition_local():
+    raw = (
+        "19.—(1) Whoever does an act knowing that there is a real risk that an effect will be caused "
+        "is said to do that act recklessly in respect of that effect, "
+        "if it would have been unreasonable to have taken that risk.\r\n"
+        "(2) Where doing an act recklessly is a fault element of an offence, "
+        "that fault element is also established where that act is done intentionally or knowingly."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    definition, substitution = (nodes[root] for root in artifact.roots)
+    assert isinstance(definition, Conditional) and isinstance(substitution, Conditional)
+    risk = nodes[definition.condition.to]
+    assert isinstance(risk, All)
+    assert [source.recover_text(member.anchors[0]) for member in risk.members] == [
+        "does an act knowing that there is a real risk that an effect will be caused",
+        "if it would have been unreasonable to have taken that risk",
+    ]
+    assert source.recover_text(definition.then.anchors[0]).endswith(
+        "recklessly in respect of that effect"
+    )
+    scope = nodes[substitution.condition.to]
+    assert isinstance(scope, All)
+    assert isinstance(nodes[scope.members[1].to], Any)
+    assert all(
+        "unreasonable" not in source.recover_text(anchor)
+        for anchor in substitution.condition.anchors
     )
 
 
