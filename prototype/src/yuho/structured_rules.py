@@ -6845,6 +6845,275 @@ def _discipline_law_corresponding_offence(
     ]
 
 
+def _transferred_fault_elements(graph: _Graph, sections: _Sections) -> list[Test]:
+    scope, finding, negligence, proof, defences = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    coverage = scope.match(
+        r"(?P<application>This\s+section\s+applies)\s+(?P<offence>to\s+any\s+offence\s+under)\s+"
+        r"(?P<code>this\s+Code)\s+or\s+(?P<other>any\s+other\s+written\s+law)\s+"
+        r"(?P<element>where\s+a\s+fault\s+element\s+of\s+the\s+offence\s+is)\s+(?P<intention>intention)\s+or\s+"
+        r"(?P<knowledge>knowledge),\s*(?P<exception>except)\s+(?P<outside>where\s+(?P<cite>section\s+"
+        rf"{_PROVISION_CITATION})\s+applies\s+to\s+that\s+offence)\."
+    )
+    head, items, _ = _list_parts(finding, ("a", "b"))
+    conditions = head.match(
+        r"(?P<made_out>Where\s+all\s+the\s+fault\s+elements\s+and\s+physical\s+elements\s+of\s+the\s+offence\s+have\s+been\s+"
+        r"proven\s+in\s+respect\s+of\s+an\s+accused\s+person),?\s+and\s+(?P<no_defence>assuming\s+no\s+defence\s+or\s+"
+        r"exception\s+applies),\s*(?P<effect>the\s+accused\s+person\s+shall\s+be\s+guilty\s+of\s+the\s+offence)\s+"
+        r"(?P<despite>despite\s+the\s+following\s+circumstances):"
+    )
+    act_or_effect, mental_relation = _list_wording(items)
+    physics = act_or_effect.match(
+        r"(?P<physical>the\s+physical\s+elements\s+of\s+the\s+offence\s+included)\s+"
+        r"(?P<act>the\s+doing\s+of\s+an\s+act)\s+or\s+(?P<effect>the\s+causing\s+of\s+an\s+effect)\s+"
+        r"(?P<target>concerning\s+a\s+person\s+or\s+thing)"
+    )
+    difference = mental_relation.match(
+        r"(?P<time>at\s+the\s+time\s+such\s+act\s+or\s+effect\s+was\s+done\s+or\s+caused,\s*the\s+accused\s+person)\s+"
+        r"(?P<belief>believed)\s+or\s+(?P<intent>intended)\s+"
+        r"(?P<target>that\s+the\s+act\s+or\s+effect\s+would\s+concern\s+a\s+person\s+or\s+thing\s+different\s+"
+        r"from\s+the\s+person\s+or\s+thing\s+mentioned\s+in\s+(?P<reference>paragraph\s+\(a\)))"
+    )
+    care = negligence.match(
+        r"(?P<condition>Subsection\s+\(2\)\s+applies\s+only\s+where\s+the\s+accused\s+person\s+did\s+or\s+caused\s+the\s+physical\s+"
+        r"elements\s+in\s+(?P<ref>subsection\s+\(2\)\(a\))\s+negligently\s+in\s+respect\s+of\s+the\s+person\s+"
+        r"or\s+thing\s+mentioned\s+in\s+that\s+subsection)\."
+    )
+    preservation = proof.match(
+        r"To\s+avoid\s+doubt,\s*nothing\s+in\s+this\s+section\s+affects\s+the\s+(?P<requirement>requirement\s+to\s+prove\s+"
+        r"all\s+the\s+fault\s+elements\s+of\s+an\s+offence)\s+in\s+order\s+for\s+guilt\s+to\s+be\s+established\s+for\s+that\s+offence\."
+    )
+    permitted = defences.match(
+        r"(?P<where>Where\s+the\s+circumstances\s+mentioned\s+in\s+(?P<a>subsection\s+\(2\)\(a\))\s+and\s+(?P<b>\(b\))\s+exist),\s*"
+        r"(?P<permission>the\s+accused\s+person\s+may\s+rely\s+on\s+any\s+defence\s+or\s+exception\s+in\s+law)\s+"
+        r"(?P<relation>as\s+though\s+the\s+act\s+or\s+effect\s+mentioned\s+in\s+subsection\s+\(2\)\(a\)\s+concerned\s+"
+        r"the\s+person\s+or\s+thing\s+the\s+accused\s+person\s+believed\s+or\s+intended\s+that\s+act\s+or\s+effect\s+to\s+concern)\."
+    )
+    applicability = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.mention(
+                        graph.atom(coverage["offence"], coverage[k]), coverage[k]
+                    )
+                    for k in ("code", "other")
+                ),
+            ),
+            graph.group(
+                "any",
+                *(
+                    graph.mention(
+                        graph.atom(coverage["element"], coverage[k]), coverage[k]
+                    )
+                    for k in ("intention", "knowledge")
+                ),
+            ),
+        ),
+        graph.effect("state", coverage["application"]),
+    )
+    applies = graph.exception(
+        applicability,
+        coverage["exception"],
+        graph.mention(graph.atom(coverage["outside"]), coverage["cite"]),
+    )
+    elements = graph.group(
+        "any",
+        *(
+            graph.atom(physics["physical"], physics[k], physics["target"])
+            for k in ("act", "effect")
+        ),
+    )
+    mismatch = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(difference["time"], difference[k], difference["target"]),
+                difference["reference"],
+                target=elements,
+            )
+            for k in ("belief", "intent")
+        ),
+    )
+    proven = graph.atom(conditions["made_out"])
+    verdict = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(coverage["application"]),
+                coverage["application"],
+                target=applies,
+            ),
+            proven,
+            graph.atom(conditions["no_defence"]),
+            elements,
+            mismatch,
+            graph.mention(graph.atom(care["condition"]), care["ref"], target=elements),
+        ),
+        graph.effect("state", conditions["effect"], conditions["despite"]),
+    )
+    safeguard = graph.mention(
+        graph.effect("state", proof),
+        preservation["requirement"],
+        target=proven,
+    )
+    cases = graph.mention(
+        graph.atom(permitted["where"]), permitted["b"], target=mismatch
+    )
+    graph.mention(cases, permitted["a"], target=elements)
+    defence = graph.rule(
+        cases,
+        graph.mention(
+            graph.effect("permit", permitted["permission"], permitted["relation"]),
+            permitted["relation"],
+            target=mismatch,
+        ),
+    )
+    return [applies, verdict, safeguard, defence]
+
+
+def _strict_liability_at_offence_and_element_levels(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    offence, element, label, defence = _require_sections(sections, "1", "2", "3", "4")
+    fault = offence.match(
+        r"(?P<effect>An\s+offence\s+of\s+strict\s+liability)\s+"
+        r"(?P<code>under\s+this\s+Code\s+or\s+any\s+written\s+law)\s+is\s+one\s+where,\s*"
+        r"(?P<condition>for\s+every\s+physical\s+element\s+of\s+the\s+offence,\s*there\s+is\s+no\s+corresponding\s+fault\s+element)\."
+    )
+    individual = element.match(
+        r"(?P<effect>Strict\s+liability\s+is\s+said\s+to\s+apply\s+to\s+a\s+particular\s+physical\s+element\s+of\s+an\s+offence)\s+"
+        r"(?P<condition>where\s+there\s+is\s+no\s+corresponding\s+fault\s+element\s+for\s+that\s+physical\s+element),\s*"
+        r"(?P<concession>regardless\s+of\s+whether\s+or\s+not\s+the\s+offence\s+is\s+one\s+of\s+strict\s+liability)\."
+    )
+    described = label.match(
+        r"To\s+avoid\s+doubt,\s*(?P<offence>an\s+offence\s+may\s+be\s+a\s+(?P<primary>strict\s+liability\s+offence)\s+even\s+though\s+"
+        r"it\s+is\s+not\s+so\s+expressly\s+described\s+by\s+any\s+written\s+law);\s+and\s+"
+        r"(?P<element>strict\s+liability\s+may\s+apply\s+to\s+a\s+(?P<part>particular\s+physical\s+element\s+of\s+any\s+offence)\s+"
+        r"even\s+though\s+it\s+is\s+not\s+so\s+expressly\s+described\s+in\s+any\s+written\s+law)\."
+    )
+    care = defence.match(
+        r"(?P<defence>It\s+is\s+a\s+defence)\s+(?P<accused>for\s+any\s+person\s+charged\s+with\s+a\s+"
+        r"(?P<offence>strict\s+liability\s+offence))\s+"
+        r"(?P<proof>to\s+prove\s+that\s+in\s+committing\s+all\s+the\s+acts\s+or\s+omissions\s+that\s+are\s+physical\s+"
+        r"elements\s+of\s+the\s+offence,\s*(?:he|she|they)\s+exercised\s+reasonable\s+care)\."
+    )
+    whole_offence = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(fault["code"]), fault["code"]),
+            graph.atom(fault["condition"]),
+        ),
+        graph.effect("state", fault["effect"]),
+        wording=offence,
+    )
+    one_element = graph.rule(
+        graph.atom(individual["condition"], individual["concession"]),
+        graph.effect("state", individual["effect"]),
+        wording=element,
+    )
+    return [
+        whole_offence,
+        one_element,
+        graph.mention(
+            graph.effect("state", described["offence"]),
+            described["primary"],
+            target=whole_offence,
+        ),
+        graph.mention(
+            graph.effect("state", described["element"]),
+            described["part"],
+            target=one_element,
+        ),
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(
+                    graph.atom(care["accused"]), care["offence"], target=whole_offence
+                ),
+                graph.atom(care["proof"]),
+            ),
+            graph.effect("state", care["defence"]),
+            wording=defence,
+        ),
+    ]
+
+
+def _fraudulent_act_definition(graph: _Graph, passage: _Passage) -> list[Test]:
+    main, extras = _explanation_blocks(passage)
+    if len(extras) != 2:
+        raise _Unmatched
+    words = main.match(
+        r"(?P<effect>A\s+person\s+\((?P<actor>[A-Z])\)\s+is\s+said\s+to\s+do\s+an\s+act\s+fraudulently)\s+"
+        r"(?P<if>if)\s+(?P<action>(?P=actor)\s+does\s+that\s+act\s+with\s+intent\s+to\s+deceive\s+another\s+person\s+\((?P<person>[A-Z])\))\s+"
+        r"and\s+(?P<means>by\s+means\s+of\s+such\s+deception),\s*"
+        r"(?P<gain>that\s+an\s+advantage\s+should\s+accrue\s+to\s+(?P=actor)\s+or\s+another\s+person)\s+or\s+"
+        r"(?P<harm>detriment\s+should\s+befall\s+(?P=person)\s+or\s+another\s+person\s+\(other\s+than\s+(?P=actor)\)),\s*"
+        r"(?P<time>regardless\s+of\s+whether\s+such\s+advantage\s+or\s+detriment\s+is\s+temporary\s+or\s+permanent)\."
+    )
+    if words["person"].text == words["actor"].text:
+        raise _Unmatched
+    role = words["actor"].text
+    slight = extras[0].match(
+        rf"(?P<degree>Where\s+the\s+advantage\s+or\s+the\s+detriment\s+{role}\s+intended\s+by\s+means\s+of\s+the\s+"
+        r"act\s+done\s+is\s+so\s+slight\s+that\s+no\s+reasonable\s+person\s+of\s+ordinary\s+sense\s+or\s+temper\s+"
+        r"would\s+complain\s+of\s+it),\s*(?P<exception>the\s+act\s+is\s+not\s+done\s+fraudulently)\."
+    )
+    charging = extras[1].match(
+        r"It\s+is\s+sufficient\s+in\s+any\s+charge\s+for\s+an\s+offence\s+under\s+(?P<code>this\s+Code)\s+"
+        r"involving\s+doing\s+an\s+act\s+fraudulently\s+to\s+allege\s+a\s+(?P<intent>general\s+intent\s+to\s+act\s+fraudulently)\s+"
+        r"without\s+naming\s+any\s+particular\s+person\s+intended\s+to\s+be\s+deceived\."
+    )
+    definition = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["action"]),
+            graph.group(
+                "any", *(graph.atom(words["means"], words[k]) for k in ("gain", "harm"))
+            ),
+        ),
+        graph.effect("state", words["effect"], words["time"]),
+        cue=words["if"],
+    )
+    qualified = graph.exception(
+        definition, slight["exception"], graph.atom(slight["degree"])
+    )
+    note = graph.mention(
+        graph.mention(
+            graph.effect("state", charging.passage),
+            charging["intent"],
+            target=qualified,
+        ),
+        charging["code"],
+    )
+    return [qualified, note]
+
+
+def _uncertain_offence_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<judgment>In\s+all\s+cases\s+in\s+which\s+judgment\s+is\s+given\s+that\s+a\s+person\s+"
+        r"is\s+guilty\s+of\s+one\s+of\s+several\s+offences\s+specified\s+in\s+the\s+judgment),\s*but\s+"
+        r"(?P<doubt>that\s+it\s+is\s+doubtful\s+of\s+which\s+of\s+these\s+offences\s+(?:he|she|they)\s+(?:is|are)\s+guilty),\s*"
+        r"(?P<effect>the\s+offender\s+shall\s+be\s+punished\s+for\s+the\s+offence\s+for\s+which\s+"
+        r"(?P<lowest>the\s+lowest\s+punishment\s+is\s+provided)),\s*"
+        r"(?P<different>if\s+the\s+same\s+punishment\s+is\s+not\s+provided\s+for\s+all)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                *(graph.atom(wording[k]) for k in ("judgment", "doubt", "different")),
+            ),
+            graph.mention(
+                graph.effect("require", wording["effect"]), wording["lowest"]
+            ),
+            wording=passage,
+        )
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
@@ -6856,6 +7125,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _trust_in_employment,
     _trust_in_listed_roles,
     _public_servant_definition,
+    _transferred_fault_elements,
+    _strict_liability_at_offence_and_element_levels,
     _stolen_property_classification,
     _vehicle_property_punishment,
     _receiving_gang_robbery_property,
@@ -12092,6 +12363,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _codewide_exceptions,
     _court_acting_judicially,
     _judicial_status_definition,
+    _fraudulent_act_definition,
+    _uncertain_offence_sentencing,
     _discipline_law_corresponding_offence,
     _pronoun_usage,
     _calendar_unit_usage,
