@@ -8186,6 +8186,237 @@ def _fire_consequence_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     return [*findings.values(), *_penalties_by_outcome(graph, punishment, findings)]
 
 
+_GUILT_AND_CONVICTION = (
+    r"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+"
+    r"(?P<penalty>shall\s+(?P<conviction>on\s+conviction)\s+be\s+punished\s+with\s+(?P<sanctions>[^.;\r\n]+))\."
+)
+_PERCEIVED_HARM = (
+    r"likely\s+to\s+cause\s+hurt\s+or\s+damage\s+to\s+property\s+by\s+any\s+means"
+)
+_OBJECT_LOCATION = r"in\s+any\s+place\s+or\s+location\s+or\s+in\s+any\s+conveyance\s+or\s+means\s+of\s+transportation"
+
+
+def _sentence_on_conviction(graph: _Graph, words: _Capture, finding: Test) -> Test:
+    if not is_complete_penalty_effect(
+        "shall be punished with " + words["sanctions"].text
+    ):
+        raise _Unmatched
+    convicted = graph.mention(
+        graph.atom(words["conviction"]), words["conviction"], target=finding
+    )
+    return graph.rule(convicted, graph.effect("require", words["penalty"]))
+
+
+def _false_danger_report(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, branches, _ = _list_parts(passage, ("a", "b"))
+    communication = lead.match(
+        r"Any\s+person\s+who\s+(?P<direct>transmits\s+or\s+communicates)\s+or\s+"
+        r"(?P<indirect>causes\s+to\s+be\s+transmitted\s+or\s+communicated)\s+(?P<information>information)\s*[—–:]"
+    )
+    statement = branches[0].match(
+        rf"(?P<presence>which\s+contains\s+a\s+reference\s+to\s+the\s+presence\s+{_OBJECT_LOCATION}\s+"
+        rf"of\s+any\s+thing\s+that\s+is\s+{_PERCEIVED_HARM});\s*and"
+    )
+    words = branches[1].match(
+        r"(?P<knowledge>that\s+person\s+knows\s+that\s+such\s+reference\s+is)\s+(?P<false>false)\s+or\s+"
+        r"(?P<fabricated>fabricated),\s*\r?\n\s*" + _GUILT_AND_CONVICTION
+    )
+    condition = graph.group(
+        "all",
+        graph.group(
+            "any",
+            *(
+                graph.atom(communication[role], communication["information"])
+                for role in ("direct", "indirect")
+            ),
+        ),
+        graph.atom(statement["presence"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(words["knowledge"], words[form])
+                for form in ("false", "fabricated")
+            ),
+        ),
+    )
+    finding = graph.rule(condition, graph.effect("state", words["finding"]))
+    return [finding, _sentence_on_conviction(graph, words, finding)]
+
+
+def _induced_danger_belief(graph: _Graph, sections: _Sections) -> list[Test]:
+    provision, clarification = _require_sections(sections, "1", "2")
+    lead, branches, _ = _list_parts(provision, ("a", "b"))
+    scope = lead.match(
+        r"Any\s+person(?:\s+\((?P<letter>[A-Z])\))?\s+who\s+(?:(?P<intent>intentionally)\s+and\s+)?"
+        r"(?P<without>without\s+(?P<excuse>reasonable\s+excuse))\s*[—–:]"
+    )
+    place = branches[0].match(
+        rf"(?P<place>places\s+any\s+thing\s+{_OBJECT_LOCATION});\s*or"
+    )["place"]
+    words = branches[1].match(
+        r"(?P<send>sends\s+any\s+thing\s+from\s+one\s+place\s+to\s+another\s+place\s+by\s+post,\s*courier\s+or\s+any\s+other\s+means),\s*\r?\n\s*"
+        r"(?:(?P<targeted>with\s+the\s+intention\s+\(in\s+either\s+case\)\s+of\s+inducing\s+in\s+one\s+or\s+more\s+other\s+persons\s+a\s+belief)|"
+        r"(?P<risk>knowing\s+that\s+there\s+is\s+a\s+real\s+risk\s+\(in\s+either\s+case\)\s+that\s+one\s+or\s+more\s+persons\s+would\s+believe))\s+"
+        rf"(?P<belief>that\s+this\s+thing\s+is\s+{_PERCEIVED_HARM}),\s*"
+        + _GUILT_AND_CONVICTION
+    )
+    knowledge = bool(words.match["risk"])
+    if knowledge != bool(scope.match["intent"]) or knowledge == bool(
+        scope.match["letter"]
+    ):
+        raise _Unmatched
+    mental = graph.atom(words["risk" if knowledge else "targeted"], words["belief"])
+    facts = [graph.group("any", graph.atom(place), graph.atom(words["send"])), mental]
+    if knowledge:
+        facts.insert(0, graph.atom(scope["intent"]))
+        note = clarification.match(
+            r"To\s+avoid\s+doubt,\s*(?P<clarity>it\s+is\s+not\s+necessary\s+for\s+the\s+accused\s+person\s+to\s+have\s+any\s+particular\s+"
+            r"person\s+or\s+persons\s+in\s+mind\s+as\s+being\s+at\s+risk\s+of\s+having\s+the\s+belief\s+mentioned\s+in\s+(?P<cite>subsection\s+\(1\)))\."
+        )
+    else:
+        letter = scope["letter"].text
+        note = clarification.match(
+            r"For\s+the\s+purposes\s+of\s+subsection\s+\(1\)\s+and\s+to\s+avoid\s+doubt,\s*"
+            rf"(?P<clarity>it\s+is\s+not\s+necessary\s+for\s+{letter}\s+to\s+have\s+any\s+particular\s+person\s+or\s+persons\s+in\s+mind\s+as\s+"
+            r"being\s+induced\s+to\s+have\s+the\s+belief\s+mentioned\s+in\s+(?P<cite>subsection\s+\(1\)))\."
+        )
+    finding = graph.exception(
+        graph.rule(graph.group("all", *facts), graph.effect("state", words["finding"])),
+        scope["without"],
+        graph.mention(graph.atom(scope["excuse"]), scope["excuse"]),
+    )
+    clarification_rule = graph.mention(
+        graph.effect("state", note["clarity"]), note["cite"], target=mental
+    )
+    return [finding, _sentence_on_conviction(graph, words, finding), clarification_rule]
+
+
+def _public_order_material(graph: _Graph, sections: _Sections) -> list[Test]:
+    distribution, production, conviction, definition = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    counselling = r"counselling\s+disobedience\s+to\s+the\s+law\s+or\s+to\s+a\s+lawful\s+order\s+of\s+a\s+public\s+servant"
+    definition_words = definition.match(
+        rf'In\s+subsection\s+\(1\),\s*(?P<term>[“"]{counselling}[”"])\s+(?P<includes>includes\s+\(but\s+is\s+not\s+limited\s+to\))\s+'
+        r"(?P<meaning>providing\s+instruction,\s*advice\s+or\s+information\s+that\s+promotes\s+disobedience\s+to\s+the\s+law\s+or\s+such\s+order)\."
+    )
+    definition_rule = graph.definition(
+        definition_words["includes"],
+        definition_words["term"],
+        definition_words["meaning"],
+        mode="includes",
+    )
+    intro, clauses, _ = _list_parts(distribution, tuple("abcdef"))
+    scope = intro.match(
+        r"(?P<scope>This\s+section\s+applies)\s+where\s+a\s+person\s*[—–:]"
+    )
+    speech, object_, document = _list_wording(clauses[:3], final=r";\s*or")
+    speech.match(
+        r"utters\s+any\s+words,\s*or\s+makes\s+any\s+sign\s+or\s+visible\s+representation"
+    )
+    object_.match(r"places\s+before\s+a\s+person\s+any\s+object")
+    document.match(
+        r"posts,\s*publishes,\s*distributes,\s*sells\s+or\s+offers\s+for\s+sale\s+any\s+document"
+    )
+    rec = clauses[3].match(
+        r"(?P<communicates>communicates\s+any\s+electronic\s+record),\s*\r?\n\s*"
+        r"(?P<incitement>containing\s+any\s+incitement\s+to\s+violence),\s*"
+        rf"(?P<counselling>{counselling}),\s*or\s+(?P<peace>likely\s+to\s+lead\s+to\s+any\s+breach\s+of\s+the\s+peace),\s*"
+        r"and\s+the\s+person\s+does\s+so\s*[—–:]"
+    )
+    intention, knowing = _list_wording(clauses[4:], join="or")
+    event = r"violence,\s*disobedience\s+to\s+the\s+law\s+or\s+such\s+lawful\s+order,\s*or\s+breach\s+of\s+the\s+peace"
+    intention.match(rf"intending\s+for\s+{event}\s+to\s+occur")
+    knowing.match(
+        rf"knowing\s+or\s+having\s+reason\s+to\s+believe\s+that\s+{event},?\s+is\s+likely\s+to\s+occur\s+as\s+a\s+result"
+    )
+    content = graph.group(
+        "any",
+        graph.atom(rec["incitement"]),
+        graph.mention(
+            graph.atom(rec["counselling"]), rec["counselling"], target=definition_rule
+        ),
+        graph.atom(rec["peace"]),
+    )
+    distributes = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(phrase)
+                    for phrase in (speech, object_, document, rec["communicates"])
+                ),
+            ),
+            content,
+            graph.group("any", graph.atom(intention), graph.atom(knowing)),
+        ),
+        graph.effect("state", scope["scope"]),
+    )
+
+    lead, clauses, _ = _list_parts(production, tuple("abcd"))
+    next_scope = lead.match(
+        r"(?P<scope>This\s+section\s+also\s+applies)\s+where\s+a\s+person\s*[—–:]"
+    )
+    paper = clauses[0].match(
+        r"(?P<make>makes,\s*prints\s+or\s+otherwise\s+reproduces,\s*imports,\s*possesses\s+or\s+has\s+under\s+the\s+person[’']s\s+control\s+"
+        r"any\s+document\s+mentioned\s+in\s+(?P<cite>subsection\s+\(1\))),\s*"
+        r"(?P<purpose>for\s+the\s+purpose\s+of\s+posting,\s*publishing,\s*distributing,\s*selling\s+or\s+offering\s+for\s+sale\s+that\s+document);\s*or"
+    )
+    digital = clauses[1].match(
+        r"(?P<make>makes\s+any\s+electronic\s+record\s+mentioned\s+in\s+(?P<cite>subsection\s+\(1\)))\s+"
+        r"(?P<purpose>for\s+the\s+purpose\s+of\s+communicating\s+that\s+electronic\s+record),\s*\r?\n\s*"
+        r"and\s+the\s+person\s+does\s+so\s*[—–:]"
+    )
+    mental, awareness = _list_wording(clauses[2:], join="or")
+    mental.match(
+        rf"intending\s+for\s+{event}\s+to\s+occur\s+by\s+the\s+carrying\s+out\s+of\s+the\s+purpose\s+mentioned\s+in\s+paragraph\s+\(a\)\s+or\s+\(b\),\s*as\s+the\s+case\s+may\s+be"
+    )
+    awareness.match(
+        rf"knowing\s+or\s+having\s+reason\s+to\s+believe\s+that\s+{event},?\s+is\s+likely\s+to\s+occur\s+by\s+the\s+carrying\s+out\s+of\s+that\s+purpose"
+    )
+    makes = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.mention(
+                        graph.atom(words["make"], words["purpose"]),
+                        words["cite"],
+                        target=content,
+                    )
+                    for words in (paper, digital)
+                ),
+            ),
+            graph.group("any", graph.atom(mental), graph.atom(awareness)),
+        ),
+        graph.effect("state", next_scope["scope"]),
+    )
+    sentence = conviction.match(
+        r"The\s+person\s+in\s+(?P<first>subsection\s+\(1\))\s+or\s+(?P<second>\(2\))\s+"
+        r"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+"
+        r"(?P<penalty>shall\s+be\s+punished\s+(?P<conviction>on\s+conviction)\s+with\s+(?P<sanctions>[^.;\r\n]+))\."
+    )
+    finding = graph.rule(
+        graph.group(
+            "any",
+            *(
+                graph.mention(graph.atom(sentence[name]), sentence[name], target=route)
+                for name, route in (("first", distributes), ("second", makes))
+            ),
+        ),
+        graph.effect("state", sentence["finding"]),
+    )
+    return [
+        distributes,
+        makes,
+        finding,
+        _sentence_on_conviction(graph, sentence, finding),
+        definition_rule,
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -8866,6 +9097,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _rash_act_consequence_tiers,
     _negligent_omission_consequence_tiers,
     _fire_consequence_tiers,
+    _induced_danger_belief,
+    _public_order_material,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
@@ -14668,6 +14901,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _misidentified_medical_article_sentence,
     _voluntary_environmental_harm_sentence,
     _quarantine_disobedience_sentence,
+    _false_danger_report,
     _public_nuisance_finding,
     _residual_public_nuisance_penalty,
     _repeated_public_nuisance_penalty,
