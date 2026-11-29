@@ -2663,7 +2663,11 @@ def _separate_sanctions(
     additional = terms["additional"]
     sanction = match_additional_sanction(additional.text)
     if (
-        not (ranged or is_complete_penalty_effect(imprisonment.text))
+        not (
+            ranged
+            or is_complete_penalty_effect(imprisonment.text)
+            or match_life_or_term(imprisonment.text) is not None
+        )
         or sanction is None
     ):
         raise _Unmatched
@@ -3917,6 +3921,43 @@ def _life_or_capped_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     return rules
 
 
+def _shared_outcome_fault_with_additional_sanction(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    word = _COMPARATIVE_NOUN
+    action = rf"{word}(?:\s+or\s+{word}(?:\s+{word}){{0,2}})?"
+    wording = passage.match(
+        rf"(?P<conduct>Whoever\s+commits\s+(?P<offence>{word}(?:\s+{word}){{0,3}}?)\s+"
+        r"(?:by|to)\s+[^,.;!?\r\n]+),\s*"
+        rf"(?P<intent>intending\s+to\s+(?P<action>{action})),\s*or\s+"
+        r"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+"
+        r"(?:he|she|they|the\s+person)\s+will\s+thereby\s+(?P=action))"
+        r"(?:,|(?=\s+(?:a|an|any|the|that|this|such|those|his|her|their)\s))\s+"
+        r"(?P<outcome>(?!(?:and|or|nor|but|then)\b)[^.;!?\r\n]+?),\s*"
+        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment[^;.!?\r\n]+?),\s*"
+        r"and\s+(?P<additional>shall\s+also\s+[^;.!?\r\n]+)\."
+    )
+    for clause in ("conduct", "outcome"):
+        if re.search(
+            r"\b(?:intending|knowing|if|when|unless|except|despite|notwithstanding|"
+            r"whether|provided\s+that|subject\s+to|shall|must|may)\b",
+            wording[clause].text,
+            re.I,
+        ):
+            raise _Unmatched
+
+    def condition() -> Test:
+        conduct = graph.mention(graph.atom(wording["conduct"]), wording["offence"])
+        fault = graph.group(
+            "any",
+            graph.atom(wording["intent"], wording["outcome"]),
+            graph.atom(wording["knowledge"], wording["outcome"]),
+        )
+        return graph.group("all", conduct, fault)
+
+    return _separate_sanctions(graph, wording, condition)
+
+
 def _judicial_evidence_penalties(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     tiers = sentence.match(r"(?P<first>[^;\r\n]+);\s*and\s+(?P<other>[^;\r\n]+)\.")
@@ -4081,6 +4122,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _omitted_submission,
     _absconding_penalty_tiers,
     _life_or_capped_sentence,
+    _shared_outcome_fault_with_additional_sanction,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
     _excluded_sanction_choices,

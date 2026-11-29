@@ -554,6 +554,48 @@ def test_due_care_classification_has_no_converse():
     )
 
 
+def test_intent_and_knowledge_share_the_outcome_and_both_sanctions():
+    raw = (
+        "7. Whoever commits sabotage by flooding or fire, intending to cause, or knowing "
+        "it to be likely that she will thereby cause, damage to any equipment ordinarily "
+        "used for navigation or rescue, shall be punished with imprisonment for life, "
+        "or with imprisonment for a term which may extend to 12\u00a0years, and shall also "
+        "be liable to a fine not exceeding $20,000."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    prison, fine = (nodes[root] for root in artifact.roots)
+    for rule in (prison, fine):
+        assert isinstance(rule, Conditional)
+        criteria = nodes[rule.condition.to]
+        assert isinstance(criteria, All)
+        conduct, fault = (nodes[member.to] for member in criteria.members)
+        (reference,) = (nodes[link.to] for link in conduct.references)
+        assert isinstance(reference, Reference)
+        assert source.recover_text(reference.anchors[0]) == "sabotage"
+        assert reference.resolution == "outside_selection"
+        assert isinstance(fault, Any)
+        intent, knowledge = (nodes[member.to] for member in fault.members)
+        assert intent.anchors[1] == knowledge.anchors[1]
+        assert source.recover_text(intent.anchors[1]) == (
+            "damage to any equipment ordinarily used for navigation or rescue"
+        )
+    sentences, additional = artifact.penalties
+    assert sentences.owner == prison.then.to and sentences.choice == "one_of"
+    assert [item.life for item in sentences.sanctions] == [True, False]
+    assert additional.owner == fine.then.to and additional.choice == "single"
+    assert [item.kind for item in additional.sanctions] == ["fine"]
+    assert nodes[fine.then.to].mode == "state"
+
+    different_actions = raw.replace(b"thereby cause,", b"thereby conceal,")
+    assert analyze(different_actions).validated.artifact.status == "ambiguous"
+    larger_second_action = raw.replace(b"thereby cause,", b"thereby cause or conceal")
+    assert analyze(larger_second_action).validated.artifact.status == "ambiguous"
+
+
 @pytest.mark.parametrize(
     "citations", ["", " punishable under sections\u00a010A or 11B"]
 )
