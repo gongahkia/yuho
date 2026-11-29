@@ -3144,6 +3144,113 @@ def _fault_and_physical_elements(graph: _Graph, sections: _Sections) -> list[Tes
     ]
 
 
+def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
+    definition, continued = _require_sections(sections, "1", "2")
+    lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
+    head = lead.match(
+        r"(?P<effect>A\s+person\s+abets\s+the\s+doing\s+of\s+a\s+thing)\s+who\s*[—–:]"
+    )
+    urging, agreement, assistance = _list_wording(
+        (instigation, conspiracy, aid), join="or"
+    )
+    urging.match(r"instigates\s+any\s+person\s+to\s+do\s+that\s+thing")
+    concert = agreement.match(
+        r"(?P<agreement>engages\s+with\s+one\s+or\s+more\s+other\s+person\s+or\s+persons\s+in\s+"
+        r"any\s+conspiracy\s+for\s+the\s+doing\s+of\s+that\s+thing),\s*"
+        r"(?P<execution>if\s+an\s+act\s+or\s+illegal\s+omission\s+takes\s+place\s+in\s+pursuance\s+of\s+that\s+conspiracy),\s*"
+        r"and\s+(?P<purpose>in\s+order\s+to\s+the\s+doing\s+of\s+that\s+thing)"
+    )
+    assistance.match(
+        r"intentionally\s+aids,\s*by\s+any\s+act\s+or\s+illegal\s+omission,\s*the\s+doing\s+of\s+that\s+thing"
+    )
+    occurrence, notes = _numbered_explanations(continued)
+    if len(notes) != 2:
+        raise _Unmatched
+    possibility = occurrence.match(
+        r"(?P<rule>A\s+person\s+may\s+abet\s+the\s+doing\s+of\s+a\s+thing)\s+despite\s+"
+        r"the\s+existence\s+of\s+facts\s+of\s+which\s+(?:he|she|the\s+person)\s+is\s+unaware\s+"
+        r"which\s+make\s+the\s+doing\s+of\s+the\s+thing\s+impossible\."
+    )
+    falsehood = (
+        notes[0]
+        .slice(0)
+        .match(
+            r"Explanation\s+1\.[—–]\s*A\s+person\s+who,\s*(?P<statement>by\s+intentional\s+misrepresentation),?\s+or\s+"
+            r"(?P<concealment>by\s+intentional\s+concealment\s+of\s+a\s+material\s+fact\s+"
+            r"(?P<duty>which\s+(?:he|she|the\s+person)\s+is\s+bound\s+to\s+disclose)),\s*"
+            r"(?P<result>voluntarily\s+causes\s+or\s+procures,?\s+or\s+attempts\s+to\s+cause\s+or\s+procure,\s*"
+            r"a\s+thing\s+to\s+be\s+done),\s*(?P<effect>is\s+said\s+to\s+(?P<instigate>instigate\s+the\s+doing\s+of\s+that\s+thing))\."
+        )
+    )
+    facilitation = (
+        notes[1]
+        .slice(0)
+        .match(
+            r"Explanation\s+2\.[—–]\s*Whoever,\s*(?P<timing>either\s+prior\s+to\s+or\s+at\s+the\s+time\s+of\s+"
+            r"the\s+commission\s+of\s+an\s+act),\s*(?P<purpose>does\s+anything\s+in\s+order\s+to\s+facilitate\s+"
+            r"the\s+commission\s+of\s+that\s+act),\s*and\s+(?P<effected>thereby\s+facilitates\s+the\s+commission\s+thereof),\s*"
+            r"(?P<effect>is\s+said\s+to\s+(?P<aid>aid\s+the\s+doing\s+of\s+that\s+act))\."
+        )
+    )
+    instigate, aiding = graph.atom(urging), graph.atom(assistance)
+    rule = graph.rule(
+        graph.group(
+            "any",
+            instigate,
+            graph.group(
+                "all",
+                *(
+                    graph.atom(concert[part])
+                    for part in ("agreement", "execution", "purpose")
+                ),
+            ),
+            aiding,
+        ),
+        graph.effect("state", head["effect"]),
+        wording=definition,
+    )
+    return [
+        rule,
+        graph.mention(
+            graph.effect("state", occurrence), possibility["rule"], target=rule
+        ),
+        graph.rule(
+            graph.group(
+                "all",
+                graph.group(
+                    "any",
+                    graph.atom(falsehood["statement"]),
+                    graph.mention(
+                        graph.atom(falsehood["concealment"]), falsehood["duty"]
+                    ),
+                ),
+                graph.atom(falsehood["result"]),
+            ),
+            graph.mention(
+                graph.effect("state", falsehood["effect"]),
+                falsehood["instigate"],
+                target=instigate,
+                target_excerpt=urging,
+            ),
+        ),
+        graph.rule(
+            graph.group(
+                "all",
+                *(
+                    graph.atom(facilitation[part])
+                    for part in ("timing", "purpose", "effected")
+                ),
+            ),
+            graph.mention(
+                graph.effect("state", facilitation["effect"]),
+                facilitation["aid"],
+                target=aiding,
+                target_excerpt=assistance,
+            ),
+        ),
+    ]
+
+
 def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Test]:
     base, special, clarification = _require_sections(sections, "1", "2", "3")
     wording = _residual_abetment_sentence(base)
@@ -3268,6 +3375,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _definition_with_additional_inclusions,
     _series_of_acts_and_omissions,
     _fault_and_physical_elements,
+    _forms_of_abetment,
     _residual_abetment_discretion,
     *_LONG_RULES,
 )

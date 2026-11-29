@@ -810,6 +810,59 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_abetment_explanations_attach_to_their_respective_routes():
+    raw = (
+        "12.—(1) A person abets the doing of a thing who —\r\n"
+        "  (a) instigates any person to do that thing;\r\n"
+        "  (b) engages with one or more other person or persons in any conspiracy for the "
+        "doing of that thing, if an act or illegal omission takes place in pursuance of that "
+        "conspiracy, and in order to the doing of that thing; or\r\n"
+        "  (c) intentionally aids, by any act or illegal omission, the doing of that thing.\r\n"
+        "(2) A person may abet the doing of a thing despite the existence of facts of which "
+        "she is unaware which make the doing of the thing impossible.\r\n"
+        "Explanation 1.—A person who, by intentional misrepresentation, or by intentional "
+        "concealment of a material fact which she is bound to disclose, voluntarily causes or "
+        "procures, or attempts to cause or procure, a thing to be done, is said to instigate "
+        "the doing of that thing.\r\n"
+        "Illustration\r\n  A makes a representation to B.\r\n"
+        "Explanation 2.—Whoever, either prior to or at the time of the commission of an "
+        "act, does anything in order to facilitate the commission of that act, and thereby "
+        "facilitates the commission thereof, is said to aid the doing of that act."
+    ).encode()
+    result = analyze(raw)
+    assert result.illustrations is not None
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    main, possibility, misrepresentation, facilitation = (
+        nodes[root] for root in artifact.roots
+    )
+    assert isinstance(main, Conditional) and isinstance(possibility, Effect)
+    ways = nodes[main.condition.to]
+    assert isinstance(ways, Any)
+    instigates, conspires, aids = (nodes[link.to] for link in ways.members)
+    assert isinstance(conspires, All)
+    assert [
+        source.recover_text(link.anchors[0]).split()[0] for link in conspires.members
+    ] == [
+        "engages",
+        "if",
+        "in",
+    ]
+    for explanation, way in ((misrepresentation, instigates), (facilitation, aids)):
+        assert isinstance(explanation, Conditional)
+        effect = nodes[explanation.then.to]
+        (link,) = (nodes[ref.to] for ref in effect.references)
+        assert link.target.to == way.id
+    facilitation_elements = nodes[facilitation.condition.to]
+    assert isinstance(facilitation_elements, All)
+    assert source.recover_text(facilitation_elements.members[-1].anchors[0]).startswith(
+        "thereby facilitates"
+    )
+
+
 def test_territorial_abetment_distinguishes_a_foreign_act_from_foreign_assistance():
     outer = (
         "12A. A person abets an offence within the meaning of this Act who, in North Isles, "
