@@ -31,7 +31,7 @@ from .extract import (
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS, schedule_entries
 from .rule_draft import Draft, Test, except_when, guarded, test_group
 
-_HEADING = re.compile(r"\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
+_HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _ROMAN = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
@@ -77,6 +77,7 @@ class _Capture:
 
 class _Graph:
     def __init__(self, selection: Selection) -> None:
+        self.source = selection.source
         self.draft = Draft()
         self.slices = [
             *selection.segments,
@@ -2226,9 +2227,11 @@ def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
 _COMPARATIVE_NOUN = r"[^\W\d_]+(?:-[^\W\d_]+)*"
 _COMPARATIVE_RECORD = rf"(?:electronic\s+)?{_COMPARATIVE_NOUN}"
 _COMPARATIVE_PRONOUN = r"(?:he|she|they|(?:that|the)\s+person)"
+_EXPLANATION_LABEL = r"Explanation\.[^\S\r\n]*[—–]\s*"
+_COMPARATIVE_EXPLANATION = re.compile(rf"(?<=\.)\s+{_EXPLANATION_LABEL}", re.I)
 
 
-def _use_with_fault(graph: _Graph, trigger: _Passage) -> Test:
+def _use_with_fault(graph: _Graph, trigger: _Passage) -> tuple[Test, _Passage | None]:
     use = trigger.match(
         r"(?P<actor>Whoever\s+(?:corruptly|fraudulently\s+or\s+dishonestly))\s+"
         r"(?P<use>uses)(?:\s+or\s+(?P<attempt>attempts\s+to\s+use))?\s+"
@@ -2240,12 +2243,13 @@ def _use_with_fault(graph: _Graph, trigger: _Passage) -> Test:
         rf"as\s+(?:true\s+or\s+genuine\s+evidence|true|genuine)\s+any\s+(?:such\s+)?{kind}"
         rf"|any\s+(?:such\s+)?(?P<kind>{_COMPARATIVE_NOUN})\s+as\s+a\s+true\s+(?P=kind)"
     )
-    antecedent = re.search(rf"\bany\s+such\s+{kind}", subject.text, re.I)
+    cited = re.search(rf"\bany\s+such\s+{kind}", subject.text, re.I)
+    antecedent = subject.slice(*cited.span()) if cited else None
 
     def action(*parts: _Passage) -> Test:
         node = graph.atom(*parts)
         if antecedent:
-            graph.mention(node, subject.slice(*antecedent.span()))
+            graph.mention(node, antecedent)
         return node
 
     if use.match["attempt"]:
@@ -2277,7 +2281,7 @@ def _use_with_fault(graph: _Graph, trigger: _Passage) -> Test:
         )
     else:
         condition = graph.atom(fault)
-    return graph.group("all", conduct, condition)
+    return graph.group("all", conduct, condition), antecedent
 
 
 def _residual_punishment_guard(
@@ -2300,8 +2304,50 @@ def _residual_punishment_guard(
     )
 
 
+def _comparative_inclusion(
+    graph: _Graph, passage: _Passage, operative: Test, antecedent: _Passage
+) -> Test:
+    category = antecedent.match(rf"any\s+such\s+({_COMPARATIVE_RECORD})")[1]
+    term = r"\s+".join(re.escape(word) for word in category.text.split())
+    identifier = r"[1-9]\d{0,3}[A-Z]*"
+    wording = passage.match(
+        rf"{_EXPLANATION_LABEL}(?P<test>an?\s+{term}\s+(?:which|that)\s+is\s+inadmissible\s+"
+        r"(?:merely|solely)\s+(?:(?:upon|on)\s+the\s+ground\s+of|because\s+of)\s+"
+        r"(?:some|an?)\s+(?:(?:formal|procedural|technical)\s+)?(?:informality|irregularity|defect))"
+        rf",?\s+(?P<effect>is\s+an?\s+{term}\s+within\s+the\s+meaning\s+of\s+"
+        rf"(?P<scope>this\s+section|section\s+{identifier}|sections\s+{identifier}"
+        rf"(?:\s*,\s*{identifier})*,?\s+and\s+{identifier}))\."
+    )
+    effect = graph.effect("state", wording["effect"])
+    scope = wording["scope"]
+    if re.fullmatch(r"this\s+section", scope.text, re.I):
+        graph.mention(effect, scope, target=operative, target_excerpt=antecedent)
+    else:
+        header = _HEADING.match(
+            graph.source.text.lstrip().removeprefix("\ufeff").lstrip()
+        )
+        current = header["section"].upper() if header else None
+        citations = list(re.finditer(identifier, scope.text, re.I))
+        if len({citation[0].upper() for citation in citations}) != len(citations):
+            raise _Unmatched
+        start = 0
+        for citation in citations:
+            target = operative if citation[0].upper() == current else None
+            graph.mention(
+                effect,
+                scope.slice(start, citation.end()),
+                target=target,
+                target_excerpt=antecedent if target else None,
+                unresolved=current is None,
+            )
+            start = citation.end()
+    return graph.rule(graph.atom(wording["test"]), effect, wording=passage)
+
+
 def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
-    clause = passage.match(
+    explanation = _COMPARATIVE_EXPLANATION.search(passage.text)
+    sentence = passage.slice(0, explanation.start()) if explanation else passage
+    clause = sentence.match(
         r"(?P<trigger>Whoever\s+[^.;!?]+?)\s*,?\s+(?P<modal>shall)"
         r"(?:,\s*(?P<scope>(?:if|where)\s+[^,.;!?]+),\s*|\s+)"
         r"(?P<punishment>be\s+punished\s+in\s+the\s+same\s+manner\s+as\s+if\s+"
@@ -2315,14 +2361,27 @@ def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
         re.IGNORECASE,
     ):
         raise _Unmatched
+    antecedent = None
     if clause.match["scope"]:
         test = _residual_punishment_guard(graph, clause["trigger"], clause["scope"])
         effect = graph.effect("require", clause["modal"], clause["punishment"])
     else:
-        test = _use_with_fault(graph, clause["trigger"])
-        effect = graph.effect("require", passage.slice(clause.match.start("modal"), -1))
+        test, antecedent = _use_with_fault(graph, clause["trigger"])
+        effect = graph.effect(
+            "require", sentence.slice(clause.match.start("modal"), -1)
+        )
     # the comparator supplies the sentencing basis, never an element of the trigger
-    return [graph.rule(test, graph.mention(effect, comparator), wording=passage)]
+    rule = graph.rule(test, graph.mention(effect, comparator), wording=sentence)
+    if not explanation:
+        return [rule]
+    if antecedent is None:
+        raise _Unmatched
+    return [
+        rule,
+        _comparative_inclusion(
+            graph, passage.slice(explanation.start()), rule, antecedent
+        ),
+    ]
 
 
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:

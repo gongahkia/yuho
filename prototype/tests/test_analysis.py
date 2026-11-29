@@ -322,6 +322,79 @@ def test_comparative_punishment_requires_the_absence_of_an_express_penalty():
     ]
 
 
+@pytest.mark.parametrize(
+    ("header", "scope", "references"),
+    [
+        (
+            "902B.\u00a0",
+            "sections\u00a0901A and 902B",
+            [("sections\u00a0901A", "outside_selection"), ("and 902B", "local")],
+        ),
+        (
+            "",
+            "sections\u00a0901A and 902B",
+            [("sections\u00a0901A", "unresolved"), ("and 902B", "unresolved")],
+        ),
+        ("", "this section", [("this section", "local")]),
+    ],
+)
+def test_comparative_punishment_keeps_explanation_scope_separate(
+    header, scope, references
+):
+    raw = (
+        f"{header}Whoever corruptly uses or attempts to use as true any such electronic licence "
+        "knowing the same to be false in any material point, shall be punished in the same "
+        "manner as if she falsified a licence.\r\n"
+        "\u00a0\u00a0Explanation. – An electronic licence that is inadmissible solely because "
+        "of a procedural irregularity, is an electronic licence within the meaning of "
+        f"{scope}."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert not artifact.penalties
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    offence, explanation = (nodes[root] for root in artifact.roots)
+    assert isinstance(offence, Conditional) and isinstance(explanation, Conditional)
+    assert all(
+        "inadmissible" not in source.recover_text(anchor)
+        for anchor in offence.condition.anchors
+    )
+    assert source.recover_text(explanation.condition.anchors[0]) == (
+        "An electronic licence that is inadmissible solely because of a procedural irregularity"
+    )
+    effect = nodes[explanation.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "state"
+    for link, (wording, resolution) in zip(effect.references, references, strict=True):
+        reference = nodes[link.to]
+        assert isinstance(reference, Reference) and reference.resolution == resolution
+        assert source.recover_text(reference.anchors[0]) == wording
+        if resolution == "local":
+            assert reference.target.to == offence.id
+            assert source.recover_text(reference.target.anchors[-1]) == (
+                "any such electronic licence"
+            )
+        else:
+            assert reference.target is None
+    assert any(
+        isinstance(node, Reference)
+        and node.resolution == "outside_selection"
+        and source.recover_text(node.anchors[0]) == "any such electronic licence"
+        for node in nodes.values()
+    )
+    for altered in (
+        raw.replace(b"An electronic licence", b"A record").replace(
+            b"is an electronic licence within", b"is a record within"
+        ),
+        raw[:-1] + b", subject to section 906.",
+    ):
+        assert analyze(altered).validated.artifact.status in {
+            "ambiguous",
+            "unsupported",
+        }
+
+
 def test_schedule_links_available_rows_and_leaves_section_dependencies_open():
     raw = (
         "THE SCHEDULE\r\nSection 4B(2) and (3)\r\n"
