@@ -19119,6 +19119,105 @@ def _course_of_justice_obstruction(graph: _Graph, passage: _Passage) -> list[Tes
     ]
 
 
+_PROPERTY_INTEREST = r"any\s+property\s+or\s+any\s+interest\s+therein"
+_FRAUDULENT_TRANSFER = rf"fraudulently\s+removes,\s*conceals,\s*transfers,?\s+or\s+delivers\s+to\s+any\s+person\s+{_PROPERTY_INTEREST}"
+
+
+def _preventing_court_taking(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<conduct>fraudulently\s+[^.;]+?),\s*"
+        r"(?P<intent>intending\s+thereby\s+to\s+prevent\s+that\s+property\s+or\s+interest\s+therein)\s+"
+        r"(?P<forfeiture>from\s+being\s+taken\s+as\s+a\s+forfeiture\s+or\s+in\s+satisfaction\s+of\s+a\s+fine),?\s+"
+        r"(?P<criminal>under\s+a\s+sentence\s+which\s+has\s+been\s+pronounced,?\s+or\s+"
+        rf"which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+be\s+likely\s+to\s+be\s+pronounced\s+by\s+a\s+court\s+of\s+justice\s+or\s+other\s+competent\s+authority),\s*or\s+"
+        r"(?P<execution>from\s+being\s+taken\s+in\s+execution\s+of\s+a\s+decree\s+or\s+an\s+order,\s*"
+        r"or\s+under\s+or\s+pursuant\s+to\s+an\s+enforcement\s+order),\s*"
+        r"(?P<civil>which\s+has\s+been\s+made,?\s+or\s+"
+        rf"which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+be\s+likely\s+to\s+be\s+made\s+by\s+a\s+court\s+of\s+justice\s+in\s+a\s+civil\s+suit),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    course = words["conduct"]
+    if re.fullmatch(_FRAUDULENT_TRANSFER, course.text, re.I):
+        conduct = graph.atom(course)
+    else:
+        claim = course.match(
+            rf"(?P<take>fraudulently\s+accepts,\s*receives\s+or\s+claims\s+{_PROPERTY_INTEREST}),\s*"
+            rf"(?P<knowing>knowing\s+that\s+{_COMPARATIVE_PRONOUN}\s+has\s+no\s+right\s+or\s+rightful\s+claim\s+to\s+"
+            r"such\s+property\s+or\s+interest),\s*or\s+"
+            r"(?P<deception>practises\s+any\s+deception\s+touching\s+any\s+right\s+to\s+any\s+property\s+or\s+any\s+interest\s+therein)"
+        )
+        conduct = graph.group(
+            "any",
+            graph.atom(claim["take"], claim["knowing"]),
+            graph.atom(claim["deception"]),
+        )
+    intent = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(words["intent"], words["forfeiture"], words["criminal"]),
+            words["criminal"],
+        ),
+        graph.mention(
+            graph.atom(words["intent"], words["execution"], words["civil"]),
+            words["civil"],
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", conduct, intent),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
+def _fraudulent_court_order(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<obtain>fraudulently\s+(?:"
+        r"causes\s+or\s+suffers\s+a\s+decree\s+or\s+an\s+order\s+to\s+be\s+passed\s+against\s+(?:him|her|them)\s+at\s+the\s+suit\s+of\s+any\s+person"
+        r"|obtains\s+a\s+decree\s+or\s+an\s+order\s+against\s+any\s+person))\s+"
+        r"(?P<not_due>for\s+a\s+sum\s+not\s+due),\s*or\s+"
+        r"(?P<excess>for\s+a\s+larger\s+sum\s+than\s+is\s+due(?:\s+to\s+such\s+person)?),\s*or\s+"
+        r"(?P<property>for\s+any\s+property\s+or\s+interest\s+in\s+property\s+to\s+which\s+"
+        r"(?:such\s+person|he|she|they)\s+(?:is|are)\s+not\s+entitled),\s*or\s+"
+        r"(?P<enforce>fraudulently\s+causes(?:\s+or\s+suffers)?\s+a\s+decree\s+or\s+an\s+order\s+to\s+be\s+"
+        r"executed\s+or\s+enforced\s+against\s+(?:him|her|them|any\s+person))\s+"
+        r"(?P<after>after\s+it\s+has\s+been\s+satisfied),\s*or\s+"
+        r"(?P<for>for\s+anything\s+in\s+respect\s+of\s+which\s+it\s+has\s+been\s+satisfied),\s*"
+        r"(?:or\s+(?P<permission>fraudulently\s+suffers\s+or\s+permits\s+(?P<acts>any\s+such\s+act)\s+"
+        r"to\s+be\s+done\s+in\s+(?:his|her|their)\s+name),\s*)?"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    obtaining = graph.group(
+        "any",
+        *(
+            graph.atom(words["obtain"], words[key])
+            for key in ("not_due", "excess", "property")
+        ),
+    )
+    enforcing = graph.group(
+        "any",
+        *(graph.atom(words["enforce"], words[key]) for key in ("after", "for")),
+    )
+    grounds = [obtaining, enforcing]
+    if words.match["permission"]:
+        permission = graph.atom(words["permission"])
+        for antecedent in grounds:
+            graph.mention(permission, words["acts"], target=antecedent)
+        grounds.append(permission)
+    return [
+        graph.rule(
+            graph.group("any", *grounds),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19455,6 +19554,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _aggravated_threat_sentence,
     _anonymous_offence_additional_sentence,
     _course_of_justice_obstruction,
+    _preventing_court_taking,
+    _fraudulent_court_order,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
