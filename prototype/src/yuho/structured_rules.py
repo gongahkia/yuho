@@ -5810,15 +5810,17 @@ def _mischief_definition(graph: _Graph, passage: _Passage) -> list[Test]:
     return [rule, owner_clarification, sufficient, included]
 
 
+_PRISON_WITH_OPTIONAL_ADDITIONAL = (
+    r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment\b[^;]*?)"
+    r"(?:,?\s+and\s+(?P<additional>shall\s+also\s+[^;]+))?"
+)
+
+
 def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     source = passage.match(r"(?P<general>[^;]+)(?:;\s*and\s+(?P<special>[^;]+))?\.")
-    terms = (
-        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment\b[^;]*?)"
-        r"(?:,?\s+and\s+(?P<additional>shall\s+also\s+[^;]+))?"
-    )
     name = r"[^\W\d_]+(?:-[^\W\d_]+)*"
     general = source["general"].match(
-        rf"(?P<trigger>Whoever\s+(?P<offence>commits\s+(?P<name>{name})))\s+{terms}"
+        rf"(?P<trigger>Whoever\s+(?P<offence>commits\s+(?P<name>{name})))\s+{_PRISON_WITH_OPTIONAL_ADDITIONAL}"
     )
 
     def offence_guard() -> Test:
@@ -5833,7 +5835,7 @@ def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     special = source["special"].match(
         rf"(?P<trigger>if\s+(?P<offence>the\s+(?P<name>{name})\s+is\s+committed)\s+"
         r"after\s+(?:[1-9]|1[0-2])\s+p\.m\.\s+and\s+before\s+(?:[1-9]|1[0-2])\s+a\.m\.)[,]?\s+"
-        rf"the\s+offender\s+{terms}"
+        rf"the\s+offender\s+{_PRISON_WITH_OPTIONAL_ADDITIONAL}"
     )
     if special["name"].text.casefold() != general["name"].text.casefold():
         raise _Unmatched
@@ -5849,6 +5851,37 @@ _COMPARATIVE_RECORD = rf"(?:electronic\s+)?{_COMPARATIVE_NOUN}"
 _TERRITORY = rf"{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}}"
 _EXPLANATION_LABEL = r"Explanations?\.[^\S\r\n]*[—–]\s*"
 _EXPLANATION_SUFFIX = re.compile(rf"(?<=\.)\s+{_EXPLANATION_LABEL}", re.I)
+
+
+def _offence_sentence_for_named_trigger(graph: _Graph, passage: _Passage) -> list[Test]:
+    word = r"[^\W\d_]+(?:[-‐‑][^\W\d_]+)*"
+    name = rf"{word}(?:\s+(?!(?:in|for|if|when|unless|except|and|or|nor|shall|must|may)\b){word}){{0,3}}?"
+    words = passage.match(
+        r"(?P<trigger>Whoever\s+"
+        r"(?P<verb>is\s+guilty\s+of|attempts\s+to\s+commit|"
+        r"makes\s+(?:any\s+)?preparation\s+for\s+committing|commits)\s+"
+        rf"(?P<offence>{name}))"
+        r"(?:\s+(?P<purpose>in\s+order\s+to\s+commit\s+any\s+offence\s+"
+        r"(?P<qualification>punishable\s+with\s+imprisonment(?:\s+for\s+life)?)))?,?\s+"
+        + _PRISON_WITH_OPTIONAL_ADDITIONAL
+        + r"\."
+    )
+    purpose = words.match["purpose"] is not None
+    if purpose != (words["verb"].text.casefold() == "commits"):
+        raise _Unmatched
+    if re.search(
+        r"\b(?:who|which|that|under|by|and|or)\b", words["offence"].text, re.I
+    ):
+        raise _Unmatched
+
+    def condition() -> Test:
+        trigger = graph.mention(graph.atom(words["trigger"]), words["offence"])
+        if not purpose:
+            return trigger
+        offence = graph.mention(graph.atom(words["purpose"]), words["qualification"])
+        return graph.group("all", trigger, offence)
+
+    return _separate_sanctions(graph, words, condition)
 
 
 def _use_with_fault(graph: _Graph, trigger: _Passage) -> tuple[Test, _Passage | None]:
@@ -9524,6 +9557,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
     _excluded_sanction_choices,
+    _offence_sentence_for_named_trigger,
     _compulsion_exception,
     _mischief_definition,
     _explained_misappropriation,
