@@ -8,6 +8,7 @@ from typing import Literal, cast
 from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     BRANCHED_ENRICHED_SCHEMA_VERSION,
+    CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     INLINE_SANCTION_SCHEMA_VERSION,
@@ -15,6 +16,7 @@ from .ast import (
     LETTERED_ENRICHED_SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
     All,
+    Any,
     Artifact,
     Atom,
     Comparison,
@@ -194,11 +196,14 @@ _ADDITIONAL_SANCTION = re.compile(
     rf"|(?:a\s+)?fine{_FINE_AMOUNT})",
     re.IGNORECASE,
 )
-LIFE_OR_TERM = (
-    r"shall\s+be\s+punished\s+(?:at\s+the\s+discretion\s+of\s+the\s+court\s+)?with\s+"
+_LIFE_OR_TERM_SANCTIONS = (
     r"(?P<life>imprisonment\s+for\s+life),?\s+or\s+(?:with\s+)?"
     r"(?P<term>(?:imprisonment\s+)?for\s+a\s+term\s+(?:which\s+may\s+extend\s+to|"
     rf"not\s+exceeding)\s+(?P<maximum>{_NUMBER})\s+(?:{_DURATION}))"
+)
+LIFE_OR_TERM = (
+    r"shall\s+be\s+punished\s+(?:at\s+the\s+discretion\s+of\s+the\s+court\s+)?with\s+"
+    + _LIFE_OR_TERM_SANCTIONS
 )
 _NON_LIFE = (
     r"(?:he|she|the\s+person)\s+is\s+not\s+sentenced\s+to\s+imprisonment\s+for\s+life"
@@ -1282,6 +1287,143 @@ def _inline_penalties(
     return results
 
 
+_SANCTION_ITEM_LABEL = re.compile(r"\r?\n([ \t]*)\(([a-z])\)[^\S\r\n]+")
+_SANCTION_ITEM_TEST = r"if[^\S\r\n]+(?:(?!\bif\b)[^;.!?\r\n])+?"
+_SANCTION_ITEM_END = r"(?:;[^\S\r\n]*(?:or|and)?|\.)[^\S\r\n]*\r?"
+
+
+def _sanction_item_tests(
+    modal: Anchor, phrase: Anchor, raw: bytes
+) -> tuple[Anchor, ...]:
+    gap = raw[modal.end : phrase.start].decode()
+    labels = list(_SANCTION_ITEM_LABEL.finditer(gap))
+    if (
+        not labels
+        or not re.fullmatch(r"[^\S\r\n]*[—–:]", gap[: labels[0].start()])
+        or any(
+            match[1] != labels[0][1] or ord(match[2]) != ord("a") + index
+            for index, match in enumerate(labels)
+        )
+        or any(
+            not re.fullmatch(
+                r"[^\r\n]+;[^\S\r\n]*(?:or|and)?[^\S\r\n]*",
+                gap[left.end() : right.start()],
+                re.I,
+            )
+            for left, right in zip(labels, labels[1:])
+        )
+    ):
+        return ()
+    opening = gap[labels[-1].end() :]
+    ending = raw[phrase.end :].split(b"\n", 1)[0].decode()
+    test = _SANCTION_ITEM_TEST
+    if opening:
+        if not re.fullmatch(_SANCTION_ITEM_END, ending, re.I):
+            return ()
+        match = re.fullmatch(rf"(?P<first>{test}),[^\S\r\n]+", opening, re.I)
+        start = phrase.start - len(opening.encode())
+    else:
+        match = re.fullmatch(
+            r"(?:,?[^\S\r\n]+and[^\S\r\n]+shall[^\S\r\n]+also[^\S\r\n]+"
+            r"be[^\S\r\n]+liable[^\S\r\n]+to[^\S\r\n]+[^,;.!?\r\n]+)?"
+            rf",[^\S\r\n]+(?P<first>{test})(?:,?[^\S\r\n]+or[^\S\r\n]+"
+            rf"(?P<second>{test}))?{_SANCTION_ITEM_END}",
+            ending,
+            re.I,
+        )
+        start = phrase.end
+    if match is None:
+        return ()
+    offsets = source_offsets(match[0])
+    return tuple(
+        Anchor(
+            source_id=phrase.source_id,
+            start=start + offsets[match.start(name)],
+            end=start + offsets[match.end(name)],
+        )
+        for name, value in match.groupdict().items()
+        if value is not None
+    )
+
+
+def _conditional_list_penalties(
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    quantities: tuple[Quantity, ...],
+) -> list[Penalty]:
+    by_id = {node.id: node for node in nodes}
+    results = []
+    for rule in nodes:
+        if (
+            not isinstance(rule, Conditional)
+            or rule.otherwise is not None
+            or not isinstance(effect := by_id[rule.then.to], Effect)
+            or effect.mode != "require"
+            or len(effect.anchors) != 2
+            or effect.anchors != rule.then.anchors
+        ):
+            continue
+        modal, phrase = effect.anchors
+        if modal.source_id != phrase.source_id or modal.end >= phrase.start:
+            continue
+        raw = sources[modal.source_id]
+        if not re.fullmatch(
+            r"shall[^\S\r\n]+be[^\S\r\n]+punished",
+            raw[modal.start : modal.end].decode(),
+            re.I,
+        ):
+            continue
+        tests = _sanction_item_tests(modal, phrase, raw)
+        if not tests:
+            continue
+        if len(tests) == 1:
+            if tests[0] not in _inline_condition_spans(rule, by_id):
+                continue
+        else:
+            guard = by_id[rule.condition.to]
+            if (
+                not isinstance(guard, All)
+                or rule.condition.anchors != guard.anchors
+                or not any(
+                    link.anchors == alternatives.anchors == tests
+                    and tuple(member.anchors for member in alternatives.members)
+                    == tuple((test,) for test in tests)
+                    and all(
+                        isinstance(atom := by_id[member.to], Atom)
+                        and atom.anchors == member.anchors
+                        for member in alternatives.members
+                    )
+                    for link in guard.members
+                    if isinstance(alternatives := by_id[link.to], Any)
+                )
+            ):
+                continue
+        wording = raw[phrase.start : phrase.end].decode()
+        if match := re.fullmatch(r"with\s+" + _LIFE_OR_TERM_SANCTIONS, wording, re.I):
+            maximum = _value(match["maximum"])
+            if maximum is None or maximum <= 0:
+                continue
+            penalty = _matched_penalty(
+                effect.id, phrase, match, ("life", "term"), "one_of", quantities
+            )
+        elif (
+            (match := re.fullmatch(r"with\s+" + _SANCTIONS, wording, re.I))
+            and (choice := _penalty_choice(match)) is not None
+            and (
+                not match["second"]
+                or _sanction_kind(match["first"].lower())
+                != _sanction_kind(match["second"].lower())
+            )
+        ):
+            penalty = _matched_penalty(
+                effect.id, phrase, match, ("first", "second"), choice, quantities
+            )
+        else:
+            continue
+        results.append(penalty)
+    return results
+
+
 def infer_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
@@ -1294,6 +1436,7 @@ def infer_penalties(
     later_labels: bool = False,
     interrupted: bool = False,
     inline: bool = False,
+    conditional_list: bool = False,
 ) -> tuple[Penalty, ...]:
     result = (
         _scoped_penalties(
@@ -1312,6 +1455,8 @@ def infer_penalties(
         result.extend(_qualified_penalty_switches(nodes, sources, quantities))
     if inline:
         result.extend(_inline_penalties(nodes, sources, quantities))
+    if conditional_list:
+        result.extend(_conditional_list_penalties(nodes, sources, quantities))
     if len(result) > MAX_FACTS_PER_KIND:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
@@ -1417,7 +1562,8 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    inline = bool(_inline_penalties(artifact.nodes, sources, ()))
+    conditional_list = bool(_conditional_list_penalties(artifact.nodes, sources, ()))
+    inline = conditional_list or bool(_inline_penalties(artifact.nodes, sources, ()))
     initial_labels = _scoped_penalties(artifact.nodes, sources, ())
     all_labels = _scoped_penalties(artifact.nodes, sources, (), later_labels=True)
     interrupted = inline or len(
@@ -1441,7 +1587,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=INLINE_SANCTION_SCHEMA_VERSION
+        schema_version=CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
+        if conditional_list
+        else INLINE_SANCTION_SCHEMA_VERSION
         if inline
         else INTERRUPTED_ENRICHED_SCHEMA_VERSION
         if interrupted
@@ -1472,5 +1620,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             later_labels=later_labels,
             interrupted=interrupted,
             inline=inline,
+            conditional_list=conditional_list,
         ),
     )

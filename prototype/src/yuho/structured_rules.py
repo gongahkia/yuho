@@ -317,7 +317,8 @@ def _list_wording(
     )
 
 
-_PROVISION_CITATION = r"[1-9]\d{0,3}[A-Z]*(?:\([0-9A-Za-z]+\))*"
+_SECTION_NUMBER = r"[1-9]\d{0,3}[A-Z]*"
+_PROVISION_CITATION = rf"{_SECTION_NUMBER}(?:\([0-9A-Za-z]+\))*"
 _EXTERNAL_CITATION = re.compile(
     rf"\b(?:(?:sections?|Parts?)\s+{_PROVISION_CITATION}"
     rf"(?:(?:,\s*|\s+(?:and|or|to)\s+){_PROVISION_CITATION})*"
@@ -4946,6 +4947,187 @@ def _concealment_guard(graph: _Graph, trigger: _Passage) -> Test:
     )
 
 
+_CUSTODY_DUTY = (
+    r"(?P<duty>legally\s+bound\s+as\s+such\s+public\s+servant)\s+"
+    r"(?P<apprehend>to\s+apprehend)\s+or\s+(?P<confine>to\s+keep\s+in\s+confinement)\s+"
+    r"(?P<person>any\s+person)"
+)
+_RESIDUAL_CASE = (
+    r"(?P<scope>in\s+any\s+case\s+not\s+provided\s+for\s+in\s+"
+    rf"(?P<sections>sections?\s+{_SECTION_NUMBER}(?:\s*,\s*{_SECTION_NUMBER})*,?\s+or\s+{_SECTION_NUMBER}),?\s+or\s+"
+    r"in\s+(?P<law>any\s+other\s+law\s+for\s+the\s+time\s+being\s+in\s+force))"
+)
+
+
+def _custody_duty(graph: _Graph, base: _Capture) -> Test:
+    return graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(base["duty"], base[way], base["person"]), base["duty"]
+            )
+            for way in ("apprehend", "confine")
+        ),
+    )
+
+
+def _residual_case(graph: _Graph, wording: _Capture) -> Test:
+    scope = _external_mentions(graph, graph.atom(wording["scope"]), wording["sections"])
+    return graph.mention(scope, wording["law"])
+
+
+def _residual_custody_conduct(graph: _Graph, passage: _Passage) -> list[Test]:
+    preamble, items, _ = _list_parts(passage, ("a", "b"))
+    base = preamble.match(
+        rf"Whoever,\s*(?P<actor>being\s+a\s+public\s+servant),\s*{_CUSTODY_DUTY}\s+"
+        rf"{_RESIDUAL_CASE},\s*(?P<omission>omits\s+to\s+apprehend\s+that\s+person),?\s+or\s+"
+        rf"(?P<escape>suffers\s+(?:him|her|them|that\s+person)\s+to\s+escape\s+from\s+confinement),\s*"
+        r"(?P<modal>shall\s+be\s+punished)\s*[—–:]"
+    )
+    rules = []
+    for item, fault in zip(
+        _list_wording(items, join="or"), ("intentionally", "negligently"), strict=True
+    ):
+        branch = item.match(
+            rf"(?P<fault>if\s+{_COMPARATIVE_PRONOUN}\s+(?:does|do)\s+so\s+{fault}),\s*"
+            r"(?P<penalty>with\s+[^.;!?]+)"
+        )
+        if not is_complete_penalty_effect(
+            "shall be punished " + branch["penalty"].text
+        ):
+            raise _Unmatched
+        criteria = graph.group(
+            "all",
+            graph.atom(base["actor"]),
+            _custody_duty(graph, base),
+            _residual_case(graph, base),
+            graph.group(
+                "any", graph.atom(base["omission"]), graph.atom(base["escape"])
+            ),
+            graph.atom(branch["fault"]),
+        )
+        rules.append(
+            graph.rule(
+                criteria, graph.effect("require", base["modal"], branch["penalty"])
+            )
+        )
+    return rules
+
+
+def _intentional_custody_conduct(graph: _Graph, passage: _Passage) -> list[Test]:
+    preamble, items, _ = _list_parts(passage, ("a", "b", "c"))
+    base = preamble.match(
+        rf"Whoever,\s*(?P<actor>being\s+a\s+public\s+servant),\s*{_CUSTODY_DUTY}\s+"
+        r"(?P<person_status>[^;.!?]+?),\s*"
+        r"(?P<omission>intentionally\s+omits\s+to\s+apprehend\s+such\s+person),?\s+or\s+"
+        r"(?P<escape>intentionally\s+suffers\s+such\s+person\s+to\s+escape),?\s+or\s+"
+        r"(?P<aid>intentionally\s+aids\s+such\s+person\s+in\s+)"
+        r"(?P<escaping>escaping)\s+or\s+(?P<attempt>attempting\s+to\s+escape)\s+"
+        r"(?P<from>from\s+such\s+confinement),\s*(?P<modal>shall\s+be\s+punished)\s*[—–:]"
+    )
+    person_status = base["person_status"]
+    sentenced = person_status.text.casefold().startswith("under")
+    if sentenced:
+        protected = person_status.match(
+            r"(?P<first>under\s+sentence\s+of\s+a\s+court\s+of\s+justice\s+for\s+any\s+offence),?\s+or\s+"
+            r"(?P<second>lawfully\s+committed\s+to\s+custody)"
+        )
+    else:
+        protected = person_status.match(
+            r"(?P<first>charged\s+with)\s+or\s+(?P<second>liable\s+to\s+be\s+apprehended\s+for)\s+"
+            r"(?P<offence>an\s+offence)"
+        )
+
+    def condition(tier: _Capture) -> Test:
+        status = tuple(
+            graph.atom(base["person"], protected[key])
+            if sentenced
+            else graph.atom(base["person"], protected[key], protected["offence"])
+            for key in ("first", "second")
+        )
+        category = graph.mention(graph.atom(tier["condition"]), tier["condition"])
+        if tier.match["committed"]:
+            category = graph.group(
+                "any",
+                category,
+                graph.mention(graph.atom(tier["committed"]), tier["committed"]),
+            )
+        return graph.group(
+            "all",
+            graph.atom(base["actor"]),
+            _custody_duty(graph, base),
+            graph.group("any", *status),
+            graph.group(
+                "any",
+                graph.atom(base["omission"]),
+                graph.atom(base["escape"]),
+                *(
+                    graph.atom(base["aid"], base[key], base["from"])
+                    for key in ("escaping", "attempt")
+                ),
+            ),
+            category,
+        )
+
+    rules = []
+    for item, case in zip(
+        _list_wording(items, join="or"), ("first", "second", "third"), strict=True
+    ):
+        tier = _custody_sentence_tier(item, case, sentenced=sentenced)
+        term = "shall be punished " + tier["terms"].text
+        if not is_complete_penalty_effect(term) and match_life_or_term(term) is None:
+            raise _Unmatched
+        rules.append(
+            graph.rule(
+                condition(tier), graph.effect("require", base["modal"], tier["terms"])
+            )
+        )
+        if tier.match["fine"]:
+            if match_additional_sanction(tier["fine"].text) is None:
+                raise _Unmatched
+            rules.append(
+                graph.rule(condition(tier), graph.effect("state", tier["fine"]))
+            )
+    return rules
+
+
+def _custody_sentence_tier(item: _Passage, case: str, *, sentenced: bool) -> _Capture:
+    if sentenced:
+        court = r"by\s+a\s+sentence\s+of\s+a\s+court\s+of\s+justice"
+        test = {
+            "first": r"is\s+under\s+sentence\s+of\s+death",
+            "second": (
+                rf"is\s+subject,\s*{court},?\s+or\s+by\s+virtue\s+of\s+a\s+commutation\s+"
+                r"of\s+such\s+sentence,\s*to\s+imprisonment\s+for\s+a\s+term\s+of\s+"
+                r"[1-9]\d*\s+years\s+or\s+upwards"
+            ),
+            "third": rf"is\s+subject,\s*{court},\s*to\s+imprisonment\s+for\s+a\s+term\s+less\s+than\s+[1-9]\d*\s+years",
+        }[case]
+    else:
+        limit = {
+            "first": "death",
+            "second": (
+                r"imprisonment\s+for\s+life,?\s+or\s+(?:with\s+)?imprisonment\s+"
+                r"for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d*\s+years"
+            ),
+            "third": r"imprisonment\s+for\s+a\s+term\s+less\s+than\s+[1-9]\d*\s+years",
+        }[case]
+        test = (
+            r"was\s+charged\s+with\s+or\s+liable\s+to\s+be\s+apprehended\s+for\s+"
+            rf"an\s+offence\s+punishable\s+with\s+{limit}"
+        )
+    tier = item.match(
+        r"(?P<terms>with\s+imprisonment[^.;!?]+?)"
+        r"(?:,?\s+and\s+(?P<fine>shall\s+also\s+be\s+liable\s+to\s+[^,.;!?]+))?,\s*"
+        r"(?P<condition>if\s+the\s+person\s+in\s+confinement,?\s+or\s+"
+        rf"who\s+ought\s+to\s+have\s+been\s+apprehended,\s*{test})"
+        r"(?:,?\s+or\s+(?P<committed>if\s+the\s+person\s+was\s+lawfully\s+committed\s+to\s+custody))?"
+    )
+    if tier.match["committed"] and not sentenced:
+        raise _Unmatched
+    return tier
+
+
 def _negligent_escape_from_custody(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever,\s*(?P<actor>being\s+a\s+public\s+servant),\s*"
@@ -5475,7 +5657,6 @@ def _omitted_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
     return [graph.rule(condition, graph.effect("require", punishment), wording=passage)]
 
 
-_SECTION_NUMBER = r"[1-9]\d{0,3}[A-Z]*"
 _TERRITORIAL_INCLUSION = (
     r'(?P<term>[“"]offence[”"])\s+includes\s+'
     r"(?P<foreign>any\s+act\s+committed\s+(?:at\s+any\s+place\s+out\s+of|outside)\s+"
@@ -6775,6 +6956,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _abetment_with_presence,
     _punishment_for_cited_abetment,
     _territorial_abetment,
+    _residual_custody_conduct,
+    _intentional_custody_conduct,
     _negligent_escape_from_custody,
     _concealment_to_facilitate_design,
     _conditional_custody_and_common_fine,

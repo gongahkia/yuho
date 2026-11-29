@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     BRANCHED_ENRICHED_SCHEMA_VERSION,
+    CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     INLINE_SANCTION_SCHEMA_VERSION,
@@ -121,6 +122,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         LETTERED_ENRICHED_SCHEMA_VERSION,
         INTERRUPTED_ENRICHED_SCHEMA_VERSION,
         INLINE_SANCTION_SCHEMA_VERSION,
+        CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -426,7 +428,13 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        inline = artifact.schema_version == INLINE_SANCTION_SCHEMA_VERSION
+        conditional_list = (
+            artifact.schema_version == CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
+        )
+        inline = (
+            conditional_list
+            or artifact.schema_version == INLINE_SANCTION_SCHEMA_VERSION
+        )
         interrupted = (
             inline or artifact.schema_version == INTERRUPTED_ENRICHED_SCHEMA_VERSION
         )
@@ -464,6 +472,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             later_labels=later_labels,
             interrupted=interrupted,
             inline=inline,
+            conditional_list=conditional_list,
         ):
             raise CompilerError(
                 Diagnostic(

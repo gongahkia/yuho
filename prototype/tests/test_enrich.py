@@ -4,6 +4,7 @@ import pytest
 from yuho.analysis import analyze
 from yuho.ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
+    CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
@@ -91,6 +92,55 @@ def test_life_alternative_rule_does_not_ignore_a_following_proviso():
     artifact = enrich(analyze(raw).validated.artifact)
     assert artifact.status in {"ambiguous", "unsupported"}
     assert not artifact.penalties
+
+
+def test_shared_sentencing_verb_keeps_each_condition_and_cap_with_its_own_item():
+    raw = (
+        "19A. Whoever, being a public servant, legally bound as such public servant "
+        "to apprehend or to keep in confinement any person in any case not provided "
+        "for in section 4, 6A or 9, or in any other law for the time being in force, "
+        "omits to apprehend that person, or suffers her to escape from confinement, "
+        "shall be punished\u00a0—\r\n"
+        "  (a) if she does so intentionally, with imprisonment for a term which may extend "
+        "to 5\u00a0years, or with fine, or with both; or\r\n"
+        "  (b) if she does so negligently, with imprisonment for a term which may extend "
+        "to 7\u00a0months, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert artifact.schema_version == CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second = [nodes[id_] for id_ in artifact.roots]
+    assert isinstance(first, Conditional) and isinstance(second, Conditional)
+    for rule, penalty, cap, test in zip(
+        (first, second),
+        artifact.penalties,
+        ("5\u00a0years", "7\u00a0months"),
+        ("if she does so intentionally", "if she does so negligently"),
+        strict=True,
+    ):
+        assert penalty.owner == rule.then.to
+        assert penalty.choice == "one_or_both"
+        assert source.recover_text(rule.condition.anchors[-1]) == test
+        term, fine = penalty.sanctions
+        assert term.quantity_anchor and source.recover_text(
+            term.quantity_anchor
+        ).endswith(cap)
+        assert fine.kind == "fine" and fine.quantity_anchor is None
+    wrong_scope = {
+        first.id: first.model_copy(update={"condition": second.condition}),
+        second.id: second.model_copy(update={"condition": first.condition}),
+    }
+    swapped = artifact.model_copy(
+        update={
+            "nodes": tuple(wrong_scope.get(node.id, node) for node in artifact.nodes)
+        }
+    )
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        validate_artifact(swapped)
 
 
 def test_sentence_condition_belongs_to_the_fine_alternative_only():

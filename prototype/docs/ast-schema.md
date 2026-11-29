@@ -138,6 +138,13 @@ same offence and the rule cites that later condition. Each penalty cites
 its own sanction range. Earlier schema versions retain their original
 inference rules.
 
+Enrichment writes v11 for lettered items that share a complete sentencing
+verb. The modal must lead directly into the list. The effect cites its
+own sanction wording, and the owning guard cites the exact preceding or
+trailing condition. Two express alternative conditions require an
+alternative group. Earlier schema versions retain their original
+inference rules.
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.
