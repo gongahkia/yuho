@@ -1588,7 +1588,7 @@ _WITNESS_RESULT = (
 
 
 def _witness_testimony_choice(graph: _Graph, words: _Capture, definition: Test) -> Test:
-    context = (words["witness"], words["proceeding"])
+    context: tuple[_Passage, ...] = (words["witness"], words["proceeding"])
     if words.match.groupdict().get("modal"):
         context = (*context, words["modal"])
     return graph.group(
