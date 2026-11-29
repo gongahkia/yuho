@@ -71,6 +71,23 @@ def test_analysis_keeps_example_evidence_separate_from_rule_evidence():
     assert render_analysis(result.validated).illustrations == illustration
 
 
+def test_an_illustration_cross_reference_is_a_source_note():
+    note = "The last section is subject to the same illustration as section\u00a012A."
+    data = (RULE + "\r\nIllustration\r\n    " + note + "\r\n").encode()
+    result = analyze(data)
+    assert result.validated.artifact.status == "interpreted"
+    assert result.diagram == analyze(RULE.encode()).diagram
+    illustration = result.illustrations
+    assert illustration is not None
+    heading, reference = illustration.source_map["nodes"]
+    assert heading["kind"] == "heading" and reference["kind"] == "source_note"
+    assert "same illustration as section 12A" in illustration.diagram
+    anchor = Anchor.model_validate(reference["anchors"][0])
+    (source,) = result.validated.artifact.sources
+    assert source.original_bytes() == data
+    assert source.recover_text(anchor) == note
+
+
 def test_interleaved_and_illustration_only_inputs_keep_the_map():
     interleaved = analyze((RULE + "\n" + ILLUSTRATION + "2. " + RULE).encode())
     assert interleaved.illustrations is not None

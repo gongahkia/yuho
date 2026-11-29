@@ -24,6 +24,11 @@ _NOTE = re.compile(
     r"|This illustration (?:also )?(?:applies|is applicable)\b)",
     re.IGNORECASE,
 )
+_REFERENCE_NOTE = re.compile(
+    r"(?:This|The\s+(?:last|preceding|previous))\s+section\s+is\s+subject\s+to\s+"
+    r"the\s+same\s+illustrations?\s+as\s+section\s+[1-9]\d*[A-Z]*\.",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +87,9 @@ def find_illustrations(source: Source) -> tuple[IllustrationGroup, ...]:
                 line.text
             ):
                 break
-            if examples and _NOTE.match(line.text):
+            if _REFERENCE_NOTE.fullmatch(line.text) or (
+                examples and _NOTE.match(line.text)
+            ):
                 examples.append(Example(line.anchor, "source_note"))
                 continue
             marker = bool(_ITEM.match(line.text))
@@ -217,10 +224,11 @@ def render_illustrations(
             heading = f"{heading} · {source.metadata.provision}"
         parent = emit(depth, heading, "heading", group.heading, parent=root)
         for example in group.examples:
-            label = " ".join(source.recover_text(example.anchor).split())
+            wording = source.recover_text(example.anchor)
+            label = " ".join(wording.split())
             if len(label) > 70:
                 label = label[:69].rstrip() + "…"
-            if example.kind == "source_note":
+            if example.kind == "source_note" and not _REFERENCE_NOTE.fullmatch(wording):
                 label = "Source note"
             emit(depth + 1, label, example.kind, example.anchor, parent=parent)
 
