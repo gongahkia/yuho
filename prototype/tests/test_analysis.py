@@ -1646,6 +1646,57 @@ def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
     assert max_fine.value == 2750 and max_fine.owner == fine.then.to
 
 
+def test_screening_preserves_both_acts_and_the_relative_sentence_dependency():
+    raw = (
+        "32. Whoever, knowing or having reason to believe that an offence has been committed, "
+        "causes any evidence of the commission of that offence to disappear with the intention "
+        "of screening the offender from legal punishment, or with that intention gives any "
+        "information respecting the offence which she knows or believes to be false, shall —\r\n"
+        "  (a) if the offence which she knows or believes to have been committed is punishable "
+        "with death, be punished with imprisonment for a term which may extend to 8 years, "
+        "and shall also be liable to fine;\r\n"
+        "  (b) if the offence is punishable with imprisonment for life or with imprisonment "
+        "which may extend to 18\u00a0years, shall be punished with imprisonment for a term which "
+        "may extend to 6 years, and shall also be liable to fine; and\r\n"
+        "  (c) if the offence is punishable with imprisonment for any term not extending to "
+        "18\u00a0years, shall be punished with imprisonment for a term which may extend to "
+        "one‑third part of the longest term of the imprisonment provided for the offence, "
+        "or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    assert len(artifact.roots) == 5
+    relative = nodes[artifact.roots[-1]]
+    assert isinstance(relative, Conditional)
+    tier = nodes[relative.condition.to]
+    assert isinstance(tier, All)
+    common, scope = (nodes[link.to] for link in tier.members)
+    assert source.recover_text(scope.anchors[0]).endswith(
+        "not extending to 18\u00a0years"
+    )
+    assert isinstance(common, All)
+    knowledge_of_offence, alternatives = (nodes[link.to] for link in common.members)
+    assert isinstance(knowledge_of_offence, Any) and isinstance(alternatives, Any)
+    removal, report = (nodes[link.to] for link in alternatives.members)
+    assert isinstance(removal, All) and isinstance(report, All)
+    purpose = nodes[report.members[0].to]
+    (ref,) = (nodes[link.to] for link in purpose.references)
+    assert ref.target.to == removal.members[-1].to
+    assert isinstance(nodes[report.members[-1].to], Any)
+    effect = nodes[relative.then.to]
+    assert isinstance(effect, Effect)
+    (ref,) = (nodes[link.to] for link in effect.references)
+    assert ref.resolution == "outside_selection"
+    assert (
+        source.recover_text(ref.anchors[0])
+        == "the longest term of the imprisonment provided for the offence"
+    )
+    assert "one‑third part" in source.recover_text(effect.anchors[0])
+
+
 def test_harbouring_preserves_awareness_timing_and_alternative_purposes():
     raw = (
         "34. Whoever, knowing or having reason to believe that any persons are about to "

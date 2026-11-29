@@ -3233,6 +3233,208 @@ def _unlawful_exercise_of_custody_powers(
     return [rule, penalty]
 
 
+def _offence_class_penalties(
+    graph: _Graph,
+    items: tuple[_Passage, ...],
+    conduct: Callable[[], Test],
+    modal: _Passage | None = None,
+) -> list[Test]:
+    join: Literal["and"] | None = (
+        "and" if re.search(r";\s*and$", items[-2].text, re.I) else None
+    )
+    death, life, term = _list_wording(items, join=join)
+    fine = r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+[^.;!?]+)"
+    first = death.match(
+        r"(?P<condition>if\s+the\s+offence(?:\s+(?:for\s+which\s+the\s+person\s+was\s+in\s+custody,?\s+"
+        r"or\s+is\s+ordered\s+to\s+be\s+apprehended|"
+        rf"which\s+{_COMPARATIVE_PRONOUN}\s+(?:knows|know)\s+or\s+(?:believes|believe)\s+to\s+have\s+been\s+committed),?)?\s+"
+        r"is\s+punishable\s+with\s+death),\s*"
+        rf"(?:{_COMPARATIVE_PRONOUN}\s+)?(?P<effect>(?P<shall>shall\s+)?be\s+punished\s+with\s+"
+        rf"imprisonment[^,.;!?]+),?\s+and\s+{fine}"
+    )
+    second = life.match(
+        r"(?P<condition>if\s+the\s+offence\s+is\s+punishable\s+with\s+imprisonment\s+for\s+life,?\s+"
+        r"or\s+(?:with\s+)?imprisonment\s+which\s+may\s+extend\s+to\s+[1-9]\d*\s+years),\s*"
+        rf"(?:{_COMPARATIVE_PRONOUN}\s+)?(?P<effect>shall\s+be\s+punished\s+with\s+"
+        rf"imprisonment[^,.;!?]+),?\s+and\s+{fine}"
+    )
+    third = term.match(
+        r"(?P<condition>if\s+the\s+offence\s+is\s+punishable\s+with\s+imprisonment\s+"
+        r"(?:which\s+may\s+extend\s+to\s+(?:one|[1-9]\d*)\s+years?\s+and\s+not\s+to"
+        r"|for\s+any\s+term\s+not\s+extending\s+to)\s+[1-9]\d*\s+years),\s*"
+        rf"(?:{_COMPARATIVE_PRONOUN}\s+)?(?P<effect>shall\s+be\s+punished\s+with\s+imprisonment\s+"
+        r"for\s+a\s+term\s+which\s+may\s+extend\s+to\s+one[-‐‑](?:half|third|fourth|fifth|sixth|eighth|tenth)\s+"
+        r"(?:part\s+)?of\s+(?P<basis>the\s+longest\s+term\s+of\s+(?:the\s+)?imprisonment\s+provided\s+"
+        r"for\s+(?:the|that)\s+offence),?\s+or\s+with\s+fine,?\s+or\s+with\s+both)"
+    )
+    if bool(first.match["shall"]) == (modal is not None):
+        raise _Unmatched
+
+    def guarded(tier: _Capture, effect: Test) -> Test:
+        criterion = tier["condition"]
+        return graph.rule(
+            graph.group(
+                "all", conduct(), graph.mention(graph.atom(criterion), criterion)
+            ),
+            effect,
+        )
+
+    rules: list[Test] = []
+    for tier, shared in ((first, modal), (second, None)):
+        penalty = tier["effect"]
+        wording = f"shall {penalty.text}" if shared else penalty.text
+        if (
+            not is_complete_penalty_effect(wording)
+            or match_additional_sanction(tier["fine"].text) is None
+        ):
+            raise _Unmatched
+        anchors = (shared, penalty) if shared else (penalty,)
+        rules.extend(
+            (
+                guarded(tier, graph.effect("require", *anchors)),
+                guarded(tier, graph.effect("state", tier["fine"])),
+            )
+        )
+    relative = graph.mention(graph.effect("require", third["effect"]), third["basis"])
+    return [*rules, guarded(third, relative)]
+
+
+def _harbouring_with_offence_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    main, definition = _require_sections(sections, "1", "2")
+    lead, items, _ = _list_parts(main, ("a", "b", "c"))
+    harbour = r"(?P<harbour>harbours)\s+or\s+(?P<conceal>conceals)"
+    modal: _Passage | None
+    if re.match(r"Whenever\s+an\s+offence\b", lead.text, re.I):
+        wording = lead.match(
+            r"(?P<offence>Whenever\s+an\s+offence\s+has\s+been\s+committed),\s+"
+            rf"whoever\s+{harbour}\s+(?P<person>a\s+person)\s+"
+            rf"(?P<subject>whom\s+{_COMPARATIVE_PRONOUN})\s+(?P<knows>knows|know)\s+or\s+"
+            r"(?P<believes>has\s+reason\s+to\s+believe)\s+(?P<offender>to\s+be\s+the\s+offender),\s+"
+            r"(?P<intent>with\s+the\s+intention\s+of\s+screening\s+(?:him|her|them|that\s+person)\s+"
+            r"from\s+legal\s+punishment),\s+(?P<modal>shall)\s*[—–:]"
+        )
+        modal = wording["modal"]
+        starting = wording["offence"]
+
+        def prerequisite() -> Test:
+            return graph.group(
+                "all",
+                graph.atom(starting),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(
+                            wording["person"],
+                            wording["subject"],
+                            wording[basis],
+                            wording["offender"],
+                        )
+                        for basis in ("knows", "believes")
+                    ),
+                ),
+            )
+    else:
+        wording = lead.match(
+            r"(?P<escape>Whenever\s+any\s+person\s+convicted\s+of,?\s+or\s+charged\s+with\s+an\s+offence,\s*"
+            r"(?P<lawful>being\s+in\s+lawful\s+custody\s+for\s+that\s+offence),\s*escapes\s+from\s+such\s+custody),\s*or\s+"
+            r"(?P<order>whenever\s+a\s+public\s+servant,\s*"
+            r"(?P<authority>in\s+the\s+exercise\s+of\s+the\s+lawful\s+powers\s+of\s+such\s+public\s+servant),\s*"
+            r"orders\s+a\s+certain\s+person\s+to\s+be\s+apprehended\s+for\s+an\s+offence),\s*"
+            r"whoever,\s*(?P<knows>knowing\s+of)\s+(?P<escape_known>such\s+escape)\s+or\s+"
+            rf"(?P<order_known>order\s+for\s+apprehension),\s*{harbour}\s+(?P<person>that\s+person)\s+"
+            r"(?P<intent>with\s+the\s+intention\s+of\s+preventing\s+(?:him|her|them|that\s+person)\s+"
+            r"from\s+being\s+apprehended),\s*shall\s+be\s+punished\s+in\s+the\s+manner\s+following\s*[—–:]"
+        )
+        modal = None
+        starting = wording["escape"]
+
+        def prerequisite() -> Test:
+            routes = []
+            for event, law in (("escape", "lawful"), ("order", "authority")):
+                trigger = graph.mention(graph.atom(wording[event]), wording[law])
+                known = graph.mention(
+                    graph.atom(wording["knows"], wording[f"{event}_known"]),
+                    wording[f"{event}_known"],
+                    target=trigger,
+                )
+                routes.append(graph.group("all", trigger, known))
+            return graph.group("any", *routes)
+
+    def conduct() -> Test:
+        return graph.group(
+            "all",
+            prerequisite(),
+            graph.group(
+                "any",
+                graph.mention(
+                    graph.atom(wording["harbour"], wording["person"]),
+                    wording["harbour"],
+                ),
+                graph.atom(wording["conceal"], wording["person"]),
+            ),
+            graph.atom(wording["intent"]),
+        )
+
+    rules = _offence_class_penalties(graph, items, conduct, modal)
+    return [*rules, *_harbouring_extended_offence(graph, definition, rules, starting)]
+
+
+def _harbouring_extended_offence(
+    graph: _Graph, definition: _Passage, operative: list[Test], starting: _Passage
+) -> list[Test]:
+    scope = r"(?P<scope>In\s+(?P<here>this\s+section)),\s*"
+    if re.search(r"includes\s+also\s+any\s+act\s+or\s+omission", definition.text, re.I):
+        extension = definition.match(
+            scope + r'(?P<term>[“"]offence[”"])\s+includes\s+also\s+'
+            r"(?P<foreign>any\s+act\s+or\s+omission\s+of\s+which\s+a\s+person\s+is\s+alleged\s+to\s+have\s+been\s+"
+            rf"guilty\s+(?:out\s+of|outside)\s+(?P<place>{_TERRITORY}))\s+which\s+"
+            rf"(?P<hypothetical>if\s+{_COMPARATIVE_PRONOUN}\s+had\s+been\s+guilty\s+of\s+it\s+in\s+(?P=place)\s+"
+            r"would\s+have\s+been\s+punishable\s+as\s+an\s+offence)\s+and\s+"
+            rf"(?P<jurisdiction>for\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+under\s+"
+            r"(?P<law>any\s+law\s+relating\s+to\s+extradition,\s*or\s+otherwise),\s*liable\s+to\s+"
+            r"be\s+apprehended\s+or\s+detained\s+in\s+custody\s+in\s+(?P=place)),\s+and\s+"
+            r"(?P<deeming>every\s+such\s+act\s+or\s+omission\s+shall\s+for\s+the\s+purpose"
+            r"\s+of\s+(?P<deeming_scope>this\s+section)\s+be\s+deemed\s+to\s+be\s+punishable\s+as\s+"
+            r"if\s+the\s+accused\s+person\s+had\s+been\s+guilty\s+of\s+it\s+in\s+(?P=place))\."
+        )
+        dependency = extension["hypothetical"]
+    else:
+        extension = definition.match(
+            scope
+            + _TERRITORIAL_INCLUSION
+            + r",?\s+and\s+(?P<deeming>every\s+such\s+act\s+shall\s+for\s+the\s+purposes?\s+of\s+"
+            r"(?P<deeming_scope>this\s+section)\s+be\s+deemed\s+to\s+be\s+punishable\s+as\s+"
+            r"if\s+the\s+accused\s+person\s+had\s+been\s+guilty\s+of\s+it\s+in\s+(?P=place))\."
+        )
+        dependency = extension["listed"]
+
+    def criterion() -> Test:
+        conditions = [
+            graph.atom(extension["foreign"]),
+            graph.mention(graph.atom(extension["hypothetical"]), dependency),
+        ]
+        if "jurisdiction" in extension.match.re.groupindex:
+            conditions.append(
+                graph.mention(graph.atom(extension["jurisdiction"]), extension["law"])
+            )
+        return graph.group("all", *conditions)
+
+    inclusion = graph.definition(
+        extension["scope"], extension["term"], extension["foreign"], mode="includes"
+    )
+    for rule in operative:
+        graph.mention(
+            inclusion, extension["here"], target=rule, target_excerpt=starting
+        )
+    interpretation = graph.rule(criterion(), inclusion)
+    deeming = graph.mention(
+        graph.effect("state", extension["deeming"]),
+        extension["deeming_scope"],
+        target=interpretation,
+    )
+    return [interpretation, graph.rule(criterion(), deeming)]
+
+
 def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     definition, continued = _require_sections(sections, "1", "2")
     lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
@@ -3542,6 +3744,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _series_of_acts_and_omissions,
     _fault_and_physical_elements,
     _unlawful_exercise_of_custody_powers,
+    _harbouring_with_offence_tiers,
     _forms_of_abetment,
     _criminal_conspiracy,
     _residual_abetment_discretion,
@@ -5985,6 +6188,41 @@ def _reporting_offence_awareness(graph: _Graph, wording: _Capture) -> Test:
     )
 
 
+def _screening_an_offender(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, items, _ = _list_parts(passage, ("a", "b", "c"))
+    wording = lead.match(
+        rf"Whoever,\s*{_REPORTING_OFFENCE},\s*"
+        r"(?P<evidence>causes\s+any\s+evidence\s+of\s+the\s+commission\s+of\s+that\s+offence\s+to\s+disappear)\s+"
+        r"(?P<purpose>with\s+the\s+intention\s+of\s+screening\s+the\s+offender\s+from\s+legal\s+punishment),?\s+or\s+"
+        r"(?P<same>with\s+that\s+intention)\s+(?P<report>gives\s+any\s+information\s+respecting\s+the\s+offence)\s+"
+        rf"(?P<subject>which\s+{_COMPARATIVE_PRONOUN})\s+(?P<knows>knows|know)\s+or\s+"
+        r"(?P<believes>believes|believe)\s+(?P<false>to\s+be\s+false),\s*(?P<modal>shall)\s*[—–:]"
+    )
+
+    def conduct() -> Test:
+        purpose = graph.atom(wording["purpose"])
+        evidence = graph.group("all", graph.atom(wording["evidence"]), purpose)
+        report = graph.group(
+            "all",
+            graph.mention(graph.atom(wording["same"]), wording["same"], target=purpose),
+            graph.atom(wording["report"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(wording["subject"], wording[mode], wording["false"])
+                    for mode in ("knows", "believes")
+                ),
+            ),
+        )
+        return graph.group(
+            "all",
+            _reporting_offence_awareness(graph, wording),
+            graph.group("any", evidence, report),
+        )
+
+    return _offence_class_penalties(graph, items, conduct, wording["modal"])
+
+
 def _omitted_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         rf"(?P<actor>Whoever),?\s+{_REPORTING_OFFENCE},?\s+"
@@ -7321,6 +7559,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _resulting_mutiny_penalty,
     _harbouring_deserter_penalty,
     _harbouring_with_alternative_purposes,
+    _screening_an_offender,
     _concealment_despite_ignorance,
     _omitted_offence_report,
     _false_offence_report,
