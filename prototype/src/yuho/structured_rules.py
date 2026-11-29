@@ -17973,6 +17973,122 @@ def _abetment_by_affected_officer(graph: _Graph, passage: _Passage) -> list[Test
     ]
 
 
+def _official_duty_and_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<actor>being\s+a\s+public\s+(?P<role>servant|officer)),\s*and\s+"
+        r"(?P<bound>being\s+legally\s+bound\s+as\s+such\s+public\s+(?P=role)\s+not\s+to\s+"
+        r"(?:engage\s+in\s+trade|purchase\s+or\s+bid\s+for\s+certain\s+property)),\s*"
+        r"(?P<act>[^.;]+?),\s*(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)"
+        r"(?:;\s*and\s+(?P<property>the\s+property),\s*(?P<if>if)\s+"
+        r"(?P<purchased>purchased),\s*(?P<confiscation>shall\s+be\s+confiscated))?\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+
+    def office() -> tuple[Test, Test]:
+        return graph.atom(words["actor"]), graph.mention(
+            graph.atom(words["bound"]), words["bound"]
+        )
+
+    if re.fullmatch(r"engages\s+in\s+trade", words["act"].text, re.I):
+        if words.match["confiscation"] or not words["bound"].text.casefold().endswith(
+            "trade"
+        ):
+            raise _Unmatched
+        return [
+            graph.rule(
+                graph.group("all", *office(), graph.atom(words["act"])),
+                graph.effect("require", words["penalty"]),
+                wording=passage,
+            )
+        ]
+
+    actions = words["act"].match(
+        r"(?P<buy>purchases)\s+or\s+(?P<bid>bids\s+for)\s+(?P<property>that\s+property),\s*"
+        r"(?P<capacity>either\s+in\s+(?:his|her|their)\s+own\s+name\s+or\s+in\s+the\s+name\s+of\s+another,\s*"
+        r"or\s+jointly\s+or\s+in\s+shares\s+with\s+others)"
+    )
+    if not words.match["confiscation"] or not words["bound"].text.casefold().endswith(
+        "property"
+    ):
+        raise _Unmatched
+    purchase = graph.atom(actions["buy"], actions["property"], actions["capacity"])
+    bidding = graph.atom(actions["bid"], actions["property"], actions["capacity"])
+    punishment = graph.rule(
+        graph.group("all", *office(), graph.group("any", purchase, bidding)),
+        graph.effect("require", words["penalty"]),
+    )
+    confiscation = graph.rule(
+        graph.group(
+            "all",
+            *office(),
+            graph.mention(
+                graph.atom(words["property"], words["purchased"]),
+                words["purchased"],
+                target=purchase,
+            ),
+        ),
+        graph.effect("require", words["property"], words["confiscation"]),
+        cue=words["if"],
+    )
+    return [punishment, confiscation]
+
+
+def _assumed_public_office_conduct(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<pretence>pretends\s+to\s+hold\s+any\s+particular\s+office\s+as\s+a\s+public\s+(?:servant|officer)),\s*"
+        rf"(?P<knowledge>knowing\s+that\s+{_COMPARATIVE_PRONOUN}\s+does\s+not\s+hold\s+such\s+office),\s*or\s+"
+        r"(?P<personation>falsely\s+personates\s+any\s+other\s+person\s+holding\s+such\s+office),\s*and\s+"
+        r"(?P<act>in\s+such\s+assumed\s+character\s+does\s+or\s+attempts\s+to\s+do\s+any\s+act\s+under\s+colour\s+of\s+such\s+office),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    assumption = graph.group(
+        "any",
+        graph.atom(words["pretence"], words["knowledge"]),
+        graph.atom(words["personation"]),
+    )
+    return [
+        graph.rule(
+            graph.group("all", assumption, graph.atom(words["act"])),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
+def _apparent_official_class_conduct(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<outside>not\s+belonging\s+to\s+a\s+certain\s+class\s+of\s+public\s+(?P<role>servants|officers)),\s*"
+        r"(?P<act>wears\s+any\s+garb\s+or\s+carries\s+any\s+token\s+resembling\s+any\s+garb\s+or\s+token\s+used\s+by\s+that\s+class\s+of\s+public\s+(?P=role)),\s*"
+        r"(?P<intent>with\s+the\s+intention\s+that\s+it\s+may\s+be\s+believed),\s*or\s+"
+        r"(?P<knowledge>with\s+the\s+knowledge\s+that\s+it\s+is\s+likely\s+to\s+be\s+believed),\s*"
+        rf"(?P<class>that\s+{_COMPARATIVE_PRONOUN}\s+belongs\s+to\s+that\s+class\s+of\s+public\s+(?P=role)),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["outside"]),
+                graph.atom(words["act"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words[key], words["class"])
+                        for key in ("intent", "knowledge")
+                    ),
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever,\s+(?P<awareness>being\s+aware\s+of\s+facts\s+(?:which|that)\s+"
@@ -20458,6 +20574,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _land_interest_and_assembly_omissions,
     _gratification_for_inducing_officer,
     _abetment_by_affected_officer,
+    _official_duty_and_penalty,
+    _assumed_public_office_conduct,
+    _apparent_official_class_conduct,
     _assembly_membership,
     _public_disturbance_classification,
     _classification_with_express_converse,
