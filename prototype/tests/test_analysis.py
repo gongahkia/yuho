@@ -717,6 +717,40 @@ def test_listed_methods_share_the_object_and_preserve_a_multiword_method():
     assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
 
 
+def test_residual_abetment_applies_both_conditions_to_additional_liability():
+    raw = (
+        "24. Whoever abets the commission of an offence punishable with death or "
+        "imprisonment for life shall, if that offence is not committed in consequence of "
+        "the abetment, and no express provision is made by this Act or by any other "
+        "written law for the punishment of such abetment, be punished with imprisonment "
+        "for a term that may extend to 18 years, and shall also be liable to fine or to caning."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    custody, additional = (nodes[root] for root in artifact.roots)
+    for rule in (custody, additional):
+        assert isinstance(rule, Conditional)
+        guard = nodes[rule.condition.to]
+        assert isinstance(guard, All)
+        _, occurrence, fallback = (nodes[link.to] for link in guard.members)
+        assert source.recover_text(occurrence.anchors[0]) == (
+            "if that offence is not committed in consequence of the abetment"
+        )
+        assert [
+            source.recover_text(nodes[ref.to].anchors[0]) for ref in fallback.references
+        ] == [
+            "this Act",
+            "any other written law",
+        ]
+    assert source.recover_text(nodes[custody.then.to].anchors[-1]).endswith("18 years")
+    (choice,) = artifact.penalties
+    assert choice.owner == additional.then.to and choice.choice == "one_of"
+    assert [value.kind for value in choice.sanctions] == ["fine", "caning"]
+
+
 def test_reciprocal_number_readings_share_the_express_context_exception():
     raw = (
         "3. Unless the contrary appears from the context, words importing the plural "

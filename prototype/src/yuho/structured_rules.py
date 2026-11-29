@@ -2566,6 +2566,88 @@ def _fault_and_physical_elements(graph: _Graph, sections: _Sections) -> list[Tes
     ]
 
 
+def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Test]:
+    base, special, clarification = _require_sections(sections, "1", "2", "3")
+    wording = _residual_abetment_sentence(base)
+    reference = wording["sentence"].match(
+        r"be\s+punished\s+in\s+the\s+same\s+manner\s+as\s+if\s+"
+        r"(?P<basis>the\s+abettor\s+had\s+committed\s+the\s+offence)"
+    )
+    _, base_condition = _abetment_residual_guard(graph, wording)
+    ordinary = graph.rule(
+        base_condition,
+        graph.mention(
+            graph.effect("require", wording["modal"], wording["sentence"]),
+            reference["basis"],
+        ),
+        wording=base,
+    )
+    preamble, (fixed, discretion), _ = _list_parts(special, ("a", "b"))
+    classes = preamble.match(
+        r"(?P<override>Despite\s+(?P<base>subsection\s+\(1\))),\s*"
+        r"Where\s+(?P<sentence>the\s+punishment\s+prescribed\s+for\s+an\s+offence\s+mentioned\s+in\s+that\s+subsection)\s+"
+        r"(?P<fixed>is\s+fixed\s+by\s+law),?\s+or\s+(?P<minimum>is\s+a\s+specified\s+minimum\s+sentence\s+"
+        r"or\s+a\s+mandatory\s+minimum\s+sentence\s+of\s+imprisonment\s+or\s+fine\s+or\s+caning),\s*"
+        r"(?P<court>the\s+court\s+sentencing\s+the\s+person\s+who\s+abetted\s+the\s+offence)\s*[—–:]"
+    )
+    freedom, cap = _list_wording((fixed, discretion), join="and")
+    freedom.match(
+        r"shall\s+not\s+be\s+bound\s+to\s+impose\s+the\s+fixed,\s*"
+        r"specified\s+minimum\s+or\s+mandatory\s+minimum\s+sentence"
+    )
+    permission = cap.match(
+        r"may\s+sentence\s+the\s+abettor\s+to\s+such\s+sentence\s+or\s+combination\s+of\s+"
+        r"sentences\s+as\s+the\s+court\s+thinks\s+fit\s+but\s+not\s+exceeding\s+"
+        r"(?P<maximum>the\s+maximum\s+punishment\s+prescribed\s+for\s+that\s+offence)"
+    )
+    limit = clarification.match(
+        r"To\s+avoid\s+doubt,\s*nothing\s+in\s+(?P<discretion>subsection\s+\(2\)\(b\))\s+"
+        r"empowers\s+a\s+court\s+to\s+impose\s+a\s+type\s+of\s+punishment\s+that\s+is\s+not\s+"
+        r"prescribed\s+for\s+an\s+offence\s+mentioned\s+in\s+(?P<offence>subsection\s+\(1\))\s+"
+        r"or\s+otherwise\s+provided\s+by\s+(?P<law>any\s+written\s+law)\s+for\s+that\s+offence\."
+    )
+
+    def fixed_or_minimum() -> Test:
+        return graph.group(
+            "any",
+            *(
+                graph.atom(classes["sentence"], classes[category])
+                for category in ("fixed", "minimum")
+            ),
+        )
+
+    def discretion_rule(effect: Test) -> Test:
+        applicable = graph.mention(
+            graph.atom(classes["court"]), classes["base"], target=ordinary
+        )
+        return graph.rule(graph.group("all", applicable, fixed_or_minimum()), effect)
+
+    no_minimum = discretion_rule(graph.effect("state", classes["court"], freedom))
+    bounded = discretion_rule(
+        graph.mention(
+            graph.effect("permit", classes["court"], cap), permission["maximum"]
+        )
+    )
+    restrictions = graph.mention(
+        graph.mention(
+            graph.mention(
+                graph.effect("state", clarification),
+                limit["discretion"],
+                target=bounded,
+            ),
+            limit["offence"],
+            target=ordinary,
+        ),
+        limit["law"],
+    )
+    return [
+        graph.exception(ordinary, classes["override"], fixed_or_minimum()),
+        no_minimum,
+        bounded,
+        restrictions,
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -2600,6 +2682,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _definition_with_additional_inclusions,
     _series_of_acts_and_omissions,
     _fault_and_physical_elements,
+    _residual_abetment_discretion,
     *_LONG_RULES,
 )
 
@@ -3050,6 +3133,147 @@ def _residual_punishment_guard(
         graph.atom(trigger),
         graph.mention(graph.atom(scope), condition["authority"]),
     )
+
+
+def _residual_abetment_sentence(sentence: _Passage) -> _Capture:
+    return sentence.match(
+        r"(?P<trigger>Whoever\s+(?P<abetment>abets\s+(?:any\s+offence|"
+        r"an\s+offence\s+punishable\s+with\s+imprisonment|the\s+commission\s+of\s+an\s+offence\s+"
+        r"punishable\s+with\s+death\s+or\s+imprisonment\s+for\s+life))),?\s+"
+        r"(?P<modal>shall),\s*(?P<result>if\s+(?:the\s+act\s+abetted\s+is\s+committed|"
+        r"that\s+offence\s+is\s+not\s+committed)\s+in\s+consequence\s+of\s+the\s+abetment),\s+and\s+"
+        r"(?P<residual>no\s+express\s+provision\s+is\s+made\s+(?:in|by)\s+(?P<law>this\s+(?:Code|Act))"
+        r"(?:\s+or\s+(?:by\s+)?(?P<other>any\s+other\s+written\s+law))?\s+"
+        r"for\s+the\s+punishment\s+of\s+such\s+abetment),\s*"
+        r"(?P<sentence>be\s+punished\s+[^.!?\r\n]+)\."
+    )
+
+
+def _abetment_residual_guard(graph: _Graph, wording: _Capture) -> tuple[Test, Test]:
+    occurrence = graph.atom(wording["result"])
+    residual = graph.mention(graph.atom(wording["residual"]), wording["law"])
+    if wording.match["other"]:
+        graph.mention(residual, wording["other"])
+    return occurrence, graph.group(
+        "all",
+        graph.mention(graph.atom(wording["trigger"]), wording["abetment"]),
+        occurrence,
+        residual,
+    )
+
+
+def _residual_abetment_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    sentence = passage.slice(0, marker.start()) if marker else passage
+    wording = _residual_abetment_sentence(sentence)
+    if marker:
+        explanation = passage.slice(marker.start()).match(
+            rf"{_EXPLANATION_LABEL}(?P<result>An\s+act\s+or\s+offence\s+is\s+said\s+to\s+be\s+committed\s+"
+            r"(?P<consequence>in\s+consequence\s+of\s+abetment)),\s*when\s+"
+            r"(?P<subject>it\s+is\s+committed)\s+(?P<instigation>in\s+consequence\s+of\s+the\s+instigation),?\s+or\s+"
+            r"(?P<conspiracy>in\s+pursuance\s+of\s+the\s+conspiracy),?\s+or\s+"
+            r"(?P<aid>with\s+the\s+aid\s+which\s+constitutes\s+the\s+abetment)\."
+        )
+        basis = wording["sentence"].match(
+            r"be\s+punished\s+with\s+(?P<relative>the\s+punishment\s+provided\s+for\s+the\s+offence)"
+        )
+        occurrence, condition = _abetment_residual_guard(graph, wording)
+        penalty = graph.mention(
+            graph.effect("require", wording["modal"], wording["sentence"]),
+            basis["relative"],
+        )
+        consequence = graph.mention(
+            graph.effect("state", explanation["result"]),
+            explanation["consequence"],
+            target=occurrence,
+            target_excerpt=wording["result"],
+        )
+        return [
+            graph.rule(condition, penalty, wording=sentence),
+            graph.rule(
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(explanation["subject"], explanation[route])
+                        for route in ("instigation", "conspiracy", "aid")
+                    ),
+                ),
+                consequence,
+            ),
+        ]
+    sanctions = wording["sentence"].match(
+        r"(?P<base>be\s+punished\s+with\s+imprisonment[^,;.!?\r\n]+),\s*"
+        r"and\s+(?P<additional>shall\s+also\s+be\s+liable\s+to\s+[^;.!?\r\n]+)"
+    )
+    choice = ADDITIONAL_SANCTION_CHOICE.fullmatch(sanctions["additional"].text)
+    base = re.sub(
+        r"\bthat(?=\s+may\s+extend\s+to\b)", "which", sanctions["base"].text, flags=re.I
+    )
+    if (
+        not is_complete_penalty_effect("shall " + base)
+        or choice is None
+        or choice["condition"] is not None
+    ):
+        raise _Unmatched
+    return [
+        graph.rule(
+            _abetment_residual_guard(graph, wording)[1],
+            graph.effect("require", wording["modal"], sanctions["base"]),
+        ),
+        graph.rule(
+            _abetment_residual_guard(graph, wording)[1],
+            graph.effect("state", sanctions["additional"]),
+        ),
+    ]
+
+
+def _counterfactual_abetment_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<trigger>Whoever\s+(?P<offence>abets\s+the\s+commission\s+of\s+an\s+offence))\s+"
+        r"(?P<modal>shall),\s*(?P<difference>if\s+the\s+person\s+abetted\s+does\s+the\s+act\s+with\s+"
+        r"a\s+different\s+intention\s+or\s+knowledge\s+from\s+that\s+of\s+the\s+abettor),\s*"
+        r"(?P<sentence>be\s+punished\s+with\s+(?P<reference>the\s+punishment\s+provided\s+for\s+the\s+offence\s+"
+        r"which\s+would\s+have\s+been\s+committed\s+if\s+the\s+act\s+had\s+been\s+done\s+with\s+"
+        r"the\s+intention\s+or\s+knowledge\s+of\s+the\s+abettor\s+and\s+with\s+no\s+other))\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(wording["trigger"]), wording["offence"]),
+                graph.atom(wording["difference"]),
+            ),
+            graph.mention(
+                graph.effect("require", wording["modal"], wording["sentence"]),
+                wording["reference"],
+            ),
+            wording=passage,
+        )
+    ]
+
+
+def _public_or_group_abetment_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<trigger>Whoever\s+(?P<offence>abets\s+the\s+commission\s+of\s+an\s+offence))\s+"
+        r"(?P<public>by\s+the\s+public\s+generally),?\s+or\s+"
+        r"(?P<group>by\s+any\s+number\s+or\s+class\s+of\s+persons\s+exceeding\s+[1-9]\d{0,3}),?\s+"
+        r"(?P<sentence>shall\s+be\s+punished\s+with\s+[^.;!?\r\n]+)\."
+    )
+    if not is_complete_penalty_effect(wording["sentence"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(wording["trigger"]), wording["offence"]),
+                graph.group(
+                    "any", graph.atom(wording["public"]), graph.atom(wording["group"])
+                ),
+            ),
+            graph.effect("require", wording["sentence"]),
+            wording=passage,
+        )
+    ]
 
 
 def _comparative_inclusion(
@@ -4459,6 +4683,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _reason_limited_no_offence,
     _named_offence_sentence,
     _comparative_punishment,
+    _residual_abetment_penalty,
+    _counterfactual_abetment_penalty,
+    _public_or_group_abetment_penalty,
     _omitted_offence_report,
     _false_offence_report,
     _trial_for_foreign_offence,
