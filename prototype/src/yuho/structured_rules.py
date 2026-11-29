@@ -21,6 +21,7 @@ from .enrich import (
     match_life_or_term,
 )
 from .extract import (
+    COMPARATIVE_PENALTY_EXCLUSION,
     SERIES_CAUSATION,
     Evidence,
     ExtractionProposal,
@@ -1512,6 +1513,65 @@ def _obstruction_with_scope_clarification(
             graph.effect("state", detail["effect"]),
             detail["scope"],
             target=predicates[0],
+        ),
+    ]
+
+
+_INTENDED_OR_LIKELY_CAUSE = (
+    r"(?P<intend>intending\s+thereby\s+to\s+cause),\s*or\s+"
+    rf"(?P<likely>knowing\s+it\s+to\s+be\s+likely\s+that\s+{_COMPARATIVE_PRONOUN}\s+will\s+thereby\s+cause),"
+)
+
+
+def _evidence_for_intended_conviction(graph: _Graph, words: _Capture) -> Test:
+    conduct = graph.group(
+        "any",
+        *(graph.atom(words[key], words["evidence"]) for key in ("give", "fabricate")),
+    )
+    return graph.group(
+        "all",
+        conduct,
+        graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(words[fault], words["conviction"], words["term"]),
+                    words["law"],
+                )
+                for fault in ("intend", "likely")
+            ),
+        ),
+    )
+
+
+def _penalty_for_intended_conviction(graph: _Graph, sections: _Sections) -> list[Test]:
+    fixed_search, life_search = _require_sections(sections, "1", "2")
+    trigger = (
+        r"Whoever\s+(?P<give>gives)\s+or\s+(?P<fabricate>fabricates)\s+(?P<evidence>false\s+evidence),\s*"
+        rf"{_INTENDED_OR_LIKELY_CAUSE}\s*"
+        r"(?P<conviction>any\s+person\s+to\s+be\s+convicted\s+of\s+an\s+offence\s+which\s+"
+        r"(?P<law>by\s+this\s+Code\s+or\s+under\s+any\s+other\s+law\s+for\s+the\s+time\s+being\s+in\s+force)\s+"
+        r"is\s+not\s+capital),\s*but\s+(?P<term>punishable\s+with\s+imprisonment\s+"
+    )
+    term = fixed_search.match(
+        trigger
+        + r"for\s+a\s+term\s+of\s+[1-9]\d*\s+years\s+or\s+upwards),\s*"
+        + rf"(?P<penalty>{COMPARATIVE_PENALTY_EXCLUSION.pattern})\."
+    )
+    life = life_search.match(
+        trigger
+        + r"for\s+life),\s*(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(life["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            _evidence_for_intended_conviction(graph, term),
+            graph.mention(graph.effect("require", term["penalty"]), term["comparator"]),
+        ),
+        graph.rule(
+            _evidence_for_intended_conviction(graph, life),
+            graph.effect("require", life["penalty"]),
         ),
     ]
 
@@ -11657,6 +11717,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _process_interference_penalty_tiers,
     _disobedience_penalty_tiers,
     _obstruction_with_scope_clarification,
+    _penalty_for_intended_conviction,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -18568,6 +18629,65 @@ def _false_statement_under_oath(graph: _Graph, passage: _Passage) -> list[Test]:
     return _separate_sanctions(graph, words, condition)
 
 
+def _false_report_to_influence_authority(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<report>gives\s+to\s+any\s+public\s+(?:servant|officer)\s+any\s+information)\s+"
+        rf"which\s+{_COMPARATIVE_PRONOUN}\s+(?P<knows>knows)\s+or\s+(?P<believes>believes)\s+(?P<false>to\s+be\s+false),\s*"
+        rf"{_INTENDED_OR_LIKELY_CAUSE}\s*"
+        r"(?P<power>such\s+public\s+(?:servant|officer)\s+"
+        r"to\s+use\s+the\s+lawful\s+power\s+of\s+such\s+public\s+(?:servant|officer))\s+"
+        r"(?P<impact>to\s+the)\s+(?P<injury>injury)\s+or\s+(?P<annoyance>annoyance)\s+(?P<person>of\s+any\s+person),\s*or\s+"
+        r"(?P<counterfactual>to\s+do\s+or\s+omit\s+anything\s+which\s+such\s+public\s+(?:servant|officer)\s+"
+        r"ought\s+not\s+to,\s*or\s+would\s+not,\s*do\s+or\s+omit\s+if\s+the\s+true\s+state\s+of\s+facts\s+"
+        r"respecting\s+which\s+such\s+information\s+is\s+given\s+were\s+known\s+by\s+(?:him|her|them)),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+
+    def outcome() -> Test:
+        return graph.group(
+            "any",
+            *(
+                graph.atom(
+                    words["power"],
+                    words["impact"],
+                    words[result],
+                    words["person"],
+                )
+                for result in ("injury", "annoyance")
+            ),
+            graph.atom(words["counterfactual"]),
+        )
+
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["report"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words[key], words["false"])
+                        for key in ("knows", "believes")
+                    ),
+                ),
+                graph.group(
+                    "any",
+                    *(
+                        graph.group("all", graph.atom(words[fault]), outcome())
+                        for fault in ("intend", "likely")
+                    ),
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -18897,6 +19017,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _offence_with_preparation,
     _offence_by_listed_methods,
     _false_statement_under_oath,
+    _false_report_to_influence_authority,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,

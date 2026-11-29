@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v51"
+GROUNDING_VERSION = "yuho.source-grounding/v52"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -711,6 +711,12 @@ _EMBEDDED_CUES = tuple(
 )
 _EMBEDDED_TEST_CUES = (
     re.compile(
+        r"\bwhich\s+such\s+public\s+(?:servant|officer)\s+ought\s+not\s+to,\s*or\s+would\s+not,\s*"
+        r"do\s+or\s+omit\s+(?P<cue>if)\s+the\s+true\s+state\s+of\s+facts\s+respecting\s+"
+        r"which\s+such\s+information\s+is\s+given\s+were\s+known\s+by\s+(?:him|her|them)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
         r"\b(?:judgment|judgement)\s+which,\s*(?P<cue>if)\s+"
         r"(?:not\s+appealed\s+against|confirmed\s+by\s+some\s+other\s+authority),\s*"
         r"would\s+be\s+definitive\b",
@@ -752,6 +758,12 @@ _EMBEDDED_TEST_CUES = (
         r"it\s+is\s+in\s+order\s+for\s+registration\b",
         re.IGNORECASE,
     ),
+)
+COMPARATIVE_PENALTY_EXCLUSION = re.compile(
+    r"\bshall\s+be\s+punished\s+as\s+(?P<comparator>a\s+person\s+convicted\s+of\s+that\s+offence)\s+"
+    r"would\s+be\s+liable\s+to\s+be\s+punished,\s*(?P<cue>except)\s+that\s+"
+    r"(?P<exclusion>(?:he|she|that\s+person|the\s+person)\s+shall\s+not\s+be\s+punished\s+with\s+caning)\b",
+    re.IGNORECASE,
 )
 _ORDER_PROVISION_LEAD = re.compile(
     r"A\s+block\s+exemption\s+order\s+may\s+provide", re.IGNORECASE
@@ -1166,6 +1178,7 @@ def _check_qualifiers(
         for patterns, kind in (
             (_EMBEDDED_CUES, None),
             (_EMBEDDED_TEST_CUES, "atom"),
+            ((COMPARATIVE_PENALTY_EXCLUSION,), "effect"),
             (_ORDER_PROVISION_CUES, "order_provision"),
             ((DEFINITION_SEQUENCE_ALTERNATIVE,), "definition"),
             (
