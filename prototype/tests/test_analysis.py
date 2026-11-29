@@ -1689,6 +1689,43 @@ def test_public_servant_disobedience_keeps_each_relief_purpose_under_its_fault()
     assert penalty.owner == maximum.owner == root.then.to
 
 
+def test_classification_of_an_unintended_death_keeps_the_defence_counterfactual():
+    raw = (
+        "47.—(1) If a person, by doing anything which she intends or knows to be likely "
+        "to cause death, commits culpable homicide by causing the death of any person "
+        "whose death she neither intends nor knows herself to be likely to cause, the "
+        "culpable homicide committed by the offender is of the description of which it "
+        "would have been if she had caused the death of the person whose death she "
+        "intended or knew herself to be likely to cause.\r\n"
+        "(2) To avoid doubt, in the circumstances mentioned in subsection (1), the "
+        "accused person may rely on any defence or exception in law as though the "
+        "accused person had caused the death of the person whose death she intended "
+        "or knew herself to be likely to cause."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    nodes = {node.id: node for node in artifact.nodes}
+    comparison, defence = [nodes[root] for root in artifact.roots]
+    assert isinstance(comparison, Conditional) and isinstance(defence, Conditional)
+    premises = nodes[comparison.condition.to]
+    assert isinstance(premises, All)
+    fault, actual = [nodes[item.to] for item in premises.members]
+    assert isinstance(fault, Any)
+    assert [source.recover_text(link.anchors[2]) for link in fault.members] == [
+        "intends",
+        "knows to be likely",
+    ]
+    assert "whose death she neither intends nor knows" in source.recover_text(
+        actual.anchors[0]
+    )
+    (cite,) = [nodes[link.to] for link in nodes[defence.condition.to].references]
+    assert isinstance(cite, Reference) and cite.target.to == comparison.id
+    relief = nodes[defence.then.to]
+    assert isinstance(relief, Effect) and relief.mode == "permit"
+    assert "as though" in source.recover_text(relief.anchors[0])
+
+
 def test_residual_sentence_excludes_the_first_conduct_class_under_the_same_offence():
     raw = (
         "14B. Whoever commits the offence shall\u00a0—\r\n"

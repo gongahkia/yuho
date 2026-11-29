@@ -3427,6 +3427,60 @@ def _harbouring_extended_offence(
     return [interpretation, graph.rule(criterion(), deeming)]
 
 
+def _homicide_of_a_different_person(graph: _Graph, sections: _Sections) -> list[Test]:
+    main, defence = _require_sections(sections, "1", "2")
+    pronoun = _COMPARATIVE_PRONOUN
+    intended = (
+        rf"the\s+person\s+whose\s+death\s+{pronoun}\s+intended\s+or\s+knew\s+"
+        rf"{_REFLEXIVE}\s+to\s+be\s+likely\s+to\s+cause"
+    )
+    wording = main.match(
+        r"(?P<person>If\s+a\s+person),\s*"
+        rf"(?P<action>by\s+doing\s+anything\s+which\s+{pronoun})\s+"
+        r"(?P<intends>intends|intend)\s+or\s+(?P<knows>(?:knows|know)\s+to\s+be\s+likely)\s+"
+        r"(?P<death>to\s+cause\s+death),\s*"
+        r"(?P<actual>commits\s+(?P<offence>culpable\s+homicide)\s+by\s+causing\s+the\s+death\s+"
+        rf"of\s+any\s+person\s+whose\s+death\s+{pronoun}\s+neither\s+(?:intends|intend)\s+nor\s+"
+        rf"(?:knows|know)\s+{_REFLEXIVE}\s+to\s+be\s+likely\s+to\s+cause),\s*"
+        r"(?P<description>the\s+culpable\s+homicide\s+committed\s+by\s+the\s+offender\s+is\s+of\s+the\s+"
+        rf"description\s+of\s+which\s+it\s+would\s+have\s+been\s+if\s+{pronoun}\s+had\s+caused\s+"
+        rf"the\s+death\s+of\s+{intended})\."
+    )
+    relief = defence.match(
+        r"To\s+avoid\s+doubt,\s*(?P<condition>in\s+the\s+circumstances\s+mentioned\s+in\s+(?P<cite>subsection\s+\(1\))),\s*"
+        r"(?P<effect>the\s+accused\s+person\s+may\s+rely\s+on\s+(?P<law>any\s+defence\s+or\s+exception\s+in\s+law)\s+"
+        rf"as\s+though\s+the\s+accused\s+person\s+had\s+caused\s+the\s+death\s+of\s+{intended})\."
+    )
+    fault = graph.group(
+        "any",
+        *(
+            graph.atom(
+                wording["person"], wording["action"], wording[mode], wording["death"]
+            )
+            for mode in ("intends", "knows")
+        ),
+    )
+    comparison = graph.rule(
+        graph.group(
+            "all",
+            fault,
+            graph.mention(graph.atom(wording["actual"]), wording["offence"]),
+        ),
+        graph.effect("state", wording["description"]),
+        wording=main,
+    )
+    return [
+        comparison,
+        graph.rule(
+            graph.mention(
+                graph.atom(relief["condition"]), relief["cite"], target=comparison
+            ),
+            graph.mention(graph.effect("permit", relief["effect"]), relief["law"]),
+            wording=defence,
+        ),
+    ]
+
+
 def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     definition, continued = _require_sections(sections, "1", "2")
     lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
@@ -3737,6 +3791,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _fault_and_physical_elements,
     _unlawful_exercise_of_custody_powers,
     _harbouring_with_offence_tiers,
+    _homicide_of_a_different_person,
     _forms_of_abetment,
     _criminal_conspiracy,
     _residual_abetment_discretion,
@@ -4889,6 +4944,128 @@ def _counterfactual_abetment_penalty(graph: _Graph, passage: _Passage) -> list[T
             wording=passage,
         )
     ]
+
+
+def _causing_death_with_fault(graph: _Graph, passage: _Passage) -> list[Test]:
+    rule_text, notes = _numbered_explanations(passage)
+    wording = rule_text.match(
+        r"(?P<cause>Whoever\s+causes\s+death\s+by\s+doing\s+an\s+act)\s+"
+        r"(?P<death>with\s+the\s+intention\s+of\s+causing\s+death),?\s+or\s+"
+        r"(?P<injury>with\s+the\s+intention\s+of\s+causing\s+such\s+bodily\s+injury\s+as\s+is\s+likely\s+to\s+cause\s+death),?\s+or\s+"
+        rf"(?P<knows>with\s+the\s+knowledge\s+that\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+likely\s+"
+        r"by\s+such\s+act\s+to\s+cause\s+death),\s*"
+        r"(?P<effect>commits\s+the\s+offence\s+of\s+culpable\s+homicide)\."
+    )
+    cause = graph.atom(wording["cause"])
+    fault = graph.group(
+        "any", *(graph.atom(wording[mode]) for mode in ("death", "injury", "knows"))
+    )
+    offence = graph.rule(
+        graph.group("all", cause, fault),
+        graph.effect("state", wording["effect"]),
+        wording=rule_text,
+    )
+    if not notes:
+        return [offence]
+    if len(notes) != 3:
+        raise _Unmatched
+    acceleration, treatment, birth = (note.slice(0) for note in notes)
+    earlier = acceleration.match(
+        r"Explanation\s+1\.[—–]\s*(?P<injury>A\s+person\s+who\s+causes\s+bodily\s+injury\s+"
+        r"to\s+another\s+who\s+is\s+labouring\s+under\s+a\s+disorder,\s*disease\s+or\s+bodily\s+infirmity),\s*"
+        r"and\s+(?P<accelerates>thereby\s+accelerates\s+the\s+death\s+of\s+that\s+other),\s*"
+        r"(?P<effect>shall\s+be\s+deemed\s+to\s+have\s+caused\s+(?:his|her|their)\s+death)\."
+    )
+    preventable = treatment.match(
+        r"Explanation\s+2\.[—–]\s*(?P<condition>Where\s+death\s+is\s+caused\s+by\s+bodily\s+injury),\s*"
+        r"(?P<deeming>the\s+person\s+who\s+causes\s+such\s+bodily\s+injury\s+shall\s+be\s+deemed\s+"
+        r"to\s+have\s+caused\s+the\s+death),\s*"
+        r"(?P<concession>although\s+by\s+resorting\s+to\s+proper\s+remedies\s+and\s+skilful\s+treatment\s+"
+        r"the\s+death\s+might\s+have\s+been\s+prevented)\."
+    )
+    child = birth.match(
+        r"Explanation\s+3\.[—–]\s*(?P<exclusion>The\s+causing\s+of\s+the\s+death\s+of\s+a\s+child\s+"
+        r"in\s+the\s+mother[’']s\s+womb\s+is\s+not\s+homicide)\.\s*"
+        r"But\s+(?P<effect>it\s+may\s+amount\s+to\s+(?P<term>culpable\s+homicide))\s+"
+        r"(?P<action>to\s+cause\s+the\s+death\s+of\s+a\s+living\s+child),\s*"
+        r"(?P<condition>if\s+any\s+part\s+of\s+that\s+child\s+has\s+been\s+brought\s+forth),\s*"
+        r"(?P<concession>though\s+the\s+child\s+may\s+not\s+have\s+breathed\s+or\s+been\s+completely\s+born)\."
+    )
+    accelerated = graph.rule(
+        graph.group(
+            "all", graph.atom(earlier["injury"]), graph.atom(earlier["accelerates"])
+        ),
+        graph.mention(
+            graph.effect("state", earlier["effect"]), earlier["effect"], target=cause
+        ),
+        wording=acceleration,
+    )
+    avoidable = graph.rule(
+        graph.atom(preventable["condition"]),
+        graph.mention(
+            graph.effect("state", preventable["deeming"]),
+            preventable["deeming"],
+            target=cause,
+        ),
+        wording=treatment,
+    )
+    possible = graph.rule(
+        graph.group("all", graph.atom(child["action"]), graph.atom(child["condition"])),
+        graph.mention(
+            graph.effect("state", child["effect"]),
+            child["term"],
+            target=offence,
+        ),
+    )
+    return [
+        offence,
+        accelerated,
+        avoidable,
+        graph.mention(
+            graph.effect("state", preventable["concession"]),
+            preventable["concession"],
+            target=avoidable,
+        ),
+        graph.mention(
+            graph.effect("state", child["exclusion"]), child["exclusion"], target=cause
+        ),
+        possible,
+        graph.mention(
+            graph.effect("state", child["concession"]),
+            child["concession"],
+            target=possible,
+        ),
+    ]
+
+
+def _death_by_rash_or_negligent_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, items, _ = _list_parts(passage, ("a", "b"))
+    wording = lead.match(
+        r"(?P<event>Whoever\s+causes\s+the\s+death\s+of\s+any\s+person\s+by\s+doing\s+any)\s+"
+        r"(?P<rash>rash)\s+or\s+(?P<negligent>negligent)\s+"
+        r"(?P<act>act\s+not\s+amounting\s+to\s+(?P<offence>culpable\s+homicide)),?\s+"
+        r"(?P<modal>shall\s+be\s+punished)\s*[—–:]"
+    )
+    roots = []
+    for item, mode in zip(
+        _list_wording(items, join="or"), ("rash", "negligent"), strict=True
+    ):
+        terms = item.match(
+            rf"(?P<test>in\s+the\s+case\s+of\s+a\s+{mode}\s+act),\s*(?P<penalty>with\s+[^.;!?]+)"
+        )
+        if not is_complete_penalty_effect("shall be punished " + terms["penalty"].text):
+            raise _Unmatched
+        event = graph.mention(
+            graph.atom(wording["event"], wording[mode], wording["act"]),
+            wording["offence"],
+        )
+        roots.append(
+            graph.rule(
+                graph.group("all", event, graph.atom(terms["test"])),
+                graph.effect("require", wording["modal"], terms["penalty"]),
+            )
+        )
+    return roots
 
 
 def _offence_with_intent_and_listed_acts(
@@ -7824,6 +8001,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _comparative_punishment,
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
+    _causing_death_with_fault,
+    _death_by_rash_or_negligent_act,
     _offence_with_intent_and_listed_acts,
     _punishment_for_act_and_other_cases,
     _public_or_group_abetment_penalty,
