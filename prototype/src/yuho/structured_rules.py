@@ -15340,14 +15340,12 @@ def _causing_death_with_fault(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
-def _death_by_rash_or_negligent_act(graph: _Graph, passage: _Passage) -> list[Test]:
-    lead, items, _ = _list_parts(passage, ("a", "b"))
-    wording = lead.match(
-        r"(?P<event>Whoever\s+causes\s+the\s+death\s+of\s+any\s+person\s+by\s+doing\s+any)\s+"
-        r"(?P<rash>rash)\s+or\s+(?P<negligent>negligent)\s+"
-        r"(?P<act>act\s+not\s+amounting\s+to\s+(?P<offence>culpable\s+homicide)),?\s+"
-        r"(?P<modal>shall\s+be\s+punished)\s*[—–:]"
-    )
+def _rash_negligent_penalty_tiers(
+    graph: _Graph,
+    items: tuple[_Passage, ...],
+    modal: _Passage,
+    conduct: Callable[[str], Test],
+) -> list[Test]:
     roots = []
     for item, mode in zip(
         _list_wording(items, join="or"), ("rash", "negligent"), strict=True
@@ -15357,17 +15355,49 @@ def _death_by_rash_or_negligent_act(graph: _Graph, passage: _Passage) -> list[Te
         )
         if not is_complete_penalty_effect("shall be punished " + terms["penalty"].text):
             raise _Unmatched
-        event = graph.mention(
-            graph.atom(wording["event"], wording[mode], wording["act"]),
-            wording["offence"],
-        )
         roots.append(
             graph.rule(
-                graph.group("all", event, graph.atom(terms["test"])),
-                graph.effect("require", wording["modal"], terms["penalty"]),
+                graph.group("all", conduct(mode), graph.atom(terms["test"])),
+                graph.effect("require", modal, terms["penalty"]),
             )
         )
     return roots
+
+
+def _death_by_rash_or_negligent_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, items, _ = _list_parts(passage, ("a", "b"))
+    wording = lead.match(
+        r"(?P<event>Whoever\s+causes\s+the\s+death\s+of\s+any\s+person\s+by\s+doing\s+any)\s+"
+        r"(?P<rash>rash)\s+or\s+(?P<negligent>negligent)\s+"
+        r"(?P<act>act\s+not\s+amounting\s+to\s+(?P<offence>culpable\s+homicide)),?\s+"
+        r"(?P<modal>shall\s+be\s+punished)\s*[—–:]"
+    )
+
+    def conduct(mode: str) -> Test:
+        return graph.mention(
+            graph.atom(wording["event"], wording[mode], wording["act"]),
+            wording["offence"],
+        )
+
+    return _rash_negligent_penalty_tiers(graph, items, wording["modal"], conduct)
+
+
+def _endangerment_or_injury_sentence_tiers(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    lead, items, _ = _list_parts(passage, ("a", "b"))
+    words = lead.match(
+        r"(?P<act>Whoever\s+(?:does|causes\s+(?P<injury>(?:grievous\s+)?hurt)\s+to\s+any\s+person\s+by\s+doing)\s+any\s+act\s+so)\s+"
+        r"(?P<rash>rashly)\s+or\s+(?P<negligent>negligently)\s+"
+        r"(?P<danger>as\s+to\s+endanger\s+human\s+life\s+or\s+the\s+personal\s+safety\s+of\s+others),\s*"
+        r"(?P<modal>shall\s+be\s+punished)\s*[—–:]"
+    )
+
+    def conduct(mode: str) -> Test:
+        event = graph.atom(words["act"], words[mode], words["danger"])
+        return graph.mention(event, words["injury"]) if words.match["injury"] else event
+
+    return _rash_negligent_penalty_tiers(graph, items, words["modal"], conduct)
 
 
 def _offence_with_intent_and_listed_acts(
@@ -21075,6 +21105,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _homicide_sentencing,
     _causing_death_with_fault,
     _death_by_rash_or_negligent_act,
+    _endangerment_or_injury_sentence_tiers,
     _offence_with_intent_and_listed_acts,
     _punishment_for_act_and_other_cases,
     _public_or_group_abetment_penalty,
