@@ -810,6 +810,51 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_different_act_and_effect_have_distinct_conditions_for_liability():
+    act = (
+        "61. When an act is abetted and a different act is done, the abettor is liable "
+        "for the act done, in the same manner, and to the same extent, as if she had "
+        "directly abetted it:\r\nProvided that the act done was a probable consequence "
+        "of the abetment, and was committed under the influence of the instigation, "
+        "or with the aid or in pursuance of the conspiracy which constituted the abetment."
+    ).encode()
+    effect = (
+        "62. When an act is abetted with the intention on the part of the abettor of causing "
+        "a particular effect, and an act for which the abettor is liable in consequence of "
+        "the abetment causes a different effect from that intended by the abettor, the "
+        "abettor is liable for the effect caused, in the same manner, and to the same extent, "
+        "as if she had abetted the act with the intention of causing that effect, provided "
+        "that she knew that the act abetted was likely to cause that effect."
+    ).encode()
+    for raw, criterion, consequence in (
+        (
+            act,
+            "was a probable consequence of the abetment",
+            "as if she had directly abetted it",
+        ),
+        (
+            effect,
+            "she knew that the act abetted was likely to cause that effect",
+            "with the intention of causing that effect",
+        ),
+    ):
+        artifact = analyze(raw).validated.artifact
+        assert artifact.status == "interpreted"
+        (source,) = artifact.sources
+        nodes = {node.id: node for node in artifact.nodes}
+        (root,) = (nodes[identifier] for identifier in artifact.roots)
+        assert isinstance(root, Conditional)
+        guard = nodes[root.condition.to]
+        assert isinstance(guard, All)
+        assert any(
+            criterion in source.recover_text(link.anchors[0]) for link in guard.members
+        )
+        assert source.recover_text(nodes[root.then.to].anchors[0]).endswith(consequence)
+        if raw is act:
+            connection = nodes[guard.members[-1].to]
+            assert isinstance(connection, Any) and len(connection.members) == 3
+
+
 def test_offence_abetment_keeps_the_counterfactual_separate_from_actual_capacity():
     raw = (
         "63. A person abets an offence who abets either the commission of an offence, "

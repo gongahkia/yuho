@@ -4657,6 +4657,126 @@ def _abetment_of_an_offence(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _abetment_of_a_different_result(graph: _Graph, passage: _Passage) -> list[Test]:
+    comparison = (
+        r"the\s+abettor\s+is\s+liable\s+for\s+(?:the\s+act\s+done|the\s+effect\s+caused),\s*"
+        r"in\s+the\s+same\s+manner,?\s+and\s+to\s+the\s+same\s+extent,?\s+as\s+if\s+"
+    )
+    if re.match(r"When\s+an\s+act\s+is\s+abetted\s+and\b", passage.text, re.I):
+        wording = passage.match(
+            r"(?P<abetment>When\s+an\s+act\s+is\s+abetted)\s+and\s+(?P<different>a\s+different\s+act\s+is\s+done),\s*"
+            rf"(?P<effect>{comparison}(?:he|she|the\s+abettor)\s+had\s+directly\s+abetted\s+it):\s*"
+            r"(?P<probable>Provided\s+(?:that\s+)?the\s+act\s+done\s+was\s+a\s+probable\s+consequence\s+of\s+the\s+abetment),\s*"
+            r"and\s+(?P<committed>was\s+committed)\s+"
+            r"(?P<influence>under\s+the\s+influence\s+of\s+the\s+instigation),?\s+or\s+(?P<aid>with\s+the\s+aid)\s+or\s+"
+            r"(?P<conspiracy>in\s+pursuance\s+of\s+the\s+conspiracy\s+which\s+constituted\s+the\s+abetment)\."
+        )
+        criteria = graph.group(
+            "all",
+            *(
+                graph.atom(wording[part])
+                for part in ("abetment", "different", "probable")
+            ),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(wording["committed"], wording[way])
+                    for way in ("influence", "aid", "conspiracy")
+                ),
+            ),
+        )
+    else:
+        wording = passage.match(
+            r"(?P<intention>When\s+an\s+act\s+is\s+abetted\s+with\s+the\s+intention\s+on\s+the\s+part\s+of\s+"
+            r"the\s+abettor\s+of\s+causing\s+a\s+particular\s+effect),\s*and\s+"
+            r"(?P<caused>(?P<liability>an\s+act\s+for\s+which\s+the\s+abettor\s+is\s+liable\s+in\s+consequence\s+of\s+"
+            r"the\s+abetment)\s+causes\s+a\s+different\s+effect\s+from\s+that\s+intended\s+by\s+the\s+abettor),\s*"
+            rf"(?P<effect>{comparison}(?:he|she|the\s+abettor)\s+had\s+abetted\s+the\s+act\s+with\s+the\s+"
+            r"intention\s+of\s+causing\s+that\s+effect),\s*"
+            r"(?P<knowledge>provided\s+(?:that\s+)?(?:he|she|the\s+abettor)\s+knew\s+that\s+"
+            r"the\s+act\s+abetted\s+was\s+likely\s+to\s+cause\s+that\s+effect)\."
+        )
+        criteria = graph.group(
+            "all",
+            graph.atom(wording["intention"]),
+            graph.mention(graph.atom(wording["caused"]), wording["liability"]),
+            graph.atom(wording["knowledge"]),
+        )
+    return [
+        graph.rule(criteria, graph.effect("state", wording["effect"]), wording=passage)
+    ]
+
+
+def _abetment_of_additional_offence(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<addition>If\s+the\s+act\s+for\s+which\s+the\s+abettor\s+is\s+liable\s+under\s+"
+        rf"(?P<section>section\s+{_SECTION_NUMBER})\s+is\s+committed\s+in\s+addition\s+to\s+the\s+act\s+abetted),\s*"
+        r"and\s+(?P<distinct>constitutes\s+a\s+distinct\s+offence),\s*"
+        r"(?P<effect>the\s+abettor\s+is\s+liable\s+to\s+punishment\s+for\s+each\s+of\s+the\s+offences)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(wording["addition"]), wording["section"]),
+                graph.atom(wording["distinct"]),
+            ),
+            graph.effect("state", wording["effect"]),
+            wording=passage,
+        )
+    ]
+
+
+def _abetment_with_presence(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<absent>Whenever\s+any\s+person\s+who,\s*if\s+absent,\s*would\s+be\s+liable\s+to\s+be\s+"
+        r"punished\s+as\s+an\s+abettor),\s*"
+        r"(?P<present>is\s+present\s+when\s+the\s+act\s+or\s+offence\s+for\s+which\s+"
+        r"(?:he|she|the\s+person)\s+would\s+be\s+punishable\s+in\s+consequence\s+of\s+the\s+abetment\s+is\s+committed),\s*"
+        r"(?P<effect>(?:he|she|the\s+person)\s+shall\s+be\s+deemed\s+to\s+have\s+committed\s+such\s+act\s+or\s+offence)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(wording["absent"]), wording["absent"]),
+                graph.atom(wording["present"]),
+            ),
+            graph.effect("state", wording["effect"]),
+            wording=passage,
+        )
+    ]
+
+
+def _punishment_for_cited_abetment(graph: _Graph, passage: _Passage) -> list[Test]:
+    number = _SECTION_NUMBER
+    wording = passage.match(
+        r"(?P<abetment>Whoever\s+abets\s+the\s+commission\s+of\s+any\s+of\s+the\s+offences\s+punishable\s+by)\s+"
+        rf"(?P<first>section\s+{number})\s+or\s+(?P<second>{number})\s+"
+        r"(?P<effect>shall\s+be\s+punished\s+with\s+(?P<penalty>the\s+punishment\s+provided\s+for\s+those\s+offences))\."
+    )
+    if wording["first"].text.split()[-1].upper() == wording["second"].text.upper():
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "any",
+                *(
+                    graph.mention(
+                        graph.atom(wording["abetment"], wording[branch]),
+                        wording[branch],
+                    )
+                    for branch in ("first", "second")
+                ),
+            ),
+            graph.mention(
+                graph.effect("require", wording["effect"]), wording["penalty"]
+            ),
+            wording=passage,
+        )
+    ]
+
+
 def _territorial_abetment(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<effect>A\s+person\s+abets\s+an\s+offence\s+within\s+the\s+meaning\s+of\s+"
@@ -6481,6 +6601,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _counterfactual_abetment_penalty,
     _public_or_group_abetment_penalty,
     _abetment_of_an_offence,
+    _abetment_of_a_different_result,
+    _abetment_of_additional_offence,
+    _abetment_with_presence,
+    _punishment_for_cited_abetment,
     _territorial_abetment,
     _conditional_custody_and_common_fine,
     _conditional_fractions_and_fine,
