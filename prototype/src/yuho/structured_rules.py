@@ -9794,6 +9794,440 @@ def _material_offence_defences(graph: _Graph, sections: _Sections) -> list[Test]
     ]
 
 
+_RECORDING_OFFENCE_SCOPE = (
+    r"(?:this\s+section|subsection\s+\(\d+[A-Z]?\)(?:\s+or\s+\(\d+[A-Z]?\))?)"
+)
+
+
+def _recording_offence_penalties(
+    graph: _Graph,
+    ordinary: _Passage,
+    higher: _Passage,
+    verdicts: list[Test],
+    higher_label: str,
+) -> list[Test]:
+    words = ordinary.match(
+        rf"(?P<subject>Subject\s+to\s+(?P<ref>subsection\s+\({higher_label}\))),\s*"
+        rf"(?P<guilt>a\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<offence>{_RECORDING_OFFENCE_SCOPE}))\s+"
+        r"(?P<conviction>shall\s+on\s+conviction)\s+be\s+punished\s+with\s+(?P<sentence>[^.;\r\n]+)\."
+    )
+    if re.match(r"(?:Where|If)\s+", higher.text, re.I):
+        choice = higher.match(
+            r"(?P<cue>Where|If)\s+(?P<age>the\s+(?:intimate\s+)?image\s+or\s+recording\s+mentioned\s+in\s+subsection\s+\(\d+\)"
+            r"(?:\(a\)\s+or\s+\(b\))?\s+is\s+of\s+a\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age),\s*"
+            rf"(?P<guilty>a\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>{_RECORDING_OFFENCE_SCOPE}))\s+"
+            + _PRISON_AND_FINE_OR_CANING
+            + r"\."
+        )
+    else:
+        choice = higher.match(
+            rf"(?P<guilty>A\s+person\s+who\s+commits\s+an\s+offence\s+under\s+(?P<scope>{_RECORDING_OFFENCE_SCOPE}))\s+"
+            r"(?P<age>against\s+a\s+person(?:\s+\([A-Z]\))?\s+who\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+"
+            + _PRISON_AND_FINE_OR_CANING
+            + r"\."
+        )
+    if choice.match["sentence_conviction"] is None:
+        raise _Unmatched
+    increased = graph.rule(
+        graph.group(
+            "all",
+            _link_offence_routes(
+                graph, graph.atom(choice["guilty"]), choice["scope"], verdicts
+            ),
+            graph.atom(choice["age"]),
+        ),
+        graph.sanction_group(
+            "all_of", choice["combination"], *_prison_and_fine_or_caning(graph, choice)
+        ),
+        cue=choice["cue"] if "cue" in choice.match.re.groupindex else None,
+    )
+    if is_complete_penalty_effect("shall be punished with " + words["sentence"].text):
+        sanction = graph.effect("require", words["conviction"], words["sentence"])
+    else:
+        sanction = _combined_sanctions(graph, words["sentence"])
+    ordinary_rule = graph.rule(
+        graph.group(
+            "all",
+            _link_offence_routes(
+                graph, graph.atom(words["guilt"]), words["offence"], verdicts
+            ),
+            graph.atom(words["conviction"]),
+        ),
+        sanction,
+    )
+    return [
+        graph.subject_to(
+            ordinary_rule, words["subject"], words["ref"], restriction=increased
+        ),
+        increased,
+    ]
+
+
+def _intimate_image_meanings(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
+    lead, clauses, _ = _list_parts(passage, ("a", "b"), nested=True)
+    words = lead.match(
+        r'In\s+this\s+section,\s*(?P<term>[“"]intimate\s+image\s+or\s+recording[”"]),\s*(?P<person>in\s+relation\s+to\s+a\s+person\s+\([A-Z]\))\s*[—–:]'
+    )
+    scope, kinds, _ = _list_parts(clauses[0], ("i", "ii", "iii"), marker=_ROMAN)
+    base = scope.match(r"(?P<means>means)\s+an\s+image\s+or\s+recording\s*[—–:]")
+    shapes = _list_wording(kinds, join="or", final=r";\s*and")
+    if any(not item.text.casefold().startswith("of ") for item in shapes):
+        raise _Unmatched
+    defined = graph.definition(base["means"], (words["term"], words["person"]), *shapes)
+    add = clauses[1].match(
+        r"(?P<includes>includes)\s+(?P<meaning>an\s+image\s+or\s+recording,\s*in\s+any\s+form,\s*that\s+has\s+been\s+altered\s+or\s+generated\s+"
+        r"to\s+appear\s+to\s+show\s+any\s+of\s+the\s+things\s+mentioned\s+in\s+(?P<reference>paragraph\s+\(a\)))\s+"
+        r"(?P<exclude>but\s+excludes)\s+(?P<unreal>an\s+image\s+so\s+altered\s+or\s+generated\s+that\s+no\s+reasonable\s+person\s+would\s+believe\s+that\s+it\s+depicts\s+[A-Z])\."
+    )
+    synthetic = graph.mention(
+        graph.definition(
+            add["includes"],
+            (words["term"], words["person"]),
+            add["meaning"],
+            mode="includes",
+        ),
+        add["reference"],
+        target=defined,
+    )
+    return defined, graph.exception(
+        synthetic, add["exclude"], graph.atom(add["unreal"])
+    )
+
+
+def _intimate_image_distribution_and_threat(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    distribution, threat, normal, aggravated, definition, proof = _require_sections(
+        sections, "1", "2", "3", "4", "5", "6"
+    )
+    definitions = list(_intimate_image_meanings(graph, definition))
+    verdicts = []
+    for provision, definition_verb in (
+        (distribution, r"intentionally\s+or\s+knowingly\s+distributes"),
+        (threat, r"knowingly\s+threatens\s+the\s+distribution\s+of"),
+    ):
+        lead, arms, _ = _list_parts(provision, ("a", "b", "c"))
+        head = lead.match(
+            r"Any\s+person\s+\([A-Z]\)\s+(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+who\s*[—–:]"
+        )
+        act, consent, harm = _list_wording(arms, join="and")
+        action = act.match(
+            rf"{definition_verb}\s+an\s+(?P<ref>intimate\s+image\s+or\s+recording)\s+of\s+another\s+person\s+\((?P<b>[A-Z])\)"
+        )
+        subject = action["b"].text
+        consent.match(rf"without\s+{subject}[’']s\s+consent\s+to\s+the\s+distribution")
+        impact = "distribution" if provision is distribution else "threat"
+        facts = harm.match(
+            rf"(?P<knows>knows)\s+or\s+(?P<reason>has\s+reason\s+to\s+believe)\s+"
+            rf"(?P<effect>that\s+the\s+{impact}\s+will\s+or\s+is\s+likely\s+to\s+cause\s+{subject}\s+humiliation,\s*alarm\s+or\s+distress)"
+        )
+        knowledge = graph.group(
+            "any",
+            *(graph.atom(facts[part], facts["effect"]) for part in ("knows", "reason")),
+        )
+        verdicts.append(
+            graph.rule(
+                graph.group(
+                    "all",
+                    _link_offence_routes(
+                        graph, graph.atom(act), action["ref"], definitions
+                    ),
+                    graph.atom(consent),
+                    knowledge,
+                ),
+                graph.effect("state", head["guilt"]),
+            )
+        )
+    lead, arms, _ = _list_parts(proof, ("a", "b"))
+    limits = lead.match(
+        r"For\s+the\s+purposes\s+of\s+(?P<scope>subsection\s+\(2\)),\s*(?P<not>it\s+is\s+not\s+necessary\s+for\s+the\s+prosecution\s+to\s+prove)\s*[—–:]"
+    )
+    exists, if_exists = _list_wording(arms, join="or")
+    exists.match(
+        r"that\s+the\s+image\s+or\s+recording\s+mentioned\s+in\s+the\s+threat\s+exists"
+    )
+    actual = if_exists.match(
+        r"(?P<if>if)\s+(?P<condition>the\s+image\s+or\s+recording\s+mentioned\s+in\s+the\s+threat\s+exists),\s*"
+        r"(?P<fact>that\s+it\s+is\s+in\s+fact\s+an\s+intimate\s+image\s+or\s+recording)"
+    )
+    no_need = graph.mention(
+        graph.effect("state", limits["not"], exists),
+        limits["scope"],
+        target=verdicts[1],
+    )
+    need_if = graph.rule(
+        graph.atom(actual["condition"]),
+        graph.mention(
+            graph.effect("state", limits["not"], actual["fact"]),
+            limits["scope"],
+            target=verdicts[1],
+        ),
+        cue=actual["if"],
+    )
+    return [
+        *verdicts,
+        *_recording_offence_penalties(graph, normal, aggravated, verdicts, "4"),
+        *definitions,
+        no_need,
+        need_if,
+    ]
+
+
+def _private_observation_and_recording(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    routes = _require_sections(sections, "1", "2", "3", "4", "5", "6", "7", "8", "9")
+    verdicts: list[Test] = []
+    for passage, beginning in zip(
+        routes[:5],
+        (
+            r"intentionally\s+observes",
+            r"operates\s+equipment",
+            r"intentionally\s+or\s+knowingly\s+records",
+            r"operates\s+equipment",
+            r"intentionally\s+or\s+knowingly\s+records",
+        ),
+        strict=True,
+    ):
+        lead, clauses, _ = _list_parts(passage, ("a", "b"))
+        words = lead.match(
+            r"Any\s+person\s+\((?P<a>[A-Z])\)\s+(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+who\s*[—–:]"
+        )
+        conduct, knowledge = _list_wording(clauses, join="and")
+        if not re.match(beginning + r"\b", conduct.text) or not re.search(
+            r"\bwithout\s+[^.;]+?\s+consent\b", conduct.text
+        ):
+            raise _Unmatched
+        fault = knowledge.match(
+            r"(?P<knows>knows)\s+or\s+(?P<reason>has\s+reason\s+to\s+believe)\s+"
+            r"(?P<consent>that\s+[A-Z]\s+(?:\([^.;\r\n]+\)\s+)?does\s+not\s+consent\s+to\s+[^.;\r\n]+)"
+        )
+        act = graph.atom(conduct)
+        if private := re.search(
+            r"doing\s+a\s+(?P<term>private\s+act)\b", conduct.text, re.I
+        ):
+            graph.mention(act, conduct.slice(*private.span("term")))
+        mental = graph.group(
+            "any",
+            *(graph.atom(fault[k], fault["consent"]) for k in ("knows", "reason")),
+        )
+        verdicts.append(
+            graph.rule(
+                graph.group("all", act, mental), graph.effect("state", words["guilt"])
+            )
+        )
+    words = routes[5].match(
+        r"Any\s+person\s+\((?P<a>[A-Z])\)\s+who\s+(?P<equipment>installs\s+equipment),\s*or\s+"
+        r"(?P<structure>constructs\s+or\s+adapts\s+a\s+structure\s+or\s+part\s+of\s+a\s+structure),\s*"
+        r"(?P<intent>with\s+the\s+intention\s+of\s+enabling\s+(?P=a)\s+or\s+another\s+person\s+to\s+commit\s+an\s+offence\s+under\s+"
+        r"(?P<scope>subsection\s+\(1\),\s*\(2\),\s*\(3\),\s*\(4\)\s+or\s+\(5\)))\s+(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\."
+    )
+    verdicts.append(
+        graph.rule(
+            graph.group(
+                "all",
+                graph.group(
+                    "any",
+                    graph.atom(words["equipment"]),
+                    graph.atom(words["structure"]),
+                ),
+                _link_offence_routes(
+                    graph, graph.atom(words["intent"]), words["scope"], verdicts
+                ),
+            ),
+            graph.effect("state", words["guilt"]),
+        )
+    )
+    presumption = routes[8].match(
+        r"(?P<proceedings>In\s+any\s+proceedings\s+for\s+an\s+offence\s+under\s+(?P<here>this\s+section)),\s*where\s+"
+        r"(?P<recording>a\s+person\s+\((?P<a>[A-Z])\)\s+has\s+made\s+a\s+recording\s+of\s+another\s+person\s+\((?P<b>[A-Z])\)\s+doing\s+a\s+private\s+act\s+or\s+of\s+"
+        r"[^.;\r\n]+?\s+in\s+circumstances\s+where\s+the\s+genital\s+region,\s*breasts\s+or\s+buttocks\s+would\s+not\s+otherwise\s+be\s+visible),\s*"
+        r"(?P<state>it\s+is\s+presumed)\s+(?P<until>until)\s+(?P<proof>the\s+contrary\s+is\s+proved)\s+"
+        r"(?P<effect>that\s+(?P=b)\s+did\s+not\s+consent\s+to\s+(?P=a)\s+making\s+the\s+recording)\."
+    )
+    target = graph.rule(
+        graph.group(
+            "all",
+            _link_offence_routes(
+                graph,
+                graph.atom(presumption["proceedings"]),
+                presumption["here"],
+                verdicts,
+            ),
+            graph.atom(presumption["recording"]),
+        ),
+        graph.effect("state", presumption["state"], presumption["effect"]),
+    )
+    limitation = graph.exception(
+        target, presumption["until"], graph.atom(presumption["proof"])
+    )
+    return [
+        *verdicts,
+        *_recording_offence_penalties(graph, routes[6], routes[7], verdicts, "8"),
+        limitation,
+    ]
+
+
+def _electronic_possession_and_access_meanings(
+    graph: _Graph, passage: _Passage
+) -> tuple[Test, Test, Test]:
+    lead, clauses, _ = _list_parts(passage, ("a", "b"), nested=True)
+    lead.match(r"For\s+the\s+purposes\s+of\s+subsection\s+\(1\)\s*[—–:]")
+    possession = clauses[0].match(
+        rf"(?P<finding>a\s+person\s+has\s+in\s+{_POSSESSIVE}\s+possession\s+an\s+image\s+or\s+recording\s+of\s+another\s+person\s+that\s+is\s+in\s+electronic\s+form)\s+"
+        rf"(?P<if>if)\s+(?P<controls>{_COMPARATIVE_PRONOUN}\s+controls\s+access\s+to\s+the\s+electronic\s+image\s+or\s+recording),\s*"
+        rf"(?P<regardless>whether\s+or\s+not\s+{_COMPARATIVE_PRONOUN}\s+has\s+physical\s+possession\s+of\s+the\s+electronic\s+image\s+or\s+recording);\s*and"
+    )
+    holds = graph.rule(
+        graph.atom(possession["controls"]),
+        graph.effect("state", possession["finding"]),
+        cue=possession["if"],
+    )
+    note = graph.mention(
+        graph.effect("state", possession["regardless"]),
+        possession["regardless"],
+        target=holds,
+    )
+    prefix, modes, _ = _list_parts(clauses[1], ("i", "ii"), marker=_ROMAN)
+    access = prefix.match(
+        r"(?P<term>the\s+ways\s+in\s+which\s+a\s+person\s+gains\s+access\s+to\s+an\s+image\s+or\s+recording)\s+"
+        r"(?P<includes>may\s+include)\s*[—–:]"
+    )
+    return (
+        holds,
+        note,
+        graph.definition(
+            access["includes"],
+            access["term"],
+            *_list_wording(modes, join="or"),
+            mode="includes",
+        ),
+    )
+
+
+def _intimate_image_possession_or_production(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    (
+        possession,
+        penalty,
+        aggravation,
+        kinds,
+        production,
+        other_penalty,
+        other_aggravation,
+        production_def,
+    ) = _require_sections(sections, "1", "2", "3", "4", "5", "6", "7", "8")
+    holds, no_physical_need, access_type = _electronic_possession_and_access_meanings(
+        graph, kinds
+    )
+    head, clauses, _ = _list_parts(production_def, ("a", "b", "c"))
+    words = head.match(
+        r"For\s+the\s+purposes\s+of\s+subsection\s+\(5\),\s*(?P<term>the\s+ways\s+in\s+which\s+material\s+is\s+produced)\s+"
+        r"(?P<include>may\s+include)\s*[—–:]"
+    )
+    form = graph.definition(
+        words["include"],
+        words["term"],
+        *_list_wording(clauses, join="or"),
+        mode="includes",
+    )
+    head, clauses, _ = _list_parts(possession, ("a", "b"), nested=True)
+    words = head.match(
+        rf"Any\s+person\s+(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+who\s+(?P<holds>has\s+in\s+{_POSSESSIVE}\s+possession)\s+or\s+"
+        r"(?P<access>has\s+gained\s+access\s+to)\s+(?P<subject>an\s+image\s+or\s+recording\s+of\s+another\s+person)\s+and\s*[—–:]"
+    )
+    action = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(words["holds"], words["subject"]), words["holds"], target=holds
+        ),
+        graph.mention(
+            graph.atom(words["access"], words["subject"]),
+            words["access"],
+            target=access_type,
+        ),
+    )
+    first = clauses[0].match(
+        rf"(?P<knowledge>knows\s+or\s+has\s+reason\s+to\s+believe\s+that\s+the\s+image\s+or\s+recording\s+was\s+obtained\s+through\s+the\s+commission\s+of\s+an\s+offence\s+under\s+(?P<ref>section\s+{_SECTION_NUMBER}));\s*or"
+    )
+    intro, nested, _ = _list_parts(clauses[1], ("i", "ii", "iii"), marker=_ROMAN)
+    wants = intro.match(
+        r"(?P<knows>knows\s+or\s+has\s+reason\s+to\s+believe\s+that)\s*[—–:]"
+    )
+    identity, lack, harm = _list_wording(nested, join="and")
+    ref = identity.match(
+        rf"the\s+image\s+or\s+recording\s+is\s+an\s+intimate\s+image\s+or\s+recording\s+as\s+defined\s+in\s+(?P<ref>section\s+{_PROVISION_CITATION})"
+    )
+    share = r"the\s+possession\s+of\s+or\s+access\s+to\s+the\s+image\s+or\s+recording"
+    lack.match(
+        share
+        + r"\s+was\s+without\s+the\s+consent\s+of\s+the\s+person\s+depicted\s+in\s+the\s+image\s+or\s+recording"
+    )
+    harm.match(
+        share
+        + r"\s+will\s+or\s+is\s+likely\s+to\s+cause\s+humiliation,\s*alarm\s+or\s+distress\s+to\s+the\s+person\s+depicted\s+in\s+the\s+image\s+or\s+recording"
+    )
+    kind = graph.group(
+        "any",
+        graph.mention(graph.atom(first["knowledge"]), first["ref"]),
+        graph.group(
+            "all",
+            graph.atom(wants["knows"]),
+            graph.mention(graph.atom(identity), ref["ref"]),
+            graph.atom(lack),
+            graph.atom(harm),
+        ),
+    )
+    possessing = graph.rule(
+        graph.group("all", action, kind), graph.effect("state", words["guilt"])
+    )
+    head, clauses, _ = _list_parts(production, ("a", "b"))
+    words = head.match(
+        r"Any\s+person\s+who\s+(?P<act>intentionally\s+produces\s+an\s+intimate\s+image\s+or\s+recording)\s+"
+        rf"\(as\s+defined\s+in\s+(?P<ref>section\s+{_PROVISION_CITATION})\)\s+of\s+another\s+person\s+\((?P<b>[A-Z])\)\s*[—–:]"
+    )
+    b = words["b"].text
+    lack = clauses[0].match(rf"(?P<lack>without\s+the\s+consent\s+of\s+{b});\s*and")[
+        "lack"
+    ]
+    outcome = clauses[1].match(
+        r"(?P<know>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+"
+        rf"(?P<impact>that\s+the\s+production\s+of\s+the\s+image\s+or\s+recording\s+will\s+or\s+is\s+likely\s+to\s+cause\s+humiliation,\s*alarm\s+or\s+distress\s+to\s+{b}),\s*"
+        r"\r?\n\s*(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\."
+    )
+    making = graph.mention(
+        graph.mention(graph.atom(words["act"]), words["ref"]), words["act"], target=form
+    )
+    producing = graph.rule(
+        graph.group(
+            "all",
+            making,
+            graph.atom(lack),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(outcome[k], outcome["impact"])
+                    for k in ("know", "reason")
+                ),
+            ),
+        ),
+        graph.effect("state", outcome["guilt"]),
+    )
+    return [
+        possessing,
+        *_recording_offence_penalties(graph, penalty, aggravation, [possessing], "3"),
+        producing,
+        *_recording_offence_penalties(
+            graph, other_penalty, other_aggravation, [producing], "7"
+        ),
+        holds,
+        no_physical_need,
+        access_type,
+        form,
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -10487,6 +10921,9 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _crossborder_offence_families,
     _exploitative_material_offences,
     _material_offence_defences,
+    _intimate_image_distribution_and_threat,
+    _private_observation_and_recording,
+    _intimate_image_possession_or_production,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
