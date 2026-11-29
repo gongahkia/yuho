@@ -20703,6 +20703,81 @@ def _theft_in_place_or_employment(graph: _Graph, passage: _Passage) -> list[Test
     return _prison_and_fine_routes(graph, words, trigger)
 
 
+_RECEPTACLE_CONTENTS = (
+    r"(?P<container>any\s+closed\s+receptacle)\s+which\s+(?P<contains>contains)\s+or\s+which\s+"
+    rf"(?P<believes>{_COMPARATIVE_PRONOUN}\s+believes\s+to\s+contain)\s+(?P<property>property)"
+)
+_RECEPTACLE_FAULT = r"(?P<dishonesty>dishonestly),?\s*or\s+(?P<intent>with\s+intent\s+to\s+commit\s+(?P<mischief>mischief))"
+_RECEPTACLE_ACT = r"(?P<act>breaks\s+open\s+or\s+unfastens)"
+
+
+def _opening_closed_receptacle(graph: _Graph, passage: _Passage) -> list[Test]:
+    result = passage.match(
+        r"Whoever(?:,\s*|\s+)(?P<trigger>[^.;!?]+?),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(result["penalty"].text):
+        raise _Unmatched
+    trigger = result["trigger"]
+    custody: list[Test] = []
+    if re.match(r"being\s+entrusted\b", trigger.text, re.I):
+        words = trigger.match(
+            rf"(?P<entrusted>being\s+entrusted\s+with)\s+{_RECEPTACLE_CONTENTS},\s*"
+            r"(?P<authority>without\s+having\s+authority\s+to\s+open\s+the\s+same),\s*"
+            rf"{_RECEPTACLE_FAULT},\s*{_RECEPTACLE_ACT}\s+(?P<that>that\s+receptacle)"
+        )
+        custody.extend(
+            (
+                graph.atom(words["entrusted"], words["container"]),
+                graph.mention(graph.atom(words["authority"]), words["authority"]),
+            )
+        )
+        actual = graph.atom(words["act"], words["that"])
+    else:
+        words = trigger.match(
+            rf"{_RECEPTACLE_FAULT},\s*{_RECEPTACLE_ACT}\s+{_RECEPTACLE_CONTENTS}"
+        )
+        actual = graph.atom(words["act"], words["container"])
+    fault = graph.group(
+        "any",
+        graph.atom(words["dishonesty"]),
+        graph.mention(graph.atom(words["intent"]), words["mischief"]),
+    )
+    contents = graph.group(
+        "any",
+        *(
+            graph.atom(words[mode], words["property"])
+            for mode in ("contains", "believes")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", *custody, fault, actual, contents),
+            graph.effect("require", result["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
+def _repeated_offence_caning(graph: _Graph, passage: _Passage) -> list[Test]:
+    sections = rf"section\s+{_PROVISION_CITATION}(?:,\s*{_PROVISION_CITATION}){{1,8}},?\s+or\s+{_PROVISION_CITATION}"
+    words = passage.match(
+        rf"Whoever,\s*(?P<prior>having\s+been\s+convicted\s+of\s+an\s+offence\s+under\s+{sections}),\s*"
+        rf"(?P<current>commits\s+an\s+offence\s+under\s+{sections})\s+"
+        r"(?P<caning>shall\s+be\s+liable\s+to\s+caning)\s+"
+        r"(?P<addition>in\s+addition\s+to\s+(?P<basis>the\s+punishment\s+prescribed\s+for\s+that\s+offence))\."
+    )
+    current = graph.mention(graph.atom(words["current"]), words["current"])
+    penalty = graph.rule(
+        graph.group(
+            "all", graph.mention(graph.atom(words["prior"]), words["prior"]), current
+        ),
+        graph.effect("state", words["caning"]),
+    )
+    basis = graph.mention(graph.effect("state", words["addition"]), words["basis"])
+    return [penalty, graph.mention(basis, words["addition"], target=penalty)]
+
+
 def _false_charge_sentence_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"Whoever,\s*(?P<intent>with\s+intent\s+to\s+cause\s+injury\s+to\s+any\s+person),\s*"
@@ -21656,6 +21731,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _fraudulent_court_order,
     _property_and_creditor_dishonesty,
     _theft_in_place_or_employment,
+    _opening_closed_receptacle,
+    _repeated_offence_caning,
     _false_charge_sentence_tiers,
     _property_recovery_gratification,
     _evidentiary_record_interference,
