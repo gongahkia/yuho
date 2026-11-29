@@ -5430,16 +5430,19 @@ def _personal_information_exceptions(
     return first, keeping_ok, second, delivery_ok
 
 
-def _personal_information_penalty(
-    graph: _Graph, passage: _Passage, offences: tuple[Test, Test]
+def _conviction_penalty(
+    graph: _Graph, passage: _Passage, offences: tuple[Test, ...]
 ) -> Test:
     words = passage.match(
         r"(?P<trigger>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>subsection\s+\(1\)))\s+"
-        r"shall\s+(?P<convicted>on\s+conviction)\s+be\s+punished\s+with\s+"
-        r"(?P<sentence>(?P<prison>imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d{0,2}\s+years?),?\s+"
-        r"or\s+with\s+(?P<fine>fine\s+which\s+may\s+extend\s+to\s+\$[1-9]\d{0,2}(?:,\d{3})*),?\s+or\s+with\s+both)\."
+        r"(?P<sentence_scope>shall\s+(?P<convicted>on\s+conviction)\s+be\s+(?:(?P<liability>liable\s+to)|punished\s+with)\s+"
+        r"(?P<sentence>(?P<prison>imprisonment\s+for\s+a\s+term\s+(?:which\s+may\s+extend\s+to|not\s+exceeding)\s+[1-9]\d{0,2}\s+years?),?\s+"
+        r"or\s+(?:with|to)\s+(?P<fine>fine(?:\s+which\s+may\s+extend\s+to\s+\$[1-9]\d{0,2}(?:,\d{3})*)?),?\s+"
+        r"or\s+(?:with|to)\s+both))\."
     )
-    spans = words["sentence"]
+    liability = words.match["liability"] is not None
+    spans = words["sentence_scope"] if liability else words["sentence"]
+    mode: Literal["state", "require"] = "state" if liability else "require"
     common = graph.atom(words["trigger"])
     for rule in offences:
         graph.mention(common, words["scope"], target=rule)
@@ -5448,8 +5451,8 @@ def _personal_information_penalty(
         graph.sanction_group(
             "one_or_more",
             spans,
-            graph.effect("require", words["prison"]),
-            graph.effect("require", words["fine"]),
+            graph.effect(mode, words["prison"]),
+            graph.effect(mode, words["fine"]),
         ),
         wording=passage,
     )
@@ -5552,11 +5555,193 @@ def _personal_information_without_consent(
         a_rule,
         b_rule,
         note,
-        _personal_information_penalty(graph, sentence, (a_rule, b_rule)),
+        _conviction_penalty(graph, sentence, (a_rule, b_rule)),
         evidence,
         definition,
         included,
     ]
+
+
+def _cheating_inducement_penalties(graph: _Graph, sections: _Sections) -> list[Test]:
+    ordinary, remote = _require_sections(sections, "1", "2")
+    source = ordinary.match(
+        r"(?P<cheating>Whoever\s+(?P<cheats>cheats))\s+and\s+"
+        r"(?P<induces>thereby\s+dishonestly\s+induces\s+the\s+person\s+deceived)\s+"
+        r"(?P<delivery>to\s+deliver\s+or\s+cause\s+the\s+delivery\s+of\s+any\s+property\s+to\s+any\s+person),?\s+or\s+"
+        r"(?P<acts>to\s+make,\s*alter\s+or\s+destroy)\s+"
+        r"(?P<security>the\s+whole\s+or\s+any\s+part\s+of\s+a\s+valuable\s+security),?\s+or\s+"
+        r"(?P<signed>anything\s+which\s+is\s+signed\s+or\s+sealed),?\s+and\s+"
+        r"(?P<convertible>which\s+is\s+capable\s+of\s+being\s+converted\s+into\s+a\s+valuable\s+security),\s*"
+        r"shall\s+be\s+punished\s+with\s+(?P<all_penalties>(?P<prison>imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+"
+        r"to\s+[1-9]\d{0,2}\s+years?),?\s+and\s+(?P<additional>shall\s+also\s+be\s+liable\s+to\s+"
+        r"(?P<fine>fine)\s+or\s+to\s+(?P<caning>caning)\s+or\s+to\s+both))\."
+    )
+    extended = remote.match(
+        r"(?P<cheating>Whoever\s+(?P<cheats>cheats)\s+by\s+(?P<remote>remote\s+communication))\s+and\s+"
+        r"(?P<induced>thereby\s+dishonestly\s+induces\s+any\s+of\s+the\s+acts\s+mentioned\s+in\s+(?P<scope>subsection\s+\(1\)))\s+"
+        r"shall\s+be\s+punished\s+with\s+(?P<all_penalties>(?P<prison>imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+"
+        r"to\s+[1-9]\d{0,2}\s+years?)\s+and\s+(?P<caning>with\s+caning\s+with\s+not\s+less\s+than\s+[1-9]\d{0,2}\s+strokes?),?\s+"
+        r"and\s+(?P<fine>shall\s+also\s+be\s+liable\s+to\s+fine))\."
+    )
+    actions = graph.group(
+        "any",
+        graph.atom(source["delivery"]),
+        graph.mention(
+            graph.atom(source["acts"], source["security"]), source["security"]
+        ),
+        graph.group(
+            "all",
+            graph.atom(source["acts"], source["signed"]),
+            graph.mention(graph.atom(source["convertible"]), source["convertible"]),
+        ),
+    )
+    usual = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(source["cheating"]), source["cheats"]),
+            graph.mention(graph.atom(source["induces"]), source["induces"]),
+            actions,
+        ),
+        graph.sanction_group(
+            "all_of",
+            source["all_penalties"],
+            graph.effect("require", source["prison"]),
+            graph.sanction_group(
+                "one_or_more",
+                source["additional"],
+                graph.effect("state", source["fine"]),
+                graph.effect("state", source["caning"]),
+            ),
+        ),
+        wording=ordinary,
+    )
+    from_remote = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.mention(graph.atom(extended["cheating"]), extended["cheats"]),
+                extended["remote"],
+            ),
+            graph.mention(
+                graph.atom(extended["induced"]), extended["scope"], target=actions
+            ),
+        ),
+        graph.sanction_group(
+            "all_of",
+            extended["all_penalties"],
+            graph.effect("require", extended["prison"]),
+            graph.effect("require", extended["caning"]),
+            graph.effect("state", extended["fine"]),
+        ),
+        wording=remote,
+    )
+    marker = re.search(r"(?m)^\(2\)[^\S\r\n]*\Z", graph.source.text[: remote.start])
+    if marker is None:
+        raise _Unmatched
+    label = _Passage(marker.start(), "(2)")
+    return [
+        usual,
+        from_remote,
+        graph.ambiguity(
+            label,
+            "The remote route refers to the ordinary inducement acts. The selection does not say how the two penalties interact when both routes apply.",
+        ),
+    ]
+
+
+def _cheating_services_penalty(graph: _Graph, sections: _Sections) -> list[Test]:
+    operative, tail = _require_sections(sections, "1", "2")
+    penalty, explanations = _explanation_blocks(tail)
+    if len(explanations) != 1:
+        raise _Unmatched
+    preamble, (payment, unpaid, receipt), _ = _list_parts(
+        operative, ("a", "b", "c"), nested=True
+    )
+    words = preamble.match(
+        r"(?P<effect>A\s+person\s+shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<if>if)\s+"
+        rf"(?P<obtained>{_COMPARATIVE_PRONOUN}\s+obtains\s+services\s+for\s+(?:himself|herself|themself)\s+or\s+another\s+person)\s+"
+        r"(?P<dishonest>dishonestly)\s+or\s+(?P<fraudulent>fraudulently)\s+and\s*[—–:]"
+    )
+    basis = payment.match(
+        r"(?P<basis>the\s+services\s+are\s+made\s+available\s+on\s+the\s+basis\s+that\s+payment)\s+"
+        r"(?P<past>has\s+been),\s*(?P<being>is\s+being)\s+or\s+(?P<future>will\s+be)\s+"
+        r"(?P<making>made\s+for\s+or\s+in\s+respect\s+of\s+them);"
+    )
+    contravention = unpaid.match(
+        r"(?P<receipt>the\s+person\s+obtains\s+the\s+services)\s+"
+        r"(?P<none>without\s+any\s+payment\s+having\s+been\s+made\s+for\s+or\s+in\s+respect\s+of\s+them)\s+or\s+"
+        r"(?P<part>without\s+payment\s+having\s+been\s+made\s+in\s+full);\s*and"
+    )
+    when, (knowledge, intention), _ = _list_parts(receipt, ("i", "ii"), marker=_ROMAN)
+    timing = when.match(
+        r"(?P<when>when\s+the\s+person\s+obtains\s+the\s+services)\s*[—–:]"
+    )
+    awareness = knowledge.match(
+        r"(?P<person>the\s+person\s+knows)\s+(?P<actual>that\s+they\s+are\s+being\s+made\s+available\s+on\s+the\s+basis\s+mentioned\s+in\s+"
+        r"(?P<reference>paragraph\s+\(a\)))\s+or\s+(?P<possible>that\s+they\s+might\s+be);\s*and"
+    )
+    intent = intention.match(
+        r"(?P<none>(?P<intent>the\s+person\s+intends\s+that\s+payment)\s+will\s+not\s+be\s+made)\s+"
+        r"or\s+(?P<part>will\s+not\s+be\s+made\s+in\s+full)\."
+    )
+    clarification = explanations[0].match(
+        r"The\s+(?P<services>services\s+obtained)\s+are\s+not\s+excluded\s+from\s+this\s+section\s+merely\s+because\s+"
+        r"such\s+services\s+also\s+involve\s+the\s+provision\s+of\s+goods\s+or\s+other\s+things\."
+    )
+    availability = graph.group(
+        "any",
+        *(
+            graph.atom(basis["basis"], basis[name], basis["making"])
+            for name in ("past", "being", "future")
+        ),
+    )
+    nonpayment = graph.group(
+        "any",
+        *(
+            graph.atom(contravention["receipt"], contravention[name])
+            for name in ("none", "part")
+        ),
+    )
+    knowledge_test = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(awareness["person"], awareness["actual"]),
+            awareness["reference"],
+            target=availability,
+        ),
+        graph.mention(
+            graph.atom(awareness["person"], awareness["possible"]),
+            awareness["reference"],
+            target=availability,
+        ),
+    )
+    intention_test = graph.group(
+        "any",
+        graph.atom(intent["none"]),
+        graph.atom(intent["intent"], intent["part"]),
+    )
+    actor = graph.atom(words["obtained"])
+    offence = graph.rule(
+        graph.group(
+            "all",
+            actor,
+            _document_fault(graph, words),
+            availability,
+            nonpayment,
+            graph.group(
+                "all", graph.atom(timing["when"]), knowledge_test, intention_test
+            ),
+        ),
+        graph.effect("state", words["effect"]),
+        wording=operative,
+        cue=words["if"],
+    )
+    note = graph.mention(
+        graph.effect("state", clarification.passage),
+        clarification["services"],
+        target=actor,
+    )
+    return [offence, _conviction_penalty(graph, penalty, (offence,)), note]
 
 
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
@@ -5565,6 +5750,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _residual_attempt_penalties,
     _making_false_records,
     _personal_information_without_consent,
+    _cheating_inducement_penalties,
+    _cheating_services_penalty,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -9774,6 +9961,42 @@ def _cheating_by_personation(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _cheating_against_protected_interest(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"(?P<cheating>Whoever\s+(?P<cheats>cheats))\s+"
+        r"(?P<knowledge>with\s+the\s+knowledge\s+that\s+(?:he|she|the\s+person)\s+is\s+likely\s+thereby\s+"
+        r"to\s+cause\s+wrongful\s+loss\s+to\s+a\s+person)\s+"
+        r"(?P<interest>whose\s+interest,\s*in\s+the\s+transaction\s+to\s+which\s+the\s+cheating\s+relates,\s*"
+        r"(?:he|she|the\s+person)\s+was\s+bound)\s+either\s+(?P<law>by\s+law)\s+or\s+(?P<contract>by\s+a\s+legal\s+contract)\s+"
+        r"(?P<protect>to\s+protect)\s+(?P<sentence>shall\s+be\s+punished\s+with\s+[^;.!?\r\n]+)\."
+    )
+    if not is_complete_penalty_effect(words["sentence"].text):
+        raise _Unmatched
+    interest = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words["interest"], words[arm], words["protect"]), words[arm]
+            )
+            for arm in ("law", "contract")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(words["cheating"]), words["cheats"]),
+                graph.atom(words["knowledge"]),
+                interest,
+            ),
+            graph.effect("require", words["sentence"]),
+            wording=passage,
+        )
+    ]
+
+
 def _intent_to_forge_record(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"(?P<conduct>Whoever\s+makes\s+any\s+(?P<record>false\s+document\s+or\s+electronic\s+record\s+"
@@ -10784,6 +11007,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _assembly_force_classification,
     _cheating_by_deceptive_inducement,
     _cheating_by_personation,
+    _cheating_against_protected_interest,
     _intent_to_forge_record,
     _forgery_for_a_stated_purpose,
     _forgery_of_public_or_authorising_records,

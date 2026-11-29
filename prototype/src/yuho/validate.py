@@ -215,7 +215,9 @@ def _sanction_group_matches_source(
     lead = raw[scope.start : members[0].start].decode()
     if lead and not (
         all_liabilities
-        and re.fullmatch(r"shall\s+also\s+be\s+liable\s+to\s+", lead, re.I)
+        and re.fullmatch(
+            r"shall\s+(?:also|on\s+conviction)\s+be\s+liable\s+to\s+", lead, re.I
+        )
     ):
         return False
     if not lead and any(

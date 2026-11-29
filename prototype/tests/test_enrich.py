@@ -19,6 +19,7 @@ from yuho.ast import (
     Conditional,
     ConditionalSanction,
     Effect,
+    Link,
     Reference,
     SanctionGroup,
 )
@@ -49,6 +50,50 @@ def _artifact(text: str) -> Artifact:
             ),
         ),
     )
+
+
+def test_conviction_liability_preserves_optional_sanctions_in_group():
+    wording = "shall on conviction be liable to imprisonment for a term not exceeding 4 years, or to fine, or to both"
+    source = ingest_source("selection", wording.encode())
+    scope = Anchor(source_id=source.id, start=0, end=len(wording))
+    options = ("imprisonment for a term not exceeding 4 years", "fine")
+    leaves = tuple(
+        Effect(
+            id=f"p{index}",
+            kind="effect",
+            mode="state",
+            anchors=(
+                Anchor(
+                    source_id=source.id,
+                    start=wording.index(text),
+                    end=wording.index(text) + len(text),
+                ),
+            ),
+        )
+        for index, text in enumerate(options, 1)
+    )
+    group = SanctionGroup(
+        id="group",
+        kind="sanction_group",
+        mode="one_or_more",
+        anchors=(scope,),
+        members=tuple(Link(to=node.id, anchors=node.anchors) for node in leaves),
+    )
+    core = Artifact(
+        schema_version=SANCTION_GROUP_SCHEMA_VERSION,
+        sources=(source,),
+        status="interpreted",
+        roots=(group.id,),
+        nodes=(group, *leaves),
+    )
+    typed = enrich(validate_artifact(core).artifact)
+    assert [p.sanctions[0].kind for p in typed.penalties] == ["imprisonment", "fine"]
+    assert typed.quantities[0].owner == leaves[0].id
+    required = leaves[0].model_copy(update={"mode": "require"})
+    with pytest.raises(CompilerError, match="SANCTION_GROUP_EVIDENCE"):
+        validate_artifact(
+            core.model_copy(update={"nodes": (group, required, leaves[1])})
+        )
 
 
 def test_life_or_capped_term_has_separately_guarded_fine():
