@@ -7,6 +7,11 @@ from functools import partial
 from typing import Literal
 
 from .diagnostics import CompilerError
+from .enrich import (
+    is_complete_penalty_effect,
+    match_additional_sanction,
+    match_imprisonment_range,
+)
 from .extract import (
     Evidence,
     ExtractionProposal,
@@ -936,11 +941,73 @@ def _reason_limited_no_offence(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _separate_sanctions(
+    graph: _Graph, terms: _Capture, condition: Callable[[], Test]
+) -> list[Test]:
+    imprisonment = terms["imprisonment"]
+    ranged = match_imprisonment_range(imprisonment.text) is not None
+    if terms.match["additional"] is None:
+        if not ranged:
+            raise _Unmatched
+        return [graph.rule(condition(), graph.effect("require", imprisonment))]
+    additional = terms["additional"]
+    sanction = match_additional_sanction(additional.text)
+    if (
+        not (ranged or is_complete_penalty_effect(imprisonment.text))
+        or sanction is None
+    ):
+        raise _Unmatched
+    mode: Literal["state", "require"] = (
+        "state"
+        if " ".join(sanction["mode"].casefold().split()) == "be liable to"
+        else "require"
+    )
+    return [
+        graph.rule(condition(), graph.effect("require", imprisonment)),
+        graph.rule(condition(), graph.effect(mode, additional)),
+    ]
+
+
+def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    source = passage.match(r"(?P<general>[^;]+)(?:;\s*and\s+(?P<special>[^;]+))?\.")
+    terms = (
+        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment\b[^;]*?)"
+        r"(?:,?\s+and\s+(?P<additional>shall\s+also\s+[^;]+))?"
+    )
+    name = r"[^\W\d_]+(?:-[^\W\d_]+)*"
+    general = source["general"].match(
+        rf"(?P<trigger>Whoever\s+(?P<offence>commits\s+(?P<name>{name})))\s+{terms}"
+    )
+
+    def offence_guard() -> Test:
+        citation = (
+            general["name"] if source.match["special"] is None else general["offence"]
+        )
+        return graph.mention(graph.atom(general["trigger"]), citation)
+
+    rules = _separate_sanctions(graph, general, offence_guard)
+    if source.match["special"] is None:
+        return rules
+    special = source["special"].match(
+        rf"(?P<trigger>if\s+(?P<offence>the\s+(?P<name>{name})\s+is\s+committed)\s+"
+        r"after\s+(?:[1-9]|1[0-2])\s+p\.m\.\s+and\s+before\s+(?:[1-9]|1[0-2])\s+a\.m\.)[,]?\s+"
+        rf"the\s+offender\s+{terms}"
+    )
+    if special["name"].text.casefold() != general["name"].text.casefold():
+        raise _Unmatched
+
+    def timed_guard() -> Test:
+        return graph.mention(graph.atom(special["trigger"]), special["offence"])
+
+    return [*rules, *_separate_sanctions(graph, special, timed_guard)]
+
+
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dishonesty_routes,
     _taking_by_movement,
     _declaration_of_no_offence,
     _reason_limited_no_offence,
+    _named_offence_sentence,
 )
 
 

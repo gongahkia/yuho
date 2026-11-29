@@ -9,6 +9,9 @@ SchemaVersion = Literal["yuho.semantic-ast/v1"]
 SCHEMA_VERSION: SchemaVersion = "yuho.semantic-ast/v1"
 LEGACY_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v2"] = "yuho.semantic-ast/v2"
 ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v3"] = "yuho.semantic-ast/v3"
+EXTENDED_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v4"] = (
+    "yuho.semantic-ast/v4"
+)
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -120,7 +123,16 @@ class Artifact(Record):
 
 DurationUnit = Literal["minute", "hour", "day", "week", "month", "year"]
 QuantityUnit = Literal[
-    "number", "person", "dollar", "minute", "hour", "day", "week", "month", "year"
+    "number",
+    "person",
+    "dollar",
+    "minute",
+    "hour",
+    "day",
+    "week",
+    "month",
+    "year",
+    "stroke",
 ]
 Comparison = Literal["gt", "ge", "lt", "le", "eq"]
 UnitQualifier = Literal["business", "working", "calendar", "consecutive", "continuous"]
@@ -146,7 +158,7 @@ class Quantity(Record):
 
 
 class Sanction(Record):
-    kind: Literal["fine", "imprisonment"]
+    kind: Literal["fine", "imprisonment", "caning"]
     anchor: Anchor
     quantity_anchor: Anchor | None = None
     life: bool = False
@@ -160,7 +172,9 @@ class Penalty(Record):
 
 
 class EnrichedArtifact(Record):
-    schema_version: Literal["yuho.semantic-ast/v2", "yuho.semantic-ast/v3"]
+    schema_version: Literal[
+        "yuho.semantic-ast/v2", "yuho.semantic-ast/v3", "yuho.semantic-ast/v4"
+    ]
     sources: tuple[Source, ...]
     status: Interpretation
     roots: tuple[Identifier, ...]

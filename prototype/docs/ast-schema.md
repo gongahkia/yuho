@@ -45,13 +45,13 @@ The view and `yuho.source-map/v1` use `n_<node-id>` for vertices and `e_<owner-i
 
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
 
-## Semantic AST v2 and v3 annotations
+## Semantic AST v2, v3 and v4 annotations
 
 `yuho compile` emits structured quantities and penalties for authored notation.
 Run `yuho enrich input.json --output output.json` to add these annotations to
 an existing grounded artifact offline. The enriched artifact has the same
 sources, status, roots and nodes as v1, plus `quantities` and `penalties` arrays.
-`validate`, `inspect` and `render` load v1, v2 and v3. The graph and its source
+`validate`, `inspect` and `render` load v1 through v4. The graph and its source
 map still reflect the underlying nodes and links. Extraction and experiment
 scoring use the existing v1 contracts.
 
@@ -68,7 +68,7 @@ month. Section numbers, dates, ranges and compound quantities remain in their so
 wording. A null comparison means the recognized wording contains no
 explicit comparator. Surrounding legal modality stays on the owning node.
 
-New enrichment writes v3. It recognizes `not exceed` and `do not exceed`
+Ordinary enrichment writes v3. It recognizes `not exceed` and `do not exceed`
 as upper bounds. It leaves percentages and fraction operands in the
 source wording without emitting a quantity for just their numeric prefix.
 The validator checks saved v2 artifacts with their original quantity
@@ -88,6 +88,13 @@ underlying effect without a structured penalty choice. `All` and `Any`
 group tests. An authored `BOTH` condition uses `All` with exactly two members.
 An authored penalty group keeps the keyword on the owning effect's evidence
 and emits `one_or_both` for `ANY` or `both_required` for `ALL` and `BOTH`.
+
+Enrichment writes v4 when it recognizes a grounded imprisonment range or an
+express additional sanction. The two range bounds share the imprisonment
+effect's owner. Caning has its own sanction kind and recognizes an explicit
+minimum in `stroke` units. Express liability and an express punishment retain
+their respective `state` and `require` effects. The v2 and v3 recognizers
+continue to validate existing artifacts with their original rules.
 
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation

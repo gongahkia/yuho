@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from .ast import (
     ENRICHED_SCHEMA_VERSION,
+    EXTENDED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
     STATEMENTS,
@@ -104,7 +105,11 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
     version = (
         fields.get("schema_version") if isinstance(fields, dict) else SCHEMA_VERSION
     )
-    enriched_versions = (LEGACY_ENRICHED_SCHEMA_VERSION, ENRICHED_SCHEMA_VERSION)
+    enriched_versions = (
+        LEGACY_ENRICHED_SCHEMA_VERSION,
+        ENRICHED_SCHEMA_VERSION,
+        EXTENDED_ENRICHED_SCHEMA_VERSION,
+    )
     if (
         isinstance(fields, dict)
         and "schema_version" in fields
@@ -113,7 +118,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         raise CompilerError(
             Diagnostic(
                 "SCHEMA_VERSION",
-                f"Expected {SCHEMA_VERSION}, {LEGACY_ENRICHED_SCHEMA_VERSION} or {ENRICHED_SCHEMA_VERSION}.",
+                f"Expected {SCHEMA_VERSION} or one of {', '.join(enriched_versions)}.",
                 ("schema_version",),
             )
         )
@@ -409,8 +414,9 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
+        extended = artifact.schema_version == EXTENDED_ENRICHED_SCHEMA_VERSION
         if artifact.quantities != infer_quantities(
-            artifact.nodes, sources, legacy=legacy
+            artifact.nodes, sources, legacy=legacy, extended=extended
         ):
             raise CompilerError(
                 Diagnostic(
@@ -420,7 +426,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
                 )
             )
         if artifact.penalties != infer_penalties(
-            artifact.nodes, sources, artifact.quantities
+            artifact.nodes, sources, artifact.quantities, extended=extended
         ):
             raise CompilerError(
                 Diagnostic(

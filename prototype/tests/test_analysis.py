@@ -7,6 +7,7 @@ import pytest
 from yuho.analysis import analyze
 from yuho.ast import Reference
 from yuho.cli import main
+from yuho.enrich import enrich
 from yuho.layout import MAX_RULE_CHARACTERS
 from yuho.validate import load_artifact
 
@@ -302,6 +303,94 @@ def test_punishment_requires_conduct_and_the_express_fault_condition(
     ],
 )
 def test_punishment_withholds_fault_when_additional_scope_is_unresolved(text):
+    assert analyze(text.encode()).validated.artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
+def test_compound_penalty_separates_liability_for_an_additional_sanction():
+    raw = (
+        "Whoever commits trespass shall be punished with imprisonment for a term of "
+        "not less than 1\u00a0year and not more than 4\u00a0years and shall also be liable to caning."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    annotated = enrich(artifact)
+    assert annotated.schema_version == "yuho.semantic-ast/v4"
+    (source,) = annotated.sources
+    assert source.original_bytes() == raw
+    effects = {node.id: node for node in annotated.nodes if node.kind == "effect"}
+    imprisonment, caning = annotated.penalties
+    assert imprisonment.sanctions[0].kind == "imprisonment"
+    assert caning.sanctions[0].kind == "caning"
+    assert effects[imprisonment.owner].mode == "require"
+    assert effects[caning.owner].mode == "state"
+    assert [
+        (q.owner, q.comparison, q.value, q.unit, source.recover_text(q.anchor))
+        for q in annotated.quantities
+    ] == [
+        (imprisonment.owner, "ge", 1, "year", "not less than 1\u00a0year"),
+        (imprisonment.owner, "le", 4, "year", "not more than 4\u00a0years"),
+    ]
+    assert load_artifact(annotated.model_dump_json().encode()).artifact == annotated
+
+
+def test_timed_sentence_keeps_each_sanction_with_its_own_guard():
+    general = (
+        "Whoever commits trespass shall be punished with imprisonment for a term of "
+        "not less than 1 year and not more than 3 years and shall also be punished with caning with not less than 2 strokes"
+    )
+    special = (
+        "if the trespass is committed after 9 p.m. and before 5 a.m. the offender "
+        "shall be punished with imprisonment for a term of not less than 2 years and not more than 4 years "
+        "and shall also be punished with caning with not less than 4 strokes"
+    )
+    artifact = analyze(f"{general}; and {special}.".encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    annotated = enrich(artifact)
+    source = annotated.sources[0]
+    by_id = {node.id: node for node in artifact.nodes}
+    groups = []
+    for key in artifact.roots:
+        root = by_id[key]
+        assert root.kind == "conditional" and root.otherwise is None
+        amounts = [
+            (q.value, q.unit) for q in annotated.quantities if q.owner == root.then.to
+        ]
+        groups.append((source.recover_text(root.condition.anchors[0]), amounts))
+    general_test = "Whoever commits trespass"
+    timed_test = "if the trespass is committed after 9 p.m. and before 5 a.m."
+    assert groups == [
+        (general_test, [(1, "year"), (3, "year")]),
+        (general_test, [(2, "stroke")]),
+        (timed_test, [(2, "year"), (4, "year")]),
+        (timed_test, [(4, "stroke")]),
+    ]
+
+
+def test_single_imprisonment_term_with_additional_fine_retains_both_sanctions():
+    artifact = analyze(
+        b"Whoever commits trespass shall be punished with imprisonment for two years, and shall also be liable to a fine of $500."
+    ).validated.artifact
+    annotated = enrich(artifact)
+    assert [p.sanctions[0].kind for p in annotated.penalties] == [
+        "imprisonment",
+        "fine",
+    ]
+    assert [q.value for q in annotated.quantities] == [2, 500]
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "and shall also be liable to caning unless the court orders otherwise",
+        "or shall also be liable to caning",
+        "and shall also be punished with caning with not less than 1.5 strokes",
+    ],
+)
+def test_compound_sentence_abstains_on_unhandled_sanction_scope(tail):
+    text = f"Whoever commits trespass shall be punished with imprisonment for a term of not less than 1 year and not more than 2 years {tail}."
     assert analyze(text.encode()).validated.artifact.status in {
         "ambiguous",
         "unsupported",

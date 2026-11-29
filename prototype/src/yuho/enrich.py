@@ -7,6 +7,7 @@ from typing import Literal, cast
 
 from .ast import (
     ENRICHED_SCHEMA_VERSION,
+    EXTENDED_ENRICHED_SCHEMA_VERSION,
     Artifact,
     Atom,
     Comparison,
@@ -105,7 +106,7 @@ _COMPARISONS: dict[str, Comparison] = _V2_COMPARISONS | {
 
 
 def _measure_pattern(
-    comparisons: dict[str, Comparison], compound_marks: str = ""
+    comparisons: dict[str, Comparison], compound_marks: str = "", extra_units: str = ""
 ) -> re.Pattern[str]:
     bounds = "|".join(phrase.replace(" ", r"\s+") for phrase in comparisons)
     return re.compile(
@@ -113,13 +114,14 @@ def _measure_pattern(
         rf"(?P<currency>\$)?(?P<value>{_NUMBER})\b"
         r"(?:\s+(?P<suffix>or\s+(?:more|less))\b(?!\s+than\b))?"
         rf"(?:\s+(?:(?P<qualifier>working|business|calendar|consecutive|continuous)\s+)?"
-        rf"(?P<unit>{_DURATION}|persons?|people)\b)?",
+        rf"(?P<unit>{_DURATION}|persons?|people{extra_units})\b)?",
         re.IGNORECASE,
     )
 
 
 _LEGACY_MEASURE = _measure_pattern(_V2_COMPARISONS)
 _MEASURE = _measure_pattern(_COMPARISONS, "⁄‐‑")
+_EXTENDED_MEASURE = _measure_pattern(_COMPARISONS, "⁄‐‑", "|strokes?")
 _UNSUPPORTED_MEASURE_TAIL = re.compile(
     r"[‐‑–—-](?=\w)|[^\S\r\n]*(?:[%％‰]|[/⁄][^\S\r\n]*\d)"
     r"|[^\S\r\n]+(?:per[^\S\r\n]+cent(?:um)?|percent|half|halves|quarters?|"
@@ -149,12 +151,28 @@ _FINE_AMOUNT = (
     rf"\$(?:{_NUMBER}))?"
 )
 _SANCTION = rf"(?:(?:imprisonment|jail){_TERM}|(?:a\s+)?fine{_FINE_AMOUNT})"
-_PENALTY = re.compile(
+_PENALTY_WORDING = (
     rf"\b(?:shall\s+be\s+punished\s+with|is\s+liable\s+on\s+conviction\s+to)\s+"
     rf"(?P<first>{_SANCTION})\b"
     rf"(?:(?:\s*,\s*|\s+)(?P<join>or|and)\s+(?:with\s+)?(?P<second>{_SANCTION})\b"
     r"(?P<both>(?:\s*,\s*|\s+)or\s+(?:with\s+)?both\b)?)?"
-    r"(?=\s*(?:[.!?](?!\d)|$))",
+)
+_PENALTY = re.compile(_PENALTY_WORDING + r"(?=\s*(?:[.!?](?!\d)|$))", re.IGNORECASE)
+_EXTENDED_PENALTY = re.compile(
+    _PENALTY_WORDING
+    + r"(?=\s*(?:[.!?](?!\d)|$|,?\s+and\s+shall\s+also\s+(?:be\s+liable\s+to|be\s+punished\s+with)\b))",
+    re.IGNORECASE,
+)
+_IMPRISONMENT_RANGE = re.compile(
+    rf"shall\s+be\s+punished\s+with\s+(?P<sanction>imprisonment\s+for\s+a\s+term\s+of\s+"
+    rf"not\s+less\s+than\s+(?P<lower>{_NUMBER})\s+(?P<from_unit>{_DURATION})\s+and\s+"
+    rf"not\s+more\s+than\s+(?P<upper>{_NUMBER})\s+(?P<to_unit>{_DURATION}))",
+    re.IGNORECASE,
+)
+_ADDITIONAL_SANCTION = re.compile(
+    rf"shall\s+also\s+(?P<mode>be\s+liable\s+to|be\s+punished\s+with)\s+"
+    rf"(?P<sanction>caning(?:\s+with\s+not\s+less\s+than\s+(?P<strokes>{_NUMBER})\s+strokes?)?"
+    rf"|(?:a\s+)?fine{_FINE_AMOUNT})",
     re.IGNORECASE,
 )
 _PENALTY_GLUE = re.compile(rb"[,\s]*(?:with[,\s]*)?", re.IGNORECASE)
@@ -254,7 +272,11 @@ def _indented_number(text: str, start: int, end: int) -> bool:
 
 
 def infer_quantities(
-    nodes: tuple[Node, ...], sources: dict[str, bytes], *, legacy: bool = False
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    *,
+    legacy: bool = False,
+    extended: bool = False,
 ) -> tuple[Quantity, ...]:
     by_source: dict[str, list[tuple[str, Anchor]]] = {}
     for node in nodes:
@@ -278,7 +300,9 @@ def infer_quantities(
             for node in nodes
         )
         consumed = 0
-        measures = _LEGACY_MEASURE if legacy else _MEASURE
+        measures = (
+            _LEGACY_MEASURE if legacy else _EXTENDED_MEASURE if extended else _MEASURE
+        )
         for match in measures.finditer(text):
             if offsets[match.start()] < consumed:
                 continue
@@ -359,7 +383,9 @@ def _effect_spans(
     return spans
 
 
-def _sanction_kind(wording: str) -> Literal["fine", "imprisonment"]:
+def _sanction_kind(wording: str) -> Literal["fine", "imprisonment", "caning"]:
+    if wording.startswith("caning"):
+        return "caning"
     return "fine" if wording.startswith(("fine", "a fine")) else "imprisonment"
 
 
@@ -383,6 +409,31 @@ def is_complete_penalty_effect(wording: str) -> bool:
             != _sanction_kind(match["second"].lower())
         )
     )
+
+
+def match_imprisonment_range(wording: str) -> re.Match[str] | None:
+    match = _IMPRISONMENT_RANGE.fullmatch(wording)
+    if match is None:
+        return None
+    lower, upper = _value(match["lower"]), _value(match["upper"])
+    if (
+        lower is None
+        or upper is None
+        or not 0 < lower <= upper
+        or match["from_unit"].lower().removesuffix("s")
+        != match["to_unit"].lower().removesuffix("s")
+    ):
+        return None
+    return match
+
+
+def match_additional_sanction(wording: str) -> re.Match[str] | None:
+    match = _ADDITIONAL_SANCTION.fullmatch(wording)
+    if match is not None and match["strokes"]:
+        strokes = _value(match["strokes"])
+        if strokes is None or strokes <= 0 or strokes != strokes.to_integral_value():
+            return None
+    return match
 
 
 def _sanction(wording: str, part: Anchor, quantities: tuple[Quantity, ...]) -> Sanction:
@@ -642,7 +693,11 @@ def _review_penalties(
 
 
 def infer_penalties(
-    nodes: tuple[Node, ...], sources: dict[str, bytes], quantities: tuple[Quantity, ...]
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    quantities: tuple[Quantity, ...],
+    *,
+    extended: bool = False,
 ) -> tuple[Penalty, ...]:
     result: list[Penalty] = []
     effects = [
@@ -659,7 +714,8 @@ def infer_penalties(
         review = _review_penalties(effects, source_id, raw, quantities)
         text = raw.decode("utf-8")
         offsets = source_offsets(text)
-        for match in _PENALTY.finditer(text):
+        pattern = _EXTENDED_PENALTY if extended else _PENALTY
+        for match in pattern.finditer(text):
             choice = _penalty_choice(match)
             if choice is None:
                 continue
@@ -700,6 +756,40 @@ def infer_penalties(
                         choice=choice,
                     )
                 )
+        if extended:
+            for owner, (start, end) in owned:
+                if owner in review:
+                    continue
+                wording = raw[start:end].decode().removesuffix(".")
+                extended_match = match_imprisonment_range(
+                    wording
+                ) or match_additional_sanction(wording)
+                if extended_match is None:
+                    continue
+                part = Anchor(
+                    source_id=source_id,
+                    start=start
+                    + len(wording[: extended_match.start("sanction")].encode()),
+                    end=start + len(wording.encode()),
+                )
+                if len(result) == MAX_FACTS_PER_KIND:
+                    raise CompilerError(
+                        Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
+                    )
+                result.append(
+                    Penalty(
+                        owner=owner,
+                        anchor=Anchor(source_id=source_id, start=start, end=part.end),
+                        choice="single",
+                        sanctions=(
+                            _sanction(
+                                extended_match["sanction"].lower(),
+                                part,
+                                _quantities_in(owner, part, quantities),
+                            ),
+                        ),
+                    )
+                )
         authored = [penalty for penalty in review.values() if penalty is not None]
         if len(result) + len(authored) > MAX_FACTS_PER_KIND:
             raise CompilerError(
@@ -711,13 +801,26 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    quantities = infer_quantities(artifact.nodes, sources)
+    # Choose v4 only for effects that require the extended recognizer.
+    extended = any(
+        match_imprisonment_range(wording) or match_additional_sanction(wording)
+        for node in artifact.nodes
+        if isinstance(node, Effect) and node.mode != "prohibit"
+        for source_id in {anchor.source_id for anchor in node.anchors}
+        for start, end in _effect_spans(node.anchors, sources[source_id], source_id)
+        if (wording := sources[source_id][start:end].decode().removesuffix("."))
+    )
+    quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=ENRICHED_SCHEMA_VERSION,
+        schema_version=EXTENDED_ENRICHED_SCHEMA_VERSION
+        if extended
+        else ENRICHED_SCHEMA_VERSION,
         sources=artifact.sources,
         status=artifact.status,
         roots=artifact.roots,
         nodes=artifact.nodes,
         quantities=quantities,
-        penalties=infer_penalties(artifact.nodes, sources, quantities),
+        penalties=infer_penalties(
+            artifact.nodes, sources, quantities, extended=extended
+        ),
     )
