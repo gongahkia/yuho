@@ -2246,6 +2246,31 @@ def _definition_meanings(content: _Passage, final: str) -> tuple[_Passage, ...]:
     return intro.passage, *items
 
 
+type _DefinitionClause = tuple[
+    _Passage, Literal["means", "includes", "excludes"], tuple[_Passage, ...]
+]
+
+
+def _definition_clauses(block: _Passage) -> dict[str, _DefinitionClause]:
+    markers = list(_QUOTED_DECLARATION.finditer(block.text))
+    if not markers or markers[0].start() != 0 or len(markers) > MAX_SCOPE_BLOCKS:
+        raise _Unmatched
+    definitions: dict[str, _DefinitionClause] = {}
+    ends = [*(marker.start() for marker in markers[1:]), len(block.text)]
+    for index, (marker, end) in enumerate(zip(markers, ends, strict=True)):
+        term = _Capture(block, marker)["term"]
+        key = " ".join(term.text[1:-1].casefold().split())
+        if key in definitions:
+            raise _Unmatched
+        content = block.slice(marker.end(), end)
+        mode = cast(Literal["means", "includes", "excludes"], marker["mode"].casefold())
+        meanings = _definition_meanings(
+            content, r"\." if index == len(markers) - 1 else ";"
+        )
+        definitions[key] = term, mode, meanings
+    return definitions
+
+
 def _definitions_beside_unresolved_offences(
     graph: _Graph, sections: _Sections
 ) -> list[Test]:
@@ -2281,26 +2306,12 @@ def _definitions_beside_unresolved_offences(
             roots.append((issue, (evidence,)))
             withheld += 1
             continue
-        block = passage.slice(intro.end())
-        markers = list(_QUOTED_DECLARATION.finditer(block.text))
-        if not markers or markers[0].start() != 0 or len(markers) > MAX_SCOPE_BLOCKS:
-            raise _Unmatched
-        ends = [*(marker.start() for marker in markers[1:]), len(block.text)]
-        for index, (marker, end) in enumerate(zip(markers, ends, strict=True)):
-            declaration = _Capture(block, marker)
-            term = declaration["term"]
-            key = (intro["label"] or "", " ".join(term.text[1:-1].casefold().split()))
+        clauses = _definition_clauses(passage.slice(intro.end()))
+        for name, (term, mode, meanings) in clauses.items():
+            key = (intro["label"] or "", name)
             if key in encountered:
                 raise _Unmatched
             encountered.add(key)
-            content = block.slice(marker.end(), end)
-            mode = cast(
-                Literal["means", "includes", "excludes"],
-                declaration["mode"].text.casefold(),
-            )
-            meanings = _definition_meanings(
-                content, r"\." if index == len(markers) - 1 else ";"
-            )
             definition = graph.definition(
                 passage.slice(0, intro.end()), term, *meanings, mode=mode
             )
@@ -2316,6 +2327,79 @@ def _definitions_beside_unresolved_offences(
     if not kept or not withheld:
         raise _Unmatched
     return roots
+
+
+def _offence_with_alternative_outcome_and_definitions(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    operative, glossary = _require_sections(sections, "1", "2")
+    intro = _DEFINITION_SCOPE.match(glossary.text)
+    if intro is None or intro["label"] != "1":
+        raise _Unmatched
+    scope = _Capture(glossary, intro)["citation"]
+    lead, items, indent = _lettered_list(operative)
+    wording = lead.match(
+        rf"(?P<conduct>Whoever\s+commits\s+(?P<offence>{_COMPARATIVE_NOUN}"
+        rf"(?:\s+{_COMPARATIVE_NOUN}){{0,3}}?))\s+"
+        r"(?P<act>by\s+doing\s+any\s+act)\s+"
+        r"(?P<actual>which\s+causes),?\s+or\s+"
+        r"(?P<known>which\s+(?:he|she|the\s+person)\s+knows\s+is\s+likely\s+to\s+cause),?\s+"
+        rf"(?P<outcome>(?:a|an)\s+{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}}\s+to)"
+        r"\s*[—–:]"
+    )
+    tail = items[-1].match(
+        r"(?P<limb>[^;.!?\r\n]+),\s*\r?\n"
+        r"(?P<indent>[^\S\r\n]*)(?P<penalty>shall\s+be\s+punished\s+with\s+[^;.!?\r\n]+)\."
+    )
+    _require_dedent(indent, tail.match["indent"])
+    if not is_complete_penalty_effect(tail["penalty"].text):
+        raise _Unmatched
+    limbs = _list_wording((*items[:-1], tail["limb"]), join="or", final="")
+    clauses = _definition_clauses(glossary.slice(intro.end()))
+    definitions: dict[str, tuple[Test, _Passage]] = {}
+    for name, (term, mode, meanings) in clauses.items():
+        definition = graph.definition(scope, term, *meanings, mode=mode)
+        for meaning in meanings:
+            _external_mentions(graph, definition, meaning)
+        definitions[name] = definition, term
+
+    affected = []
+    used = set()
+    for limb in limbs:
+        if _DEFINITION_BACK_REFERENCE.search(limb.text):
+            raise _Unmatched
+        if re.search(r"\b(?:if|where|when|shall|must|may)\b", limb.text, re.I):
+            raise _Unmatched
+        test = graph.atom(limb)
+        for name, (definition, term) in definitions.items():
+            pattern = r"\b" + r"\s+".join(map(re.escape, name.split())) + r"\b"
+            for match in re.finditer(pattern, limb.text, re.I):
+                graph.mention(
+                    test,
+                    limb.slice(*match.span()),
+                    target=definition,
+                    target_excerpt=term,
+                )
+                used.add(name)
+        affected.append(test)
+    if used != definitions.keys():
+        raise _Unmatched
+    trigger = graph.group(
+        "all",
+        graph.mention(graph.atom(wording["conduct"]), wording["offence"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(wording["act"], wording[mode], wording["outcome"])
+                for mode in ("actual", "known")
+            ),
+        ),
+        graph.group("any", *affected),
+    )
+    rule = graph.rule(trigger, graph.effect("require", tail["penalty"]))
+    for definition, _ in definitions.values():
+        graph.mention(definition, scope, target=rule, target_excerpt=wording["conduct"])
+    return [rule, *(definition for definition, _ in definitions.values())]
 
 
 def _contextual_offence_meanings(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -2485,6 +2569,7 @@ def _fault_and_physical_elements(graph: _Graph, sections: _Sections) -> list[Tes
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _delegated_regulation_rules,
     _financial_penalty_rules,
+    _offence_with_alternative_outcome_and_definitions,
     _definitions_beside_unresolved_offences,
 )
 

@@ -610,6 +610,53 @@ def test_property_offence_links_explanations_to_the_element_they_clarify():
         )
 
 
+def test_listed_offence_outcomes_link_to_the_matching_locally_scoped_definitions():
+    raw = (
+        "9.—(1) Whoever commits sabotage by doing any act which causes, or which "
+        "she knows is likely to cause, an interruption to —\r\n"
+        "  (a) the operation of a rescue service; or\r\n"
+        "  (b) the activities of a harbour authority,\r\n"
+        "shall be punished with imprisonment for a term which may extend to 8 years, "
+        "or with fine, or with both.\r\n"
+        "(2) In subsection (1) —\r\n"
+        "“rescue service” means —\r\n"
+        "  (a) a firefighting service; or\r\n"
+        "  (b) a lifeguard service;\r\n"
+        "“harbour authority” means a statutory harbour board."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, *definitions = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    _, mode, target = (nodes[link.to] for link in guard.members)
+    assert isinstance(mode, Any) and isinstance(target, Any)
+    assert [
+        source.recover_text(nodes[link.to].anchors[1]) for link in mode.members
+    ] == ["which causes", "which she knows is likely to cause"]
+    for branch, definition, word in zip(
+        target.members,
+        definitions,
+        ("rescue service", "harbour authority"),
+        strict=True,
+    ):
+        assert isinstance(definition, Definition)
+        (use,) = (nodes[link.to] for link in nodes[branch.to].references)
+        assert isinstance(use, Reference) and use.target.to == definition.id
+        assert source.recover_text(use.anchors[0]) == word
+        (scope,) = (nodes[link.to] for link in definition.references)
+        assert isinstance(scope, Reference) and scope.target.to == rule.id
+        assert source.recover_text(scope.anchors[0]) == "subsection (1)"
+    (penalty,) = artifact.penalties
+    assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
+    wrong_scope = raw.replace(b"(2) In subsection (1)", b"(2) In subsection (3)")
+    assert analyze(wrong_scope).validated.artifact.status != "interpreted"
+
+
 def test_intent_and_knowledge_share_the_outcome_and_both_sanctions():
     raw = (
         "7. Whoever commits sabotage by flooding or fire, intending to cause, or knowing "
