@@ -3491,6 +3491,58 @@ def _homicide_of_a_different_person(graph: _Graph, sections: _Sections) -> list[
     ]
 
 
+def _assault_with_combined_sanctions(graph: _Graph, sections: _Sections) -> list[Test]:
+    first, second = _require_sections(sections, "1", "2")
+    wording = first.match(
+        r"(?P<actor>Whoever)\s+(?P<assault>assaults)\s+or\s+(?P<force>uses\s+criminal\s+force)\s+"
+        r"(?P<person>to\s+any\s+person),\s*(?P<intent>intending\s+to\s+outrage)\s+or\s+"
+        rf"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+{_COMPARATIVE_PRONOUN}\s+will\s+thereby\s+outrage)\s+"
+        r"(?P<object>the\s+modesty\s+of\s+that\s+person),\s*"
+        r"shall\s+be\s+punished\s+with\s+(?P<penalties>[^.;!?]+)\."
+    )
+    younger = second.match(
+        r"(?P<offence>Whoever\s+commits\s+an\s+offence\s+under\s+(?P<cite>subsection\s+\(1\)))\s+"
+        r"(?P<age>against\s+any\s+person\s+below\s+[1-9]\d{0,2}\s+years\s+of\s+age)\s+"
+        r"shall\s+be\s+punished\s+with\s+(?P<penalties>[^.;!?]+)\."
+    )
+    acts = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(wording["actor"], wording[act], wording["person"]),
+                wording[act],
+            )
+            for act in ("assault", "force")
+        ),
+    )
+    fault = graph.group(
+        "any",
+        *(
+            graph.atom(wording[mode], wording["object"])
+            for mode in ("intent", "knowledge")
+        ),
+    )
+    ordinary = graph.rule(
+        graph.group("all", acts, fault),
+        _combined_sanctions(graph, wording["penalties"]),
+        wording=first,
+    )
+    return [
+        ordinary,
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(
+                    graph.atom(younger["offence"]), younger["cite"], target=ordinary
+                ),
+                graph.atom(younger["age"]),
+            ),
+            _combined_sanctions(graph, younger["penalties"]),
+            wording=second,
+        ),
+    ]
+
+
 def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     definition, continued = _require_sections(sections, "1", "2")
     lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
@@ -3802,6 +3854,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _unlawful_exercise_of_custody_powers,
     _harbouring_with_offence_tiers,
     _homicide_of_a_different_person,
+    _assault_with_combined_sanctions,
     _forms_of_abetment,
     _criminal_conspiracy,
     _residual_abetment_discretion,
@@ -5008,6 +5061,100 @@ def _alternative_prison_terms(
         "all_of", term, graph.effect("require", capped["prison"]), liability
     )
     return graph.sanction_group("one_of", scope, alongside_life, alongside_term)
+
+
+def _abduction_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<offence>Whoever\s+(?P<act>abducts)\s+any\s+person)\s+"
+        r"shall\s+be\s+punished\s+with\s+(?P<penalties>[^.;!?]+)\."
+    )
+    conduct = graph.mention(graph.atom(wording["offence"]), wording["act"])
+    return [
+        graph.rule(
+            conduct, _combined_sanctions(graph, wording["penalties"]), wording=passage
+        )
+    ]
+
+
+_PUNISHMENT_FOR_ARMED_CONDUCT = (
+    r"(?P<armed>being\s+armed)\s+(?P<deadly>with\s+(?:any|a)\s+deadly\s+weapon),?\s+or\s+"
+    r"(?P<capable>with\s+anything\s+which,?\s*used\s+as\s+a\s+weapon\s+of\s+offence,?\s*is\s+likely\s+to\s+cause\s+death)"
+)
+
+
+def _armed_assembly_or_rioting(graph: _Graph, passage: _Passage) -> list[Test]:
+    if re.match(r"Whoever,\s*being\s+armed", passage.text, re.I):
+        wording = passage.match(
+            rf"Whoever,\s*{_PUNISHMENT_FOR_ARMED_CONDUCT},\s*"
+            r"(?P<offence>is\s+a\s+member\s+of\s+an\s+(?P<name>unlawful\s+assembly)),?\s+"
+            r"shall\s+be\s+punished\s+with\s+(?P<penalties>[^.;!?]+)\."
+        )
+        effect = _combined_sanctions(graph, wording["penalties"])
+    else:
+        wording = passage.match(
+            r"(?P<offence>Whoever\s+is\s+guilty\s+of\s+(?P<name>rioting)),\s*"
+            rf"{_PUNISHMENT_FOR_ARMED_CONDUCT},\s*shall\s+be\s+punished\s+with\s+"
+            r"(?P<penalties>(?P<term>imprisonment\s+for\s+a\s+term[^,.;!?]+?),?\s+and\s+"
+            r"(?P<liability>shall\s+also\s+be\s+liable\s+to\s+caning))\."
+        )
+        if not is_complete_penalty_effect(
+            "shall be punished with " + wording["term"].text
+        ):
+            raise _Unmatched
+        effect = graph.sanction_group(
+            "all_of",
+            wording["penalties"],
+            graph.effect("require", wording["term"]),
+            graph.effect("state", wording["liability"]),
+        )
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(wording["offence"]), wording["name"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(wording["armed"], wording[key])
+                for key in ("deadly", "capable")
+            ),
+        ),
+    )
+    return [graph.rule(condition, effect, wording=passage)]
+
+
+def _hurt_by_dangerous_means(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<actor>Whoever),\s*(?P<exception>except\s+in\s+the\s+case\s+provided\s+for\s+by\s+"
+        rf"(?P<section>section\s+{_SECTION_NUMBER})),\s*(?P<hurt>voluntarily\s+causes\s+(?P<name>hurt))\s+"
+        r"(?P<means>by\s+means\s+of)\s+(?P<instrument>any\s+instrument\s+for\s+shooting,\s*stabbing\s+or\s+cutting),?\s+or\s+"
+        r"(?P<dangerous>any\s+instrument\s+which,?\s*used\s+as\s+a\s+weapon\s+of\s+offence,?\s*is\s+likely\s+to\s+cause\s+death),?\s+or\s+"
+        r"(?P<heat>by\s+means\s+of\s+fire\s+or\s+any\s+heated\s+substance),?\s+or\s+"
+        r"(?P<corrosive>by\s+means\s+of\s+any\s+poison\s+or\s+any\s+corrosive\s+substance),?\s+or\s+"
+        r"(?P<explosive>by\s+means\s+of\s+any\s+explosive\s+substance),?\s+or\s+"
+        r"(?P<substance>by\s+means\s+of\s+any\s+substance\s+which\s+it\s+is\s+harmful\s+to\s+the\s+human\s+"
+        r"body\s+to\s+inhale,\s*to\s+swallow,?\s+or\s+to\s+receive\s+into\s+the\s+blood),?\s+or\s+"
+        r"(?P<animal>by\s+means\s+of\s+any\s+animal),\s*"
+        r"shall\s+be\s+punished\s+with\s+(?P<penalties>[^.;!?]+)\."
+    )
+    cause = graph.mention(
+        graph.atom(wording["actor"], wording["hurt"]), wording["name"]
+    )
+    means = graph.group(
+        "any",
+        *(
+            graph.atom(wording["means"], wording[key])
+            for key in ("instrument", "dangerous")
+        ),
+        *(
+            graph.atom(wording[key])
+            for key in ("heat", "corrosive", "explosive", "substance", "animal")
+        ),
+    )
+    rule = graph.rule(
+        graph.group("all", cause, means),
+        _combined_sanctions(graph, wording["penalties"]),
+    )
+    exception = graph.mention(graph.atom(wording["exception"]), wording["section"])
+    return [graph.exception(rule, wording["exception"], exception)]
 
 
 def _homicide_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -8123,6 +8270,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _comparative_punishment,
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
+    _abduction_sentencing,
+    _armed_assembly_or_rioting,
+    _hurt_by_dangerous_means,
     _homicide_sentencing,
     _causing_death_with_fault,
     _death_by_rash_or_negligent_act,

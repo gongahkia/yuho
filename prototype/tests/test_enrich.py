@@ -271,6 +271,8 @@ def test_grouped_sentences_keep_their_own_liability_and_caps():
     )
     with pytest.raises(CompilerError, match="SANCTION_GROUP_EVIDENCE"):
         validate_artifact(changed)
+    with pytest.raises(CompilerError, match="SCHEMA_VERSION"):
+        validate_artifact(core.model_copy(update={"schema_version": SCHEMA_VERSION}))
     assert load_artifact(core.model_dump_json().encode()).artifact == core
 
 

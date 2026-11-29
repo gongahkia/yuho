@@ -2,7 +2,13 @@ import json
 
 import pytest
 from pydantic import ValidationError
-from yuho.ast import Artifact, Conditional, Effect
+from yuho.ast import (
+    SANCTION_GROUP_SCHEMA_VERSION,
+    SCHEMA_VERSION,
+    Artifact,
+    Conditional,
+    Effect,
+)
 from yuho.diagnostics import CompilerError
 from yuho.validate import load_artifact
 
@@ -16,10 +22,11 @@ def test_tagged_models_are_immutable_and_round_trip(artifact):
     with pytest.raises(ValidationError):
         value.nodes[-1].id = "other"
     assert load_artifact(value.model_dump_json().encode()).artifact == value
-    assert (
-        Artifact.model_json_schema()["properties"]["schema_version"]["const"]
-        == value.schema_version
-    )
+    assert value.schema_version == SCHEMA_VERSION
+    assert Artifact.model_json_schema()["properties"]["schema_version"]["enum"] == [
+        SCHEMA_VERSION,
+        SANCTION_GROUP_SCHEMA_VERSION,
+    ]
 
 
 @pytest.mark.parametrize(
