@@ -2466,6 +2466,49 @@ def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+_REPORTING_OFFENCE = (
+    r"(?P<knowing>knowing)\s+or\s+(?P<belief>having\s+reason\s+to\s+believe)\s+"
+    r"(?P<offence>that\s+(?:an|any)\s+offence"
+    rf"(?:\s+punishable\s+under\s+sections?\s+{_PROVISION_CITATION}"
+    rf"(?:\s*,\s*{_PROVISION_CITATION})*(?:,?\s+or\s+{_PROVISION_CITATION})?)?"
+    r"\s+has\s+been\s+committed)"
+)
+
+
+def _reporting_offence_awareness(graph: _Graph, wording: _Capture) -> Test:
+    offence = wording["offence"]
+    return graph.group(
+        "any",
+        *(
+            _external_mentions(graph, graph.atom(wording[route], offence), offence)
+            for route in ("knowing", "belief")
+        ),
+    )
+
+
+def _omitted_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        rf"(?P<actor>Whoever),?\s+{_REPORTING_OFFENCE},?\s+"
+        r"(?P<omission>intentionally\s+omits\s+to\s+(?P<report>give|provide|furnish)\s+"
+        r"(?P<information>any\s+information\s+(?:respecting|about)\s+that\s+offence))\s+"
+        rf"(?P<duty>which\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+"
+        r"(?P<authority>legally\s+bound\s+to\s+(?P=report))),\s+"
+        r"(?P<punishment>shall\s+be\s+punished\s+with\s+[^.;]+)\."
+    )
+    punishment = wording["punishment"]
+    if not is_complete_penalty_effect(punishment.text):
+        raise _Unmatched
+    condition = graph.group(
+        "all",
+        _reporting_offence_awareness(graph, wording),
+        graph.mention(
+            graph.atom(wording["information"], wording["duty"]), wording["authority"]
+        ),
+        graph.atom(wording["actor"], wording["omission"]),
+    )
+    return [graph.rule(condition, graph.effect("require", punishment), wording=passage)]
+
+
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     headings = list(_EXPLANATION.finditer(passage.text))
     if [heading[1] for heading in headings] != ["1", "2"]:
@@ -2744,6 +2787,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _reason_limited_no_offence,
     _named_offence_sentence,
     _comparative_punishment,
+    _omitted_offence_report,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,

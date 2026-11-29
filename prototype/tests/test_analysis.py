@@ -429,6 +429,60 @@ def test_false_declaration_keeps_recipient_authority_falsity_and_materiality_sep
 
 
 @pytest.mark.parametrize(
+    "citations", ["", " punishable under sections\u00a010A or 11B"]
+)
+def test_omission_to_report_keeps_knowledge_duty_and_intent_distinct(citations):
+    raw = (
+        f"82A. Whoever knowing or having reason to believe that an offence{citations} "
+        "has been committed intentionally omits to provide any information about that offence "
+        "which they are legally bound to provide, shall be punished with imprisonment for a "
+        "term which may extend to 3\u00a0months, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    condition = nodes[rule.condition.to]
+    assert isinstance(condition, All)
+    awareness, duty, intent = condition.members
+    choices = nodes[awareness.to]
+    assert isinstance(choices, Any)
+    assert [
+        tuple(source.recover_text(anchor) for anchor in route.anchors)
+        for route in choices.members
+    ] == [
+        (mode, f"that an offence{citations} has been committed")
+        for mode in ("knowing", "having reason to believe")
+    ]
+    assert (
+        source.recover_text(duty.anchors[-1])
+        == "which they are legally bound to provide"
+    )
+    assert source.recover_text(intent.anchors[-1]).startswith(
+        "intentionally omits to provide"
+    )
+    references = [
+        source.recover_text(node.anchors[0])
+        for node in nodes.values()
+        if isinstance(node, Reference) and node.resolution == "outside_selection"
+    ]
+    assert references == (["sections\u00a010A or 11B"] * 2 if citations else []) + [
+        "legally bound to provide"
+    ]
+    (penalty,) = artifact.penalties
+    (term,) = artifact.quantities
+    assert penalty.choice == "one_or_both"
+    assert term.owner == penalty.owner == rule.then.to and term.value == 3
+    assert term.unit == "month"
+    altered = raw.replace(b"intentionally omits", b"unless notified, omits")
+    assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+@pytest.mark.parametrize(
     ("header", "scope", "references"),
     [
         (
