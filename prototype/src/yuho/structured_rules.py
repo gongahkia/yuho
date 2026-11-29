@@ -9222,6 +9222,74 @@ def _counterfactual_abetment_penalty(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
+def _war_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Whoever\s+(?P<commission>wages\s+war\s+against\s+the\s+Government),\s*or\s+"
+        r"(?P<attempt>attempts\s+to\s+wage\s+such\s+war),\s*or\s+"
+        r"(?P<abetment>abets\s+the\s+waging\s+of\s+such\s+war),\s*"
+        r"shall\s+be\s+punished\s+with\s+(?P<choices>(?P<death>death),?\s+or\s+"
+        r"(?:with\s+)?(?P<life>imprisonment\s+for\s+life))\."
+    )
+    commission = graph.atom(wording["commission"])
+    alternatives = graph.group(
+        "any",
+        commission,
+        *(
+            graph.mention(graph.atom(wording[name]), wording[name], target=commission)
+            for name in ("attempt", "abetment")
+        ),
+    )
+    sentence = graph.sanction_group(
+        "one_of",
+        wording["choices"],
+        *(graph.effect("require", wording[name]) for name in ("death", "life")),
+    )
+    return [graph.rule(alternatives, sentence, wording=passage)]
+
+
+def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Whoever\s+(?P<unlawful>unlawfully)\s+"
+        r"(?P<conduct>compels\s+(?:any|another)\s+person\s+to\s+[^\W\d_]+)\s+"
+        r"(?P<will>against\s+the\s+will\s+of\s+that\s+person),?\s+"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+    )
+    if not is_complete_penalty_effect(wording["penalty"].text):
+        raise _Unmatched
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(wording["unlawful"]), wording["unlawful"]),
+        graph.atom(wording["conduct"], wording["will"]),
+    )
+    return [
+        graph.rule(
+            condition, graph.effect("require", wording["penalty"]), wording=passage
+        )
+    ]
+
+
+def _confinement_after_liberation_writ(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Whoever\s+(?P<conduct>keeps\s+any\s+person\s+in\s+(?P<confinement>wrongful\s+confinement)),\s*"
+        r"(?P<knowledge>knowing\s+that\s+(?P<writ>a\s+writ\s+for\s+the\s+liberation\s+of\s+that\s+person\s+has\s+been\s+duly\s+issued)),\s*"
+        r"(?P<term>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+),\s*"
+        r"(?P<addition>in\s+addition\s+to\s+(?P<basis>any\s+term\s+of\s+imprisonment\s+to\s+which\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+may\s+be\s+liable\s+under\s+any\s+other\s+section\s+of\s+this\s+Code))\."
+    )
+    if not is_complete_penalty_effect(wording["term"].text):
+        raise _Unmatched
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(wording["conduct"]), wording["confinement"]),
+        graph.mention(graph.atom(wording["knowledge"]), wording["writ"]),
+    )
+    penalty = graph.rule(condition, graph.effect("require", wording["term"]))
+    relation = graph.mention(
+        graph.effect("state", wording["addition"]), wording["basis"]
+    )
+    return [penalty, graph.mention(relation, wording["addition"], target=penalty)]
+
+
 def _combined_sanctions(graph: _Graph, passage: _Passage) -> Test:
     wording = passage.match(
         r"(?P<prison>imprisonment\s+for\s+a\s+term[^,.;!?]+),?\s+or\s+with\s+"
@@ -11065,7 +11133,22 @@ def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
         effect = graph.effect("require", clause["modal"], clause["punishment"])
     else:
         trigger = clause["trigger"]
-        if re.match(r"Whoever\s+issues\b", trigger.text, re.I):
+        if re.match(r"Whoever,\s*being\s+within\b", trigger.text, re.I):
+            abroad = trigger.match(
+                rf"Whoever,\s*being\s+(?P<actor>within\s+(?P<place>{_TERRITORY})),\s*"
+                r"(?P<abetment>abets\s+the\s+(?P<conduct>[^\W\d_]+)\s+of\s+any\s+(?P<object>[^\W\d_]+)\s+"
+                r"(?:out\s+of|outside)\s+(?P=place))"
+            )
+            act = re.escape(abroad["conduct"].text)
+            item = re.escape(abroad["object"].text)
+            place = r"\s+".join(map(re.escape, abroad["place"].text.split()))
+            comparator.match(
+                rf"{_COMPARATIVE_PRONOUN}\s+abetted\s+the\s+{act}\s+of\s+such\s+{item}\s+within\s+{place}"
+            )
+            test = graph.group(
+                "all", graph.atom(abroad["actor"]), graph.atom(abroad["abetment"])
+            )
+        elif re.match(r"Whoever\s+issues\b", trigger.text, re.I):
             test = _issue_or_sign_false_record(graph, trigger)
         elif re.match(r"Whoever,\s+in\s+any\b", trigger.text, re.I):
             test = _make_false_declaration(graph, trigger)
@@ -13177,6 +13260,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _comparative_punishment,
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
+    _war_offence_sentence,
+    _unlawful_compulsion_sentence,
+    _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
     _abduction_sentencing,
     _armed_assembly_or_rioting,
