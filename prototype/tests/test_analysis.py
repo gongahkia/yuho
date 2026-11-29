@@ -1190,6 +1190,72 @@ def test_contextual_definition_links_the_two_exceptions_and_the_borrowed_meaning
     )
 
 
+def test_intervening_condition_applies_to_both_ordinary_penalties():
+    raw = (
+        "52A.—(1) A person who, knowing that by an order promulgated by a public officer "
+        "lawfully empowered to promulgate such order the person is directed to abstain from a "
+        "certain act, or to take certain order with certain property in the person’s possession "
+        "or under the person’s management, disobeys such direction, shall, if such disobedience "
+        "causes or tends to cause obstruction, annoyance or injury, or risk of obstruction, "
+        "annoyance or injury, to any person lawfully employed\u00a0—\r\n"
+        "  (a) in the case of an individual, be punished with imprisonment for a term which "
+        "may extend to 2 months, or with fine, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine which may extend to $1,450.\r\n"
+        "(2) If such disobedience mentioned in subsection\u00a0(1) causes or tends to cause danger "
+        "to human life, health or safety, or causes or tends to cause a riot or an affray, "
+        "the person who is guilty of an offence under that subsection shall\u00a0—\r\n"
+        "  (a) in the case of an individual, be punished with imprisonment for a term which "
+        "may extend to 8 months, or with fine, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine which may extend to $3,200.\r\n"
+        "Explanation.—It is not necessary that the offender should intend to produce harm, "
+        "or contemplate their disobedience as likely to produce harm. It is sufficient that "
+        "they know of the order which they disobey, and that their disobedience produces, or "
+        "is likely to produce, harm."
+    ).encode()
+    plain = analyze(raw).validated.artifact
+    artifact = enrich(plain)
+    assert (
+        artifact.status == "interpreted"
+        and artifact.schema_version == "yuho.semantic-ast/v9"
+    )
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    *rules, intent, sufficiency = (nodes[root] for root in artifact.roots)
+    assert len(rules) == 4 and all(isinstance(rule, Conditional) for rule in rules)
+    assert [p.owner for p in artifact.penalties] == [rule.then.to for rule in rules]
+    assert [q.value for q in artifact.quantities] == [2, 1450, 8, 3200]
+    assert all(
+        isinstance(note, Effect) and note.mode == "state"
+        for note in (intent, sufficiency)
+    )
+    ordinary = []
+    for rule in rules[:2]:
+        category_guard = nodes[rule.condition.to]
+        liability = nodes[category_guard.members[0].to]
+        ordinary.append(liability)
+        assert isinstance(liability, All)
+        assert source.recover_text(liability.members[-1].anchors[0]).startswith(
+            "if such disobedience causes or tends to cause obstruction"
+        )
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    prior = artifact.model_copy(
+        update={
+            "schema_version": "yuho.semantic-ast/v8",
+            "penalties": artifact.penalties[2:],
+        }
+    )
+    assert load_artifact(prior.model_dump_json().encode()).artifact == prior
+    alternatives = {
+        node.id: Any(id=node.id, kind="any", anchors=node.anchors, members=node.members)
+        for node in ordinary
+    }
+    altered = plain.model_copy(
+        update={"nodes": tuple(alternatives.get(node.id, node) for node in plain.nodes)}
+    )
+    assert enrich(altered).penalties == artifact.penalties[2:]
+
+
 def test_penalty_paragraphs_after_conduct_keep_consecutive_category_ownership():
     raw = (
         "12B.—(1) A person who in any manner —\r\n"

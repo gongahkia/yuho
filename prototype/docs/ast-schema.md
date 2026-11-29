@@ -123,6 +123,13 @@ the first letter. The shared modal must introduce the category pair, and
 each owning guard must carry its exact category. A skipped label fails the
 pair check. The v5 through v7 recognizers still require (a) and (b).
 
+Enrichment writes v9 when a lettered penalty list follows a conditional
+interruption between the shared modal and the list. Each effect must
+cite the modal and its own sanction wording. Its owning guard must
+require both the exact intervening condition and the exact category.
+Condition evidence can come from a nested conjunction. Earlier schema
+versions retain their original inference rules.
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.

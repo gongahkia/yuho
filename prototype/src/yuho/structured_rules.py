@@ -1261,6 +1261,90 @@ def _process_interference_penalty_tiers(
     )
 
 
+def _disobedience_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    basic, enhanced = _require_sections(sections, "1", "2")
+    marker = _EXPLANATION_SUFFIX.search(enhanced.text)
+    main = enhanced.slice(0, marker.start()) if marker else enhanced
+    first, basic_cases, _ = _list_parts(basic, ("a", "b"))
+    second, enhanced_cases, _ = _list_parts(main, ("a", "b"))
+    ordinary = first.match(
+        r"A\s+person\s+who,\s*(?P<knowledge>knowing\s+that\s+by\s+an\s+order\s+promulgated\s+by\s+"
+        r"a\s+public\s+(?:servant|officer)\s+(?P<authority>lawfully\s+empowered\s+to\s+"
+        r"promulgate\s+such\s+order)\s+the\s+person\s+is\s+directed)\s+"
+        r"(?P<abstain>to\s+abstain\s+from\s+a\s+certain\s+act),\s*or\s+"
+        r"(?P<property>to\s+take\s+certain\s+order\s+with\s+certain\s+property\s+in\s+"
+        r"the\s+person[’']s\s+possession\s+or\s+under\s+the\s+person[’']s\s+management),\s*"
+        r"(?P<conduct>disobeys\s+such\s+direction),\s*(?P<modal>shall),\s*"
+        r"(?P<harm>if\s+such\s+disobedience\s+causes\s+or\s+tends\s+to\s+cause\s+obstruction,\s*"
+        r"annoyance\s+or\s+injury,\s*or\s+risk\s+of\s+obstruction,\s*annoyance\s+or\s+injury,\s*"
+        r"to\s+any\s+person\s+lawfully\s+employed)\s*[—–:]"
+    )
+    special = second.match(
+        r"(?P<lead>If\s+such\s+disobedience\s+mentioned\s+in\s+(?P<cite>subsection\s+\(1\)))\s+"
+        r"(?P<danger>causes\s+or\s+tends\s+to\s+cause\s+danger\s+to\s+human\s+life,\s*health\s+or\s+safety),\s*or\s+"
+        r"(?P<disorder>causes\s+or\s+tends\s+to\s+cause\s+a\s+riot\s+or\s+an\s+affray),\s*"
+        r"(?P<guilt>the\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+"
+        r"(?P<that>that\s+subsection))\s+(?P<modal>shall\s*[—–:])"
+    )
+
+    def liability() -> Test:
+        knowledge = graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(ordinary["knowledge"], ordinary[direction]),
+                    ordinary["authority"],
+                )
+                for direction in ("abstain", "property")
+            ),
+        )
+        return graph.group(
+            "all",
+            knowledge,
+            graph.atom(ordinary["conduct"]),
+            graph.atom(ordinary["harm"]),
+        )
+
+    def aggravation() -> Test:
+        effects = graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(special["lead"], special[result]),
+                    special["cite"],
+                    target=primary,
+                )
+                for result in ("danger", "disorder")
+            ),
+        )
+        guilt = graph.mention(
+            graph.atom(special["guilt"]), special["that"], target=primary
+        )
+        return graph.group("all", effects, guilt)
+
+    primary = liability()
+    rules = _person_penalty_rules(
+        graph,
+        (basic_cases, (primary, liability()), ordinary["modal"]),
+        (enhanced_cases, (aggravation(), aggravation()), special["modal"]),
+    )
+    if not marker:
+        return rules
+    explanation = enhanced.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}(?P<intent>It\s+is\s+not\s+necessary\s+that\s+the\s+offender\s+"
+        r"should\s+intend\s+to\s+produce\s+harm,\s*or\s+contemplate\s+(?:his|her|their)\s+"
+        r"disobedience\s+as\s+likely\s+to\s+produce\s+harm)\.\s+"
+        r"(?P<clarity>It\s+is\s+sufficient\s+that\s+(?:he\s+knows|she\s+knows|they\s+know)\s+of\s+"
+        r"the\s+order\s+which\s+(?:he\s+disobeys|she\s+disobeys|they\s+disobey),\s*and\s+"
+        r"that\s+(?:his|her|their)\s+disobedience\s+produces,\s*or\s+is\s+likely\s+to\s+produce,\s*harm)\."
+    )
+    return [
+        *rules,
+        graph.effect("state", explanation["intent"]),
+        graph.effect("state", explanation["clarity"]),
+    ]
+
+
 def _person_penalty_rules(
     graph: _Graph,
     *tiers: tuple[tuple[_Passage, ...], tuple[Test, Test], _Passage],
@@ -2325,6 +2409,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _assistance_penalty_tiers,
     _false_information_penalty_tiers,
     _process_interference_penalty_tiers,
+    _disobedience_penalty_tiers,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
