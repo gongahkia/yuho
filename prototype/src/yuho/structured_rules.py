@@ -4444,6 +4444,52 @@ def _public_or_group_abetment_penalty(graph: _Graph, passage: _Passage) -> list[
     ]
 
 
+def _territorial_abetment(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<effect>A\s+person\s+abets\s+an\s+offence\s+within\s+the\s+meaning\s+of\s+"
+        r"(?P<code>this\s+(?:Code|Act)))\s+who,?\s+(?P<test>[^.;!?\r\n]+)\."
+    )
+    test = wording["test"]
+    effect = graph.mention(graph.effect("state", wording["effect"]), wording["code"])
+    if re.match(r"in\s+", test.text, re.I):
+        abroad = test.match(
+            rf"(?P<local>in\s+(?P<territory>{_TERRITORY})),\s*"
+            r"(?P<foreign>abets\s+the\s+commission\s+of\s+any\s+act\s+"
+            r"(?:without\s+and\s+beyond|outside)\s+(?P=territory))\s+"
+            r"(?P<hypothetical>which\s+(?P<criminal>would\s+constitute\s+an\s+offence)"
+            r"\s+if\s+committed\s+in\s+(?P=territory))"
+        )
+        return [
+            graph.rule(
+                graph.group(
+                    "all",
+                    graph.atom(abroad["local"]),
+                    graph.atom(abroad["foreign"]),
+                    graph.mention(
+                        graph.atom(abroad["hypothetical"]), abroad["criminal"]
+                    ),
+                ),
+                effect,
+                wording=passage,
+            )
+        ]
+    home = test.match(
+        rf"(?P<offence>abets\s+an\s+offence\s+committed\s+in\s+(?P<territory>{_TERRITORY})),?\s+"
+        r"(?P<concession>notwithstanding\s+that\s+any\s+or\s+all\s+of\s+the\s+acts\s+constituting\s+"
+        r"the\s+abetment\s+were\s+done\s+outside\s+(?P=territory))"
+    )
+    ordinary = graph.rule(graph.atom(home["offence"]), effect)
+    return [
+        ordinary,
+        graph.mention(
+            graph.effect("state", home["concession"]),
+            home["concession"],
+            target=ordinary,
+            target_excerpt=home["offence"],
+        ),
+    ]
+
+
 def _concealment_guard(graph: _Graph, trigger: _Passage) -> Test:
     wording = trigger.match(
         r"Whoever,\s*(?:(?P<actor>being\s+a\s+public\s+servant),\s*)?"
@@ -6221,6 +6267,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
     _public_or_group_abetment_penalty,
+    _territorial_abetment,
     _conditional_custody_and_common_fine,
     _conditional_fractions_and_fine,
     _conditional_sentencing_with_intervening_tier,

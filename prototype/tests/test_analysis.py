@@ -810,6 +810,45 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_territorial_abetment_distinguishes_a_foreign_act_from_foreign_assistance():
+    outer = (
+        "12A. A person abets an offence within the meaning of this Act who, in North Isles, "
+        "abets the commission of any act outside North Isles which would constitute an "
+        "offence if committed in North Isles."
+    ).encode()
+    inner = (
+        "12B. A person abets an offence within the meaning of this Act who abets an offence "
+        "committed in North Isles notwithstanding that any or all of the acts constituting "
+        "the abetment were done outside North Isles."
+    ).encode()
+    abroad = analyze(outer).validated.artifact
+    domestic = analyze(inner).validated.artifact
+    assert abroad.status == domestic.status == "interpreted"
+    source = abroad.sources[0]
+    foreign_nodes = {node.id: node for node in abroad.nodes}
+    (foreign_rule,) = (foreign_nodes[root] for root in abroad.roots)
+    assert isinstance(foreign_rule, Conditional)
+    conditions = foreign_nodes[foreign_rule.condition.to]
+    assert isinstance(conditions, All)
+    assert [source.recover_text(link.anchors[0]) for link in conditions.members] == [
+        "in North Isles",
+        "abets the commission of any act outside North Isles",
+        "which would constitute an offence if committed in North Isles",
+    ]
+    source = domestic.sources[0]
+    local_nodes = {node.id: node for node in domestic.nodes}
+    local_rule, clarification = (local_nodes[root] for root in domestic.roots)
+    assert isinstance(local_rule, Conditional) and isinstance(clarification, Effect)
+    assert source.recover_text(local_rule.condition.anchors[0]) == (
+        "abets an offence committed in North Isles"
+    )
+    assert source.recover_text(clarification.anchors[0]).startswith(
+        "notwithstanding that any or all"
+    )
+    (ref,) = (local_nodes[link.to] for link in clarification.references)
+    assert isinstance(ref, Reference) and ref.target.to == local_rule.id
+
+
 def test_public_authority_disclosure_routes_qualify_only_the_directed_act():
     def restriction(actor, authority, concession):
         return (
