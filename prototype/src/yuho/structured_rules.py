@@ -10247,6 +10247,276 @@ def _dangerous_disease_risk_sentence(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
+_DIRECT_PENALTY = r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+_DRUG_OR_PREPARATION = r"drug\s+or\s+medical\s+preparation"
+
+
+def _explicit_intention_or_likelihood(
+    graph: _Graph, words: _Capture, *common: _Passage
+) -> Test:
+    return graph.group(
+        "any", *(graph.atom(words[k], *common) for k in ("intention", "likelihood"))
+    )
+
+
+def _adulterated_article_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    if re.match(r"Whoever\s+adulterates\s+any\s+article\b", passage.text, re.I):
+        words = passage.match(
+            r"Whoever\s+(?P<act>adulterates\s+any\s+article\s+of\s+food\s+or\s+drink),\s*"
+            r"(?P<result>so\s+as\s+to\s+make\s+such\s+article\s+noxious\s+as\s+food\s+or\s+drink),\s*"
+            r"(?P<intention>intending\s+to\s+sell\s+such\s+article\s+as\s+food\s+or\s+drink),\s*or\s+"
+            r"(?P<likelihood>knowing\s+it\s+to\s+be\s+likely\s+that\s+the\s+same\s+will\s+be\s+sold\s+as\s+food\s+or\s+drink),\s*"
+            + _DIRECT_PENALTY
+        )
+        result = graph.atom(words["result"])
+        purpose = _explicit_intention_or_likelihood(graph, words)
+    else:
+        words = passage.match(
+            rf"Whoever\s+(?P<act>adulterates\s+any\s+{_DRUG_OR_PREPARATION})\s+in\s+such\s+a\s+manner\s+as\s+to\s+"
+            r"(?P<efficacy>lessen\s+the\s+efficacy),?\s+or\s+(?P<operation>change\s+the\s+operation),?\s+"
+            rf"(?P<object>of\s+such\s+{_DRUG_OR_PREPARATION}),?\s+or\s+(?P<harm>to\s+make\s+it\s+noxious),\s*"
+            r"(?P<intention>intending\s+that\s+it\s+shall\s+be\s+sold\s+or\s+used\s+for),\s*or\s+"
+            r"(?P<likelihood>knowing\s+it\s+to\s+be\s+likely\s+that\s+it\s+will\s+be\s+sold\s+or\s+used\s+for)\s+"
+            r"(?P<purpose>any\s+medicinal\s+purpose,\s*as\s+if\s+it\s+had\s+not\s+undergone\s+such\s+adulteration),\s*"
+            + _DIRECT_PENALTY
+        )
+        result = graph.group(
+            "any",
+            graph.atom(words["efficacy"], words["object"]),
+            graph.atom(words["operation"], words["object"]),
+            graph.atom(words["harm"]),
+        )
+        purpose = _explicit_intention_or_likelihood(graph, words, words["purpose"])
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group("all", graph.atom(words["act"]), result, purpose),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _sale_of_noxious_article_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<sell>sells),?\s+or\s+(?P<offer>offers)\s+or\s+(?P<expose>exposes)\s+(?P<sale>for\s+sale),\s*"
+        r"(?P<as>as\s+food\s+or\s+drink),\s*(?P<item>any\s+article)\s+which\s+(?P<rendered>has\s+been\s+rendered)\s+or\s+"
+        r"(?P<become>has\s+become)\s+(?P<noxious>noxious),?\s+or\s+(?P<unfit>is\s+in\s+a\s+state\s+unfit\s+for\s+food\s+or\s+drink),\s*"
+        r"(?P<knowing>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+"
+        r"(?P<awareness>that\s+the\s+same\s+is\s+noxious\s+as\s+food\s+or\s+drink),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    sale = graph.group(
+        "any",
+        graph.atom(words["sell"], words["as"], words["item"]),
+        *(
+            graph.atom(words[k], words["sale"], words["as"], words["item"])
+            for k in ("offer", "expose")
+        ),
+    )
+    state = graph.group(
+        "any",
+        graph.atom(words["rendered"], words["noxious"]),
+        graph.atom(words["become"], words["noxious"]),
+        graph.atom(words["unfit"]),
+    )
+    knowledge = graph.group(
+        "any",
+        *(graph.atom(words[k], words["awareness"]) for k in ("knowing", "reason")),
+    )
+    return [
+        graph.rule(
+            graph.group("all", sale, state, knowledge),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _misidentified_medical_article_sentence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<knowledge>knowingly)\s+(?P<sell>sells),?\s+or\s+(?P<offer>offers)\s+or\s+"
+        r"(?P<expose>exposes)\s+(?P<sale>for\s+sale),?\s+or\s+(?P<issue>issues\s+from\s+a\s+dispensary\s+for\s+medicinal\s+purposes),\s*"
+        rf"(?P<item>any\s+{_DRUG_OR_PREPARATION}),\s*(?P<comparison>as\s+a\s+different\s+{_DRUG_OR_PREPARATION}),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    branches = [
+        graph.atom(
+            words["knowledge"],
+            words[key],
+            *((words["sale"],) if key in ("offer", "expose") else ()),
+            words["item"],
+            words["comparison"],
+        )
+        for key in ("sell", "offer", "expose", "issue")
+    ]
+    return [
+        graph.rule(
+            graph.group("any", *branches), graph.effect("require", words["penalty"])
+        )
+    ]
+
+
+def _knowing_dealing_with_adulterated_preparation(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        rf"Whoever,\s*(?P<knowledge>knowing\s+any\s+{_DRUG_OR_PREPARATION}\s+to\s+have\s+been\s+adulterated\s+in\s+such\s+a\s+manner\s+"
+        r"as\s+to\s+lessen\s+its\s+efficacy,\s*to\s+change\s+its\s+operation,\s*or\s+to\s+render\s+it\s+noxious),\s*"
+        r"(?P<sale>sells\s+the\s+same,\s*or\s+offers\s+or\s+exposes\s+it\s+for\s+sale),\s*or\s+"
+        r"(?P<issue>issues\s+it\s+from\s+any\s+dispensary\s+for\s+medicinal\s+purposes\s+as\s+unadulterated),\s*or\s+"
+        r"(?P<use>causes\s+it\s+to\s+be\s+used\s+for\s+medicinal\s+purposes\s+by\s+any\s+person)\s+(?P<unaware>not\s+knowing\s+of\s+the\s+adulteration),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    rule = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["knowledge"]),
+            graph.group(
+                "any",
+                graph.atom(words["issue"]),
+                graph.atom(words["use"], words["unaware"]),
+            ),
+        ),
+        graph.effect("require", words["penalty"]),
+    )
+    return [
+        rule,
+        graph.ambiguity(
+            words["sale"],
+            "The placement of ‘as unadulterated’ leaves open whether it also qualifies selling, offering or exposing for sale.",
+        ),
+    ]
+
+
+def _voluntary_environmental_harm_sentence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<mental>voluntarily)\s+(?:(?P<corrupt>corrupts)\s+or\s+(?P<foul>fouls)\s+"
+        r"(?P<water>the\s+water\s+of\s+any\s+public\s+spring\s+or\s+reservoir),?\s+"
+        r"(?P<water_result>so\s+as\s+to\s+render\s+it\s+less\s+fit\s+for\s+the\s+purpose\s+for\s+which\s+it\s+is\s+ordinarily\s+used)|"
+        r"(?P<air>vitiates\s+the\s+atmosphere\s+in\s+any\s+place)\s+"
+        r"(?P<air_result>so\s+as\s+to\s+make\s+it\s+noxious\s+to\s+the\s+health\s+of\s+persons\s+in\s+general\s+"
+        r"dwelling\s+or\s+carrying\s+on\s+business\s+in\s+the\s+neighbourhood\s+or\s+passing\s+along\s+a\s+public\s+way)),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    act = (
+        graph.group(
+            "any", *(graph.atom(words[k], words["water"]) for k in ("corrupt", "foul"))
+        )
+        if words.match["water"]
+        else graph.atom(words["air"])
+    )
+    result = graph.atom(
+        words["water_result"] if words.match["water"] else words["air_result"]
+    )
+    return [
+        graph.rule(
+            graph.group("all", graph.atom(words["mental"]), act, result),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _misleading_navigation_signal_sentence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<conduct>exhibits\s+any\s+false\s+light,\s*mark\s+or\s+buoy),\s*"
+        r"(?P<intention>intending)\s+or\s+(?P<likelihood>knowing\s+it\s+to\s+be\s+likely)\s+"
+        r"(?P<effect>that\s+such\s+exhibition\s+will\s+mislead\s+any\s+navigator),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["conduct"]),
+                _explicit_intention_or_likelihood(graph, words, words["effect"]),
+            ),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _unsafe_paid_passage_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<knowing>knowingly)\s+or\s+(?P<negligent>negligently)\s+(?P<direct>conveys),\s*or\s+"
+        r"(?P<indirect>causes\s+to\s+be\s+conveyed),\s*(?P<passage>for\s+hire\s+any\s+person\s+by\s+water\s+in\s+any\s+vessel),\s*"
+        r"when\s+(?P<vessel>that\s+vessel\s+is)\s+(?P<condition>in\s+such\s+a\s+state)\s+or\s+(?P<loaded>so\s+loaded)\s+"
+        r"(?P<effect>as\s+to\s+endanger\s+the\s+life\s+of\s+that\s+person),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.group(
+                    "any", graph.atom(words["knowing"]), graph.atom(words["negligent"])
+                ),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words[k], words["passage"])
+                        for k in ("direct", "indirect")
+                    ),
+                ),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words["vessel"], words[k], words["effect"])
+                        for k in ("condition", "loaded")
+                    ),
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _public_way_harm_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<act>by\s+doing\s+any\s+act),\s*or\s+(?P<omission>by\s+omitting\s+to\s+take\s+order\s+with\s+any\s+property)\s+"
+        r"(?P<possession>in\s+(?:his|her|their|that\s+person[’']s)\s+possession)\s+or\s+(?P<charge>under\s+(?:his|her|their|that\s+person[’']s)\s+charge),\s*"
+        r"(?P<result>causes\s+danger,\s*obstruction\s+or\s+injury\s+to\s+any\s+person)\s+"
+        r"(?P<where>in\s+any\s+public\s+way\s+or\s+public\s+line\s+of\s+navigation),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    means = graph.group(
+        "any",
+        graph.atom(words["act"]),
+        graph.group(
+            "all",
+            graph.atom(words["omission"]),
+            graph.group(
+                "any", graph.atom(words["possession"]), graph.atom(words["charge"])
+            ),
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", means, graph.atom(words["result"], words["where"])),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<unlawful>unlawfully)\s+"
@@ -14264,6 +14534,14 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _presumption_of_fire_risk_contribution,
     _hazardous_travel_sentence,
     _dangerous_disease_risk_sentence,
+    _adulterated_article_sentence,
+    _sale_of_noxious_article_sentence,
+    _knowing_dealing_with_adulterated_preparation,
+    _misidentified_medical_article_sentence,
+    _voluntary_environmental_harm_sentence,
+    _misleading_navigation_signal_sentence,
+    _unsafe_paid_passage_sentence,
+    _public_way_harm_sentence,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
