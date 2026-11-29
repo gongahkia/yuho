@@ -18530,6 +18530,132 @@ def _judicial_evidence_penalties(graph: _Graph, passage: _Passage) -> list[Test]
     return rules
 
 
+_FALSE_STATEMENT = (
+    r"(?P<statement>any\s+statement\s+which\s+is\s+false),\s*and\s+"
+    rf"which\s+{_COMPARATIVE_PRONOUN}\s+either\s+(?P<knows>knows)\s+or\s+(?P<believes>believes)\s+"
+    r"(?P<false>to\s+be\s+false),?\s*or\s+(?P<disbelief>does\s+not\s+believe\s+to\s+be\s+true)"
+)
+
+
+def _false_statement_fault(graph: _Graph, wording: _Capture) -> Test:
+    return graph.group(
+        "any",
+        graph.atom(wording["knows"], wording["false"]),
+        graph.atom(wording["believes"], wording["false"]),
+        graph.atom(wording["disbelief"]),
+    )
+
+
+def _false_statement_under_oath(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<oath>being\s+legally\s+bound\s+by\s+an\s+oath\s+to\s+state\s+the\s+truth\s+on\s+any\s+subject\s+"
+        r"to\s+any\s+public\s+(?:servant|officer)\s+or\s+other\s+person\s+"
+        r"(?P<authority>authorised\s+by\s+law\s+to\s+administer\s+such\s+oaths)),\s*"
+        r"(?P<makes>makes\s+to\s+such\s+public\s+(?:servant|officer)\s+or\s+other\s+person\s+as\s+aforesaid),\s*"
+        rf"(?P<subject>touching\s+that\s+subject),\s*{_FALSE_STATEMENT},\s*"
+        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment\s+[^,.;]+),\s*and\s+"
+        r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?:a\s+)?fine)\."
+    )
+
+    def condition() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(words["oath"]), words["authority"]),
+            graph.atom(words["makes"], words["subject"], words["statement"]),
+            _false_statement_fault(graph, words),
+        )
+
+    return _separate_sanctions(graph, words, condition)
+
+
+def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
+    sentence, explanations = _numbered_explanations(passage)
+    words = sentence.match(
+        r"Whoever,\s*(?P<bound>being\s+legally\s+bound)\s+(?P<oath>by\s+an\s+oath),?\s*or\s+"
+        r"(?P<law>by\s+any\s+express\s+provision\s+of\s+law)\s+(?P<truth>to\s+state\s+the\s+truth),\s*or\s+"
+        r"(?P<declaration>being\s+bound\s+by\s+law\s+to\s+make\s+a\s+declaration\s+upon\s+any\s+subject),\s*"
+        rf"(?P<makes>makes)\s+{_FALSE_STATEMENT},\s*(?P<effect>is\s+said\s+to\s+give\s+false\s+evidence)\."
+    )
+    classification = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                graph.atom(words["bound"], words["oath"], words["truth"]),
+                graph.mention(
+                    graph.atom(words["bound"], words["law"], words["truth"]),
+                    words["law"],
+                ),
+                graph.mention(graph.atom(words["declaration"]), words["declaration"]),
+            ),
+            graph.atom(words["makes"], words["statement"]),
+            _false_statement_fault(graph, words),
+        ),
+        graph.effect("state", words["effect"]),
+        wording=sentence,
+    )
+    rules = [classification]
+    for explanation in explanations:
+        body = explanation.slice(0).match(
+            r"Explanation\s+[1-9]\d*\.[—–]\s*"
+            r"(?P<effect>A\s+statement\s+is\s+within\s+the\s+meaning\s+of\s+(?P<scope>this\s+section)"
+            r"\s+whether\s+it\s+is\s+made\s+verbally\s+or\s+otherwise"
+            r"|A\s+false\s+statement\s+as\s+to\s+the\s+belief\s+of\s+the\s+person\s+attesting\s+is\s+"
+            r"within\s+the\s+meaning\s+of\s+(?P<belief_scope>this\s+section),\s*and\s+a\s+person\s+may\s+be\s+guilty\s+"
+            r"of\s+giving\s+false\s+evidence\s+by\s+stating\s+that\s+he\s+believes\s+a\s+thing\s+which\s+he\s+does\s+not\s+"
+            r"believe,\s*as\s+well\s+as\s+by\s+stating\s+that\s+he\s+knows\s+a\s+thing\s+which\s+he\s+does\s+not\s+know)\."
+        )
+        scope = "scope" if body.match["scope"] else "belief_scope"
+        rules.append(
+            graph.mention(
+                graph.effect("state", body["effect"]),
+                body[scope],
+                target=classification,
+            )
+        )
+    return rules
+
+
+def _false_evidence_by_fabrication(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<circumstance>causes\s+any\s+circumstance\s+to\s+exist),\s*or\s+"
+        r"(?P<entry>makes\s+any\s+false\s+entry\s+in\s+any\s+book\s+or\s+record\s+or\s+electronic\s+record),\s*or\s+"
+        r"(?P<document>makes\s+any\s+document\s+or\s+electronic\s+record\s+containing\s+a\s+false\s+statement),\s*"
+        r"(?P<intent>intending)\s+(?P<evidence>that\s+such\s+circumstance,\s*false\s+entry,?\s+or\s+false\s+statement\s+"
+        r"may\s+appear\s+in\s+evidence)\s+(?P<court>in\s+a\s+judicial\s+proceeding),\s*or\s+"
+        r"(?P<public>in\s+a\s+proceeding\s+taken\s+by\s+law\s+before\s+a\s+public\s+(?:servant|officer)\s+as\s+such),\s*or\s+"
+        r"(?P<arbitrator>before\s+an\s+arbitrator),\s*and\s+"
+        r"(?P<opinion>that\s+such\s+circumstance,\s*false\s+entry,?\s+or\s+false\s+statement,\s*so\s+appearing\s+in\s+evidence,\s*"
+        r"may\s+cause\s+any\s+person,\s*who\s+in\s+such\s+proceeding\s+is\s+to\s+form\s+an\s+opinion\s+upon\s+the\s+evidence,\s*"
+        r"to\s+entertain\s+an\s+erroneous\s+opinion\s+touching\s+any\s+point\s+material\s+to\s+the\s+result\s+of\s+such\s+proceeding),\s*"
+        r'(?P<effect>is\s+said\s+(?:[“"])?to\s+fabricate\s+false\s+evidence(?:[”"])?)\.'
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words[route])
+                        for route in ("circumstance", "entry", "document")
+                    ),
+                ),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words["intent"], words["evidence"], words[venue])
+                        for venue in ("court", "public", "arbitrator")
+                    ),
+                ),
+                graph.atom(words["intent"], words["opinion"]),
+            ),
+            graph.effect("state", words["effect"]),
+            wording=passage,
+        )
+    ]
+
+
 def _resulting_execution_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<prior>Whoever\s+gives\s+or\s+fabricates\s+false\s+evidence,\s*[^;\r\n]+);\s*and\s+"
@@ -18770,6 +18896,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _shared_outcome_fault_with_additional_sanction,
     _offence_with_preparation,
     _offence_by_listed_methods,
+    _false_statement_under_oath,
+    _false_evidence_by_statement,
+    _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
     _excluded_sanction_choices,
