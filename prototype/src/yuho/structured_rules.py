@@ -5285,7 +5285,17 @@ def _attempted_homicide_rules(
     else:
         if not is_complete_penalty_effect(ordinary.text):
             raise _Unmatched
-        base = graph.effect("require", ordinary)
+        sanctions = ordinary.match(
+            r"shall\s+be\s+punished\s+with\s+"
+            r"(?P<terms>(?P<term>imprisonment\s+for\s+a\s+term[^,;.!?]+?),?\s+or\s+with\s+"
+            r"(?P<fine>fine),?\s+or\s+with\s+both)"
+        )
+        base = graph.sanction_group(
+            "one_or_more",
+            sanctions["terms"],
+            graph.effect("require", sanctions["term"]),
+            graph.effect("require", sanctions["fine"]),
+        )
 
     def attempt() -> tuple[Test, Test]:
         return (
