@@ -726,6 +726,7 @@ def test_long_partial_propagates_withheld_dependencies_through_inserted_labels()
         "(2) The registrar shall issue a receipt under subsection (1A).",
         "(3) The inspector shall record the receipt under subsection (2).",
         "(4) The clerk shall issue a notice under subsection (1).",
+        "(5) The clerk may publish a notice for the purposes of this\u00a0section.",
     ]
     raw = ("27.—" + "\r\n".join(parts)).encode()
     artifact = analyze(raw).validated.artifact
@@ -736,7 +737,7 @@ def test_long_partial_propagates_withheld_dependencies_through_inserted_labels()
         source.recover_text(node.anchors[0])
         for node in artifact.nodes
         if node.kind == "issue"
-    ] == parts[1:4]
+    ] == [*parts[1:4], parts[5]]
     (reference,) = (node for node in artifact.nodes if node.kind == "reference")
     assert source.recover_text(reference.anchors[0]) == "subsection (1)"
     assert reference.resolution == "local" and reference.target.to == artifact.roots[0]
