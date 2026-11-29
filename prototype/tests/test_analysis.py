@@ -922,6 +922,60 @@ def test_refusal_to_answer_reuses_the_person_penalty_categories():
     ]
 
 
+def test_false_information_preserves_later_definitions_across_an_illustration():
+    operative = (
+        "52.—(1) A person who, being legally bound to furnish information on any subject "
+        "to any public officer, as such, furnishes, as true, information on the subject "
+        "which the person knows or has reason to believe to be false, shall —\r\n"
+        "  (a) in the case of an individual, be punished with imprisonment for a term "
+        "which may extend to 7 months, or with fine, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine which may extend to $1,600.\r\n"
+        "(2) If the information which the person mentioned in subsection (1) is legally "
+        "bound to furnish respects the commission of an offence, or is required for the "
+        "purpose of preventing the commission of an offence, or in order to the apprehension "
+        "of an offender, the person who is guilty of an offence under that subsection shall —\r\n"
+        "  (a) in the case of an individual, be punished with imprisonment for a term "
+        "which may extend to 4 years, or with fine, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine."
+    )
+    raw = (
+        operative
+        + "\r\n  Illustration\r\n    The officer accepts a report about the café.\r\n"
+        "    Explanation.—In this section and section\u00a051, “offence” includes any act "
+        "committed outside North Coast, which if committed in North Coast would be punishable under "
+        "any of the following sections, namely, 3, 7A and 12, and “offender” includes any "
+        "person who is alleged to have been guilty of any such act."
+    ).encode()
+    analysis = analyze(raw)
+    artifact = enrich(analysis.validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw and analysis.illustrations
+    assert "café" in analysis.illustrations.diagram and "café" not in analysis.diagram
+    nodes = {node.id: node for node in artifact.nodes}
+    *penalties, extension, offender = (nodes[root] for root in artifact.roots)
+    assert all(isinstance(rule, Conditional) for rule in penalties)
+    assert isinstance(extension, Conditional) and isinstance(offender, Definition)
+    assert [p.owner for p in artifact.penalties] == [rule.then.to for rule in penalties]
+    assert [(q.value, q.unit) for q in artifact.quantities] == [
+        (7, "month"),
+        (1600, "dollar"),
+        (4, "year"),
+    ]
+    assert source.recover_text(offender.term[0]) == "“offender”"
+    assert source.recover_text(offender.meaning[0]).startswith(
+        "any person who is alleged"
+    )
+    (antecedent,) = (
+        nodes[link.to]
+        for link in offender.references
+        if source.recover_text(link.anchors[0]) == "any such act"
+    )
+    assert isinstance(antecedent, Reference) and antecedent.target.to == extension.id
+    highlighted = analyze(operative.encode()).validated.artifact
+    assert highlighted.status == "interpreted" and len(highlighted.roots) == 4
+
+
 @pytest.mark.parametrize(
     ("header", "scope", "references"),
     [

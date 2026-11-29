@@ -1012,22 +1012,30 @@ def _omission_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
             "all", graph.atom(offence["duty"]), graph.atom(offence["omission"])
         )
 
-    def enhanced() -> Test:
-        circumstances = graph.group(
-            "any",
-            graph.atom(tier["intro"], tier["concerns"]),
-            graph.atom(tier["intro"], tier["required"], tier["prevent"]),
-            graph.atom(tier["intro"], tier["required"], tier["apprehend"]),
-        )
-        guilt = graph.mention(graph.atom(tier["guilty"]), tier["cite"], target=primary)
-        return graph.group("all", circumstances, guilt)
-
     primary = liability()
     return _person_penalty_rules(
         graph,
         (basic_cases, (primary, liability()), offence["modal"]),
-        (specified_cases, (enhanced(), enhanced()), tier["modal"]),
+        (
+            specified_cases,
+            (
+                _information_penalty_guard(graph, tier, primary),
+                _information_penalty_guard(graph, tier, primary),
+            ),
+            tier["modal"],
+        ),
     )
+
+
+def _information_penalty_guard(graph: _Graph, tier: _Capture, primary: Test) -> Test:
+    circumstances = graph.group(
+        "any",
+        graph.atom(tier["intro"], tier["concerns"]),
+        graph.atom(tier["intro"], tier["required"], tier["prevent"]),
+        graph.atom(tier["intro"], tier["required"], tier["apprehend"]),
+    )
+    guilt = graph.mention(graph.atom(tier["guilty"]), tier["cite"], target=primary)
+    return graph.group("all", circumstances, guilt)
 
 
 def _assistance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -1088,6 +1096,92 @@ def _assistance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
             "It is unclear what the words about escaping lawful custody qualify.",
         ),
     ]
+
+
+def _false_information_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    basic, specified = _require_sections(sections, "1", "2")
+    marker = _EXPLANATION_SUFFIX.search(specified.text)
+    operative = specified.slice(0, marker.start()) if marker else specified
+    first, basic_cases, _ = _list_parts(basic, ("a", "b"))
+    second, specified_cases, _ = _list_parts(operative, ("a", "b"))
+    offence = first.match(
+        r"A\s+person\s+who,\s*(?P<duty>being\s+(?P<authority>legally\s+bound\s+to\s+furnish\s+information)"
+        r"\s+on\s+any\s+subject\s+to\s+any\s+public\s+(?:servant|officer),\s*as\s+such),\s*"
+        r"(?P<conduct>furnishes,\s*as\s+true,\s*information\s+on\s+the\s+subject)\s+"
+        r"which\s+the\s+person\s+(?P<knows>knows)\s+or\s+(?P<belief>has\s+reason\s+to\s+believe)"
+        r"\s+(?P<falsity>to\s+be\s+false),\s*(?P<modal>shall\s*[—–:])"
+    )
+    tier = second.match(
+        r"(?P<intro>If\s+the\s+information\s+which\s+the\s+person\s+mentioned\s+in\s+"
+        r"subsection\s+\(1\)\s+is\s+legally\s+bound\s+to\s+furnish)\s+"
+        r"(?P<concerns>respects\s+the\s+commission\s+of\s+an\s+offence),\s*or\s+"
+        r"(?P<required>is\s+required)\s+(?P<prevent>for\s+the\s+purpose\s+of\s+preventing\s+the\s+commission\s+of\s+an\s+offence)"
+        r",?\s+or\s+(?P<apprehend>in\s+order\s+to\s+the\s+apprehension\s+of\s+an\s+offender),\s*"
+        r"(?P<guilty>the\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<cite>that\s+subsection))"
+        r"\s+(?P<modal>shall\s*[—–:])"
+    )
+
+    def liability() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(offence["duty"]), offence["authority"]),
+            graph.atom(offence["conduct"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(offence[route], offence["falsity"])
+                    for route in ("knows", "belief")
+                ),
+            ),
+        )
+
+    primary = liability()
+    basic_other = liability()
+    enhanced = _information_penalty_guard(graph, tier, primary)
+    rules = _person_penalty_rules(
+        graph,
+        (basic_cases, (primary, basic_other), offence["modal"]),
+        (
+            specified_cases,
+            (enhanced, _information_penalty_guard(graph, tier, primary)),
+            tier["modal"],
+        ),
+    )
+    if not marker:
+        return rules
+    explanation = specified.slice(marker.start())
+    extension = explanation.match(
+        rf"{_EXPLANATION_LABEL}(?P<scope>In\s+(?P<here>this\s+section)\s+and\s+"
+        r"(?P<sections>section\s+[1-9]\d{0,3}[A-Z]*)),\s*"
+        rf"{_TERRITORIAL_INCLUSION},\s*and\s+"
+        r'(?P<offender>[“"]offender[”"])\s+includes\s+(?P<allegation>any\s+person\s+who\s+is\s+alleged\s+'
+        r"to\s+have\s+been\s+guilty\s+of\s+(?P<previous>any\s+such\s+act))\."
+    )
+    local_use = rules[2]
+    included_offence = _territorial_offence_definition(
+        graph,
+        extension,
+        local_use,
+        tier["concerns"],
+        explanation.slice(0, extension.match.end("hypothetical")),
+    )
+    offender = graph.definition(
+        extension["scope"],
+        extension["offender"],
+        extension["allegation"],
+        mode="includes",
+    )
+    graph.mention(offender, extension["sections"])
+    graph.mention(
+        offender, extension["here"], target=local_use, target_excerpt=tier["apprehend"]
+    )
+    graph.mention(
+        offender,
+        extension["previous"],
+        target=included_offence,
+        target_excerpt=extension["foreign"],
+    )
+    return [*rules, included_offence, offender]
 
 
 def _person_penalty_rules(
@@ -2083,6 +2177,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _incapacity_exception,
     _omission_penalty_tiers,
     _assistance_penalty_tiers,
+    _false_information_penalty_tiers,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -2571,20 +2666,24 @@ def _omitted_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
     return [graph.rule(condition, graph.effect("require", punishment), wording=passage)]
 
 
-def _offence_definition_extension(
-    graph: _Graph, passage: _Passage, operative: Test, premise: _Passage
+_SECTION_NUMBER = r"[1-9]\d{0,3}[A-Z]*"
+_TERRITORIAL_INCLUSION = (
+    r'(?P<term>[“"]offence[”"])\s+includes\s+'
+    r"(?P<foreign>any\s+act\s+committed\s+(?:at\s+any\s+place\s+out\s+of|outside)\s+"
+    rf"(?P<place>{_TERRITORY})),?\s+"
+    r"which\s+(?P<hypothetical>if\s+committed\s+in\s+(?P=place)\s+would\s+be\s+punishable\s+"
+    r"under\s+(?P<listed>any\s+of\s+the\s+following\s+sections,\s+namely,\s+"
+    rf"{_SECTION_NUMBER}(?:\s*,\s*{_SECTION_NUMBER})*,?\s+(?:and|or)\s+{_SECTION_NUMBER}))"
+)
+
+
+def _territorial_offence_definition(
+    graph: _Graph,
+    extension: _Capture,
+    operative: Test,
+    premise: _Passage,
+    wording: _Passage,
 ) -> Test:
-    section = r"[1-9]\d{0,3}[A-Z]*"
-    extension = passage.match(
-        rf"{_EXPLANATION_LABEL}(?P<scope>In\s+(?P<sections>sections\s+{section}"
-        rf"(?:\s*,\s*{section})*,?\s+and\s+{section})\s+and\s+in\s+(?P<here>this\s+section))\s+"
-        r'(?P<term>[“"]offence[”"])\s+includes\s+'
-        r"(?P<foreign>any\s+act\s+committed\s+(?:at\s+any\s+place\s+out\s+of|outside)\s+"
-        rf"(?P<place>{_TERRITORY}))\s+"
-        r"which\s+(?P<hypothetical>if\s+committed\s+in\s+(?P=place)\s+would\s+be\s+punishable\s+"
-        r"under\s+(?P<listed>any\s+of\s+the\s+following\s+sections,\s+namely,\s+"
-        rf"{section}(?:\s*,\s*{section})*,?\s+(?:and|or)\s+{section}))\."
-    )
     inclusion = graph.definition(
         extension["scope"], extension["term"], extension["foreign"], mode="includes"
     )
@@ -2597,7 +2696,21 @@ def _offence_definition_extension(
         graph.atom(extension["foreign"]),
         graph.mention(graph.atom(extension["hypothetical"]), extension["listed"]),
     )
-    return graph.rule(condition, inclusion, wording=passage)
+    return graph.rule(condition, inclusion, wording=wording)
+
+
+def _offence_definition_extension(
+    graph: _Graph, passage: _Passage, operative: Test, premise: _Passage
+) -> Test:
+    section = _SECTION_NUMBER
+    extension = passage.match(
+        rf"{_EXPLANATION_LABEL}(?P<scope>In\s+(?P<sections>sections\s+{section}"
+        rf"(?:\s*,\s*{section})*,?\s+and\s+{section})\s+and\s+in\s+(?P<here>this\s+section))\s+"
+        rf"{_TERRITORIAL_INCLUSION}\."
+    )
+    return _territorial_offence_definition(
+        graph, extension, operative, premise, passage
+    )
 
 
 def _false_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -2937,6 +3050,28 @@ def _refusal_to_answer(graph: _Graph, passage: _Passage) -> list[Test]:
     )
 
 
+def _omitted_submission(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, penalties, _ = _list_parts(passage, ("a", "b"))
+    wording = lead.match(
+        r"A\s+person\s+who,\s*(?P<duty>being\s+(?P<authority>legally\s+bound\s+to\s+produce\s+or\s+deliver\s+up)"
+        r"\s+any\s+(?:document\s+or\s+electronic\s+record|record\s+or\s+instrument)"
+        r"\s+to\s+any\s+public\s+(?:servant|officer),\s*as\s+such),\s*"
+        r"(?P<omission>intentionally\s+omits\s+so\s+to\s+produce\s+or\s+deliver\s+up\s+the\s+same),\s*"
+        r"(?P<modal>shall\s*[—–:])"
+    )
+
+    def liability() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(wording["duty"]), wording["authority"]),
+            graph.atom(wording["omission"]),
+        )
+
+    return _person_penalty_rules(
+        graph, (penalties, (liability(), liability()), wording["modal"])
+    )
+
+
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     headings = list(_EXPLANATION.finditer(passage.text))
     if [heading[1] for heading in headings] != ["1", "2"]:
@@ -3226,6 +3361,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _classified_movement,
     _refusal_on_required_act,
     _refusal_to_answer,
+    _omitted_submission,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
