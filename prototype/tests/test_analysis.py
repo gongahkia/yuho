@@ -810,6 +810,61 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_offence_abetment_keeps_the_counterfactual_separate_from_actual_capacity():
+    raw = (
+        "63. A person abets an offence who abets either the commission of an offence, "
+        "or the commission of an act which would be an offence, if committed by a person "
+        "capable by law of committing an offence with the same intention or knowledge as "
+        "that of the abettor.\r\n"
+        "Explanation 1.—The abetment of the illegal omission of an act may amount to an "
+        "offence, although the abettor may not herself be bound to do that act.\r\n"
+        "Explanation 2.—To constitute the offence of abetment, it is not necessary that "
+        "the act abetted should be committed, or that the effect requisite to constitute "
+        "the offence should be caused.\r\n"
+        "Illustrations\r\n  (a) An example of an act that was not completed.\r\n"
+        "Explanation 3.—It is not necessary that the person abetted should be capable "
+        "by law of committing an offence, or that she should have the same guilty intention "
+        "or knowledge as that of the abettor, or any guilty intention or knowledge.\r\n"
+        "Explanation 4.—The abetment of an offence being an offence, the abetment of such "
+        "an abetment is also an offence.\r\n"
+        "Explanation 5.—It is not necessary to the commission of the offence of abetment by "
+        "conspiracy that the abettor should concert the offence with the person who commits "
+        "it. It is sufficient if she engages in the conspiracy in pursuance of which the "
+        "offence is committed."
+    ).encode()
+    result = analyze(raw)
+    assert result.illustrations is not None
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, duty, completion, capacity, recursion, conspiracy, enough = (
+        nodes[root] for root in artifact.roots
+    )
+    assert isinstance(rule, Conditional)
+    branches = nodes[rule.condition.to]
+    assert isinstance(branches, Any)
+    actual, counterfactual = (nodes[link.to] for link in branches.members)
+    assert source.recover_text(actual.anchors[-1]) == "the commission of an offence"
+    assert source.recover_text(counterfactual.anchors[-1]).startswith(
+        "if committed by a person capable by law"
+    )
+    assert isinstance(capacity, Effect)
+    assert source.recover_text(capacity.anchors[0]).startswith(
+        "It is not necessary that the person abetted should be capable by law"
+    )
+    for note in (duty, completion, capacity, conspiracy):
+        (ref,) = (nodes[link.to] for link in note.references)
+        assert ref.target.to == rule.id
+    assert isinstance(recursion, Conditional) and isinstance(enough, Conditional)
+    assert source.recover_text(enough.condition.anchors[0]).endswith(
+        "in pursuance of which the offence is committed"
+    )
+    (ref,) = (nodes[link.to] for link in nodes[enough.then.to].references)
+    assert ref.target.to == conspiracy.id
+
+
 def test_abetment_explanations_attach_to_their_respective_routes():
     raw = (
         "12.—(1) A person abets the doing of a thing who —\r\n"

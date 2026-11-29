@@ -4552,6 +4552,111 @@ def _public_or_group_abetment_penalty(graph: _Graph, passage: _Passage) -> list[
     ]
 
 
+def _abetment_of_an_offence(graph: _Graph, passage: _Passage) -> list[Test]:
+    definition, notes = _numbered_explanations(passage)
+    if len(notes) != 5:
+        raise _Unmatched
+    wording = definition.match(
+        r"(?P<effect>A\s+person\s+abets\s+an\s+offence)\s+(?P<abets>who\s+abets)\s+either\s+"
+        r"(?P<commission>the\s+commission\s+of\s+an\s+offence),?\s+or\s+"
+        r"(?P<counterfactual>the\s+commission\s+of\s+an\s+act\s+which\s+would\s+be\s+an\s+offence),\s*"
+        r"(?P<hypothesis>if\s+committed\s+by\s+a\s+person\s+capable\s+by\s+law\s+of\s+committing\s+an\s+offence\s+"
+        r"with\s+the\s+same\s+intention\s+or\s+knowledge\s+as\s+that\s+of\s+the\s+abettor)\."
+    )
+    omission = (
+        notes[0]
+        .slice(0)
+        .match(
+            r"Explanation\s+1\.[—–]\s*(?P<effect>The\s+(?P<relevant>abetment\s+of\s+the\s+illegal\s+omission\s+of\s+an\s+act)"
+            r"\s+may\s+amount\s+to\s+an\s+offence,\s*although\s+the\s+abettor\s+may\s+not\s+"
+            r"(?:himself|herself|themself)\s+be\s+bound\s+to\s+do\s+that\s+act)\."
+        )
+    )
+    completion = (
+        notes[1]
+        .slice(0)
+        .match(
+            r"Explanation\s+2\.[—–]\s*(?P<effect>To\s+constitute\s+the\s+(?P<relevant>offence\s+of\s+abetment),\s*"
+            r"it\s+is\s+not\s+necessary\s+that\s+the\s+act\s+abetted\s+should\s+be\s+committed,?\s+or\s+"
+            r"that\s+the\s+effect\s+requisite\s+to\s+constitute\s+the\s+offence\s+should\s+be\s+caused)\."
+        )
+    )
+    capacity = (
+        notes[2]
+        .slice(0)
+        .match(
+            r"Explanation\s+3\.[—–]\s*(?P<effect>It\s+is\s+not\s+necessary\s+that\s+(?P<relevant>the\s+person\s+abetted)"
+            r"\s+should\s+be\s+capable\s+by\s+law\s+of\s+committing\s+an\s+offence,?\s+or\s+that\s+(?:he|she|the\s+person)\s+"
+            r"should\s+have\s+the\s+same\s+guilty\s+intention\s+or\s+knowledge\s+as\s+that\s+of\s+the\s+abettor,?\s+"
+            r"or\s+any\s+guilty\s+intention\s+or\s+knowledge)\."
+        )
+    )
+    recursion = (
+        notes[3]
+        .slice(0)
+        .match(
+            r"Explanation\s+4\.[—–]\s*(?P<test>The\s+abetment\s+of\s+an\s+offence\s+being\s+an\s+offence),\s*"
+            r"(?P<effect>the\s+abetment\s+of\s+such\s+an\s+abetment\s+is\s+also\s+an\s+offence)\."
+        )
+    )
+    concert = (
+        notes[4]
+        .slice(0)
+        .match(
+            r"Explanation\s+5\.[—–]\s*(?P<note>It\s+is\s+not\s+necessary\s+to\s+the\s+commission\s+of\s+the\s+"
+            r"(?P<scope>offence\s+of\s+abetment\s+by\s+conspiracy)\s+that\s+the\s+abettor\s+should\s+concert\s+"
+            r"the\s+offence\s+with\s+the\s+person\s+who\s+commits\s+it)\.\s*"
+            r"(?P<effect>It\s+is\s+sufficient)\s+(?P<test>if\s+(?:he|she|the\s+abettor)\s+engages\s+in\s+the\s+"
+            r"conspiracy\s+in\s+pursuance\s+of\s+which\s+the\s+offence\s+is\s+committed)\."
+        )
+    )
+    hypothetical = graph.atom(
+        wording["abets"], wording["counterfactual"], wording["hypothesis"]
+    )
+    rule = graph.rule(
+        graph.group(
+            "any",
+            graph.atom(wording["abets"], wording["commission"]),
+            hypothetical,
+        ),
+        graph.effect("state", wording["effect"]),
+        wording=definition,
+    )
+    crime = graph.rule(
+        graph.mention(
+            graph.atom(recursion["test"]),
+            recursion["test"],
+            target=rule,
+            target_excerpt=wording["effect"],
+        ),
+        graph.effect("state", recursion["effect"]),
+        wording=notes[3],
+    )
+    need_not_concert = graph.mention(
+        graph.effect("state", concert["note"]), concert["scope"], target=rule
+    )
+    enough = graph.rule(
+        graph.atom(concert["test"]),
+        graph.mention(
+            graph.effect("state", concert["effect"]),
+            concert["scope"],
+            target=need_not_concert,
+        ),
+    )
+    return [
+        rule,
+        *(
+            graph.mention(
+                graph.effect("state", note["effect"]), note["relevant"], target=rule
+            )
+            for note in (omission, completion, capacity)
+        ),
+        crime,
+        need_not_concert,
+        enough,
+    ]
+
+
 def _territorial_abetment(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<effect>A\s+person\s+abets\s+an\s+offence\s+within\s+the\s+meaning\s+of\s+"
@@ -6375,6 +6480,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
     _public_or_group_abetment_penalty,
+    _abetment_of_an_offence,
     _territorial_abetment,
     _conditional_custody_and_common_fine,
     _conditional_fractions_and_fine,
