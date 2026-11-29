@@ -322,6 +322,112 @@ def test_comparative_punishment_requires_the_absence_of_an_express_penalty():
     ]
 
 
+def test_certification_keeps_legal_eligibility_distinct_from_conduct_and_fault():
+    raw = (
+        "51B.\u00a0Whoever issues or signs any electronic permit required by law to be given "
+        "or signed, or relating to any fact of which such electronic permit is by law "
+        "admissible in evidence, knowing or believing that such electronic permit is "
+        "false in a material point, shall be punished in the same manner as if she gave false evidence."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert not artifact.penalties
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    condition = nodes[rule.condition.to]
+    assert isinstance(condition, All)
+    action, eligibility, fault = (nodes[link.to] for link in condition.members)
+    assert (
+        isinstance(action, Any)
+        and isinstance(eligibility, Any)
+        and isinstance(fault, Any)
+    )
+    assert [source.recover_text(link.anchors[1]) for link in action.members] == [
+        "issues",
+        "signs",
+    ]
+    assert [source.recover_text(link.anchors[1]) for link in eligibility.members] == [
+        "required by law to be given or signed",
+        "relating to any fact of which such electronic permit is by law admissible in evidence",
+    ]
+    assert [source.recover_text(link.anchors[0]) for link in fault.members] == [
+        "knowing",
+        "believing",
+    ]
+    outcome = nodes[rule.then.to]
+    assert isinstance(outcome, Effect)
+    (comparison,) = (nodes[link.to] for link in outcome.references)
+    assert (
+        isinstance(comparison, Reference)
+        and comparison.resolution == "outside_selection"
+    )
+    assert source.recover_text(comparison.anchors[0]) == "she gave false evidence"
+    extra = raw.replace(b"in evidence,", b"in evidence, except by court order,")
+    assert analyze(extra).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+def test_false_declaration_keeps_recipient_authority_falsity_and_materiality_separate():
+    raw = (
+        "Whoever, in any report made or signed by her, which report any tribunal, "
+        "or any public officer or other person, is bound or authorised by law to receive "
+        "as evidence of any fact, makes any representation which is false, and which she "
+        "either knows or believes to be false or does not believe to be true, touching "
+        "any point material to the object for which the report is made or used, shall "
+        "be punished in the same manner as if she gave false evidence."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    condition = nodes[rule.condition.to]
+    assert isinstance(condition, All)
+    conduct, recipients, fault, materiality = condition.members
+    assert (
+        source.recover_text(conduct.anchors[-1])
+        == "makes any representation which is false"
+    )
+    expected = [
+        (
+            "any tribunal",
+            "is bound or authorised by law to receive as evidence of any fact",
+        ),
+        (
+            "any public officer",
+            "is bound or authorised by law to receive as evidence of any fact",
+        ),
+        (
+            "other person",
+            "is bound or authorised by law to receive as evidence of any fact",
+        ),
+    ]
+    recipient_group = nodes[recipients.to]
+    assert isinstance(recipient_group, Any)
+    assert [
+        tuple(source.recover_text(anchor) for anchor in link.anchors)
+        for link in recipient_group.members
+    ] == expected
+    fault_group = nodes[fault.to]
+    assert isinstance(fault_group, Any)
+    assert [
+        tuple(source.recover_text(anchor) for anchor in link.anchors)
+        for link in fault_group.members
+    ] == [
+        ("knows", "to be false"),
+        ("believes", "to be false"),
+        ("does not believe to be true",),
+    ]
+    assert source.recover_text(materiality.anchors[0]) == (
+        "touching any point material to the object for which the report is made or used"
+    )
+
+
 @pytest.mark.parametrize(
     ("header", "scope", "references"),
     [

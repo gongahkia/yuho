@@ -2284,6 +2284,82 @@ def _use_with_fault(graph: _Graph, trigger: _Passage) -> tuple[Test, _Passage | 
     return graph.group("all", conduct, condition), antecedent
 
 
+def _issue_or_sign_false_record(graph: _Graph, trigger: _Passage) -> Test:
+    clause = trigger.match(
+        r"(?P<actor>Whoever)\s+(?P<issue>issues)\s+or\s+(?P<sign>signs)\s+"
+        rf"(?P<record>any\s+(?P<kind>{_COMPARATIVE_RECORD}))\s+"
+        r"(?P<required>(?P<requirement_law>required\s+by\s+law)\s+to\s+be\s+given\s+or\s+signed),?\s+or\s+"
+        r"(?P<admissible>relating\s+to\s+any\s+fact\s+of\s+which\s+such\s+(?P=kind)\s+"
+        r"is\s+(?P<admission_law>by\s+law\s+admissible\s+in\s+evidence)),\s+"
+        r"(?P<knowing>knowing)\s+or\s+(?P<believing>believing)\s+"
+        r"(?P<falsehood>that\s+such\s+(?P=kind)\s+is\s+false\s+in\s+(?:any|a)\s+material\s+point)"
+    )
+    record = clause["record"]
+    action = graph.group(
+        "any",
+        *(
+            graph.atom(clause["actor"], clause[verb], record)
+            for verb in ("issue", "sign")
+        ),
+    )
+    eligibility = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(record, clause["required"]), clause["requirement_law"]
+        ),
+        graph.mention(
+            graph.atom(record, clause["admissible"]), clause["admission_law"]
+        ),
+    )
+    fault = graph.group(
+        "any",
+        *(
+            graph.atom(clause[belief], clause["falsehood"])
+            for belief in ("knowing", "believing")
+        ),
+    )
+    return graph.group("all", action, eligibility, fault)
+
+
+def _make_false_declaration(graph: _Graph, trigger: _Passage) -> Test:
+    clause = trigger.match(
+        rf"(?P<actor>Whoever),\s+(?P<declaration>in\s+any\s+(?P<kind>{_COMPARATIVE_RECORD})\s+"
+        r"made\s+or\s+(?:subscribed|signed)\s+by\s+(?:him|her|them|(?:that|the)\s+person)),\s+"
+        r"which\s+(?P=kind)\s+(?P<court>any\s+(?:court(?:\s+of\s+justice)?|tribunal)),?\s+"
+        r"or\s+(?P<officer>any\s+public\s+(?:servant|officer))\s+or\s+(?P<other>other\s+person),?\s+"
+        r"(?P<receipt>is\s+bound\s+or\s+authorised\s+(?P<authority>by\s+law)\s+"
+        r"to\s+receive\s+as\s+evidence\s+of\s+any\s+fact),\s+"
+        rf"(?P<statement>makes\s+any\s+{_COMPARATIVE_NOUN}\s+which\s+is\s+false),?\s+"
+        rf"and\s+which\s+{_COMPARATIVE_PRONOUN}\s+either\s+(?P<knows>knows)\s+or\s+"
+        r"(?P<believes>believes)\s+(?P<falsehood>to\s+be\s+false)\s+or\s+"
+        r"(?P<not_true>does\s+not\s+believe\s+to\s+be\s+true),\s+"
+        r"(?P<materiality>touching\s+any\s+point\s+material\s+to\s+the\s+object\s+"
+        r"for\s+which\s+the\s+(?P=kind)\s+is\s+made\s+or\s+used)"
+    )
+    recipients = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(clause[role], clause["receipt"]), clause["authority"]
+            )
+            for role in ("court", "officer", "other")
+        ),
+    )
+    fault = graph.group(
+        "any",
+        graph.atom(clause["knows"], clause["falsehood"]),
+        graph.atom(clause["believes"], clause["falsehood"]),
+        graph.atom(clause["not_true"]),
+    )
+    return graph.group(
+        "all",
+        graph.atom(clause["actor"], clause["declaration"], clause["statement"]),
+        recipients,
+        fault,
+        graph.atom(clause["materiality"]),
+    )
+
+
 def _residual_punishment_guard(
     graph: _Graph, trigger: _Passage, scope: _Passage
 ) -> Test:
@@ -2348,7 +2424,7 @@ def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
     explanation = _COMPARATIVE_EXPLANATION.search(passage.text)
     sentence = passage.slice(0, explanation.start()) if explanation else passage
     clause = sentence.match(
-        r"(?P<trigger>Whoever\s+[^.;!?]+?)\s*,?\s+(?P<modal>shall)"
+        r"(?P<trigger>Whoever(?:,\s*|\s+)[^.;!?]+?)\s*,?\s+(?P<modal>shall)"
         r"(?:,\s*(?P<scope>(?:if|where)\s+[^,.;!?]+),\s*|\s+)"
         r"(?P<punishment>be\s+punished\s+in\s+the\s+same\s+manner\s+as\s+if\s+"
         rf"(?P<comparator>{_COMPARATIVE_PRONOUN}\s+[^,.;:!?]+))\."
@@ -2366,7 +2442,13 @@ def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
         test = _residual_punishment_guard(graph, clause["trigger"], clause["scope"])
         effect = graph.effect("require", clause["modal"], clause["punishment"])
     else:
-        test, antecedent = _use_with_fault(graph, clause["trigger"])
+        trigger = clause["trigger"]
+        if re.match(r"Whoever\s+issues\b", trigger.text, re.I):
+            test = _issue_or_sign_false_record(graph, trigger)
+        elif re.match(r"Whoever,\s+in\s+any\b", trigger.text, re.I):
+            test = _make_false_declaration(graph, trigger)
+        else:
+            test, antecedent = _use_with_fault(graph, trigger)
         effect = graph.effect(
             "require", sentence.slice(clause.match.start("modal"), -1)
         )
