@@ -496,6 +496,64 @@ def test_definition_of_physical_element_excludes_the_local_fault_element():
     assert source.recover_text(physical.anchors[0]) == "and that is not"
 
 
+def test_voluntary_causation_requires_the_effect_and_limits_the_time_condition():
+    raw = (
+        '7B. A person is said to cause an effect "voluntarily" when she causes it '
+        "by means whereby she intended to cause it or by means which, at the time of "
+        "using those means, she knew or had reason to believe to be likely to cause it."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional) and rule.otherwise is None
+    condition = nodes[rule.condition.to]
+    assert isinstance(condition, All)
+    cause, fault = (nodes[link.to] for link in condition.members)
+    assert source.recover_text(cause.anchors[0]) == "she causes it"
+    assert isinstance(fault, Any)
+    intention, awareness = (nodes[link.to] for link in fault.members)
+    assert source.recover_text(intention.anchors[0]) == (
+        "by means whereby she intended to cause it"
+    )
+    assert isinstance(awareness, All)
+    time, knowledge_or_reason = (nodes[link.to] for link in awareness.members)
+    assert source.recover_text(time.anchors[0]) == "at the time of using those means"
+    assert isinstance(knowledge_or_reason, Any)
+    for link, mental_state in zip(
+        knowledge_or_reason.members, ("she knew", "had reason to believe"), strict=True
+    ):
+        assert [source.recover_text(a) for a in nodes[link.to].anchors] == [
+            "by means which",
+            mental_state,
+            "to be likely to cause it",
+        ]
+
+
+def test_due_care_classification_has_no_converse():
+    raw = (
+        "4. Nothing is said to be believed in good faith that is believed without "
+        "due care and attention."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional) and rule.otherwise is None
+    assert source.recover_text(rule.condition.anchors[0]) == (
+        "believed without due care and attention"
+    )
+    effect = nodes[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "state"
+    assert source.recover_text(effect.anchors[0]) == (
+        "Nothing is said to be believed in good faith"
+    )
+
+
 @pytest.mark.parametrize(
     "citations", ["", " punishable under sections\u00a010A or 11B"]
 )

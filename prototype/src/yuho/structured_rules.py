@@ -3301,6 +3301,74 @@ def _calendar_unit_usage(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _voluntary_causation(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r'(?P<effect>A\s+person\s+is\s+said\s+to\s+cause\s+an\s+effect\s+(?:"voluntarily"|“voluntarily”))\s+'
+        r"(?P<when>when)\s+(?P<causation>(?P<actor>he|she|they|the\s+person)\s+causes?\s+it)\s+"
+        r"(?P<intended>by\s+means\s+whereby\s+(?P=actor)\s+intended\s+to\s+cause\s+it),?\s+or\s+"
+        r"(?P<means>by\s+means\s+which),?\s+(?P<time>at\s+the\s+time\s+of\s+"
+        r"(?:employing|using)\s+those\s+means),?\s+(?P<knew>(?P=actor)\s+knew)\s+"
+        r"or\s+(?P<reason>had\s+reason\s+to\s+believe)\s+(?P<likelihood>to\s+be\s+likely\s+to\s+cause\s+it)\."
+    )
+    awareness = graph.group(
+        "all",
+        graph.atom(wording["time"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(
+                    wording["means"],
+                    wording[fault],
+                    wording["likelihood"],
+                )
+                for fault in ("knew", "reason")
+            ),
+        ),
+    )
+    condition = graph.group(
+        "all",
+        graph.atom(wording["causation"]),
+        graph.group("any", graph.atom(wording["intended"]), awareness),
+    )
+    return [
+        graph.rule(
+            condition,
+            graph.effect("state", wording["effect"]),
+            wording=passage,
+            cue=wording["when"],
+        )
+    ]
+
+
+def _negative_good_faith_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<effect>Nothing\s+is\s+said\s+to\s+be\s+"
+        r"(?P<acts>done(?:\s+or\s+believed)?|believed)\s+in\s+good\s+faith)\s+"
+        r"(?:which|that)\s+is\s+(?P<condition>(?P=acts)\s+without\s+due\s+care\s+and\s+attention)\."
+    )
+    return [
+        graph.rule(
+            graph.atom(wording["condition"]),
+            graph.effect("state", wording["effect"]),
+            wording=passage,
+        )
+    ]
+
+
+def _contextual_extension_of_words(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<scope>In\s+every\s+part\s+of\s+(?P<statute>this\s+(?:Code|Act))),\s*"
+        r"(?P<cue>except\s+where)\s+(?P<context>a\s+contrary\s+intention\s+appears\s+from\s+the\s+context),\s*"
+        rf"(?P<effect>words\s+which\s+refer\s+to\s+{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}}\s+"
+        rf"extend\s+also\s+to\s+{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}})\."
+    )
+    extension = graph.mention(
+        graph.effect("state", wording["scope"], wording["effect"]), wording["statute"]
+    )
+    exception = graph.mention(graph.atom(wording["context"]), wording["context"])
+    return [graph.exception(extension, wording["cue"], exception)]
+
+
 def _individual_liability_in_joint_act(graph: _Graph, passage: _Passage) -> list[Test]:
     if re.match(r"When\s+", passage.text, re.I):
         wording = passage.match(
@@ -3994,6 +4062,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _court_acting_judicially,
     _pronoun_usage,
     _calendar_unit_usage,
+    _voluntary_causation,
+    _negative_good_faith_classification,
+    _contextual_extension_of_words,
     _individual_liability_in_joint_act,
     _combined_act_and_omission,
     _cooperation_in_several_acts,
