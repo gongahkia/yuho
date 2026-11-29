@@ -172,6 +172,93 @@ def test_partial_punishment_keeps_unresolved_explanation_and_example_separate():
     )
 
 
+FINDER_EXPLANATION = (
+    "Whoever dishonestly misappropriates or converts to their own use movable property, "
+    "shall be punished with a fine.\r\n"
+    "Illustration\r\n   If the finder finds a café receipt, they keep it.\r\n"
+    "   Explanation 1.—A dishonest misappropriation for a time only is a misappropriation "
+    "within the meaning of this section.\r\n"
+    "Illustration\r\n   This section applies to the finder’s receipt.\r\n"
+    "   Explanation 2.—A person who finds property not in the possession of any other person, "
+    "and takes such property for the purpose of protecting it for, or of restoring it to the owner, "
+    "does not take or misappropriate it dishonestly, and is not guilty of an offence; "
+    "but he is guilty of the offence above defined, if he uses it, when he knows the owner "
+    "or has kept it for a reasonable time.\r\n"
+    "   What are reasonable means, or what is a reasonable time in such a case, is a question of fact.\r\n"
+    "   It is not necessary that the finder should know the owner’s name; it is sufficient if, "
+    "at the time of appropriating it, he does not believe it to be his own property, "
+    "or in good faith believe the owner cannot be found.\r\n"
+    "Illustration\r\n   The finder reads a receipt stamped with a name."
+).encode()
+
+
+def test_finder_explanations_keep_supported_scope_and_narrow_withheld_regions():
+    result = analyze(FINDER_EXPLANATION)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == FINDER_EXPLANATION
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, inclusion, protected, liability, fact, belief = (
+        nodes[key] for key in artifact.roots
+    )
+    assert rule.kind == inclusion.kind == protected.kind == "conditional"
+    assert fact.kind == "effect"
+    assert liability.kind == belief.kind == "issue"
+    assert liability.status == belief.status == "ambiguous"
+    assert source.recover_text(liability.anchors[0]).startswith("but he is guilty")
+    assert source.recover_text(belief.anchors[0]).startswith("It is not necessary")
+    refs = [node for node in artifact.nodes if node.kind == "reference"]
+    assert [source.recover_text(node.anchors[0]) for node in refs] == [
+        "this section",
+        "misappropriate it dishonestly",
+    ]
+    assert all(node.target.to == rule.condition.to for node in refs)
+    guard = nodes[protected.condition.to]
+    assert guard.kind == "all" and nodes[guard.members[1].to].kind == "any"
+    assert result.illustrations is not None
+    illustrations = result.illustrations.source_map["nodes"]
+    assert sum(node["kind"] == "example" for node in illustrations) == 3
+    for entry in illustrations:
+        for span in entry["anchors"]:
+            assert all(
+                a.end <= span["start"] or a.start >= span["end"]
+                for node in artifact.nodes
+                for a in node.anchors
+            )
+
+
+def test_unrecognised_finder_clause_keeps_first_explanation_and_withholds_second():
+    raw = FINDER_EXPLANATION.replace(
+        b"protecting it for, or", b"protecting it for, and"
+    )
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, inclusion, unresolved = (nodes[key] for key in artifact.roots)
+    assert rule.kind == inclusion.kind == "conditional" and unresolved.kind == "issue"
+    assert (
+        artifact.sources[0]
+        .recover_text(unresolved.anchors[0])
+        .startswith("Explanation 2.")
+    )
+
+
+def test_contrasted_finder_scope_needs_the_retained_protective_consequence():
+    source = analyze(FINDER_EXPLANATION).validated.artifact.sources[0]
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    modified = tuple(
+        node.model_copy(update={"value": "require"})
+        if node.kind == "effect"
+        and any("is not guilty" in anchor.excerpt for anchor in node.evidence)
+        else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(CompilerError, match="WITHHELD_QUALIFIER_SCOPE"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": modified}))
+
+
 def test_plausible_but_incomplete_illustration_boundary_abstains_on_whole_selection():
     text = (
         "71.—(1) The clerk must issue the café permit.\n"

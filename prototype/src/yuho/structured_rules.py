@@ -176,6 +176,12 @@ class _Graph:
         )
         return node, (evidence,)
 
+    def ambiguity(self, passage: _Passage, reason: str) -> Test:
+        evidence = self.evidence(passage)
+        return self.draft.node("issue", evidence, value="ambiguous", reason=reason), (
+            evidence,
+        )
+
 
 def _provision_body(text: str) -> _Passage:
     passage = _Passage(0, text).slice(0)
@@ -1102,6 +1108,87 @@ def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     return [*rules, *_separate_sanctions(graph, special, timed_guard)]
 
 
+def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
+    headings = list(_EXPLANATION.finditer(passage.text))
+    if [heading[1] for heading in headings] != ["1", "2"]:
+        raise _Unmatched
+    first, second = headings
+    rule = passage.slice(0, first.start()).match(
+        r"(Whoever\s+dishonestly\s+misappropriates\s+or\s+converts\s+to\s+(?:his|her|their)\s+own\s+use\s+movable\s+property),\s*"
+        r"(shall\s+be\s+punished\s+with\s+[^;.!?\r\n]+)\."
+    )
+    if not is_complete_penalty_effect(rule[2].text):
+        raise _Unmatched
+    trigger = graph.atom(rule[1])
+    body = graph.rule(trigger, graph.effect("require", rule[2]))
+    explanation = passage.slice(first.end(), second.start())
+    temporary = explanation.match(
+        r"(A\s+dishonest\s+misappropriation\s+for\s+a\s+time\s+only)\s+"
+        r"(is\s+a\s+misappropriation\s+within\s+the\s+meaning\s+of\s+(this\s+section))\."
+    )
+    included = graph.rule(
+        graph.atom(temporary[1]),
+        graph.mention(
+            graph.effect("state", temporary[2]), temporary[3], target=trigger
+        ),
+        wording=passage.slice(first.start(), second.start()),
+    )
+    finder = passage.slice(second.start())
+    node_count, link_count = len(graph.draft.nodes), len(graph.draft.links)
+    try:
+        findings = _finder_explanation(graph, finder, trigger)
+    except _Unmatched:
+        del graph.draft.nodes[node_count:]
+        del graph.draft.links[link_count:]
+        findings = [
+            graph.ambiguity(
+                finder,
+                "This explanation may affect the offence trigger and remains unresolved.",
+            )
+        ]
+    return [body, included, *findings]
+
+
+def _finder_explanation(graph: _Graph, passage: _Passage, trigger: Test) -> list[Test]:
+    wording = passage.match(
+        r"(?P<protected>Explanation\s+2\.[—–]\s*"
+        r"(?P<finds>A\s+person\s+who\s+finds\s+property\s+not\s+in\s+the\s+possession\s+of\s+any\s+other\s+person),\s*"
+        r"(?P<purpose>and\s+takes\s+such\s+property\s+for\s+the\s+purpose\s+of)\s+"
+        r"(?P<protect>protecting\s+it\s+for),\s*or\s+(?P<restore>of\s+restoring\s+it\s+to)\s+(?P<owner>the\s+owner),\s*"
+        r"(?P<no_offence>does\s+not\s+take\s+or\s+(?P<mention>misappropriate\s+it\s+dishonestly),\s*and\s+is\s+not\s+guilty\s+of\s+an\s+offence));\s*"
+        r"(?P<guilt>but\s+he\s+is\s+guilty\s+of\s+the\s+offence\s+above\s+defined,\s*if\s+[^.\r\n]+\.)\s*"
+        r"(?P<fact>What\s+are\s+reasonable\s+means,\s*or\s+what\s+is\s+a\s+reasonable\s+time\s+in\s+such\s+a\s+case,\s*is\s+a\s+question\s+of\s+fact\.)\s*"
+        r"(?P<belief>It\s+is\s+not\s+necessary\s+that\s+the\s+finder\s+should\s+know\s+[^.;\r\n]+;\s*"
+        r"it\s+is\s+sufficient\s+if,\s*at\s+the\s+time\s+of\s+appropriating\s+it,\s*[^.\r\n]+\.)"
+    )
+    purpose = graph.group(
+        "any",
+        graph.atom(wording["purpose"], wording["protect"], wording["owner"]),
+        graph.atom(wording["purpose"], wording["restore"], wording["owner"]),
+    )
+    protected = graph.rule(
+        graph.group("all", graph.atom(wording["finds"]), purpose),
+        graph.mention(
+            graph.effect("state", wording["no_offence"]),
+            wording["mention"],
+            target=trigger,
+        ),
+        wording=wording["protected"],
+    )
+    return [
+        protected,
+        graph.ambiguity(
+            wording["guilt"],
+            "The attachment of the knowledge, notice and reasonable-time conditions remains unresolved.",
+        ),
+        graph.effect("state", wording["fact"]),
+        graph.ambiguity(
+            wording["belief"],
+            "The scope of the finder’s negated belief and the sufficient condition remains unresolved.",
+        ),
+    ]
+
+
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dishonesty_routes,
     _taking_by_movement,
@@ -1109,6 +1196,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _reason_limited_no_offence,
     _named_offence_sentence,
     _compulsion_exception,
+    _explained_misappropriation,
 )
 
 
@@ -1134,7 +1222,12 @@ def propose_structured(
             ground_proposal(selection, proposal)
         except CompilerError as error:
             if all(
-                d.code in {"UNACCOUNTED_QUALIFIER", "RESOURCE_LIMIT"}
+                d.code
+                in {
+                    "UNACCOUNTED_QUALIFIER",
+                    "WITHHELD_QUALIFIER_SCOPE",
+                    "RESOURCE_LIMIT",
+                }
                 for d in error.diagnostics
             ):
                 continue

@@ -43,7 +43,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v25"
+GROUNDING_VERSION = "yuho.source-grounding/v26"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -690,6 +690,14 @@ _BACKWARD_QUALIFIER = re.compile(
     rb"provided\s+that|unless|except|otherwise|however)\b",
     re.IGNORECASE,
 )
+_PROTECTIVE_FINDING = re.compile(
+    rb"does\s+not\s+take\s+or\s+misappropriate\s+it\s+dishonestly,\s+and\s+is\s+not\s+guilty\s+of\s+an\s+offence",
+    re.IGNORECASE,
+)
+_CONTRASTED_FINDING = re.compile(
+    rb";\s+but\s+he\s+is\s+guilty\s+of\s+the\s+offence\s+above\s+defined,\s+if\b",
+    re.IGNORECASE,
+)
 
 
 def _offence_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
@@ -892,6 +900,26 @@ def _check_qualifiers(
     raw = source.original_bytes()
     structured_if = _offence_if_offsets(nodes, raw) | _listed_if_offsets(nodes, raw)
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
+    partial_boundaries = boundaries
+    if result.artifact.status == "partial":
+        # The semicolon separates two expressly opposed findings when the first
+        # finding is retained as a consequence. The second has its own condition.
+        partial_boundaries = sorted(
+            {
+                *boundaries,
+                *(
+                    anchor.end + 1
+                    for rule in nodes.values()
+                    if isinstance(rule, Conditional)
+                    and isinstance(effect := nodes[rule.then.to], Effect)
+                    and effect.mode == "state"
+                    for anchor in effect.anchors
+                    if anchor.source_id == source.id
+                    and _PROTECTIVE_FINDING.fullmatch(raw[anchor.start : anchor.end])
+                    and _CONTRASTED_FINDING.match(raw, anchor.end)
+                ),
+            }
+        )
     compound_when_starts = {
         node.condition.anchors[0].start
         for node in nodes.values()
@@ -969,12 +997,12 @@ def _check_qualifiers(
         if covering:
             if result.artifact.status == "partial":
                 # A physical line break alone cannot close the scope of a proviso.
-                index = bisect_right(boundaries, start)
-                left, right = boundaries[index - 1 : index + 1]
+                index = bisect_right(partial_boundaries, start)
+                left, right = partial_boundaries[index - 1 : index + 1]
                 if index > 1 and _BACKWARD_QUALIFIER.match(
                     raw[left:right].decode().lstrip().encode()
                 ):
-                    left = boundaries[index - 2]
+                    left = partial_boundaries[index - 2]
                 sentence = raw[left:right].decode()
                 leading = sentence[: len(sentence) - len(sentence.lstrip())]
                 left += len(leading.encode())
