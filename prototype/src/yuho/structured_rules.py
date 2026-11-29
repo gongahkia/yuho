@@ -9305,6 +9305,139 @@ def _meeting_after_prior_contact(graph: _Graph, sections: _Sections) -> list[Tes
     ]
 
 
+_JURISDICTION_OFFENCES = rf"section\s+{_PROVISION_CITATION}(?:(?:,\s*|\s+or\s+)(?:{_PROVISION_CITATION}|\(\d+[A-Z]?\)))*"
+
+
+def _territorial_result(graph: _Graph, words: _Capture) -> Test:
+    if (
+        words["basis"].text.casefold().split()
+        != words["result"].text.casefold().split()
+    ):
+        raise _Unmatched
+    return graph.mention(graph.effect("state", words["finding"]), words["finding"])
+
+
+def _extraterritorial_citizen_offence(
+    graph: _Graph, passage: _Passage
+) -> tuple[str, Test]:
+    words = passage.match(
+        r"Any\s+person,\s*being\s+(?P<citizen>a\s+citizen)\s+or\s+(?P<resident>a\s+permanent\s+resident)\s+"
+        rf"(?P<home>of\s+(?P<place>{_TERRITORY})),\s*(?P<act>who\s+does,\s*outside\s+(?P=place),\s*any\s+act)\s+"
+        r"that\s+would,\s*(?P<if>if\s+done\s+in\s+(?P=place)),\s*"
+        rf"(?P<constitute>constitute\s+an\s+offence\s+under\s+(?P<basis>{_JURISDICTION_OFFENCES})),\s*"
+        rf"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<result>{_JURISDICTION_OFFENCES})),\s*as\s+the\s+case\s+may\s+be\."
+    )
+    status = graph.group(
+        "any", *(graph.atom(words[k], words["home"]) for k in ("citizen", "resident"))
+    )
+    comparison = graph.mention(
+        graph.atom(words["if"], words["constitute"]), words["constitute"]
+    )
+    rule = graph.rule(
+        graph.group("all", status, graph.atom(words["act"]), comparison),
+        _territorial_result(graph, words),
+        cue=words["if"],
+    )
+    return words["place"].text, rule
+
+
+def _opposite_territories_offence(
+    graph: _Graph,
+    passage: _Passage,
+    territory: str,
+    relationship: tuple[_Passage, Test] | None = None,
+) -> Test:
+    place = r"\s+".join(map(re.escape, territory.split()))
+    words = passage.match(
+        rf"(?:To\s+avoid\s+doubt,\s*)?Any\s+person(?:\s+\([A-Z]\))?\s+who\s+(?P<locality>does\s+(?P<where>in|outside)\s+{place}),\s*"
+        r"(?P<act>any\s+act\s+involving\s+a\s+person\s+(?P<age>(?:who\s+is\s+of\s+or\s+above\s+[1-9]\d?\s+but\s+)?below\s+[1-9]\d?\s+years\s+of\s+age)\s+\((?P<child>[A-Z])\))\s+"
+        rf"and\s+(?P<other>(?P=child)\s+is\s+(?P<opp>in|outside)\s+{place}),\s*"
+        rf"that\s+would\s+(?P<if>if\s+(?P<test>(?P=child)\s+were|done)\s+in\s+{place})\s+"
+        rf"(?P<constitute>constitute\s+an\s+offence\s+under\s+(?P<basis>{_JURISDICTION_OFFENCES})),\s*"
+        rf"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<result>{_JURISDICTION_OFFENCES})),\s*as\s+the\s+case\s+may\s+be\."
+    )
+    located_here = words["where"].text.casefold() == "in"
+    if located_here == (words["opp"].text.casefold() == "in") or located_here == (
+        words["test"].text.casefold() == "done"
+    ):
+        raise _Unmatched
+    if (relationship is not None) != words["age"].text.casefold().startswith("who"):
+        raise _Unmatched
+    facts = [
+        graph.atom(words["locality"], words["act"]),
+        graph.atom(words["other"]),
+        graph.mention(
+            graph.atom(words["if"], words["constitute"]), words["constitute"]
+        ),
+    ]
+    if relationship:
+        citation, restriction = relationship
+        facts.append(graph.mention(graph.atom(citation), citation, target=restriction))
+    return graph.rule(
+        graph.group("all", *facts), _territorial_result(graph, words), cue=words["if"]
+    )
+
+
+def _physical_element_in_territory(
+    graph: _Graph, passage: _Passage, territory: str
+) -> list[Test]:
+    place = r"\s+".join(map(re.escape, territory.split()))
+    words = passage.match(
+        rf"To\s+avoid\s+doubt,\s*(?P<at>any\s+person\s+who\s+does\s+in\s+{place}\s+an\s+act)\s+"
+        rf"(?P<physical>which\s+is\s+a\s+physical\s+element\s+of\s+an\s+offence\s+under\s+(?P<basis>{_JURISDICTION_OFFENCES}))\s+"
+        rf"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<result>{_JURISDICTION_OFFENCES})),\s*as\s+the\s+case\s+may\s+be,\s*"
+        r"(?P<if>if)\s+(?P<proof>all\s+the\s+fault\s+elements\s+and\s+physical\s+elements\s+of\s+the\s+offence\s+are\s+proven)\s+"
+        rf"(?P<regardless>even\s+though\s+other\s+physical\s+elements\s+of\s+the\s+same\s+offence\s+occurred\s+outside\s+{place})\."
+    )
+    offence = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["at"]),
+            graph.mention(graph.atom(words["physical"]), words["physical"]),
+            graph.atom(words["proof"]),
+        ),
+        _territorial_result(graph, words),
+        cue=words["if"],
+    )
+    return [
+        offence,
+        graph.mention(
+            graph.effect("state", words["regardless"]),
+            words["regardless"],
+            target=offence,
+        ),
+    ]
+
+
+def _crossborder_offence_families(graph: _Graph, sections: _Sections) -> list[Test]:
+    citizen, from_home, to_home, exploit, young_from_home, young_to_home, physical = (
+        _require_sections(sections, "1", "2", "3", "4", "5", "6", "7")
+    )
+    territory, first = _extraterritorial_citizen_offence(graph, citizen)
+    wording = exploit.match(
+        r"(?P<scope>Subsections\s+\(5\)\s+and\s+\(6\)\s+apply\s+only)\s+where\s+"
+        r"(?P<relation>[A-Z]\s+is\s+in\s+a\s+relationship\s+that\s+is\s+exploitative\s+of\s+[A-Z])\."
+    )
+    relationship = graph.rule(
+        graph.atom(wording["relation"]), graph.effect("state", wording["scope"])
+    )
+    return [
+        first,
+        *(
+            _opposite_territories_offence(graph, clause, territory)
+            for clause in (from_home, to_home)
+        ),
+        relationship,
+        *(
+            _opposite_territories_offence(
+                graph, clause, territory, (wording["relation"], relationship)
+            )
+            for clause in (young_from_home, young_to_home)
+        ),
+        *_physical_element_in_territory(graph, physical, territory),
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -9995,6 +10128,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _underage_act_and_spouse_exclusion,
     _offence_by_lettered_conduct_tiers,
     _meeting_after_prior_contact,
+    _crossborder_offence_families,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
