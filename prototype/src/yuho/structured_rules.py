@@ -9438,6 +9438,182 @@ def _crossborder_offence_families(graph: _Graph, sections: _Sections) -> list[Te
     ]
 
 
+def _production_and_use_meanings(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
+    lead, items, _ = _list_parts(passage, ("a", "b"), nested=True)
+    lead.match(r"For\s+the\s+purposes\s+of\s+this\s+section\s*[—–:]")
+    prefix, modes, _ = _list_parts(items[0], ("i", "ii", "iii"), marker=_ROMAN)
+    production = prefix.match(
+        r"(?P<term>the\s+ways\s+in\s+which\s+material\s+is\s+produced)\s+(?P<includes>may\s+include)\s*[—–:]"
+    )
+    forms = _list_wording(modes, join="or", final=r";\s*and")
+    use = items[1].match(
+        r"(?P<term>the\s+ways\s+in\s+which\s+a\s+person\s+may\s+be\s+used\s+in\s+the\s+production\s+of\s+material)\s+"
+        r"(?P<includes>include)\s+(?P<forms>inviting\s+or\s+encouraging\s+the\s+person\s+to\s+be\s+involved,\s*or\s+offering\s+the\s+person\s+"
+        r"to\s+be\s+involved,\s*in\s+the\s+production\s+of\s+the\s+material)\."
+    )
+    return (
+        graph.definition(
+            production["includes"], production["term"], *forms, mode="includes"
+        ),
+        graph.definition(use["includes"], use["term"], use["forms"], mode="includes"),
+    )
+
+
+def _abusive_material_meaning(graph: _Graph, passage: _Passage, person: str) -> Test:
+    lead, items, _ = _list_parts(passage, ("a", "b", "c"), nested=True)
+    definition = lead.match(
+        rf'In\s+this\s+section,\s*(?P<term>[“"]abusive\s+material[”"]),\s*(?P<relation>in\s+relation\s+to\s+{person}),\s*'
+        r"(?P<means>means)\s+(?P<body>material\s+that\s+depicts)\s*[—–:]"
+    )
+    image_head, alternatives, _ = _list_parts(
+        items[0], ("i", "ii", "iii", "iv"), marker=_ROMAN
+    )
+    image = image_head.match(rf"(?P<image>an\s+image\s+of\s+{person})\s*[—–:]")["image"]
+    types = _list_wording(alternatives, join="or", final=";")
+    if any(
+        not re.match(
+            r"(?:as a victim of|engaged in|in the presence of)\b", term.text, re.I
+        )
+        for term in types
+    ):
+        raise _Unmatched
+    sexual = (
+        r"where\s+the\s+depiction\s+is\s+sexual\s+and\s+in\s+circumstances\s+\(whether\s+or\s+not\s+apparent\s+from\s+the\s+depiction\)\s+"
+        r"which\s+reasonable\s+persons\s+would\s+regard\s+as\s+being\s+offensive"
+    )
+    other, limited = _list_wording(items[1:], join="or")
+    other.match(
+        rf"the\s+genital\s+region\s+or\s+buttocks\s+\(whether\s+exposed\s+or\s+covered\)\s+of\s+{person},\s*{sexual}"
+    )
+    limitation = limited.match(
+        rf"the\s+breasts\s+\(whether\s+exposed\s+or\s+covered\)\s+of\s+{person}\s+(?P<qualifier>if\s+{person}\s+is\s+female),\s*{sexual}"
+    )
+    illustrated = graph.group(
+        "any", *(graph.atom(definition["body"], image, kind) for kind in types)
+    )
+    condition = graph.group(
+        "any",
+        illustrated,
+        graph.atom(definition["body"], other),
+        graph.atom(definition["body"], limited),
+    )
+    return graph.rule(
+        condition,
+        graph.definition(
+            definition["means"],
+            (definition["term"], definition["relation"]),
+            image,
+            *types,
+            other,
+            limited,
+        ),
+        cue=limitation["qualifier"],
+    )
+
+
+def _exploitative_material_offences(graph: _Graph, sections: _Sections) -> list[Test]:
+    applicability, use, produce, deal, inclusions, glossary = _require_sections(
+        sections, "1", "2", "3", "4", "5", "6"
+    )
+    start = applicability.match(
+        r"(?P<scope>This\s+section\s+applies\s+only)\s+where\s+(?P<relation>a\s+person\s+\((?P<a>[A-Z])\)\s+is\s+in\s+a\s+relationship\s+"
+        r"with\s+another\s+person\s+\((?P<b>[A-Z])\)\s+who\s+is\s+of\s+or\s+above\s+[1-9]\d?\s+but\s+below\s+[1-9]\d?\s+years\s+of\s+age,\s*"
+        r"that\s+is\s+exploitative\s+of\s+(?P=b))\."
+    )
+    a, b = start["a"].text, start["b"].text
+    if a == b:
+        raise _Unmatched
+    scope = graph.rule(
+        graph.atom(start["relation"]), graph.effect("state", start["scope"])
+    )
+    production, involvement = _production_and_use_meanings(graph, inclusions)
+    material = _abusive_material_meaning(graph, glossary, b)
+    ending = (
+        r"\s+(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+"
+        + _PRISON_AND_FINE_OR_CANING
+        + r"\."
+    )
+    heading = rf"A\s+person\s+\({a}\)\s+who\s+"
+    use_words = use.match(
+        heading
+        + rf"(?P<uses>uses\s+{b})\s+(?P<production>for\s+the\s+production\s+of\s+material)\s+which\s+"
+        rf"(?P<knows>{a}\s+knows\s+or\s+has\s+reason\s+to\s+believe\s+is\s+(?P<material>abusive\s+material))\s+or\s+"
+        rf"(?P<causes>causes\s+or\s+procures\s+{b}\s+to\s+be\s+(?P<ref>so\s+used))"
+        + ending
+    )
+    direct = graph.atom(use_words["uses"], use_words["production"], use_words["knows"])
+    for phrase, target in (
+        ("uses", involvement),
+        ("production", production),
+        ("material", material),
+    ):
+        graph.mention(direct, use_words[phrase], target=target)
+    use_routes = graph.group(
+        "any",
+        direct,
+        graph.mention(graph.atom(use_words["causes"]), use_words["ref"], target=direct),
+    )
+    production_words = produce.match(
+        heading
+        + rf"(?P<production>intentionally\s+produces\s+(?P<material>abusive\s+material\s+of\s+{b}))"
+        + ending
+    )
+    producing = graph.mention(
+        graph.atom(production_words["production"]),
+        production_words["production"],
+        target=production,
+    )
+    graph.mention(producing, production_words["material"], target=material)
+    dealing = deal.match(
+        heading
+        + rf"(?P<transfer>distributes\s+or\s+sells\s+or\s+offers\s+for\s+sale\s+abusive\s+material\s+of\s+{b})\s+or\s+"
+        rf"(?P<possession>has\s+in\s+{a}[’']s\s+possession\s+abusive\s+material\s+of\s+{b}\s+for\s+the\s+purpose\s+of\s+such\s+distribution,\s*sale\s+or\s+offer\s+for\s+sale);\s*and\s+"
+        rf"(?P<knows>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+(?P<content>that\s+the\s+material\s+is\s+abusive\s+material\s+of\s+{b})"
+        + ending
+    )
+    transfers = graph.group(
+        "any", graph.atom(dealing["transfer"]), graph.atom(dealing["possession"])
+    )
+    knowing = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(dealing[word], dealing["content"]),
+                dealing["content"],
+                target=material,
+            )
+            for word in ("knows", "reason")
+        ),
+    )
+    rules: list[Test] = []
+    for words, condition in (
+        (use_words, use_routes),
+        (production_words, producing),
+        (dealing, graph.group("all", transfers, knowing)),
+    ):
+        applies = graph.mention(
+            graph.atom(start["relation"]), start["scope"], target=scope
+        )
+        verdict = graph.rule(
+            graph.group("all", applies, condition),
+            graph.effect("state", words["finding"]),
+        )
+        penalty = graph.rule(
+            graph.mention(
+                graph.atom(words["sentence_conviction"]),
+                words["sentence_conviction"],
+                target=verdict,
+            ),
+            graph.sanction_group(
+                "all_of",
+                words["combination"],
+                *_prison_and_fine_or_caning(graph, words),
+            ),
+        )
+        rules.extend((verdict, penalty))
+    return [scope, *rules, production, involvement, material]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -10129,6 +10305,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _offence_by_lettered_conduct_tiers,
     _meeting_after_prior_contact,
     _crossborder_offence_families,
+    _exploitative_material_offences,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
@@ -12146,7 +12323,7 @@ def _erasure_of_revenue_stamp_mark(graph: _Graph, passage: _Passage) -> list[Tes
 
 
 _PRISON_AND_FINE_OR_CANING = (
-    r"shall\s+be\s+punished\s+with\s+(?P<combination>(?P<prison>(?:(?P<life>imprisonment\s+for\s+life),?\s+or\s+)?"
+    r"shall\s+(?:(?P<sentence_conviction>on\s+conviction)\s+)?be\s+punished\s+with\s+(?P<combination>(?P<prison>(?:(?P<life>imprisonment\s+for\s+life),?\s+or\s+)?"
     r"(?P<term>imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+?)),?\s+and\s+"
     r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>fine)\s+or\s+to\s+(?P<caning>caning)))"
 )
