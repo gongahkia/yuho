@@ -8417,6 +8417,95 @@ def _public_order_material(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _counterfeiting_and_statutory_terms(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    provision, glossary = _require_sections(sections, "1", "2")
+    marker = _EXPLANATION_SUFFIX.search(provision.text)
+    conduct = provision.slice(0, marker.start()) if marker else provision
+    words = conduct.match(
+        r"Whoever\s+(?P<direct>(?:forges\s+or\s+)?counterfeits),\s*or\s+"
+        r"(?P<process>knowingly\s+performs\s+any\s+part\s+of\s+the\s+process\s+of\s+(?:forging\s+or\s+)?counterfeiting),?\s+"
+        rf"(?:(?P<stamp>{_REVENUE_STAMP})|any\s+(?P<currency>currency)\s+or\s+(?P<note>bank\s+note)),?\s+"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    stamp = bool(words.match["stamp"])
+    if bool(marker) != stamp:
+        raise _Unmatched
+    definitions = []
+    if stamp:
+        wording = glossary.match(
+            rf"In\s+this\s+section\s+and\s+(?P<range>sections\s+{_SECTION_NUMBER}\s+to\s+{_SECTION_NUMBER}),\s*a\s+reference\s+to\s+"
+            r"(?P<term>a\s+Government\s+stamp\s+or\s+stamp)\s+(?P<includes>includes)\s+a\s+reference\s+to\s+"
+            r"(?P<meaning>a\s+stamp\s+certificate\s+issued\s+under\s+the\s+(?P<law>Stamp\s+Duties\s+Act\s+\d{4}))\."
+        )
+        term = graph.definition(
+            wording["includes"], wording["term"], wording["meaning"], mode="includes"
+        )
+        for ref in ("range", "law"):
+            graph.mention(term, wording[ref])
+        definitions.append(term)
+        target = graph.mention(graph.atom(words["stamp"]), words["stamp"], target=term)
+    else:
+        wording = glossary.match(
+            rf"In\s+this\s+section\s+and\s+(?P<range>sections\s+{_SECTION_NUMBER}\s+to\s+{_SECTION_NUMBER})\s*[—–:]\s*"
+            r'(?P<bank>[“"]bank\s+note[”"]\s+means\s+[^.;\r\n]+);\s*'
+            r'(?P<coin>[“"]coin[”"])\s+(?P<is>is\s+(?P<coin_body>metal\s+used\s+as\s+money\s+[^.;\r\n]+));\s*'
+            r'(?P<currency>[“"]currency[”"])\s+(?P<includes>includes)\s+(?P<currency_body>any\s+currency\s+note\s+or\s+(?P<coin_ref>coin)\s+[^.;\r\n]+)\.'
+        )
+        wording["bank"].match(
+            r'[“"]bank\s+note[”"]\s+means\s+a\s+promissory\s+note\s+or\s+engagement\s+for\s+the\s+payment\s+of\s+money\s+to\s+bearer\s+on\s+demand\s+'
+            r"issued\s+by\s+any\s+person\s+carrying\s+on\s+the\s+business\s+of\s+banking\s+in\s+any\s+part\s+of\s+the\s+world,\s*or\s+issued\s+by\s+or\s+under\s+the\s+"
+            r"authority\s+of\s+the\s+government\s+of\s+any\s+country\s+or\s+territory\s+and\s+intended\s+to\s+be\s+used\s+as\s+equivalent\s+to,\s*or\s+as\s+a\s+substitute\s+for,\s*money"
+        )
+        coin = graph.definition(wording["is"], wording["coin"], wording["coin_body"])
+        currency = graph.mention(
+            graph.definition(
+                wording["includes"],
+                wording["currency"],
+                wording["currency_body"],
+                mode="includes",
+            ),
+            wording["coin_ref"],
+            target=coin,
+        )
+        for item in (coin, currency):
+            graph.mention(item, wording["range"])
+        issue = graph.ambiguity(
+            wording["bank"],
+            "The closing intended-use wording leaves open whether it also qualifies notes issued by a banking business.",
+        )
+        target = graph.group(
+            "any",
+            graph.mention(
+                graph.atom(words["currency"]), words["currency"], target=currency
+            ),
+            graph.mention(graph.atom(words["note"]), words["note"], unresolved=True),
+        )
+        definitions.extend((coin, currency, issue))
+    action = graph.group(
+        "any", graph.atom(words["direct"]), graph.atom(words["process"])
+    )
+    findings = _prison_and_fine_routes(graph, words, graph.group("all", action, target))
+    if marker:
+        explanation = provision.slice(marker.start()).match(
+            _EXPLANATION_LABEL
+            + r"(?P<condition>A\s+person\s+who\s+counterfeits\s+by\s+causing\s+a\s+genuine\s+stamp\s+of\s+one\s+denomination\s+"
+            r"to\s+appear\s+like\s+a\s+genuine\s+stamp\s+of\s+a\s+different\s+denomination)\s+(?P<consequence>commits\s+(?P<ref>this\s+offence))\."
+        )
+        findings.append(
+            graph.rule(
+                graph.atom(explanation["condition"]),
+                graph.mention(
+                    graph.effect("state", explanation["consequence"]),
+                    explanation["ref"],
+                    target=findings[0],
+                ),
+            )
+        )
+    return [*findings, *definitions]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -9099,6 +9188,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _fire_consequence_tiers,
     _induced_danger_belief,
     _public_order_material,
+    _counterfeiting_and_statutory_terms,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
@@ -11033,6 +11123,86 @@ def _dealing_in_counterfeit_currency(graph: _Graph, passage: _Passage) -> list[T
         *(graph.atom(words[k], words["counterfeit"]) for k in ("knows", "reason")),
     )
     return _prison_and_fine_routes(graph, words, graph.group("all", dealings, mental))
+
+
+_STAMP_FRAUD_OPENING = r"Whoever,\s*(?P<fraud>fraudulently)\s+or\s+(?P<loss>with\s+intent\s+to\s+cause\s+loss\s+to\s+the\s+Government),\s*"
+_REVENUE_STAMP_SUBJECT = (
+    r"a\s+stamp\s+issued\s+by\s+the\s+Government\s+for\s+the\s+purpose\s+of\s+revenue"
+)
+
+
+def _stamp_fraud_fault(graph: _Graph, words: _Capture) -> Test:
+    return graph.group(
+        "any",
+        graph.mention(graph.atom(words["fraud"]), words["fraud"]),
+        graph.atom(words["loss"]),
+    )
+
+
+def _reuse_of_revenue_stamp(graph: _Graph, passage: _Passage) -> list[Test]:
+    if re.search(r"\buses\s+for\s+any\s+purpose\b", passage.text, re.I):
+        words = passage.match(
+            _STAMP_FRAUD_OPENING
+            + rf"(?P<conduct>uses\s+for\s+any\s+purpose\s+(?P<stamp>{_REVENUE_STAMP_SUBJECT})),\s*"
+            + rf"(?P<knows>which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+have\s+been\s+before\s+used),\s*"
+            + _DIRECT_PENALTY
+        )
+        conduct = graph.mention(graph.atom(words["conduct"]), words["stamp"])
+        detail = graph.atom(words["knows"])
+    else:
+        words = passage.match(
+            _STAMP_FRAUD_OPENING
+            + rf"(?P<erasure>removes\s+or\s+effaces\s+from\s+any\s+substance\s+bearing\s+(?P<stamp>{_REVENUE_STAMP})),\s*"
+            + r"(?P<writing>any\s+writing\s+or\s+document\s+for\s+which\s+such\s+stamp\s+has\s+been\s+used),\s*or\s+"
+            + r"(?P<removes>removes\s+from\s+any\s+writing\s+or\s+document\s+a\s+stamp\s+which\s+has\s+been\s+used\s+for\s+such\s+writing\s+or\s+document),\s*"
+            + r"(?P<purpose>in\s+order\s+that\s+such\s+stamp\s+may\s+be\s+used\s+for\s+a\s+different\s+writing\s+or\s+document),\s*"
+            + _DIRECT_PENALTY
+        )
+        conduct = graph.group(
+            "any",
+            graph.mention(
+                graph.atom(words["erasure"], words["writing"]), words["stamp"]
+            ),
+            graph.atom(words["removes"]),
+        )
+        detail = graph.atom(words["purpose"])
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group("all", _stamp_fraud_fault(graph, words), conduct, detail),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _erasure_of_revenue_stamp_mark(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        _STAMP_FRAUD_OPENING
+        + rf"(?P<erase>erases\s+or\s+removes\s+from\s+(?P<stamp>{_REVENUE_STAMP_SUBJECT})),\s*"
+        + r"(?P<marker>any\s+mark\s+put\s+or\s+impressed\s+upon\s+such\s+stamp\s+for\s+the\s+purpose\s+of\s+denoting\s+that\s+the\s+stamp\s+has\s+been\s+used),\s*or\s+"
+        + rf"(?P<possession>knowingly\s+has\s+in\s+{_POSSESSIVE}\s+possession),\s*(?P<sale>or\s+sells\s+or\s+disposes\s+of,)\s*"
+        + r"(?P<article>any\s+such\s+stamp\s+from\s+which\s+such\s+mark\s+has\s+been\s+erased\s+or\s+removed),\s*or\s+"
+        + rf"(?P<known_sale>sells\s+or\s+disposes\s+of\s+any\s+such\s+stamp\s+which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+have\s+been\s+used),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    conduct = graph.group(
+        "any",
+        graph.mention(graph.atom(words["erase"], words["marker"]), words["stamp"]),
+        graph.atom(words["possession"], words["article"]),
+        graph.atom(words["known_sale"]),
+    )
+    rule = graph.rule(
+        graph.group("all", _stamp_fraud_fault(graph, words), conduct),
+        graph.effect("require", words["penalty"]),
+    )
+    issue = graph.ambiguity(
+        words["sale"],
+        "The selection leaves open whether ‘knowingly’ also qualifies selling or disposing of a stamp with the mark removed.",
+    )
+    return [rule, issue]
 
 
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -15068,6 +15238,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _sale_of_counterfeit_stamp,
     _possession_of_counterfeit_article,
     _dealing_in_counterfeit_currency,
+    _reuse_of_revenue_stamp,
+    _erasure_of_revenue_stamp_mark,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
