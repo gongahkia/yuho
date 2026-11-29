@@ -118,6 +118,11 @@ checks the exact cue, condition, shared verb, and sanction wording before
 assigning penalties to the two effects. Earlier schema versions retain
 their original inference rules.
 
+Enrichment writes v8 for consecutive penalty paragraphs that start after
+the first letter. The shared modal must introduce the category pair, and
+each owning guard must carry its exact category. A skipped label fails the
+pair check. The v5 through v7 recognizers still require (a) and (b).
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.

@@ -10,6 +10,7 @@ from .ast import (
     BRANCHED_ENRICHED_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
+    LETTERED_ENRICHED_SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
     All,
     Artifact,
@@ -734,6 +735,8 @@ def _scoped_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
     quantities: tuple[Quantity, ...],
+    *,
+    later_labels: bool = False,
 ) -> list[Penalty]:
     by_id = {node.id: node for node in nodes}
     guards: dict[str, set[Anchor]] = {}
@@ -766,7 +769,11 @@ def _scoped_penalties(
                 )
         elif len(node.anchors) == 2 and node.mode == "require":
             if penalty := _lettered_penalty(
-                node, sources, guards.get(node.id, set()), quantities
+                node,
+                sources,
+                guards.get(node.id, set()),
+                quantities,
+                later_labels=later_labels,
             ):
                 result.append(penalty)
         elif len(node.anchors) == 2 and node.mode == "state":
@@ -812,6 +819,8 @@ def _lettered_penalty(
     sources: dict[str, bytes],
     guards: set[Anchor],
     quantities: tuple[Quantity, ...],
+    *,
+    later_labels: bool = False,
 ) -> Penalty | None:
     modal, phrase = effect.anchors
     if modal.source_id != phrase.source_id or not guards or modal.end >= phrase.start:
@@ -820,15 +829,20 @@ def _lettered_penalty(
     if not re.fullmatch(r"shall\s*[—–:]", raw[modal.start : modal.end].decode(), re.I):
         return None
     gap = raw[modal.end : phrase.start].decode()
+    first = r"[a-y]" if later_labels else "a"
+    second = r"[b-z]" if later_labels else "b"
     category = re.fullmatch(
-        r"\r?\n(?P<indent>[ \t]*)\(a\)[^\S\r\n]+"
+        rf"\r?\n(?P<indent>[ \t]*)\((?P<label>{first})\)[^\S\r\n]+"
         r"(?:(?P<individual>in\s+the\s+case\s+of\s+an\s+individual),[^\S\r\n]+|"
         r"in\s+the\s+case\s+of\s+an\s+individual,[^\r\n]+;[^\S\r\n]+or[^\S\r\n]*"
-        r"\r?\n(?P=indent)\(b\)[^\S\r\n]+(?P<other>in\s+any\s+other\s+case),[^\S\r\n]+)",
+        rf"\r?\n(?P=indent)\((?P<next>{second})\)[^\S\r\n]+(?P<other>in\s+any\s+other\s+case),[^\S\r\n]+)",
         gap,
         re.I,
     )
-    if category is None:
+    if category is None or (
+        category["next"]
+        and ord(category["next"].lower()) != ord(category["label"].lower()) + 1
+    ):
         return None
     group = "individual" if category["individual"] is not None else "other"
     criterion = Anchor(
@@ -1079,8 +1093,13 @@ def infer_penalties(
     scoped: bool = False,
     alternatives: bool = False,
     branched: bool = False,
+    later_labels: bool = False,
 ) -> tuple[Penalty, ...]:
-    result = _scoped_penalties(nodes, sources, quantities) if scoped else []
+    result = (
+        _scoped_penalties(nodes, sources, quantities, later_labels=later_labels)
+        if scoped
+        else []
+    )
     if alternatives:
         result.extend(_alternative_penalties(nodes, sources, quantities))
     if branched:
@@ -1190,9 +1209,15 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    branched = bool(_qualified_penalty_switches(artifact.nodes, sources, ()))
+    initial_labels = _scoped_penalties(artifact.nodes, sources, ())
+    later_labels = len(
+        _scoped_penalties(artifact.nodes, sources, (), later_labels=True)
+    ) > len(initial_labels)
+    branched = later_labels or bool(
+        _qualified_penalty_switches(artifact.nodes, sources, ())
+    )
     alternatives = branched or bool(_alternative_penalties(artifact.nodes, sources, ()))
-    scoped = alternatives or bool(_scoped_penalties(artifact.nodes, sources, ()))
+    scoped = alternatives or bool(initial_labels)
     extended = scoped or any(
         match_imprisonment_range(wording) or match_additional_sanction(wording)
         for node in artifact.nodes
@@ -1203,7 +1228,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=BRANCHED_ENRICHED_SCHEMA_VERSION
+        schema_version=LETTERED_ENRICHED_SCHEMA_VERSION
+        if later_labels
+        else BRANCHED_ENRICHED_SCHEMA_VERSION
         if branched
         else ALTERNATIVE_ENRICHED_SCHEMA_VERSION
         if alternatives
@@ -1225,5 +1252,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             scoped=scoped,
             alternatives=alternatives,
             branched=branched,
+            later_labels=later_labels,
         ),
     )

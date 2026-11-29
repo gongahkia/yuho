@@ -1184,6 +1184,81 @@ def _false_information_penalty_tiers(graph: _Graph, sections: _Sections) -> list
     return [*rules, included_offence, offender]
 
 
+def _process_interference_penalty_tiers(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    basic, specified = _require_sections(sections, "1", "2")
+    first, (serving, affixing, proclamation, *basic_cases), indent = _list_parts(
+        basic, ("a", "b", "c", "d", "e")
+    )
+    second, specified_cases, _ = _list_parts(specified, ("a", "b"))
+    first.match(r"A\s+person\s+who\s+in\s+any\s+manner\s*[—–:]")
+    service = serving.match(
+        r"(?P<conduct>intentionally\s+prevents\s+the\s+serving\s+on\s+(?:himself|herself|themselves),\s*"
+        r"or\s+on\s+any\s+other\s+person,\s+of\s+any\s+summons,\s*notice\s+or\s+order),\s*"
+        r"(?P<issuer>proceeding\s+from\s+any\s+public\s+(?P<role>servant|officer)\s+"
+        r"(?P<competence>legally\s+competent,\s*as\s+such\s+public\s+(?P=role),\s*"
+        r"to\s+issue\s+such\s+summons,\s*notice\s+or\s+order));"
+    )
+    placement = affixing.match(
+        r"(?P<prevent>intentionally\s+prevents\s+the\s+lawful\s+affixing\s+to\s+any\s+place\s+"
+        r"of\s+any\s+such\s+summons,\s*notice\s+or\s+order),\s*or\s+"
+        r"(?P<removal>intentionally\s+removes\s+any\s+such\s+summons,\s*notice\s+or\s+order"
+        r"\s+from\s+any\s+place\s+to\s+which\s+it\s+is\s+lawfully\s+affixed);\s*or"
+    )
+    role = service["role"].text
+    public = proclamation.match(
+        r"(?P<conduct>intentionally\s+prevents\s+the\s+lawful\s+making\s+of\s+any\s+proclamation),\s*"
+        rf"(?P<authority>under\s+the\s+authority\s+of\s+any\s+public\s+{role}\s+legally\s+competent,\s*"
+        rf"as\s+such\s+public\s+{role},\s*to\s+direct\s+such\s+proclamation\s+to\s+be\s+made),"
+        rf"{_LINE_GAP}(?P<dedent>[ \t]*)(?P<modal>shall\s*[—–:])"
+    )
+    _require_dedent(indent, public.match["dedent"])
+    tier = second.match(
+        r"(?P<order>If\s+the\s+summons,\s*notice,\s*order,\s*or\s+proclamation\s+is)\s+"
+        r"(?P<attendance>to\s+attend\s+in\s+person\s+or\s+by\s+agent\s+before\s+a\s+court),\s*or\s+"
+        r"(?P<production>to\s+produce\s+a\s+document\s+or\s+an\s+electronic\s+record\s+before\s+a\s+court),\s*"
+        r"(?P<guilty>any\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+"
+        r"(?P<cite>subsection\s+\(1\)))\s+(?P<modal>shall\s*[—–:])"
+    )
+
+    def liability() -> Test:
+        issuer = graph.mention(graph.atom(service["issuer"]), service["competence"])
+        return graph.group(
+            "any",
+            graph.group("all", graph.atom(service["conduct"]), issuer),
+            *(
+                graph.mention(
+                    graph.atom(placement[branch]), placement[branch], target=issuer
+                )
+                for branch in ("prevent", "removal")
+            ),
+            graph.mention(
+                graph.atom(public["conduct"], public["authority"]), public["authority"]
+            ),
+        )
+
+    def enhanced() -> Test:
+        return graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(tier["order"], tier[reason])
+                    for reason in ("attendance", "production")
+                ),
+            ),
+            graph.mention(graph.atom(tier["guilty"]), tier["cite"], target=primary),
+        )
+
+    primary = liability()
+    return _person_penalty_rules(
+        graph,
+        (tuple(basic_cases), (primary, liability()), public["modal"]),
+        (specified_cases, (enhanced(), enhanced()), tier["modal"]),
+    )
+
+
 def _person_penalty_rules(
     graph: _Graph,
     *tiers: tuple[tuple[_Passage, ...], tuple[Test, Test], _Passage],
@@ -2178,6 +2253,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _omission_penalty_tiers,
     _assistance_penalty_tiers,
     _false_information_penalty_tiers,
+    _process_interference_penalty_tiers,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,

@@ -1036,6 +1036,58 @@ def test_court_service_switches_the_applicable_penalty():
     }
 
 
+def test_penalty_paragraphs_after_conduct_keep_consecutive_category_ownership():
+    raw = (
+        "12B.—(1) A person who in any manner —\r\n"
+        "  (a) intentionally prevents the serving on herself, or on any other person, of any "
+        "summons, notice or order, proceeding from any public officer legally competent, "
+        "as such public officer, to issue such summons, notice or order;\r\n"
+        "  (b) intentionally prevents the lawful affixing to any place of any such summons, "
+        "notice or order, or intentionally removes any such summons, notice or order from "
+        "any place to which it is lawfully affixed; or\r\n"
+        "  (c) intentionally prevents the lawful making of any proclamation, under the authority "
+        "of any public officer legally competent, as such public officer, to direct such "
+        "proclamation to be made,\r\n"
+        "shall —\r\n"
+        "  (d) in the case of an individual, be punished with imprisonment for a term which "
+        "may extend to 3 months, or with fine, or with both; or\r\n"
+        "  (e) in any other case, be punished with fine which may extend to $1,200.\r\n"
+        "(2) If the summons, notice, order, or proclamation is to attend in person or by "
+        "agent before a court, or to produce a document or an electronic record before a court, "
+        "any person who is guilty of an offence under subsection\u00a0(1) shall —\r\n"
+        "  (a) in the case of an individual, be punished with imprisonment for a term which "
+        "may extend to 9 months, or with fine, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine which may extend to $1,600."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert artifact.schema_version == "yuho.semantic-ast/v8"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    rules = [nodes[root] for root in artifact.roots]
+    assert all(isinstance(rule, Conditional) for rule in rules)
+    assert [p.owner for p in artifact.penalties] == [rule.then.to for rule in rules]
+    assert [q.value for q in artifact.quantities] == [3, 1200, 9, 1600]
+    base = nodes[rules[0].condition.to]
+    assert isinstance(base, All)
+    actions = nodes[base.members[0].to]
+    assert isinstance(actions, Any) and len(actions.members) == 4
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    prior = artifact.model_copy(
+        update={
+            "schema_version": "yuho.semantic-ast/v5",
+            "penalties": artifact.penalties[2:],
+        }
+    )
+    assert load_artifact(prior.model_dump_json().encode()).artifact == prior
+    out_of_order = raw.replace(b"(e) in any other case", b"(f) in any other case")
+    assert analyze(out_of_order).validated.artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 @pytest.mark.parametrize(
     ("header", "scope", "references"),
     [
