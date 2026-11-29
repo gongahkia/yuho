@@ -7605,8 +7605,13 @@ def _relational_definition(graph: _Graph, wording: _Passage) -> tuple[Test, _Cap
         if words.match["relation"]
         else (words["term"],)
     )
+    anchor = words["mode"]
+    try:
+        graph.evidence(anchor)
+    except _Unmatched:
+        anchor = wording
     definition = graph.definition(
-        words["mode"],
+        anchor,
         scope,
         words["body"],
         mode="includes" if words["mode"].text.casefold() == "includes" else "means",
@@ -7747,7 +7752,7 @@ def _split_unnumbered_tail(passage: _Passage, label: str) -> tuple[_Passage, _Pa
 
 _OBSCENE_UNDERAGE_IMAGE = (
     r"the\s+obscene\s+object(?:\s+mentioned\s+in\s+that\s+subsection)?\s+depicts\s+an\s+image\s+of\s+a\s+person\s+"
-    r"who\s+is,\s*or\s+who\s+appears\s+to\s+a\s+reasonable\s+observer\s+to\s+be,\s*or\s+is\s+implied\s+to\s+be,\s*below\s+[1-9]\d?\s+years\s+of\s+age"
+    r"who\s+is,\s*or\s+who\s+appears\s+to\s+a\s+reasonable\s+observer\s+to\s+be,\s*or\s+(?:who\s+)?is\s+implied\s+to\s+be,\s*below\s+[1-9]\d?\s+years\s+of\s+age"
 )
 
 
@@ -7756,7 +7761,7 @@ def _obscene_enhanced_punishment(graph: _Graph, wording: _Passage) -> Test:
         return graph.effect("require", wording)
     words = wording.match(
         r"(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+[^,.;]+),\s*and\s+"
-        r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+a\s+fine)"
+        r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+(?:a\s+)?fine)"
     )
     if not is_complete_penalty_effect(words["prison"].text):
         raise _Unmatched
@@ -8506,6 +8511,162 @@ def _counterfeiting_and_statutory_terms(
     return [*findings, *definitions]
 
 
+def _online_location_offence(graph: _Graph, sections: _Sections) -> list[Test]:
+    offence, aggravated, glossary = _require_sections(sections, "1", "2", "3")
+    terms = _quoted_definition_blocks(glossary)
+    if tuple(terms) != ("online location", "online service"):
+        raise _Unmatched
+    location, _ = _relational_definition(graph, terms["online location"])
+    service, _ = _relational_definition(graph, terms["online service"])
+    heading, (role, intent), _ = _list_parts(offence, ("a", "b"), nested=True)
+    head = heading.match(
+        r"(?P<if>If)\s+(?P<online>(?P<object>any\s+obscene\s+object)\s+is\s+sold,\s*let\s+for\s+hire,\s*distributed,\s*publicly\s+exhibited\s+or\s+"
+        r"circulated\s+to\s+[1-9]\d*\s+or\s+more\s+individuals\s+on\s+(?P<location>an\s+online\s+location)),\s*any\s+person\s*[—–:]"
+    )
+    start, roles, _ = _list_parts(role, ("i", "ii", "iii", "iv"), marker=_ROMAN)
+    provider = start.match(
+        r"who\s+\((?P<rule>whether\s+or\s+not\s+the\s+person\s+provides\s+(?P<service>an\s+online\s+service)\s+"
+        r"on\s+or\s+through\s+which\s+the\s+online\s+location\s+can\s+be\s+accessed)\)\s*[—–:]"
+    )
+    values = _list_wording(roles, join="or", final=r";\s*and")
+    for value, expression in zip(
+        values,
+        (
+            r"develops\s+and\s+maintains\s+the\s+online\s+location",
+            r"organises,\s*manages\s+or\s+supervises\s+the\s+use\s+of\s+the\s+online\s+location",
+            r"manages\s+or\s+regulates\s+membership\s+of,\s*or\s+access\s+to,\s*the\s+online\s+location",
+            r"has\s+the\s+authority\s+to\s+decide\s+whether\s+any\s+material\s+may\s+be\s+included\s+or\s+excluded\s+on\s+the\s+online\s+location,\s*"
+            r"or\s+where\s+to\s+place\s+the\s+material\s+on\s+the\s+online\s+location\s+or\s+otherwise\s+exercise\s+editorial\s+control\s+over\s+the\s+online\s+location",
+        ),
+        strict=True,
+    ):
+        value.match(expression)
+    capacities = graph.group("any", *(graph.atom(value) for value in values))
+    words = intent.match(
+        r"(?P<intends>who,\s*in\s+doing\s+the\s+act\s+mentioned\s+in\s+(?P<ref>paragraph\s+\(a\)),\s*intended\s+that\s+the\s+online\s+location\s+be\s+used\s+"
+        r"to\s+enable\s+or\s+facilitate\s+the\s+sale,\s*hire,\s*distribution,\s*public\s+exhibition\s+or\s+circulation\s+of\s+obscene\s+objects\s+generally),\s*\r?\n\s*"
+        r"(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+    )
+    online = graph.mention(
+        graph.mention(graph.atom(head["online"]), head["object"]),
+        head["location"],
+        target=location,
+    )
+    verdict = graph.rule(
+        graph.group(
+            "all",
+            online,
+            capacities,
+            graph.mention(
+                graph.atom(words["intends"]), words["ref"], target=capacities
+            ),
+        ),
+        graph.effect("state", words["guilt"]),
+        cue=head["if"],
+    )
+    note = graph.mention(
+        graph.effect("state", provider["rule"]), provider["service"], target=service
+    )
+    graph.mention(note, provider["rule"], target=capacities)
+    special = aggravated.match(
+        r"(?P<guilty>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+\(1\)))\s+"
+        r"(?P<case>in\s+the\s+case\s+where)\s+(?P<image>"
+        + _OBSCENE_UNDERAGE_IMAGE
+        + r")\s+"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+    )
+    applies = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(special["guilty"]), special["ref"], target=verdict
+            ),
+            graph.atom(special["image"]),
+        ),
+        _obscene_enhanced_punishment(graph, special["penalty"]),
+    )
+    general = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(words["guilt"]), words["guilt"], target=verdict),
+            graph.negate(
+                special["case"],
+                graph.mention(
+                    graph.atom(special["image"]), special["case"], target=applies
+                ),
+            ),
+        ),
+        _obscene_enhanced_punishment(graph, words["penalty"]),
+    )
+    return [verdict, general, applies, note, location, service]
+
+
+def _dealing_in_defined_article(graph: _Graph, sections: _Sections) -> list[Test]:
+    offence, glossary = _require_sections(sections, "1", "2")
+    wording = offence.match(
+        r"Any\s+person\s+who\s+(?P<transfers>imports,\s*exports,\s*conveys,\s*sells,\s*lets\s+to\s+hire,\s*distributes,\s*puts\s+into\s+circulation),\s*"
+        r"(?P<produces>makes,\s*produces)\s+or\s+(?P<possesses>is\s+in\s+possession\s+of)\s+(?P<article>a\s+child\s+sex[-‐‑]doll)\s+"
+        + _GUILT_AND_CONVICTION
+    )
+    terms = glossary.match(
+        r'In\s+subsection\s+\(1\),\s*(?P<term>[“"]child\s+sex[-‐‑]doll[”"])\s+(?P<means>means)\s+'
+        r"(?P<type>an\s+anatomically\s+correct\s+doll,\s*mannequin\s+or\s+robot),\s*"
+        r"(?P<features>with\s+the\s+features\s+of,\s*or\s+with\s+features\s+that\s+appear\s+to\s+a\s+reasonable\s+observer\s+to\s+resemble\s+"
+        r"a\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+and\s+(?P<purpose>intended\s+for\s+use\s+in\s+sexual\s+activities)\."
+    )
+    definition = graph.definition(
+        terms["means"],
+        terms["term"],
+        terms["type"],
+        terms["features"],
+        terms["purpose"],
+    )
+    verdict = graph.rule(
+        graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(wording[k], wording["article"]),
+                    wording["article"],
+                    target=definition,
+                )
+                for k in ("transfers", "produces", "possesses")
+            ),
+        ),
+        graph.effect("state", wording["finding"]),
+    )
+    return [verdict, _sentence_on_conviction(graph, wording, verdict), definition]
+
+
+def _distribution_to_underage_recipient(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<direct>sells,\s*lets\s+to\s+hire,\s*distributes,\s*exhibits\s+or\s+circulates\s+"
+        r"to\s+any\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age\s+any\s+obscene\s+object\s+as\s+defined\s+in\s+"
+        rf"(?P<definition>section\s+{_PROVISION_CITATION})),\s*or\s+(?P<offer>offers)\s+or\s+(?P<attempt>attempts)\s+"
+        r"(?P<referent>to\s+do\s+so),\s*" + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    distribution = graph.mention(graph.atom(words["direct"]), words["definition"])
+    return [
+        graph.rule(
+            graph.group(
+                "any",
+                distribution,
+                *(
+                    graph.mention(
+                        graph.atom(words[arm], words["referent"]),
+                        words["referent"],
+                        target=distribution,
+                    )
+                    for arm in ("offer", "attempt")
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -9189,6 +9350,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _induced_danger_belief,
     _public_order_material,
     _counterfeiting_and_statutory_terms,
+    _online_location_offence,
+    _dealing_in_defined_article,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
@@ -15240,6 +15403,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dealing_in_counterfeit_currency,
     _reuse_of_revenue_stamp,
     _erasure_of_revenue_stamp_mark,
+    _distribution_to_underage_recipient,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
