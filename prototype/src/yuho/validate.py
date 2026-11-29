@@ -20,6 +20,7 @@ from .ast import (
     SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
+    SHARED_CANING_SCHEMA_VERSION,
     STATUTORY_PENALTY_SCHEMA_VERSION,
     STATEMENTS,
     TESTS,
@@ -132,6 +133,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
         STATUTORY_PENALTY_SCHEMA_VERSION,
         ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
+        SHARED_CANING_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -523,6 +525,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             if artifact.schema_version not in (
                 SANCTION_GROUP_SCHEMA_VERSION,
                 ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
+                SHARED_CANING_SCHEMA_VERSION,
             ):
                 issue(
                     "SCHEMA_VERSION",
@@ -539,7 +542,11 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        grouped = artifact.schema_version == ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
+        shared_caning = artifact.schema_version == SHARED_CANING_SCHEMA_VERSION
+        grouped = (
+            shared_caning
+            or artifact.schema_version == ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
+        )
         statutory = (
             grouped or artifact.schema_version == STATUTORY_PENALTY_SCHEMA_VERSION
         )
@@ -591,6 +598,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             conditional_list=conditional_list,
             statutory=statutory,
             grouped=grouped,
+            shared_caning=shared_caning,
         ):
             raise CompilerError(
                 Diagnostic(

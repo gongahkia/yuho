@@ -11,6 +11,7 @@ from yuho.ast import (
     SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
+    SHARED_CANING_SCHEMA_VERSION,
     STATUTORY_PENALTY_SCHEMA_VERSION,
     All,
     Any,
@@ -371,6 +372,47 @@ def test_grouped_sentences_keep_their_own_liability_and_caps():
     with pytest.raises(CompilerError, match="SCHEMA_VERSION"):
         validate_artifact(core.model_copy(update={"schema_version": SCHEMA_VERSION}))
     assert load_artifact(core.model_dump_json().encode()).artifact == core
+
+
+def test_shared_mandatory_caning_gets_its_own_sanction():
+    raw = (
+        "90A. Whoever commits extortion by putting any person in fear of death "
+        "or of grievous hurt to that person or to any other, shall be punished "
+        "with imprisonment for a term of not less than 3\u00a0years and not more "
+        "than 11\u00a0years and with caning."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert artifact.schema_version == SHARED_CANING_SCHEMA_VERSION
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[key] for key in artifact.roots)
+    assert isinstance(rule, Conditional)
+    group = nodes[rule.then.to]
+    assert isinstance(group, SanctionGroup) and group.mode == "all_of"
+    prison, caning = [nodes[member.to] for member in group.members]
+    assert isinstance(caning, Effect) and caning.mode == "require"
+    penalties = {item.owner: item for item in artifact.penalties}
+    assert set(penalties) == {prison.id, caning.id}
+    (sanction,) = penalties[caning.id].sanctions
+    assert sanction.kind == "caning"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    assert source.recover_text(penalties[caning.id].anchor) == "with caning"
+    assert source.recover_text(sanction.anchor) == "caning"
+    assert {(quantity.owner, quantity.value) for quantity in artifact.quantities} == {
+        (prison.id, Decimal(3)),
+        (prison.id, Decimal(11)),
+    }
+    old = artifact.model_copy(
+        update={
+            "schema_version": ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
+            "penalties": (penalties[prison.id],),
+        }
+    )
+    assert load_artifact(old.model_dump_json().encode()).artifact == old
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        validate_artifact(artifact.model_copy(update={"penalties": old.penalties}))
 
 
 def test_sentence_condition_belongs_to_the_fine_alternative_only():

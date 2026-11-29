@@ -40,6 +40,7 @@ SANCTION_GROUP_SCHEMA_VERSION: Literal["yuho.semantic-ast/v13"] = (
 ENRICHED_SANCTION_GROUP_SCHEMA_VERSION: Literal["yuho.semantic-ast/v14"] = (
     "yuho.semantic-ast/v14"
 )
+SHARED_CANING_SCHEMA_VERSION: Literal["yuho.semantic-ast/v15"] = "yuho.semantic-ast/v15"
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -229,6 +230,7 @@ class EnrichedArtifact(Record):
         "yuho.semantic-ast/v11",
         "yuho.semantic-ast/v12",
         "yuho.semantic-ast/v14",
+        "yuho.semantic-ast/v15",
     ]
     sources: tuple[Source, ...]
     status: Interpretation

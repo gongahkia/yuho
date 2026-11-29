@@ -16,6 +16,7 @@ from .ast import (
     INTERRUPTED_ENRICHED_SCHEMA_VERSION,
     LETTERED_ENRICHED_SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
+    SHARED_CANING_SCHEMA_VERSION,
     STATUTORY_PENALTY_SCHEMA_VERSION,
     All,
     Any,
@@ -204,6 +205,10 @@ _ADDITIONAL_SANCTION = re.compile(
     rf"shall\s+also\s+(?P<mode>be\s+liable\s+to|be\s+punished\s+with)\s+"
     rf"(?P<sanction>caning(?:\s+with\s+not\s+less\s+than\s+(?P<strokes>{_NUMBER})\s+strokes?)?"
     rf"|(?:a\s+)?fine{_FINE_AMOUNT})",
+    re.IGNORECASE,
+)
+_SHARED_CANING = re.compile(
+    rf"with\s+(?P<sanction>caning(?:\s+with\s+not\s+less\s+than\s+(?P<strokes>{_NUMBER})\s+strokes?)?)",
     re.IGNORECASE,
 )
 _LIFE_OR_TERM_SANCTIONS = (
@@ -1483,20 +1488,49 @@ def _that_term_penalties(
 
 
 def _grouped_penalties(
-    nodes: tuple[Node, ...], sources: dict[str, bytes], quantities: tuple[Quantity, ...]
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    quantities: tuple[Quantity, ...],
+    *,
+    shared_caning: bool = False,
 ) -> list[Penalty]:
     by_id = {node.id: node for node in nodes}
     results = []
     for group in nodes:
         if not isinstance(group, SanctionGroup):
             continue
-        for member in group.members:
+        shared_modal = (
+            shared_caning
+            and group.mode == "all_of"
+            and isinstance(first := by_id[group.members[0].to], Effect)
+            and first.mode == "require"
+            and len(first.anchors) == 1
+            and re.match(
+                r"shall\s+be\s+punished\s+with\b",
+                sources[first.anchors[0].source_id][
+                    first.anchors[0].start : first.anchors[0].end
+                ].decode(),
+                re.I,
+            )
+            is not None
+        )
+        for index, member in enumerate(group.members):
             effect = by_id[member.to]
             if not isinstance(effect, Effect):
                 continue
             (phrase,) = effect.anchors
             wording = sources[phrase.source_id][phrase.start : phrase.end].decode()
             match = re.fullmatch(rf"(?P<sanction>{_SANCTION}|caning)", wording, re.I)
+            if match is None and shared_modal and index and effect.mode == "require":
+                match = _SHARED_CANING.fullmatch(wording)
+                if match and match["strokes"]:
+                    strokes = _value(match["strokes"])
+                    if (
+                        strokes is None
+                        or strokes <= 0
+                        or strokes != strokes.to_integral_value()
+                    ):
+                        match = None
             if match is not None:
                 results.append(
                     _matched_penalty(
@@ -1521,6 +1555,7 @@ def infer_penalties(
     conditional_list: bool = False,
     statutory: bool = False,
     grouped: bool = False,
+    shared_caning: bool = False,
 ) -> tuple[Penalty, ...]:
     result = (
         _scoped_penalties(
@@ -1547,7 +1582,9 @@ def infer_penalties(
         )
         result.extend(_that_term_penalties(nodes, sources, quantities))
     if grouped:
-        result.extend(_grouped_penalties(nodes, sources, quantities))
+        result.extend(
+            _grouped_penalties(nodes, sources, quantities, shared_caning=shared_caning)
+        )
     if len(result) > MAX_FACTS_PER_KIND:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
@@ -1654,6 +1691,9 @@ def infer_penalties(
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
     grouped = any(isinstance(node, SanctionGroup) for node in artifact.nodes)
+    shared_caning = grouped and len(
+        _grouped_penalties(artifact.nodes, sources, (), shared_caning=True)
+    ) > len(_grouped_penalties(artifact.nodes, sources, ()))
     statutory = grouped or bool(
         _conditional_list_penalties(artifact.nodes, sources, (), shared_shall=True)
         or _that_term_penalties(artifact.nodes, sources, ())
@@ -1685,7 +1725,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
+        schema_version=SHARED_CANING_SCHEMA_VERSION
+        if shared_caning
+        else ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
         if grouped
         else STATUTORY_PENALTY_SCHEMA_VERSION
         if statutory
@@ -1725,5 +1767,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             conditional_list=conditional_list,
             statutory=statutory,
             grouped=grouped,
+            shared_caning=shared_caning,
         ),
     )
