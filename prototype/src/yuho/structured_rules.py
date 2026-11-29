@@ -9428,6 +9428,126 @@ def _intent_to_forge_record(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _forgery_for_a_stated_purpose(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<trigger>Whoever\s+commits\s+(?P<forgery>forgery)),\s*"
+        r"(?P<intent>intending\s+that\s+the\s+document\s+or\s+electronic\s+record\s+forged)\s+"
+        r"(?:(?P<cheating>shall\s+be\s+used\s+for\s+the\s+purpose\s+of\s+cheating)|"
+        r"(?P<harm>shall\s+harm\s+the\s+reputation\s+of\s+any\s+person),?\s+or\s+"
+        r"(?P<knowledge>knowing\s+that\s+it\s+is\s+likely\s+to\s+be\s+used\s+for\s+(?P<purpose>that\s+purpose))),\s*"
+        + _PRISON_WITH_OPTIONAL_ADDITIONAL
+        + r"\."
+    )
+
+    def condition() -> Test:
+        forgery = graph.mention(graph.atom(words["trigger"]), words["forgery"])
+        if words.match["cheating"]:
+            intent = graph.mention(
+                graph.atom(words["intent"], words["cheating"]), words["cheating"]
+            )
+            return graph.group("all", forgery, intent)
+        intent = graph.atom(words["intent"], words["harm"])
+        knowledge = graph.mention(
+            graph.atom(words["knowledge"]),
+            words["purpose"],
+            target=intent,
+            target_excerpt=words["harm"],
+        )
+        return graph.group("all", forgery, graph.group("any", intent, knowledge))
+
+    return _separate_sanctions(graph, words, condition)
+
+
+def _forgery_of_public_or_authorising_records(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"(?P<trigger>Whoever\s+(?P<forges>forges)\s+a\s+document\s+or\s+an\s+electronic\s+record),\s*"
+        r"(?P<purport>purporting\s+to\s+be)\s+"
+        r"(?P<court>a\s+record\s+or\s+proceeding\s+of\s+or\s+before\s+a\s+court\s+of\s+justice),?\s+or\s+"
+        r"(?P<events>a\s+register\s+of\s+birth,\s*baptism,\s*marriage\s+or\s+burial),?\s+or\s+"
+        r"(?P<register>a\s+register\s+kept\s+by\s+a\s+public\s+servant\s+as\s+such),?\s+or\s+"
+        r"(?P<item>a\s+certificate\s+or\s+document\s+or\s+an\s+electronic\s+record),\s*"
+        r"(?P<public>purporting\s+to\s+be\s+made\s+by\s+a\s+public\s+servant\s+in\s+(?:his|her|their)\s+official\s+capacity),?\s+or\s+"
+        r"(?P<authority>an\s+authority)\s+(?P<suit>to\s+institute\s+or\s+defend\s+a\s+suit),?\s+or\s+"
+        r"(?P<proceed>to\s+take\s+any\s+proceedings\s+therein),?\s+or\s+"
+        r"(?P<judgment>to\s+confess\s+judgment),?\s+or\s+(?P<power>a\s+power\s+of\s+attorney),\s*"
+        + _PRISON_WITH_OPTIONAL_ADDITIONAL
+        + r"\."
+    )
+
+    def condition() -> Test:
+        records = graph.group(
+            "any",
+            graph.atom(words["purport"], words["court"]),
+            graph.atom(words["purport"], words["events"]),
+            graph.mention(
+                graph.atom(words["purport"], words["register"]), words["register"]
+            ),
+            graph.mention(graph.atom(words["item"], words["public"]), words["public"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words["purport"], words["authority"], words[name])
+                    for name in ("suit", "proceed", "judgment")
+                ),
+            ),
+            graph.mention(graph.atom(words["purport"], words["power"]), words["power"]),
+        )
+        forgery = graph.mention(graph.atom(words["trigger"]), words["forges"])
+        return graph.group("all", forgery, records)
+
+    return _separate_sanctions(graph, words, condition)
+
+
+def _forgery_of_dispositive_records(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<trigger>Whoever\s+(?P<forges>forges)\s+a\s+document)\s+"
+        r"(?P<is>which\s+purports\s+to\s+be)\s+(?P<security>a\s+valuable\s+security)\s+or\s+"
+        r"(?P<will>a\s+will),?\s+or\s+(?P<adopt>an\s+authority\s+to\s+adopt\s+a\s+child),?\s+or\s+"
+        r"(?P<authority>which\s+purports\s+to\s+give\s+authority\s+to\s+any\s+person)\s+"
+        r"(?P<transfer>to\s+make\s+or\s+transfer\s+any\s+valuable\s+security),?\s+or\s+"
+        r"(?P<receive>to\s+receive\s+the\s+principal,\s*interest,?\s+or\s+dividends\s+thereon),?\s+or\s+"
+        r"(?P<deliver>to\s+receive\s+or\s+deliver\s+any\s+money,\s*movable\s+property,?\s+or\s+valuable\s+security),?\s+or\s+"
+        r"(?P<receipt>any\s+document\s+purporting\s+to\s+be)\s+"
+        r"(?P<payment>an\s+acquittance\s+or\s+a\s+receipt,\s*acknowledging\s+the\s+payment\s+of\s+money),?\s+or\s+"
+        r"(?P<property>an\s+acquittance\s+or\s+a\s+receipt\s+for\s+the\s+delivery\s+of\s+any\s+movable\s+property\s+or\s+valuable\s+security),\s*"
+        + _PRISON_WITH_OPTIONAL_ADDITIONAL
+        + r"\."
+    )
+
+    def condition() -> Test:
+        standalone = graph.group(
+            "any",
+            *(
+                graph.mention(graph.atom(words["is"], words[name]), words[name])
+                for name in ("security", "will", "adopt")
+            ),
+        )
+        authorisations = graph.group(
+            "any",
+            *(
+                graph.mention(graph.atom(words["authority"], words[name]), words[name])
+                for name in ("transfer", "receive", "deliver")
+            ),
+        )
+        acknowledgements = graph.group(
+            "any",
+            graph.atom(words["receipt"], words["payment"]),
+            graph.mention(
+                graph.atom(words["receipt"], words["property"]), words["property"]
+            ),
+        )
+        forgery = graph.mention(graph.atom(words["trigger"]), words["forges"])
+        return graph.group(
+            "all",
+            forgery,
+            graph.group("any", standalone, authorisations, acknowledgements),
+        )
+
+    return _separate_sanctions(graph, words, condition)
+
+
 def _paired_forgery_classifications(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<paper>A\s+false\s+(?P<document>document))\s+or\s+"
@@ -10285,6 +10405,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _assembly_by_listed_common_object,
     _assembly_force_classification,
     _intent_to_forge_record,
+    _forgery_for_a_stated_purpose,
+    _forgery_of_public_or_authorising_records,
+    _forgery_of_dispositive_records,
     _paired_forgery_classifications,
     _trespass_through_entry_or_remaining,
     _trespass_in_qualifying_premises,
