@@ -11719,6 +11719,116 @@ def _unintended_grievous_hurt_sentence(graph: _Graph, passage: _Passage) -> list
     ]
 
 
+def _force_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    intro, branches, _ = _list_parts(passage, ("a", "b", "c"))
+    words = intro.match(
+        r"(?P<finding>A\s+person\s+is\s+said\s+to\s+use\s+force\s+to\s+another)\s+"
+        rf"(?P<direct>if\s+{_COMPARATIVE_PRONOUN}\s+causes\s+motion,\s*change\s+of\s+motion,\s*or\s+cessation\s+of\s+motion\s+to\s+that\s+other),\s*or\s+"
+        rf"(?P<indirect>if\s+{_COMPARATIVE_PRONOUN}\s+causes\s+to\s+any\s+substance\s+such\s+motion,\s*or\s+change\s+of\s+motion,\s*or\s+cessation\s+of\s+motion\s+"
+        r"as\s+brings\s+that\s+substance\s+into\s+contact)\s+"
+        r"(?P<body>with\s+any\s+part\s+of\s+that\s+other[’']s\s+body),\s*or\s+(?P<wearing>with\s+anything\s+which\s+that\s+other\s+is\s+wearing\s+or\s+carrying),\s*or\s+"
+        r"(?P<feeling>with\s+anything\s+so\s+situated\s+that\s+such\s+contact\s+affects\s+that\s+other[’']s\s+sense\s+of\s+feeling):\s*"
+        r"(?P<cue>Provided\s+that)\s+the\s+person\s+causing\s+the\s+motion,\s*or\s+change\s+of\s+motion,\s*or\s+cessation\s+of\s+motion,\s*"
+        r"causes\s+that\s+motion,\s*change\s+of\s+motion,\s*or\s+cessation\s+of\s+motion\s+in\s+one\s+of\s+the\s+following\s+3\s+ways:"
+    )
+    power, placement, animal = _list_wording(branches)
+    power.match(rf"by\s+{_POSSESSIVE}\s+own\s+bodily\s+power")
+    placement.match(
+        rf"by\s+disposing\s+any\s+substance\s+in\s+such\s+a\s+manner\s+that\s+the\s+motion,\s*or\s+change\s+or\s+cessation\s+of\s+motion,\s*"
+        rf"takes\s+place\s+without\s+any\s+further\s+act\s+on\s+{_POSSESSIVE}\s+part,\s*or\s+on\s+the\s+part\s+of\s+any\s+other\s+person"
+    )
+    animal.match(
+        r"by\s+inducing\s+any\s+animal\s+to\s+move,\s*to\s+change\s+its\s+motion,\s*or\s+to\s+cease\s+to\s+move"
+    )
+    effects = graph.group(
+        "any",
+        graph.atom(words["direct"]),
+        graph.group(
+            "all",
+            graph.atom(words["indirect"]),
+            graph.group(
+                "any", *(graph.atom(words[k]) for k in ("body", "wearing", "feeling"))
+            ),
+        ),
+    )
+    means = graph.group(
+        "any", graph.atom(power), graph.atom(placement), graph.atom(animal)
+    )
+    return [
+        graph.rule(
+            graph.group("all", effects, means),
+            graph.effect("state", words["finding"]),
+            cue=words["cue"],
+        )
+    ]
+
+
+def _criminal_force_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<use>intentionally\s+uses\s+(?P<force>force\s+to\s+any\s+person)),\s*"
+        r"(?P<without>without)\s+(?P<consent>that\s+person[’']s\s+consent),\s*"
+        r"(?P<crime>in\s+order\s+to\s+cause\s+the\s+committing\s+of\s+any\s+offence),\s*or\s+"
+        r"(?P<intention>intending\s+by\s+the\s+use\s+of\s+such\s+force\s+illegally\s+to\s+cause),\s*or\s+"
+        rf"(?P<likelihood>knowing\s+it\s+to\s+be\s+likely\s+that\s+by\s+the\s+use\s+of\s+such\s+force\s+{_COMPARATIVE_PRONOUN}\s+will\s+illegally\s+cause)\s+"
+        r"(?P<impact>injury,\s*fear\s+or\s+annoyance\s+to\s+the\s+person\s+to\s+whom\s+the\s+force\s+is\s+used),\s*"
+        r"(?P<finding>is\s+said\s+to\s+use\s+criminal\s+force\s+to\s+that\s+other)\."
+    )
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(words["use"]), words["force"]),
+        graph.group(
+            "any",
+            graph.atom(words["crime"]),
+            _explicit_intention_or_likelihood(graph, words, words["impact"]),
+        ),
+    )
+    rule = graph.rule(condition, graph.effect("state", words["finding"]))
+    return [graph.exception(rule, words["without"], graph.atom(words["consent"]))]
+
+
+def _assault_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    operative, explanation = _split_unnumbered_tail(
+        passage, r"Explanation\.[^\S\r\n]*[—–]"
+    )
+    words = operative.match(
+        r"Whoever\s+makes\s+(?P<gesture>any\s+gesture)\s+or\s+(?P<preparation>any\s+preparation),\s*"
+        r"(?P<intention>intending)\s+or\s+(?P<likelihood>knowing\s+it\s+to\s+be\s+likely)\s+"
+        rf"(?P<apprehension>that\s+such\s+gesture\s+or\s+preparation\s+will\s+cause\s+any\s+person\s+present\s+to\s+apprehend\s+that\s+{_COMPARATIVE_PRONOUN}\s+"
+        r"who\s+makes\s+that\s+gesture\s+or\s+preparation\s+is\s+about\s+to\s+use\s+(?P<force>criminal\s+force)\s+to\s+that\s+person),\s*"
+        r"(?P<finding>is\s+said\s+to\s+commit\s+an\s+assault)\."
+    )
+    note = explanation.match(
+        _EXPLANATION_LABEL
+        + r"(?P<words>Mere\s+words\s+do\s+not\s+amount\s+to\s+an\s+assault)\.\s*But\s+"
+        + rf"(?P<context>the\s+words\s+which\s+a\s+person\s+uses\s+may\s+give\s+to\s+{_POSSESSIVE}\s+gestures\s+or\s+preparations\s+such\s+a\s+meaning\s+"
+        + r"as\s+may\s+make\s+those\s+gestures\s+or\s+preparations\s+amount\s+to\s+an\s+assault)\."
+    )
+    mental = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[k], words["apprehension"]), words["force"])
+            for k in ("intention", "likelihood")
+        ),
+    )
+    finding = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any", graph.atom(words["gesture"]), graph.atom(words["preparation"])
+            ),
+            mental,
+        ),
+        graph.effect("state", words["finding"]),
+    )
+    return [
+        finding,
+        *(
+            graph.mention(graph.effect("state", note[k]), note[k], target=finding)
+            for k in ("words", "context")
+        ),
+    ]
+
+
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<unlawful>unlawfully)\s+"
@@ -15821,6 +15931,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _intended_or_known_hurt,
     _voluntarily_caused_grievous_hurt,
     _unintended_grievous_hurt_sentence,
+    _force_classification,
+    _criminal_force_classification,
+    _assault_classification,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _concealed_wrongful_confinement,
