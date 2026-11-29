@@ -793,6 +793,80 @@ def test_movement_classification_applies_the_same_result_to_both_routes():
 
 
 @pytest.mark.parametrize(
+    ("act", "requested", "required"),
+    [
+        (
+            "sign any statement made by her",
+            "to sign that statement",
+            "sign that statement",
+        ),
+        (
+            "bind herself by an oath to state the truth",
+            "so to bind herself",
+            "so bind herself",
+        ),
+    ],
+)
+def test_refusal_requires_a_matching_demand_and_competent_official(
+    act, requested, required
+):
+    raw = (
+        f"31D. Whoever refuses to {act}, when required {requested} by a public officer "
+        f"legally competent to require that she shall {required}, shall be punished "
+        "with imprisonment for a term which may extend to 5 months, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    assert [
+        tuple(source.recover_text(anchor) for anchor in link.anchors)
+        for link in guard.members
+    ] == [
+        (f"Whoever refuses to {act}",),
+        (f"when required {requested}", "a public officer"),
+        ("a public officer", f"legally competent to require that she shall {required}"),
+    ]
+    (penalty,) = artifact.penalties
+    assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
+    altered = raw.replace(b"require that she shall", b"require that he shall")
+    assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+def test_refusal_to_answer_reuses_the_person_penalty_categories():
+    raw = (
+        "A person who, being legally bound to state the truth on any subject to any public "
+        "officer, refuses to answer any question demanded of the person touching that "
+        "subject by that public officer, in the exercise of the legal powers of such "
+        "public officer, shall —\r\n"
+        "  (a) in the case of an individual, be punished with imprisonment for a term "
+        "which may extend to 2 months, or with fine, or with both; or\r\n"
+        "  (b) in any other case, be punished with fine which may extend to $900."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    individual, other = (nodes[root] for root in artifact.roots)
+    assert isinstance(individual, Conditional) and isinstance(other, Conditional)
+    for rule, category in [
+        (individual, "in the case of an individual"),
+        (other, "in any other case"),
+    ]:
+        assert source.recover_text(rule.condition.anchors[-1]) == category
+    assert [(p.owner, p.choice) for p in artifact.penalties] == [
+        (individual.then.to, "one_or_both"),
+        (other.then.to, "single"),
+    ]
+
+
+@pytest.mark.parametrize(
     ("header", "scope", "references"),
     [
         (

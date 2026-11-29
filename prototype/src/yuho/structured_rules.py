@@ -2810,6 +2810,72 @@ def _classified_movement(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _refusal_on_required_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<refusal>Whoever\s+refuses\s+to\s+(?P<act>[^,.;]+)),\s+"
+        r"(?P<request>when\s+required\s+(?P<requested>[^,.;]+?))\s+by\s+"
+        r"(?P<official>a\s+public\s+(?:servant|officer))\s+"
+        rf"(?P<competence>legally\s+competent\s+to\s+require\s+that\s+"
+        rf"(?P<subject>{_COMPARATIVE_PRONOUN})\s+shall\s+(?P<required>[^,.;]+)),\s+"
+        r"(?P<punishment>shall\s+be\s+punished\s+with\s+[^.;]+)\."
+    )
+    subject = " ".join(wording["subject"].text.casefold().split())
+    recipient, reflexive = {
+        "he": ("him", "himself"),
+        "she": ("her", "herself"),
+        "they": ("them", "themselves"),
+        "the person": ("the person", "themselves"),
+        "that person": ("that person", "themselves"),
+    }[subject]
+    if wording["act"].text.casefold().startswith("sign"):
+        value = r"\s+".join(recipient.split())
+        wording["act"].match(rf"sign\s+any\s+statement\s+made\s+by\s+{value}")
+        wording["requested"].match(r"to\s+sign\s+that\s+statement")
+        wording["required"].match(r"sign\s+that\s+statement")
+    else:
+        wording["act"].match(
+            rf"bind\s+{reflexive}\s+by\s+an\s+oath\s+to\s+state\s+the\s+truth"
+        )
+        wording["requested"].match(rf"so\s+to\s+bind\s+{reflexive}")
+        wording["required"].match(rf"so\s+bind\s+{reflexive}")
+    punishment = wording["punishment"]
+    if not is_complete_penalty_effect(punishment.text):
+        raise _Unmatched
+    competence = wording["competence"]
+    tests = graph.group(
+        "all",
+        graph.atom(wording["refusal"]),
+        graph.atom(wording["request"], wording["official"]),
+        graph.mention(graph.atom(wording["official"], competence), competence),
+    )
+    return [graph.rule(tests, graph.effect("require", punishment), wording=passage)]
+
+
+def _refusal_to_answer(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, penalties, _ = _list_parts(passage, ("a", "b"))
+    wording = lead.match(
+        r"A\s+person\s+who,\s*(?P<duty>being\s+legally\s+bound\s+to\s+state\s+the\s+truth"
+        r"\s+on\s+any\s+subject\s+to\s+any\s+public\s+(?P<role>servant|officer)),\s*"
+        r"(?P<refusal>refuses\s+to\s+answer\s+any\s+question\s+demanded\s+of\s+the\s+person"
+        r"\s+touching\s+that\s+subject\s+by\s+that\s+public\s+(?P=role)),\s*"
+        r"(?P<power>in\s+the\s+exercise\s+of\s+the\s+legal\s+powers\s+of\s+such\s+public\s+(?P=role)),\s*"
+        r"(?P<modal>shall\s*[—–:])"
+    )
+
+    def liability() -> Test:
+        duty, power = wording["duty"], wording["power"]
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(duty), duty),
+            graph.atom(wording["refusal"]),
+            graph.mention(graph.atom(power), power),
+        )
+
+    return _person_penalty_rules(
+        graph, (penalties, (liability(), liability()), wording["modal"])
+    )
+
+
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     headings = list(_EXPLANATION.finditer(passage.text))
     if [heading[1] for heading in headings] != ["1", "2"]:
@@ -3097,6 +3163,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _public_disturbance_classification,
     _classified_injury,
     _classified_movement,
+    _refusal_on_required_act,
+    _refusal_to_answer,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
