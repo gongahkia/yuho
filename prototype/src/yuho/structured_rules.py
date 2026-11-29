@@ -12179,6 +12179,122 @@ def _confinement_of_kidnapped_person(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
+def _dealing_with_person_as_slave(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<transaction>imports,\s*exports,\s*removes,\s*buys,\s*sells\s+or\s+disposes\s+of\s+any\s+person\s+as\s+a\s+slave),\s*or\s+"
+        r"(?P<open>accepts,\s*receives)\s+or\s+(?P<detained>detains\s+against\s+his\s+will\s+any\s+person\s+as\s+a\s+slave),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    conditions = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[k]), words[k])
+            for k in ("transaction", "detained")
+        ),
+    )
+    rules = _prison_and_fine_routes(graph, words, conditions)
+    issue = graph.ambiguity(
+        words["open"],
+        "The closing ‘against his will’ wording leaves open whether it also qualifies accepting or receiving.",
+    )
+    return [*rules, issue]
+
+
+def _habitual_dealing_with_slaves(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<habit>habitually)\s+(?P<actions>imports,\s*exports,\s*removes,\s*buys,\s*sells,\s*traffics\s+or\s+deals\s+in\s+(?P<slaves>slaves)),\s*"
+        r"shall\s+be\s+punished\s+with\s+(?P<combined>(?P<prison>(?P<life>imprisonment\s+for\s+life),?\s+or\s+with\s+"
+        r"(?P<term>imprisonment\s+for\s+a\s+term\s+not\s+exceeding\s+[^,.;\r\n]+)),?\s+and\s+"
+        r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+fine))\."
+    )
+    if not is_complete_penalty_effect("shall be punished with " + words["term"].text):
+        raise _Unmatched
+    requirement = graph.sanction_group(
+        "one_of",
+        words["prison"],
+        graph.effect("require", words["life"]),
+        graph.effect("require", words["term"]),
+    )
+    penalties = graph.sanction_group(
+        "all_of", words["combined"], requirement, graph.effect("state", words["fine"])
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["habit"]),
+                graph.mention(graph.atom(words["actions"]), words["slaves"]),
+            ),
+            penalties,
+        )
+    ]
+
+
+def _transfer_for_exploitative_purpose(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    main = passage.slice(0, marker.start()) if marker else passage
+    words = main.match(
+        r"Whoever\s+(?:(?P<sell>sells),\s*(?P<hire>lets\s+to\s+hire),?\s+(?P<dispose>or\s+otherwise\s+disposes\s+of)|"
+        r"(?P<buy>buys),\s*(?P<hires>hires),?\s+(?P<obtains>or\s+otherwise\s+obtains\s+possession\s+of))\s+"
+        r"(?P<subject>any\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+"
+        r"(?P<intent>with\s+intent\s+that\s+such\s+person\s+shall\s+at\s+any\s+age\s+be\s+employed\s+or\s+used\s+for\s+the\s+purpose\s+of\s+"
+        r"prostitution\s+or\s+illicit\s+intercourse\s+with\s+any\s+person\s+or\s+for\s+any\s+unlawful\s+and\s+immoral\s+purpose),\s*or\s+"
+        r"(?P<knows>knowing\s+it\s+to\s+be\s+likely\s+that\s+such\s+person\s+will\s+at\s+any\s+age\s+be\s+employed\s+or\s+used\s+for\s+(?P<ref>any\s+such\s+purpose)),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    actions = (
+        ("sell", "hire", "dispose")
+        if words.match["sell"]
+        else ("buy", "hires", "obtains")
+    )
+    intent = graph.atom(words["intent"])
+    mental = graph.group(
+        "any",
+        intent,
+        graph.mention(graph.atom(words["knows"]), words["ref"], target=intent),
+    )
+    condition = graph.group(
+        "all",
+        graph.group("any", *(graph.atom(words[k], words["subject"]) for k in actions)),
+        mental,
+    )
+    rules = _prison_and_fine_routes(graph, words, condition)
+    if marker is None:
+        return rules
+    explanation = passage.slice(marker.start())
+    if words.match["sell"]:
+        start = (
+            r"(?P<condition>When\s+a\s+female\s+below\s+[1-9]\d?\s+years\s+of\s+age\s+is\s+sold,\s*let\s+for\s+hire,\s*or\s+otherwise\s+disposed\s+of\s+"
+            r"to\s+a\s+prostitute\s+or\s+to\s+any\s+person\s+who\s+keeps\s+or\s+manages\s+a\s+brothel),\s*"
+            r"(?P<person>the\s+person\s+so\s+disposing\s+of\s+such\s+female\s+shall),\s*"
+        )
+        consequence = r"disposed\s+of\s+her"
+    else:
+        start = (
+            r"(?P<condition>Any\s+prostitute,\s*or\s+any\s+person\s+keeping\s+or\s+managing\s+a\s+brothel,\s*who\s+buys,\s*hires\s+or\s+otherwise\s+"
+            r"obtains\s+possession\s+of\s+a\s+female\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+(?P<person>shall),\s*"
+        )
+        consequence = r"obtained\s+possession\s+of\s+such\s+female"
+    note = explanation.match(
+        _EXPLANATION_LABEL
+        + start
+        + r"(?P<until>until)\s+(?P<proof>the\s+contrary\s+is\s+proved),\s*"
+        + rf"(?P<presume>be\s+presumed\s+to\s+have\s+{consequence}\s+(?P<source>with\s+the\s+intent\s+that\s+she\s+shall\s+be\s+used\s+for\s+the\s+purpose\s+of\s+prostitution))\."
+    )
+    presumption = graph.rule(
+        graph.atom(note["condition"]),
+        graph.mention(
+            graph.effect("state", note["person"], note["presume"]),
+            note["source"],
+            target=intent,
+        ),
+    )
+    return [
+        *rules,
+        graph.exception(presumption, note["until"], graph.atom(note["proof"])),
+    ]
+
+
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<unlawful>unlawfully)\s+"
@@ -16293,6 +16409,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _kidnapping_for_murder,
     _kidnapping_for_confinement_or_coercion,
     _confinement_of_kidnapped_person,
+    _dealing_with_person_as_slave,
+    _habitual_dealing_with_slaves,
+    _transfer_for_exploitative_purpose,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _concealed_wrongful_confinement,
