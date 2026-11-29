@@ -3732,6 +3732,269 @@ def _attempted_murder_with_life_sentence(
     return rules
 
 
+def _unlawful_household_act(graph: _Graph, passage: _Passage, actor: str) -> Test:
+    preamble, eligible, _ = _list_parts(
+        passage, ("i", "ii", "iii", "iv", "v"), marker=_ROMAN
+    )
+    terms = preamble.match(
+        r'(?P<scope>an\s+(?P<term>[“"]unlawful[”"])\s+act),\s*(?P<except>other\s+than)\s+'
+        rf"(?P<own>an\s+act\s+by\s+{actor}),\s*is\s+(?P<ordinary>one\s+that\s+constitutes\s+an\s+offence)"
+        r"\s+or\s+(?P<deemed>would\s+constitute\s+an\s+offence\s+but\s+for\s+being\s+the\s+act\s+of)\s*[—–:]"
+    )
+    below, maturity, unsound, intoxication, mistake = _list_wording(
+        eligible, join="or", final=";"
+    )
+    youth = below.match(
+        rf"a\s+person\s+below\s+the\s+age\s+specified\s+in\s+(?P<age>section\s+{_SECTION_NUMBER})"
+    )
+    immaturity = maturity.match(
+        rf"a\s+person\s+of\s+the\s+age\s+specified\s+in\s+(?P<age>section\s+{_SECTION_NUMBER})\s+"
+        r"who\s+had\s+not\s+attained\s+sufficient\s+maturity\s+of\s+understanding\s+to\s+judge\s+of\s+"
+        r"the\s+nature\s+and\s+consequence\s+of\s+the\s+act"
+    )
+    variations = [
+        graph.mention(graph.atom(terms["deemed"], below), youth["age"]),
+        graph.mention(graph.atom(terms["deemed"], maturity), immaturity["age"]),
+    ]
+    for part, basis in (
+        (unsound, r"unsoundness\s+of\s+mind"),
+        (intoxication, "intoxication"),
+        (mistake, r"mistake\s+of\s+fact"),
+    ):
+        wording = part.match(
+            rf"a\s+person\s+entitled\s+to\s+rely\s+on\s+(?P<basis>a\s+defence\s+of\s+{basis})"
+        )
+        variations.append(
+            graph.mention(graph.atom(terms["deemed"], part), wording["basis"])
+        )
+    definition = graph.rule(
+        graph.group(
+            "any", graph.atom(terms["ordinary"]), graph.group("any", *variations)
+        ),
+        graph.definition(
+            terms["scope"], terms["term"], terms["ordinary"], terms["deemed"]
+        ),
+    )
+    return graph.exception(
+        definition,
+        terms["except"],
+        graph.mention(graph.atom(terms["own"]), terms["own"]),
+    )
+
+
+def _same_household_definitions(
+    graph: _Graph, glossary: _Passage, actor: str, victim: str
+) -> tuple[list[Test], dict[str, Test], _Capture]:
+    heading, (membership, household, unlawful, external, background), _ = _list_parts(
+        glossary, ("a", "b", "c", "d", "e"), nested=True
+    )
+    heading.match(r"For\s+the\s+purposes\s+of\s+this\s+section\s*[—–:]")
+    member = membership.match(
+        r'(?P<deeming>a\s+person\s+is\s+to\s+be\s+regarded\s+as\s+a\s+[“"]member[”"]\s+of\s+a\s+particular\s+household),\s*'
+        r"(?P<concession>even\s+if\s+that\s+person\s+does\s+not\s+live\s+in\s+that\s+household),\s*"
+        r"(?P<condition>if\s+that\s+person\s+visits\s+it\s+so\s+often\s+and\s+for\s+such\s+periods\s+of\s+time\s+that\s+"
+        r"it\s+is\s+reasonable\s+to\s+regard\s+(?:him|her|them|that\s+person)\s+as\s+a\s+member\s+of\s+the\s+particular\s+household);"
+    )
+    same = household.match(
+        rf"(?P<when>where\s+{victim}\s+lived\s+in\s+different\s+households\s+at\s+different\s+times),\s*"
+        rf'(?P<term>[“"]the\s+same\s+household\s+as\s+{victim}[”"])\s+refers\s+to\s+'
+        rf"(?P<meaning>the\s+household\s+in\s+which\s+{victim}\s+was\s+living\s+"
+        rf"at\s+the\s+time\s+of\s+the\s+act\s+that\s+caused\s+{victim}[’']s\s+death);"
+    )
+    references = external.match(
+        r'(?P<domestic>[“"]domestic\s+worker[”"])\s+and\s+(?P<vulnerable>[“"]vulnerable\s+person[”"])\s+'
+        r"(?P<meanings>have\s+the\s+meanings\s+given\s+by)\s+"
+        rf"(?P<first>sections\s+{_PROVISION_CITATION})\s+and\s+(?P<second>{_PROVISION_CITATION}),\s*respectively;\s+and"
+    )
+    circumstances = background.match(
+        r"(?P<term>the\s+circumstances\s+mentioned\s+in\s+(?P<reference>subsection\s+\(3\)))\s+include\s+but\s+is\s+not\s+limited\s+to\s+"
+        rf"(?P<meaning>{actor}[’']s\s+past\s+or\s+present\s+experiences\s+of\s+suffering\s+[^.;!?]+?\s+as\s+a\s+result\s+of\s+"
+        rf"an\s+unlawful\s+act\s+by\s+any\s+member\s+of\s+the\s+same\s+household\s+as\s+{actor})\."
+    )
+    deeming = graph.rule(
+        graph.atom(member["condition"]), graph.effect("state", member["deeming"])
+    )
+    residence = graph.mention(
+        graph.effect("state", member["concession"]),
+        member["concession"],
+        target=deeming,
+    )
+    definitions = {
+        "member": deeming,
+        "household": graph.rule(
+            graph.atom(same["when"]),
+            graph.definition(heading, same["term"], same["meaning"]),
+        ),
+        "unlawful": _unlawful_household_act(graph, unlawful, actor),
+    }
+    for term, citation in (("domestic", "first"), ("vulnerable", "second")):
+        definitions[term] = graph.mention(
+            graph.definition(
+                heading, references[term], references["meanings"], references[citation]
+            ),
+            references[citation],
+        )
+    return [*definitions.values(), residence], definitions, circumstances
+
+
+def _death_in_same_household(graph: _Graph, sections: _Sections) -> list[Test]:
+    offence, proof, protection, punishment, glossary = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    lead, (death, relative, risk, responsibility), _ = _list_parts(
+        offence, ("a", "b", "c", "d"), nested=True
+    )
+    role = lead.match(
+        r"(?P<actor>A\s+person\s+\((?P<letter>[A-Z])\))\s+(?P<offence>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<if>if)\s*[—–:]"
+    )
+    cause, relationships, _ = _list_parts(death, ("i", "ii"), marker=_ROMAN)
+    child = cause.match(
+        r"(?P<age>a\s+person\s+below\s+[1-9]\d{0,2}\s+years\s+of\s+age),\s*"
+        r"(?P<domestic>a\s+domestic\s+worker)\s+or\s+(?P<vulnerable>a\s+vulnerable\s+person)\s+"
+        r"(?P<death>\((?P<victim>[A-Z])\)\s+dies\s+as\s+a\s+result\s+of\s+(?P<unlawful>the\s+unlawful\s+act)\s+"
+        r"of\s+a\s+person\s+who)\s*[—–:]"
+    )
+    actor, victim = role["letter"].text, child["victim"].text
+    if actor == victim:
+        raise _Unmatched
+    peer, contact = _list_wording(relationships, join="and", final=";")
+    peer.match(rf"was\s+a\s+member\s+of\s+the\s+same\s+household\s+as\s+{victim}")
+    contact.match(rf"had\s+frequent\s+contact\s+with\s+{victim}")
+    relation = relative.match(
+        rf"(?P<relationship>{actor}\s+was\s+a\s+member\s+of\s+the\s+same\s+household\s+as\s+{victim},?\s+and\s+"
+        rf"had\s+frequent\s+contact\s+with\s+{victim}\s+at\s+the\s+time\s+of\s+that\s+act);"
+    )
+    danger = risk.match(
+        rf"(?P<risk>at\s+that\s+time\s+there\s+was\s+a\s+significant\s+risk\s+of\s+(?P<grievous>grievous\s+hurt)\s+being\s+caused\s+to\s+{victim}\s+"
+        r"by\s+the\s+unlawful\s+act\s+of\s+such\s+a\s+person);\s+and"
+    )
+    action, omissions, _ = _list_parts(
+        responsibility, ("i", "ii", "iii"), marker=_ROMAN
+    )
+    direct = action.match(
+        rf"either\s+(?P<caused>{actor}\s+was\s+the\s+person\s+whose\s+act\s+caused\s+{victim}[’']s\s+death)\s+or\s*[—–:]"
+    )
+    aware, steps, foresight = _list_wording(omissions, join="and")
+    knowledge = aware.match(
+        rf"(?P<actor>{actor})\s+(?P<actual>was),?\s+or\s+(?P<expected>ought\s+to\s+have\s+been),?\s+"
+        r"(?P<notice>aware\s+of\s+the\s+significant\s+risk\s+mentioned\s+in\s+(?P<risk>paragraph\s+\(c\)))"
+    )
+    measures = steps.match(
+        rf"{actor}\s+failed\s+to\s+take\s+such\s+steps\s+as\s+{actor}\s+could\s+reasonably\s+have\s+been\s+expected\s+"
+        rf"to\s+take\s+to\s+protect\s+{victim}\s+from\s+(?P<risk>the\s+significant\s+risk)"
+    )
+    foresight.match(
+        rf"the\s+unlawful\s+act\s+occurred\s+in\s+circumstances\s+of\s+the\s+kind\s+that\s+{actor}\s+foresaw\s+or\s+ought\s+to\s+have\s+foreseen"
+    )
+
+    definitions, terms, background = _same_household_definitions(
+        graph, glossary, actor, victim
+    )
+    death_caused = graph.mention(
+        graph.atom(child["death"]), child["unlawful"], target=terms["unlawful"]
+    )
+    household_member = graph.mention(
+        graph.mention(graph.atom(peer), peer, target=terms["member"]),
+        peer,
+        target=terms["household"],
+    )
+    accused_contact = graph.mention(
+        graph.atom(relation["relationship"]),
+        relation["relationship"],
+        target=terms["household"],
+    )
+    risk_test = graph.mention(graph.atom(danger["risk"]), danger["grievous"])
+    lack_of_steps = graph.mention(graph.atom(steps), measures["risk"], target=risk_test)
+    direct_cause = graph.atom(direct["caused"])
+    omission = graph.group(
+        "all",
+        graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(
+                        knowledge["actor"], knowledge[state], knowledge["notice"]
+                    ),
+                    knowledge["risk"],
+                    target=risk_test,
+                )
+                for state in ("actual", "expected")
+            ),
+        ),
+        lack_of_steps,
+        graph.atom(foresight),
+    )
+    finding = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(role["actor"]),
+            graph.group(
+                "any",
+                graph.atom(child["age"]),
+                *(
+                    graph.mention(
+                        graph.atom(child[name]), child[name], target=terms[name]
+                    )
+                    for name in ("domestic", "vulnerable")
+                ),
+            ),
+            death_caused,
+            household_member,
+            graph.atom(contact),
+            accused_contact,
+            risk_test,
+            graph.group("any", direct_cause, omission),
+        ),
+        graph.effect("state", role["offence"]),
+        wording=offence,
+        cue=role["if"],
+    )
+    wording = proof.match(
+        r"The\s+prosecution\s+does\s+not\s+have\s+to\s+prove\s+whether\s+it\s+is\s+"
+        r"(?P<first>the\s+first\s+alternative\s+element\s+in\s+subsection\s+\(1\)\(d\))\s+or\s+"
+        r"(?P<second>the\s+second\s+alternative\s+element\s+\(sub[-‐‑]paragraphs\s+\(i\),\s*\(ii\)\s+and\s+\(iii\)\s+of\s+"
+        r"subsection\s+\(1\)\(d\)\))\s+that\s+applies\."
+    )
+    burden = graph.mention(
+        graph.mention(
+            graph.effect("state", proof), wording["first"], target=direct_cause
+        ),
+        wording["second"],
+        target=omission,
+    )
+    relief = protection.match(
+        rf"(?P<negation>{actor}\s+is\s+not\s+guilty\s+of\s+an\s+offence\s+under\s+this\s+section)\s+"
+        rf"(?P<condition>if\s+{actor}\s+could\s+not\s+have\s+been\s+expected\s+in\s+{actor}[’']s\s+circumstances"
+        r"\s+to\s+take\s+any\s+such\s+step\s+as\s+is\s+mentioned\s+in\s+(?P<step>subsection\s+\(1\)\(d\)\(ii\)))\."
+    )
+    defence = graph.mention(
+        graph.atom(relief["condition"]), relief["step"], target=lack_of_steps
+    )
+    qualified = graph.exception(finding, relief["negation"], defence)
+    details = graph.mention(
+        graph.definition(
+            glossary, background["term"], background["meaning"], mode="includes"
+        ),
+        background["reference"],
+        target=defence,
+    )
+    intro, options, _ = _list_parts(punishment, ("a", "b"))
+    guilt = intro.match(
+        r"(?P<guilty>Any\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>this\s+section))\s+"
+        r"shall\s+be\s+punished\s+with\s*[—–:]"
+    )
+    life, term = _list_wording(options, join="or")
+    sanction = punishment.slice(
+        life.start - punishment.start, term.start + len(term.text) - punishment.start
+    )
+    consequences = graph.rule(
+        graph.mention(graph.atom(guilt["guilty"]), guilt["scope"], target=qualified),
+        _alternative_prison_terms(graph, sanction, life, term),
+        wording=punishment,
+    )
+    return [qualified, burden, consequences, *definitions, details]
+
+
 def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     definition, continued = _require_sections(sections, "1", "2")
     lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
@@ -3999,6 +4262,7 @@ def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Te
 
 
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _death_in_same_household,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
