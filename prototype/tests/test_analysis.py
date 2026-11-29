@@ -810,6 +810,59 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_property_defence_till_events_end_the_right_instead_of_starting_it():
+    raw = (
+        "60.—(1) The right of private defence of property starts when the defender "
+        "reasonably believes that there was a danger to property (either her own or that of "
+        "any other person) arising from any act which is an offence falling under the "
+        "definition of theft, robbery, mischief or criminal trespass, or which is an "
+        "attempt to commit such an offence.\r\n"
+        "(2) The right of private defence of property against theft continues till —\r\n"
+        "  (a) the offender has effected her retreat with the property;\r\n"
+        "  (b) the assistance of a public authority is obtained; or\r\n"
+        "  (c) the property has been recovered.\r\n"
+        "(3) The right of private defence of property against robbery continues as long as "
+        "the offender causes or attempts to cause to any person death or hurt or wrongful "
+        "restraint, or as long as the fear of instant death or of instant hurt or of instant "
+        "personal restraint continues.\r\n"
+        "(4) The right of private defence of property against criminal trespass or mischief "
+        "continues as long as the offender continues in the commission of criminal trespass "
+        "or mischief.\r\n"
+        "(5) The right of private defence of property against house‑breaking continues as "
+        "long as such house‑breaking continues."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    starts, theft, robbery, trespass, housebreaking = (
+        nodes[root] for root in artifact.roots
+    )
+    assert isinstance(starts, Conditional) and isinstance(theft, Qualified)
+    (end,) = (nodes[link.to] for link in theft.modifiers)
+    assert source.recover_text(end.anchors[0]) == "till"
+    stops = nodes[end.condition.to]
+    assert isinstance(stops, Any)
+    assert [source.recover_text(link.anchors[0]) for link in stops.members] == [
+        "the offender has effected her retreat with the property",
+        "the assistance of a public authority is obtained",
+        "the property has been recovered",
+    ]
+    assert isinstance(robbery, Conditional)
+    alternative = nodes[robbery.condition.to]
+    assert isinstance(alternative, Any) and len(alternative.members) == 2
+    assert all(isinstance(rule, Conditional) for rule in (trespass, housebreaking))
+    statements = [
+        nodes[theft.target.to],
+        *(nodes[rule.then.to] for rule in (robbery, trespass, housebreaking)),
+    ]
+    for effect in statements:
+        (link,) = effect.references
+        ref = nodes[link.to]
+        assert isinstance(ref, Reference) and ref.target.to == starts.id
+
+
 @pytest.mark.parametrize(
     ("opening", "limited", "qualification", "recipient"),
     [

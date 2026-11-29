@@ -1854,6 +1854,99 @@ def _defence_belief_duration(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+_PROPERTY_DANGER = (
+    r"when\s+the\s+defender\s+reasonably\s+believes\s+that\s+there\s+was\s+a\s+danger\s+to\s+"
+    r"property\s+\(either\s+(?:his|her|their)\s+own\s+or\s+that\s+of\s+any\s+other\s+person\)"
+)
+
+
+def _property_defence_duration(graph: _Graph, sections: _Sections) -> list[Test]:
+    start, theft, robbery, trespass, housebreaking = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    opening = start.match(
+        r"(?P<effect>The\s+right\s+of\s+private\s+defence\s+of\s+property\s+starts)\s+"
+        rf"(?P<belief>{_PROPERTY_DANGER})\s+(?P<arises>arising\s+from\s+any\s+act)\s+"
+        r"(?P<offence>which\s+is\s+an\s+offence\s+falling\s+under\s+the\s+definition\s+of\s+"
+        r"theft,\s*robbery,\s*mischief\s+or\s+criminal\s+trespass),?\s+or\s+"
+        r"(?P<attempt>which\s+is\s+an\s+attempt\s+to\s+commit\s+such\s+an\s+offence)\."
+    )
+    commencement = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(opening["belief"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(opening["arises"], opening[mode])
+                    for mode in ("offence", "attempt")
+                ),
+            ),
+        ),
+        graph.effect("state", opening["effect"]),
+        wording=start,
+    )
+    prefix = (
+        r"(?P<right>The\s+right\s+of\s+private\s+defence\s+of\s+property\s+against\s+"
+    )
+    lead, items, _ = _list_parts(theft, ("a", "b", "c"))
+    limit = lead.match(
+        rf"{prefix}theft)\s+(?P<continues>continues)\s+(?P<till>till)\s*[—–:]"
+    )
+    retreat, help_, recovery = _list_wording(items, join="or")
+    retreat.match(
+        r"the\s+offender\s+has\s+effected\s+(?:his|her|their)\s+retreat\s+with\s+the\s+property"
+    )
+    help_.match(r"the\s+assistance\s+of\s+a\s+public\s+authority\s+is\s+obtained")
+    recovery.match(r"the\s+property\s+has\s+been\s+recovered")
+    violent = robbery.match(
+        rf"{prefix}robbery)\s+(?P<continues>continues)\s+"
+        r"(?P<force>as\s+long\s+as\s+the\s+offender\s+causes\s+or\s+attempts\s+to\s+cause\s+to\s+"
+        r"any\s+person\s+death\s+or\s+hurt\s+or\s+wrongful\s+restraint),?\s+or\s+"
+        r"(?P<fear>as\s+long\s+as\s+the\s+fear\s+of\s+instant\s+death\s+or\s+of\s+instant\s+hurt\s+"
+        r"or\s+of\s+instant\s+personal\s+restraint\s+continues)\."
+    )
+    criminal = trespass.match(
+        rf"{prefix}criminal\s+trespass\s+or\s+mischief)\s+(?P<continues>continues)\s+"
+        r"(?P<ongoing>as\s+long\s+as\s+the\s+offender\s+continues\s+in\s+the\s+commission\s+of\s+criminal\s+trespass\s+or\s+mischief)\."
+    )
+    break_in = housebreaking.match(
+        rf"{prefix}house[-‐‑]breaking)\s+(?P<continues>continues)\s+"
+        r"(?P<ongoing>as\s+long\s+as\s+such\s+house[-‐‑]breaking\s+continues)\."
+    )
+
+    def duration(wording: _Capture) -> Test:
+        return graph.mention(
+            graph.effect(
+                "state", wording.passage.slice(0, wording.match.end("continues"))
+            ),
+            wording["right"],
+            target=commencement,
+            target_excerpt=opening["effect"],
+        )
+
+    return [
+        commencement,
+        graph.exception(
+            duration(limit),
+            limit["till"],
+            graph.group(
+                "any", *(graph.atom(event) for event in (retreat, help_, recovery))
+            ),
+        ),
+        graph.rule(
+            graph.group(
+                "any", graph.atom(violent["force"]), graph.atom(violent["fear"])
+            ),
+            duration(violent),
+        ),
+        *(
+            graph.rule(graph.atom(branch["ongoing"]), duration(branch))
+            for branch in (criminal, break_in)
+        ),
+    ]
+
+
 def _scheduled_offence(
     graph: _Graph,
     sections: _Sections,
@@ -2822,6 +2915,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _accident_and_fault,
     _necessary_defence_and_public_authority,
     _defence_belief_duration,
+    _property_defence_duration,
     _scheduled_offence,
     _contextual_offence_meanings,
     _definition_with_additional_inclusions,
@@ -3430,6 +3524,42 @@ def _defence_limited_to_nonfatal_harm(graph: _Graph, passage: _Passage) -> list[
             wording["qualification"],
             wording["restrictions"],
         ),
+    ]
+
+
+_DEFENCE_LIMIT = (
+    r"(?P<right>The\s+right\s+of\s+private\s+defence\s+of\s+(?:the\s+body|property)\s+extends),\s*"
+    r"(?P<qualification>under\s+(?P<restrictions>the\s+restrictions\s+mentioned\s+in\s+"
+    r"sections\s+[1-9]\d{0,3}[A-Z]*\s+and\s+[1-9]\d{0,3}[A-Z]*)),\s*"
+    r"(?P<extent>to\s+the\s+voluntary\s+causing\s+of\s+death\s+to\s+the\s+(?:assailant|wrongdoer)),?\s+"
+)
+
+
+def _defence_under_restrictions(graph: _Graph, head: _Capture, trigger: Test) -> Test:
+    return graph.subject_to(
+        graph.rule(trigger, graph.effect("state", head["right"], head["extent"])),
+        head["qualification"],
+        head["restrictions"],
+    )
+
+
+def _enumerated_bodily_defence(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, items, _ = _lettered_list(passage)
+    wording = lead.match(
+        _DEFENCE_LIMIT
+        + r"(?P<catalogue>if\s+the\s+offence\s+which\s+gives\s+rise\s+to\s+the\s+exercise\s+of\s+"
+        r"the\s+right\s+is\s+of\s+any\s+of\s+the\s+following\s+descriptions):"
+    )
+    guards = []
+    for occurrence in _list_wording(items):
+        occurrence.match(
+            r"an\s+assault\s+(?:where|that)\s+the\s+defender\s+reasonably\s+believes\s+[^;.?!]+"
+        )
+        guards.append(_external_mentions(graph, graph.atom(occurrence), occurrence))
+    return [
+        _defence_under_restrictions(
+            graph, wording, graph.group("any", *guards, wording=(wording["catalogue"],))
+        )
     ]
 
 
@@ -5714,6 +5844,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _defence_of_body_and_property,
     _defence_against_act_without_offence,
     _defence_limited_to_nonfatal_harm,
+    _enumerated_bodily_defence,
     _named_offence_sentence,
     _comparative_punishment,
     _residual_abetment_penalty,
