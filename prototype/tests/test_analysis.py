@@ -92,6 +92,64 @@ def test_analyze_can_use_a_provision_label_without_changing_source(tmp_path):
             assert reference.resolution == resolution
 
 
+def test_introduced_definition_group_preserves_exact_terms_and_meanings():
+    raw = (
+        "10.\u00a0The word “café” denotes a licensed café; "
+        "“operator” includes any agent, whether paid or not."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert artifact.status == "interpreted"
+    assert [
+        (
+            node.mode,
+            source.recover_text(node.term[0]),
+            source.recover_text(node.meaning[0]),
+        )
+        for node in artifact.nodes
+        if node.kind == "definition"
+    ] == [
+        ("means", "“café”", "a licensed café"),
+        ("includes", "“operator”", "any agent, whether paid or not"),
+    ]
+
+
+def test_introduced_definitions_keep_borrowed_meaning_and_context_exception():
+    data = (
+        'The expression "licence" has the same meaning as in the Permits Act 2000; '
+        '"agent" denotes a representative, unless the contrary appears from the context.'
+    ).encode()
+    artifact = analyze(data).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second = (nodes[key] for key in artifact.roots)
+    assert first.kind == "definition" and second.kind == "qualified"
+    (source,) = artifact.sources
+    reference = nodes[first.references[0].to]
+    assert reference.kind == "reference" and reference.resolution == "outside_selection"
+    assert source.recover_text(reference.anchors[0]) == "Permits Act 2000"
+    assert nodes[second.target.to].kind == "definition"
+    assert source.recover_text(second.modifiers[0].anchors[0]) == (
+        "unless the contrary appears from the context"
+    )
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "if the registrar consents.",
+        "subject to section 4.",
+        "; the registrar may approve another operator.",
+        "other than the licensee.",
+    ],
+)
+def test_introduced_definition_does_not_choose_unresolved_scope(tail):
+    assert analyze(
+        f'The word "agent" means a representative {tail}'.encode()
+    ).validated.artifact.status in {"unsupported", "ambiguous"}
+
+
 def test_long_physical_subsections_keep_local_references_and_exact_source():
     parts = ["(1) The clerk must file the café record."]
     parts.append("(2) The registrar shall issue a receipt under subsection (1).")

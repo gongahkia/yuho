@@ -39,7 +39,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v39"
+RULES_VERSION = "yuho.rules-baseline/v40"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -55,6 +55,23 @@ _EFFECT = re.compile(r"(.+?)\s+(must\s+not|must|may)\s+(.+)", re.I | re.S)
 _DEFINITION = re.compile(
     r'("[^"\r\n]+"|“[^”\r\n]+”)\s+(means|includes|excludes)\s+(.+)', re.I
 )
+_INTRODUCED_DEFINITION = re.compile(
+    r'(?P<intro>The\s+(?:words?|expression|term)\s+)?(?P<term>"[^"\r\n]+"|“[^”\r\n]+”)\s+'
+    r"(?P<mode>means|includes|excludes|denotes?|has\s+the\s+same\s+meaning\s+as\s+in)\s+"
+    r"(?P<meaning>[^;:\r\n“”\"]+)",
+    re.IGNORECASE,
+)
+_CONTEXT_EXCEPTION = re.compile(
+    r"(?P<meaning>.+?),\s*(?P<cue>unless\s+the\s+contrary\s+appears\s+from\s+the\s+context)",
+    re.IGNORECASE,
+)
+_DEFINITION_SCOPE_CUE = re.compile(
+    r"\b(?:if|only\s+if|unless|when|where|until|after|before|except|provided\s+that|"
+    r"subject\s+to|despite|notwithstanding|otherwise|however|other\s+than|"
+    r"not\s+only|must|may|shall)\b",
+    re.IGNORECASE,
+)
+_DEFINITION_ACT = re.compile(r"(?:the\s+)?(?P<act>[A-Z][\w ’'&,-]+\sAct\s+\d{4})")
 _SUBJECT_TO = re.compile(r"(subject\s+to\s+(section\s+[0-9]+[A-Z]?)),\s*(.+)", re.I)
 _IF = re.compile(r"(if\s+([^,]+)),\s*(.+)", re.I | re.S)
 _UNLESS = re.compile(r"(.+?)\s+(unless\s+(.+))", re.I)
@@ -485,6 +502,48 @@ def _statement(draft: _Draft, text: str) -> str | None:
             return root
         return None
     return _effect(draft, text)
+
+
+def _introduced_definitions(draft: _Draft, clause: str) -> list[str]:
+    if not clause.endswith(".") or _INTERNAL_STOP.search(clause):
+        return []
+    definitions = clause[:-1].split(";")
+    if len(definitions) > MAX_SCOPE_BLOCKS:
+        return []
+    roots = []
+    for index, wording in enumerate(definitions):
+        wording = wording.strip()
+        match = _INTRODUCED_DEFINITION.fullmatch(wording)
+        if match is None or (index == 0 and not match["intro"]):
+            return []
+        term, mode, meaning = match["term"], match["mode"].lower(), match["meaning"]
+        exception = _CONTEXT_EXCEPTION.fullmatch(meaning)
+        if exception:
+            meaning = exception["meaning"]
+        if _DEFINITION_SCOPE_CUE.search(meaning) or not _plain(term[1:-1]):
+            return []
+        borrowed = mode.startswith("has")
+        authority = _DEFINITION_ACT.fullmatch(meaning) if borrowed else None
+        if borrowed and authority is None:
+            return []
+        root = draft.node(
+            "definition",
+            wording[: match.start("meaning") + len(meaning)],
+            value="means" if mode.startswith("denote") or borrowed else mode,
+            term=term,
+            meaning=(meaning,),
+        )
+        if authority:
+            reference = draft.node(
+                "reference", authority["act"], value="outside_selection"
+            )
+            draft.link(root, "mentions", reference, authority["act"])
+        if exception:
+            root = _except_when(
+                draft, root, exception["cue"], _leaf(draft, exception["cue"])
+            )
+        roots.append(root)
+    return roots
 
 
 def _unique_evidence(proposal: ExtractionProposal, selection: Selection) -> bool:
@@ -1681,7 +1740,10 @@ def _scoped_proposal(
     if not subsection_limit and (period := _period_rules(draft, text, subsections)):
         roots = period
     elif not subsections:
-        roots = _offence_punishment(draft, text)
+        roots = _introduced_definitions(draft, text)
+        if not roots:
+            draft = _Draft()
+            roots = _offence_punishment(draft, text)
         if not roots:
             punishment = _interrupted_punishment(draft, selection, text)
             roots = (
