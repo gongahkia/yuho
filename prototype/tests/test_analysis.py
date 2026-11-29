@@ -668,9 +668,14 @@ def test_no_offence_rules_abstain_on_unhandled_grounds(grounds):
     assert artifact.status in {"ambiguous", "unsupported"}
 
 
-def test_long_physical_subsections_keep_local_references_and_exact_source():
+@pytest.mark.parametrize("inserted", [False, True])
+def test_long_physical_subsections_keep_local_references_and_exact_source(inserted):
     parts = ["(1) The clerk must file the café record."]
-    parts.append("(2) The registrar shall issue a receipt under subsection (1).")
+    if inserted:
+        parts.append("(1A) The clerk must file the amended café record.")
+        parts.append("(1B) The clerk must record the amendment date.")
+    cited = "1A" if inserted else "1"
+    parts.append(f"(2) The registrar shall issue a receipt under subsection ({cited}).")
     parts.extend(
         f"({index}) The clerk must retain ledger {index} "
         + "for the historical record " * 12
@@ -686,8 +691,9 @@ def test_long_physical_subsections_keep_local_references_and_exact_source():
     (retained,) = artifact.sources
     assert retained.original_bytes() == source
     (reference,) = (node for node in artifact.nodes if node.kind == "reference")
-    assert reference.resolution == "local" and reference.target.to == artifact.roots[0]
-    assert retained.recover_text(reference.anchors[0]) == "subsection (1)"
+    assert reference.resolution == "local"
+    assert reference.target.to == artifact.roots[1 if inserted else 0]
+    assert retained.recover_text(reference.anchors[0]) == f"subsection ({cited})"
     assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
 
 
@@ -739,7 +745,9 @@ def test_long_sentencing_rule_keeps_section_wide_exclusion_and_unresolved_terms(
     assert unresolved.status == "unsupported"
 
 
-@pytest.mark.parametrize("second_label", ["(1)", "(3)", "  (2)", "28.\n(2)"])
+@pytest.mark.parametrize(
+    "second_label", ["(1)", "(1B)", "(2A)", "(3)", "  (2)", "28.\n(2)"]
+)
 def test_long_selection_with_unclear_numbering_is_not_repartitioned(second_label):
     text = (
         "27.—(1) The clerk must file the record.\n"

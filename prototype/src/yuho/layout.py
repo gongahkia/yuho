@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import pairwise
 
 SECTION_HEADING = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 NUMBERED_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
@@ -19,6 +20,7 @@ _INLINE_SUBSECTION = re.compile(r"(?:\A|(?<=\.)[^\S\r\n]+)\((\d+)\)[^\S\r\n]+")
 _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
 _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
+_SUBSECTION_LABEL = re.compile(r"([1-9][0-9]{0,3})([A-Z]?)")
 _SCHEDULE_HEADING = re.compile(
     r"(?:the|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+schedule",
     re.IGNORECASE,
@@ -78,14 +80,17 @@ def complete_subsections(text: str) -> list[re.Match[str]]:
         return []
     if any(SECTION_HEADING.match(line.lstrip()) for line in text.splitlines()):
         return []
-    labels = [mark[1] for mark in marks]
+    labels: list[tuple[int, int]] = []
+    for mark in marks:
+        label = _SUBSECTION_LABEL.fullmatch(mark[1])
+        if label is None:
+            return []
+        number, suffix = label.groups()
+        labels.append((int(number), ord(suffix) - ord("A") + 1 if suffix else 0))
     if any(
-        not label.isascii() or not label.isdecimal() or len(label) > 4
-        for label in labels
+        right not in ((number, suffix + 1), (number + 1, 0))
+        for (number, suffix), right in pairwise(labels)
     ):
-        return []
-    first = int(labels[0])
-    if not first or labels != [str(first + index) for index in range(len(labels))]:
         return []
     ends = [*(mark.start() for mark in marks[1:]), len(text)]
     if any(
