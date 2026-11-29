@@ -7275,6 +7275,76 @@ def _imported_definition(graph: _Graph, passage: _Passage) -> Test:
     )
 
 
+def _group_offence_causing_death(graph: _Graph, sections: _Sections) -> list[Test]:
+    offence, sentence, glossary = _require_sections(sections, "1", "2", "3")
+    intro, branches, _ = _list_parts(offence, ("a", "b", "c"), nested=True)
+    wording = intro.match(
+        r"Any\s+person\s+(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+who\s+"
+        r"(?P<role>is\s+or\s+acts\s+as\s+a\s+member\s+of\s+(?P<group>a\s+group))\s*[—–:]"
+    )
+    shared_design = branches[0].match(
+        r"(?P<awareness>knowing\s+that\s+the\s+common\s+object\s+of\s+the\s+members\s+of\s+the\s+group\s+is\s+to\s+"
+        r"commit\s+an\s+offence\s+under\s+(?P<law>this\s+Code\s+or\s+any\s+written\s+law));"
+    )
+    risk_clause = branches[1].match(r"(?P<body>[\s\S]+);\s*and")["body"]
+    head, routes, _ = _list_parts(risk_clause, ("i", "ii"), marker=_ROMAN)
+    knowledge = head.match(r"(?P<mental>knowing\s+that)\s*[—–:]")["mental"]
+    likely, use = _list_wording(routes, join="or", final="")
+    likely.match(
+        r"death\s+or\s+grievous\s+hurt\s+is\s+likely\s+to\s+be\s+caused\s+in\s+furtherance\s+of\s+the\s+group[’']s\s+common\s+object"
+    )
+    use.match(
+        r"a\s+deadly\s+weapon,?\s+or\s+anything\s+which,\s*used\s+as\s+a\s+weapon\s+of\s+offence,\s*is\s+likely\s+to\s+"
+        r"cause\s+death,\s*is\s+to\s+be\s+used\s+in\s+any\s+manner\s+against\s+another\s+person\s+in\s+the\s+furtherance\s+of\s+that\s+common\s+object"
+    )
+    death = branches[2].match(
+        r"(?P<death>the\s+death\s+of\s+a\s+person\s+was\s+caused\s+in\s+furtherance\s+of\s+the\s+group[’']s\s+common\s+object)\."
+    )["death"]
+    imported = glossary.match(
+        r"In\s+subsection\s+\(1\),\s*(?P<definition>[“\"]group[”\"]\s+[^;\r\n]+\.)"
+    )["definition"]
+    group = _imported_definition(graph, imported)
+    finding = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(wording["role"]), wording["group"], target=group),
+            graph.mention(graph.atom(shared_design["awareness"]), shared_design["law"]),
+            graph.group(
+                "any", graph.atom(knowledge, likely), graph.atom(knowledge, use)
+            ),
+            graph.atom(death),
+        ),
+        graph.effect("state", wording["finding"]),
+    )
+    sanctions = sentence.match(
+        r"(?P<guilty>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+\(1\)))\s+"
+        r"shall\s+be\s+punished\s+with\s+(?P<combined>(?P<choices>(?P<life>imprisonment\s+for\s+life)\s+or\s+"
+        r"(?P<term>imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[^,.;\r\n]+)),\s*and\s+"
+        r"(?P<caning>shall\s+also\s+be\s+liable\s+to\s+caning))\."
+    )
+    if not is_complete_penalty_effect(
+        "shall be punished with " + sanctions["term"].text
+    ):
+        raise _Unmatched
+    alternatives = graph.sanction_group(
+        "one_of",
+        sanctions["choices"],
+        *(graph.effect("require", sanctions[k]) for k in ("life", "term")),
+    )
+    penalty = graph.rule(
+        graph.mention(
+            graph.atom(sanctions["guilty"]), sanctions["ref"], target=finding
+        ),
+        graph.sanction_group(
+            "all_of",
+            sanctions["combined"],
+            alternatives,
+            graph.effect("state", sanctions["caning"]),
+        ),
+    )
+    return [finding, penalty, group]
+
+
 def _relational_definition(graph: _Graph, wording: _Passage) -> tuple[Test, _Capture]:
     words = wording.match(
         r'(?P<term>[“"][^”"\r\n]+[”"])(?:,\s*(?P<relation>in\s+relation\s+to\s+[^,]+),)?\s+'
@@ -7968,6 +8038,7 @@ def _limits_on_enhanced_sentences(graph: _Graph, sections: _Sections) -> list[Te
 
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
+    _group_offence_causing_death,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
