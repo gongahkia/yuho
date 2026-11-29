@@ -9614,6 +9614,186 @@ def _exploitative_material_offences(graph: _Graph, sections: _Sections) -> list[
     return [scope, *rules, production, involvement, material]
 
 
+_DEFENCE_UNDER_SECTIONS = (
+    r"(?P<defence>It\s+is\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence\s+under\s+"
+    rf"(?P<cite>sections\s+{_SECTION_NUMBER}\s+to\s+{_SECTION_NUMBER}))"
+)
+
+
+def _unintentional_acquisition_defence(graph: _Graph, passage: _Passage) -> Test:
+    lead, arms, _ = _list_parts(passage, ("a", "b"))
+    provision = lead.match(
+        r"(?P<defence>It\s+is\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence\s+of\s+having\s+possession\s+of\s+or\s+gaining\s+access\s+to\s+child\s+abuse\s+material\s+under\s+"
+        rf"(?P<cite>section\s+{_SECTION_NUMBER}))\s+(?P<burden>for\s+the\s+accused\s+person\s+to\s+prove\s+that)\s+"
+        r"the\s+accused\s+person\s*[—–:]"
+    )
+    accidental, response = _list_wording(arms, join="and")
+    accidental.match(
+        r"did\s+not\s+intentionally\s+come\s+into\s+possession\s+of\s+or\s+gain\s+access\s+to\s+child\s+abuse\s+material"
+    )
+    wording = response.match(
+        r"(?P<awareness>on\s+becoming\s+aware\s+of\s+having\s+come\s+into\s+possession\s+of\s+or\s+gaining\s+access\s+to\s+child\s+abuse\s+material),\s*"
+        r"(?P<time>as\s+soon\s+as\s+it\s+was\s+practicable\s+to\s+do\s+so),\s*"
+        r"(?P<steps>took\s+all\s+reasonable\s+steps\s+in\s+the\s+circumstances\s+to\s+cease\s+possession\s+of\s+or\s+access\s+to\s+the\s+material)"
+    )
+    return graph.rule(
+        graph.group(
+            "all",
+            graph.atom(accidental),
+            graph.atom(wording["awareness"], wording["time"], wording["steps"]),
+        ),
+        graph.mention(
+            graph.effect("state", provision["defence"], provision["burden"]),
+            provision["cite"],
+        ),
+    )
+
+
+def _required_retention_defence(graph: _Graph, passage: _Passage) -> Test:
+    lead, arms, _ = _list_parts(passage, ("a", "b"), nested=True)
+    provision = lead.match(_DEFENCE_UNDER_SECTIONS + r"\s+(?P<cue>if)\s*[—–:]")
+    premise, purposes, _ = _list_parts(arms[0], ("i", "ii", "iii"), marker=_ROMAN)
+    qualifiers = premise.match(
+        r"the\s+act\s+that\s+is\s+alleged\s+to\s+constitute\s+the\s+offence\s+was\s+done\s+for\s+any\s+of\s+the\s+following\s+purposes\s+"
+        r"(?P<harm>without\s+intent\s+to\s+cause\s+injury\s+to\s+the\s+person\s+depicted\s+in\s+the\s+child\s+abuse\s+material)\s+and\s+"
+        r"(?P<cause>with\s+reasonable\s+cause):"
+    )
+    permitted = _list_wording(purposes, final=r";\s*and")
+    duration = arms[1].match(
+        r"(?P<limit>the\s+child\s+abuse\s+material\s+was\s+not\s+kept\s+for\s+a\s+period\s+longer\s+than\s+what\s+was\s+reasonably\s+"
+        r"necessary\s+or\s+required\s+for\s+the\s+purposes\s+mentioned\s+in\s+(?P<ref>paragraph\s+\(a\)))\."
+    )
+    alternatives = graph.group("any", *(graph.atom(p) for p in permitted))
+    return graph.rule(
+        graph.group(
+            "all",
+            graph.atom(qualifiers["harm"]),
+            graph.atom(qualifiers["cause"]),
+            alternatives,
+            graph.mention(
+                graph.atom(duration["limit"]), duration["ref"], target=alternatives
+            ),
+        ),
+        graph.mention(graph.effect("state", provision["defence"]), provision["cite"]),
+        cue=provision["cue"],
+    )
+
+
+def _legitimate_purpose_defence(graph: _Graph, passage: _Passage) -> list[Test]:
+    body, explanation = _split_unnumbered_tail(passage, r"Explanation\.[^\S\r\n]*[—–]")
+    opening, arms, _ = _list_parts(body, ("a", "b"))
+    provision = opening.match(
+        _DEFENCE_UNDER_SECTIONS
+        + r"\s+(?P<cue>if)\s+the\s+act\s+that\s+is\s+alleged\s+to\s+constitute\s+the\s+offence\s*[—–:]"
+    )
+    purpose, risk = _list_wording(arms, join="and")
+    criteria = purpose.match(
+        r"has\s+a\s+legitimate\s+purpose\s+related\s+to\s+science,\s*medicine,\s*education\s+or\s+(?P<art>art)"
+    )
+    risk.match(
+        r"did\s+not\s+pose\s+an\s+undue\s+risk\s+of\s+harm\s+to\s+any\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age"
+    )
+    note = explanation.match(
+        _EXPLANATION_LABEL
+        + r"(?P<finding>An\s+act\s+has\s+a\s+legitimate\s+purpose\s+related\s+to\s+art)\s+"
+        + r"(?P<art>which\s+reasonable\s+persons\s+would\s+regard\s+as\s+art)\."
+    )
+    art = graph.rule(graph.atom(note["art"]), graph.effect("state", note["finding"]))
+    rule = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(purpose), criteria["art"], target=art),
+            graph.atom(risk),
+        ),
+        graph.mention(graph.effect("state", provision["defence"]), provision["cite"]),
+        cue=provision["cue"],
+    )
+    return [rule, art]
+
+
+def _identity_material_defence(graph: _Graph, passage: _Passage) -> Test:
+    opening, arms, _ = _list_parts(passage, ("a", "b"))
+    provision = opening.match(_DEFENCE_UNDER_SECTIONS + r"\s+(?P<cue>if)\s*[—–:]")
+    age, identity = _list_wording(arms, join="and")
+    a = age.match(
+        r"the\s+accused\s+person\s+\((?P<a>[A-Z])\)\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age"
+    )["a"].text
+    identity.match(
+        rf"the\s+child\s+abuse\s+material\s+that\s+is\s+alleged\s+to\s+constitute\s+the\s+offence\s+is\s+an\s+image\s+of\s+{a}\s+alone"
+    )
+    return graph.rule(
+        graph.group("all", graph.atom(age), graph.atom(identity)),
+        graph.mention(graph.effect("state", provision["defence"]), provision["cite"]),
+        cue=provision["cue"],
+    )
+
+
+def _defences_by_cited_route(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, arms, _ = _list_parts(passage, ("a", "b", "c", "d"), nested=True)
+    wording = lead.match(
+        r"(?P<defence>It\s+is\s+a\s+defence\s+to\s+a\s+charge\s+for\s+the\s+following\s+offences)\s+"
+        r"in\s+circumstances\s+where\s+(?P<marriage>the\s+offender\s+\([A-Z]\)\s+and\s+the\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age\s+\([A-Z]\)\s+are\s+married)\s+"
+        r"and\s+(?P<subject>subject\s+to\s+(?P<ref>the\s+following\s+respective\s+conditions)):"
+    )
+    basis = rf"(?P<case>an\s+offence\s+under\s+(?P<cite>section\s+{_PROVISION_CITATION}(?:\s+or\s+{_PROVISION_CITATION})?))\s+(?P<cue>if)\s+"
+    results = []
+
+    def scoped(words: _Capture, *criteria: Test) -> Test:
+        restriction = graph.group("all", *criteria)
+        rule = graph.rule(
+            graph.group("all", graph.atom(wording["marriage"]), restriction),
+            graph.mention(
+                graph.effect("state", wording["defence"], words["case"]), words["cite"]
+            ),
+            cue=words["cue"],
+        )
+        return graph.subject_to(
+            rule, wording["subject"], wording["ref"], restriction=restriction
+        )
+
+    for clause, labels in zip(
+        arms[:3], (("i", "ii", "iii"), ("i", "ii", "iii"), ("i", "ii")), strict=True
+    ):
+        intro, required, _ = _list_parts(clause, labels, marker=_ROMAN)
+        words = intro.match(basis + r"(?P<test>the\s+[^.;\r\n]+?)\s*[—–:]")
+        conditions = _list_wording(required, join="and", final=";")
+        results.append(
+            scoped(words, *(graph.atom(words["test"], item) for item in conditions))
+        )
+    words = arms[-1].match(
+        basis
+        + r"(?P<consent>the\s+possession\s+of\s+the\s+child\s+abuse\s+material\s+was\s+with\s+[A-Z][’']s\s+consent)\s+and\s+"
+        + r"(?P<depiction>the\s+material\s+depicts\s+[A-Z]\s+only,\s*[A-Z]\s+and\s+[A-Z]\s+only,\s*or\s+[A-Z]\s+only\s+if\s+[A-Z]\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age)\."
+    )
+    results.append(
+        scoped(words, graph.atom(words["consent"]), graph.atom(words["depiction"]))
+    )
+    return results
+
+
+def _material_offence_defences(graph: _Graph, sections: _Sections) -> list[Test]:
+    unintentional, official, legitimate, identity, nondefence, by_route = (
+        _require_sections(sections, "1", "2", "3", "4", "5", "6")
+    )
+    words = nondefence.match(
+        r"To\s+avoid\s+doubt,\s*(?P<nondefence>it\s+is\s+not\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence\s+relating\s+to\s+child\s+abuse\s+material\s+or\s+"
+        rf"abusive\s+material\s+\(as\s+the\s+case\s+may\s+be\)\s+under\s+(?P<cite>sections\s+{_SECTION_NUMBER}\s+to\s+{_SECTION_NUMBER}))\s+"
+        r"that,\s*(?P<condition>at\s+the\s+time\s+of\s+the\s+conduct\s+constituting\s+the\s+offence,\s*the\s+accused\s+was\s+under\s+a\s+mistaken\s+but\s+honest\s+and\s+reasonable\s+belief\s+"
+        r"that\s+reasonable\s+persons\s+would\s+not\s+regard\s+the\s+child\s+abuse\s+material\s+or\s+abusive\s+material\s+\(as\s+the\s+case\s+may\s+be\)\s+as\s+being,\s*in\s+the\s+circumstances,\s*offensive)\."
+    )
+    return [
+        _unintentional_acquisition_defence(graph, unintentional),
+        _required_retention_defence(graph, official),
+        *_legitimate_purpose_defence(graph, legitimate),
+        _identity_material_defence(graph, identity),
+        graph.rule(
+            graph.atom(words["condition"]),
+            graph.mention(graph.effect("state", words["nondefence"]), words["cite"]),
+        ),
+        *_defences_by_cited_route(graph, by_route),
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -10306,6 +10486,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _meeting_after_prior_contact,
     _crossborder_offence_families,
     _exploitative_material_offences,
+    _material_offence_defences,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
