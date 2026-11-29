@@ -7953,6 +7953,239 @@ def _obscene_object_offences(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _penalties_by_outcome(
+    graph: _Graph,
+    punishment: _Passage,
+    outcomes: dict[str, Test],
+    *,
+    act_extension: Test | None = None,
+) -> list[Test]:
+    lead, branches, _ = _lettered_list(punishment)
+    opening = lead.match(
+        r"(?P<guilty>Any\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+\(1\))"
+        r"(?:\s+or\s+(?P<extension>\(2\)))?)\s+(?P<conviction>shall\s+on\s+conviction\s+be\s+punished)\s*[—–:]"
+    )
+    if opening.match["extension"] and act_extension is None:
+        raise _Unmatched
+    covered = set()
+    sentences = []
+    for branch in _list_wording(branches, join="and"):
+        words = branch.match(
+            r"(?P<scope>in\s+the\s+case\s+of\s+an\s+offence\s+under\s+(?P<primary>subsection\s+\(1\)\((?P<first>[a-z])\))"
+            r"(?:\s+or\s+(?P<alternative>\((?P<second>[a-z])\)))?),\s*(?P<sentence>with\s+[^.;\r\n]+)"
+        )
+        if not is_complete_penalty_effect(
+            "shall be punished " + words["sentence"].text
+        ):
+            raise _Unmatched
+        routes = []
+        for label, mention in (("first", "primary"), ("second", "alternative")):
+            if not words.match[label]:
+                continue
+            key = words[label].text
+            if key not in outcomes or key in covered:
+                raise _Unmatched
+            covered.add(key)
+            routes.append(
+                graph.mention(
+                    graph.atom(words[mention]), words[mention], target=outcomes[key]
+                )
+            )
+        guilty = graph.atom(opening["guilty"])
+        if opening.match["extension"]:
+            graph.mention(guilty, opening["extension"], target=act_extension)
+        sentences.append(
+            graph.rule(
+                graph.group(
+                    "all",
+                    guilty,
+                    graph.group("any", *routes) if len(routes) > 1 else routes[0],
+                ),
+                graph.effect("require", opening["conviction"], words["sentence"]),
+            )
+        )
+    if covered != outcomes.keys():
+        raise _Unmatched
+    return sentences
+
+
+def _consequence_findings(
+    graph: _Graph,
+    head: _Capture,
+    outcomes: tuple[_Passage, ...],
+    condition: Callable[[], list[Test]],
+    *,
+    explicit_if: bool = False,
+) -> dict[str, Test]:
+    return {
+        chr(ord("a") + index): graph.rule(
+            graph.group("all", *condition(), graph.atom(outcome)),
+            graph.effect("state", head["finding"]),
+            cue=head["cue"] if explicit_if else None,
+        )
+        for index, outcome in enumerate(outcomes)
+    }
+
+
+def _rash_act_consequence_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    if tuple(sections) not in (("1", "2", "3"), ("1", "2", "3", "4")):
+        raise _Unmatched
+    provision, inclusion, punishment, *glossary = sections.values()
+    intro, outcomes, _ = _list_parts(provision, tuple("abcde"))
+    substance = r"dangerous\s+or\s+harmful\s+substance"
+    machine = r"machinery\s+in\s+the\s+person[’']s\s+possession\s+or\s+under\s+the\s+person[’']s\s+care"
+    wording = intro.match(
+        r"A\s+person\s+(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+who\s+(?P<does>does),\s*"
+        rf"(?P<with>with\s+any\s+(?P<material>{substance}|{machine})),\s*(?P<act>any\s+act)\s+so\s+"
+        r"(?P<rash>rashly)\s+or\s+(?P<negligent>negligently)\s+as\s*[—–:]"
+    )
+    material = wording["material"]
+    if bool(glossary) != bool(re.fullmatch(substance, material.text, re.I)):
+        raise _Unmatched
+    caught = inclusion.match(
+        r"In\s+(?P<scope>subsection\s+\(1\)),\s*(?P<term>an\s+act)\s+(?P<includes>includes)\s+"
+        rf"(?P<meaning>an\s+omission\s+to\s+take\s+such\s+measure\s+with\s+any\s+(?P<object>{substance}|{machine})"
+        r"(?:\s+in\s+a\s+person[’']s\s+possession)?\s+as\s+is\s+sufficient\s+to\s+guard\s+against\s+any\s+probable\s+danger\s+"
+        r"to\s+human\s+life,\s*grievous\s+hurt\s+or\s+hurt\s+from\s+such\s+(?:substance|machinery))\."
+    )
+    if material.text.casefold().split() != caught["object"].text.casefold().split():
+        raise _Unmatched
+    omission = graph.definition(
+        caught["includes"], caught["term"], caught["meaning"], mode="includes"
+    )
+    definitions = [omission]
+    material_definition = None
+    if glossary:
+        words = glossary[0].match(
+            rf'In\s+this\s+section,\s*(?P<term>[“"]{substance}[”"])\s+(?P<includes>includes)\s+'
+            r"(?P<scope>fire\s+or\s+any\s+thing\s+or\s+matter\s+that\s+is\s+likely\s+to\s+cause\s+fire)\."
+        )
+        material_definition = graph.definition(
+            words["includes"], words["term"], words["scope"], mode="includes"
+        )
+        graph.mention(omission, caught["object"], target=material_definition)
+        definitions.append(material_definition)
+
+    def conditions() -> list[Test]:
+        with_ = graph.atom(wording["with"])
+        if material_definition is not None:
+            graph.mention(with_, material, target=material_definition)
+        return [
+            with_,
+            graph.mention(
+                graph.atom(wording["does"], wording["act"]),
+                wording["act"],
+                target=omission,
+            ),
+            graph.group(
+                "any", graph.atom(wording["rash"]), graph.atom(wording["negligent"])
+            ),
+        ]
+
+    facts = _list_wording(outcomes, join="or")
+    if any(
+        not re.match(
+            r"to\s+(?:be\s+likely\s+to\s+cause|endanger|cause)\b", fact.text, re.I
+        )
+        for fact in facts
+    ):
+        raise _Unmatched
+    findings = _consequence_findings(graph, wording, facts, conditions)
+    return [
+        *findings.values(),
+        *_penalties_by_outcome(graph, punishment, findings, act_extension=omission),
+        *definitions,
+    ]
+
+
+def _negligent_omission_consequence_tiers(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    provision, punishment = _require_sections(sections, "1", "2")
+    intro, outcomes, _ = _lettered_list(provision)
+    if len(outcomes) not in (2, 4):
+        raise _Unmatched
+    wording = intro.match(
+        r"A\s+person\s+(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+who,?\s*"
+        r"(?:(?P<building>in\s+pulling\s+down\s+or\s+repairing\s+any\s+building),\s*)?"
+        r"(?P<knowing>knowingly)\s+or\s+(?P<negligent>negligently)\s+"
+        r"(?P<omits>omits\s+to\s+take\s+such\s+measure)\s+(?:(?P<animal>with\s+any\s+animal)\s+)?"
+        r"(?P<protection>as\s+is\s+sufficient\s+to\s+guard\s+against\s+any\s+probable\s+danger\s+to\s+human\s+life"
+        r"(?:\s+from\s+the\s+fall\s+of\s+that\s+building\s+or\s+any\s+part\s+of\s+the\s+building|"
+        r",\s*or\s+any\s+probable\s+danger\s+of\s+grievous\s+hurt\s+from\s+such\s+animal))\s+and\s+such\s+omission\s*[—–:]"
+    )
+    if bool(wording.match["building"]) == bool(wording.match["animal"]):
+        raise _Unmatched
+    context = wording["building"] if wording.match["building"] else wording["animal"]
+    if (
+        not wording["protection"]
+        .text.casefold()
+        .endswith("building" if wording.match["building"] else "animal")
+    ):
+        raise _Unmatched
+
+    def conditions() -> list[Test]:
+        return [
+            graph.atom(context),
+            graph.group(
+                "any", graph.atom(wording["knowing"]), graph.atom(wording["negligent"])
+            ),
+            graph.atom(wording["omits"], wording["protection"]),
+        ]
+
+    facts = _list_wording(outcomes, join="or")
+    if any(
+        not re.match(
+            r"(?:is\s+likely\s+to\s+cause|endangers|causes)\b", fact.text, re.I
+        )
+        for fact in facts
+    ):
+        raise _Unmatched
+    findings = _consequence_findings(graph, wording, facts, conditions)
+    return [*findings.values(), *_penalties_by_outcome(graph, punishment, findings)]
+
+
+def _fire_consequence_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    provision, punishment = _require_sections(sections, "1", "2")
+    intro, outcomes, _ = _list_parts(provision, tuple("abcdef"))
+    wording = intro.match(
+        r"Whoever,\s*(?P<material>with\s+any\s+fire\s+or\s+any\s+thing\s+that\s+is\s+likely\s+to\s+cause\s+fire),\s*"
+        r"(?P<rash>rashly)\s+or\s+(?P<negligent>negligently)\s+(?P<causes>causes)\s+or\s+"
+        r"(?P<contributes>substantially\s+contributes\s+to\s+the\s+risk\s+of\s+causing)\s+(?P<fire>a\s+fire),\s*"
+        r"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<cue>if)\s+(?P<occurred>such\s+fire\s+occurs)\s+"
+        r"and\s+any\s+of\s+the\s+following\s+applies:"
+    )
+
+    def conditions() -> list[Test]:
+        return [
+            graph.atom(wording["material"]),
+            graph.group(
+                "any", graph.atom(wording["rash"]), graph.atom(wording["negligent"])
+            ),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(wording[way], wording["fire"])
+                    for way in ("causes", "contributes")
+                ),
+            ),
+            graph.atom(wording["occurred"]),
+        ]
+
+    facts = _list_wording(outcomes)
+    if any(
+        not re.match(
+            r"that\s+fire\s+(?:is\s+likely|endangers|causes)\b", fact.text, re.I
+        )
+        for fact in facts
+    ):
+        raise _Unmatched
+    findings = _consequence_findings(
+        graph, wording, facts, conditions, explicit_if=True
+    )
+    return [*findings.values(), *_penalties_by_outcome(graph, punishment, findings)]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -8630,6 +8863,9 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _group_offence_causing_death,
     _failure_to_protect_penalty,
     _obscene_object_offences,
+    _rash_act_consequence_tiers,
+    _negligent_omission_consequence_tiers,
+    _fire_consequence_tiers,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
@@ -9907,6 +10143,108 @@ def _war_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
         *(graph.effect("require", wording[name]) for name in ("death", "life")),
     )
     return [graph.rule(alternatives, sentence, wording=passage)]
+
+
+def _presumption_of_fire_risk_contribution(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        rf"(?P<proceedings>In\s+any\s+proceedings\s+for\s+an\s+offence\s+under\s+(?P<cite>section\s+{_SECTION_NUMBER})),\s*"
+        r"where\s+(?P<act>any\s+person\s+deposits,\s*drops,\s*places\s+or\s+throws\s+[^.;\r\n]+?\s+in\s+any\s+place),\s*and\s+"
+        r"(?P<occurred>a\s+fire\s+occurs)\s+(?P<place>at\s+that\s+place)\s+or\s+(?P<vicinity>in\s+the\s+vicinity\s+of\s+that\s+place)\s+"
+        r"(?P<time>within\s+[1-9]\d{0,3}\s+minutes?\s+from\s+the\s+time\s+of\s+that\s+act),\s*"
+        r"(?P<person>that\s+person\s+is),\s*(?P<until>until)\s+(?P<proof>the\s+contrary\s+is\s+proved),\s*"
+        r"(?P<presumption>presumed\s+to\s+have\s+substantially\s+contributed\s+to\s+the\s+risk\s+of\s+causing\s+that\s+fire)\."
+    )
+    result = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(words["proceedings"]), words["cite"]),
+            graph.atom(words["act"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words["occurred"], words[k], words["time"])
+                    for k in ("place", "vicinity")
+                ),
+            ),
+        ),
+        graph.effect("state", words["person"], words["presumption"]),
+    )
+    return [graph.exception(result, words["until"], graph.atom(words["proof"]))]
+
+
+def _hazardous_travel_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?:(?P<drive>drives\s+any\s+vehicle),\s*or\s+(?P<ride>rides),\s*(?P<public>on\s+any\s+public\s+way),|"
+        r"(?P<navigate>navigates\s+any\s+vessel))\s+in\s+a\s+manner\s+so\s+"
+        r"(?P<rash>rash)\s+or\s+(?P<negligent>negligent)\s+as\s+(?P<life>to\s+endanger\s+human\s+life),\s*or\s+"
+        r"(?P<harm>to\s+be\s+likely\s+to\s+cause\s+hurt\s+or\s+injury\s+to\s+any\s+other\s+person),\s*"
+        r"(?P<sentence>shall\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+    )
+    if not is_complete_penalty_effect(words["sentence"].text):
+        raise _Unmatched
+    if words.match["drive"]:
+        travel = graph.group(
+            "all",
+            graph.group("any", graph.atom(words["drive"]), graph.atom(words["ride"])),
+            graph.atom(words["public"]),
+        )
+    else:
+        travel = graph.atom(words["navigate"])
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                travel,
+                graph.group(
+                    "any", graph.atom(words["rash"]), graph.atom(words["negligent"])
+                ),
+                graph.group(
+                    "any", graph.atom(words["life"]), graph.atom(words["harm"])
+                ),
+            ),
+            graph.effect("require", words["sentence"]),
+        )
+    ]
+
+
+def _dangerous_disease_risk_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?:(?P<unlawful>unlawfully)\s+or\s+(?P<negligent>negligently)|(?P<intent>intentionally)\s+or\s+(?P<rash>rashly))\s+"
+        r"(?P<act>does\s+any\s+act)\s+(?P<fact>which\s+is),\s*and\s+which\s+"
+        rf"(?P<person>{_COMPARATIVE_PRONOUN})\s+(?P<knows>knows)\s+or\s+(?P<reason>has\s+reason\s+to\s+believe)\s+to\s+be,\s*"
+        r"(?P<risk>likely\s+to\s+spread\s+the\s+infection\s+of\s+any\s+disease\s+dangerous\s+to\s+life),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    faults = (
+        (
+            graph.mention(graph.atom(words["unlawful"]), words["unlawful"]),
+            graph.atom(words["negligent"]),
+        )
+        if words.match["unlawful"]
+        else (graph.atom(words["intent"]), graph.atom(words["rash"]))
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["act"], words["fact"], words["risk"]),
+                graph.group("any", *faults),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words["person"], words[k], words["risk"])
+                        for k in ("knows", "reason")
+                    ),
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
 
 
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -13923,6 +14261,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
     _war_offence_sentence,
+    _presumption_of_fire_risk_contribution,
+    _hazardous_travel_sentence,
+    _dangerous_disease_risk_sentence,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
