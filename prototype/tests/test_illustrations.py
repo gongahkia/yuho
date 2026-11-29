@@ -144,6 +144,34 @@ def test_operating_exception_after_illustration_remains_in_extraction_scope():
     assert result.illustrations is not None
 
 
+def test_partial_punishment_keeps_unresolved_explanation_and_example_separate():
+    operative = "Whoever wrongfully retains or transfers a permit, shall be punished with a fine."
+    example = "If a permit is expired, the holder sent it to the café."
+    explanation = (
+        "Explanation 1.—The liability only applies if the holder knew of the expiry."
+    )
+    raw = f"{operative}\r\nIllustration\r\n\u00a0\u00a0{example}\r\n\u00a0\u00a0{explanation}".encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    conditional, issue = (nodes[key] for key in artifact.roots)
+    assert conditional.kind == "conditional" and issue.kind == "issue"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert source.recover_text(issue.anchors[0]) == explanation
+    assert (
+        source.recover_text(conditional.then.anchors[0])
+        == "shall be punished with a fine."
+    )
+    assert result.illustrations is not None
+    assert any(
+        source.recover_text(Anchor.model_validate(anchor)) == example
+        for node in result.illustrations.source_map["nodes"]
+        for anchor in node["anchors"]
+    )
+
+
 def test_plausible_but_incomplete_illustration_boundary_abstains_on_whole_selection():
     text = (
         "71.—(1) The clerk must issue the café permit.\n"

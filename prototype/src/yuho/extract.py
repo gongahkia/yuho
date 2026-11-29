@@ -43,7 +43,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v23"
+GROUNDING_VERSION = "yuho.source-grounding/v24"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -969,11 +969,14 @@ def _check_qualifiers(
                 # A physical line break alone cannot close the scope of a proviso.
                 index = bisect_right(boundaries, start)
                 left, right = boundaries[index - 1 : index + 1]
-                if index > 1 and _BACKWARD_QUALIFIER.match(raw[left:right].lstrip()):
+                if index > 1 and _BACKWARD_QUALIFIER.match(
+                    raw[left:right].decode().lstrip().encode()
+                ):
                     left = boundaries[index - 2]
-                sentence = raw[left:right]
-                left += len(sentence) - len(sentence.lstrip())
-                right -= len(sentence) - len(sentence.rstrip())
+                sentence = raw[left:right].decode()
+                leading = sentence[: len(sentence) - len(sentence.lstrip())]
+                left += len(leading.encode())
+                right = left + len(sentence.strip().encode())
                 if not any(a.start <= left and right <= a.end for a in covering):
                     raise _failure(
                         "WITHHELD_QUALIFIER_SCOPE",

@@ -246,6 +246,36 @@ def test_long_subsection_beyond_budget_yields_bounded_issues():
     ]
 
 
+def test_long_sentencing_rule_keeps_section_wide_exclusion_and_unresolved_terms():
+    first = "31.—(1) Where the holder is convicted, the court may sentence the holder to a fine."
+    second = "(2) This section does not apply where the licence is for a café."
+    last = (
+        "(3) In this section —\n“holder” means "
+        + "a person with a qualifying permit or " * 70
+        + "an operator."
+    )
+    raw = f"{first}\r\n{second}\r\n{last}".encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, issue = (nodes[key] for key in artifact.roots)
+    assert rule.kind == "qualified" and issue.kind == "issue"
+    (original,) = artifact.sources
+    qualifier = nodes[rule.modifiers[0].to]
+    assert qualifier.kind == "exception" and qualifier.target.to == rule.target.to
+    assert (
+        original.recover_text(qualifier.condition.anchors[0])
+        == "the licence is for a café"
+    )
+    assert original.recover_text(issue.anchors[0]) == last
+    assert original.original_bytes() == raw
+
+    # An additional restriction outside the known scope must keep the rule withheld.
+    new_limit = "\r\n(4) Subsection (1) does not apply to a club."
+    unresolved = analyze(raw + new_limit.encode()).validated.artifact
+    assert unresolved.status == "unsupported"
+
+
 @pytest.mark.parametrize("second_label", ["(1)", "(3)", "  (2)", "28.\n(2)"])
 def test_long_selection_with_unclear_numbering_is_not_repartitioned(second_label):
     text = (

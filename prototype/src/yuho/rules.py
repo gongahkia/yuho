@@ -25,6 +25,7 @@ from .layout import (
     MAX_RULE_CHARACTERS,
     MAX_SCOPE_BLOCKS,
     complete_subsections,
+    illustration_boundary,
     inline_paragraphs,
     inline_subsections,
 )
@@ -39,7 +40,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v41"
+RULES_VERSION = "yuho.rules-baseline/v42"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -257,6 +258,37 @@ _CONDUCT_SCOPE_CUE = re.compile(
     re.IGNORECASE,
 )
 _SECTION_ALTERNATIVE_LABEL = re.compile(r"\d+[A-Z]*", re.IGNORECASE)
+_COURT_SENTENCING = re.compile(
+    r"(?P<trigger>where\s+[^;\r\n]+?\s+is\s+convicted\b[^;\r\n]*?),\s+"
+    r"(?P<effect>the\s+court\s+may\s+sentence\s+[^;\r\n]+)\.",
+    re.IGNORECASE,
+)
+_SECTION_NONAPPLICATION = re.compile(
+    r"(?P<lead>This\s+section\s+does\s+not\s+apply\s+where)\s+(?P<test>[^;\r\n]+)\.",
+    re.IGNORECASE,
+)
+_JURISDICTION_LEAD = re.compile(
+    r"Despite\s+anything\s+to\s+the\s+contrary\s+in\s+[^\r\n;]+[—–:]", re.IGNORECASE
+)
+_JURISDICTION_ITEM = re.compile(
+    r"a\s+[\w ’'-]+?\s+Court\s+has\s+jurisdiction\s+to\s+try\s+the\s+offences?\s+"
+    r"in\s+subsection\s+\(1\)(?:,\s*where\s+[^;\r\n]+,)?\s+and\s+has\s+power\s+"
+    r"to\s+impose\s+the\s+full\s+punishment\s+provided\s+under\s+that\s+subsection\s+"
+    r"in\s+respect\s+of\s+those\s+offences",
+    re.IGNORECASE,
+)
+_SECTION_DEFINITIONS = re.compile(r"In\s+this\s+section\s*[—–:]\s*", re.IGNORECASE)
+_DEFINITION_HEAD = re.compile(
+    r'^["“][^"”\r\n]+["”](?:,\s*[^,\r\n]+,)?\s+(?:means|includes|excludes|has\s+the\s+meaning)\b',
+    re.IGNORECASE,
+)
+_NUMBERED_EXPLANATION = re.compile(r"Explanation\s+([1-9]\d*)\.[—–]", re.IGNORECASE)
+_ALTERNATIVE_CONDUCT_PUNISHMENT = re.compile(
+    rf"(?P<trigger>Whoever\s+(?:{_OFFENCE_NAME_WORD}ly\s+)?{_OFFENCE_NAME_WORD}s"
+    rf"\s+or\s+{_OFFENCE_NAME_WORD}s\s+[^,;\r\n]+),\s+"
+    r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
+    re.IGNORECASE,
+)
 _INTERRUPTED_PUNISHMENT = re.compile(
     r"(?P<trigger>whoever\s+\w[^,;:.!?()—–]*?)\s*,?\s+"
     r"(?P<modal>shall),\s*(?P<condition>(?:if|where)\s+(?P<test>\w[^,;:.!?()—–]*?))\s*,\s*"
@@ -1991,6 +2023,111 @@ def _scoped_proposal(
     return proposal
 
 
+def _scoped_sentencing_partial(draft: _Draft, regions: list[str]) -> list[str]:
+    """Retain a sentencing power with its section-wide exclusion."""
+    if len(regions) < 3:
+        return []
+    clauses = [_SUBSECTION.sub("", region, count=1) for region in regions]
+    power, exclusion, *remaining = clauses
+    exception = _SECTION_NONAPPLICATION.fullmatch(exclusion)
+    permission = _COURT_SENTENCING.fullmatch(power)
+    if (
+        permission is None
+        or exception is None
+        or not regions[0].startswith("(1)")
+        or not regions[1].startswith("(2)")
+        or _INTERNAL_STOP.search(exception["test"])
+        or _INTERNAL_STOP.search(power)
+        or _UNSUPPORTED_SCOPE.search(power)
+    ):
+        return []
+    issues = []
+    for clause in remaining:
+        if (
+            (lead := _SECTION_DEFINITIONS.match(clause))
+            and all(
+                _DEFINITION_HEAD.match(line)
+                for line in clause[lead.end() :].splitlines()
+                if line and not line[0].isspace()
+            )
+            and _DEFINITION_HEAD.match(clause[lead.end() :])
+        ):
+            issues.append(
+                "Definitions in this subsection may affect the rule and remain unresolved."
+            )
+            continue
+        items = _lettered_items(clause)
+        if not items or not _JURISDICTION_LEAD.fullmatch(
+            clause[: items[0].start()].strip()
+        ):
+            return []
+        ends = [*(item.start() for item in items[1:]), len(clause)]
+        for item, end in zip(items, ends, strict=True):
+            wording = clause[item.end() : end].strip()
+            wording = _AND_TAIL.sub("", wording).removesuffix(";").removesuffix(".")
+            if not _JURISDICTION_ITEM.fullmatch(wording) or _UNSUPPORTED_SCOPE.search(
+                wording
+            ):
+                return []
+        issues.append("Court jurisdiction and its conditions remain unresolved.")
+
+    wording = permission["effect"]
+    effect = draft.node("effect", wording, value="permit")
+    target = _guarded(draft, _leaf(draft, permission["trigger"]), effect, (wording,))
+    rule = _except_when(
+        draft, target, exception["lead"], _leaf(draft, exception["test"])
+    )
+    return [
+        rule,
+        *[
+            draft.node("issue", region, value="unsupported", reason=reason)
+            for region, reason in zip(regions[2:], issues, strict=True)
+        ],
+    ]
+
+
+def _illustrated_punishment_partial(draft: _Draft, regions: list[str]) -> list[str]:
+    """Retain the stated consequence and flag how its explanations may affect it."""
+    if len(regions) < 2:
+        return []
+    first, *explanations = regions
+    for number, explanation in enumerate(explanations, 1):
+        heading = _NUMBERED_EXPLANATION.match(explanation)
+        if (
+            heading is None
+            or heading[1] != str(number)
+            or any(
+                illustration_boundary(line.strip())
+                for line in explanation.splitlines()[1:]
+            )
+        ):
+            return []
+    heading = _SECTION.match(first)
+    body = first[heading.end() :] if heading else first
+    match = _ALTERNATIVE_CONDUCT_PUNISHMENT.fullmatch(body)
+    if (
+        match is None
+        or _INTERRUPTED_PUNISHMENT_SCOPE.search(match["trigger"])
+        or len(_CONNECTOR.split(match["trigger"])) != 3
+        or not is_complete_penalty_effect(match["sanctions"])
+    ):
+        return []
+    sanctions = match["sanctions"]
+    effect = draft.node("effect", sanctions, value="require")
+    return [
+        _guarded(draft, _leaf(draft, match["trigger"]), effect, (sanctions,)),
+        *(
+            draft.node(
+                "issue",
+                passage,
+                value="unsupported",
+                reason="This explanation may affect the offence trigger and remains unresolved.",
+            )
+            for passage in explanations
+        ),
+    ]
+
+
 def _segmented_proposal(
     selection: Selection, operative: str, illustrations: tuple[Anchor, ...] = ()
 ) -> ExtractionProposal | None:
@@ -2029,31 +2166,49 @@ def _segmented_proposal(
         )
         if proposal is None and within_limit:
             proposal = propose_structured(selection, text=operative)
+
+    if not regions:
+        boundaries = [*(mark.start() for mark in subsections), len(body)]
+        regions = [body[start:end] for start, end in pairwise(boundaries)]
+    regions = [part.strip() for part in regions if part.strip()]
+    if proposal is None:
+        draft = _Draft()
+        partial = (
+            _illustrated_punishment_partial(draft, regions)
+            if illustrations
+            else _scoped_sentencing_partial(draft, regions)
+        )
+        if partial:
+            candidate = draft.proposal(selection, *partial)
+            if _unique_evidence(candidate, selection):
+                proposal = candidate
     if proposal is not None:
         try:
             ground_proposal(selection, proposal, excluded=illustrations)
         except CompilerError as error:
             if any(
-                diagnostic.code != "ILLUSTRATION_EVIDENCE"
+                diagnostic.code
+                not in {
+                    "ILLUSTRATION_EVIDENCE",
+                    "UNACCOUNTED_QUALIFIER",
+                    "WITHHELD_QUALIFIER_SCOPE",
+                    "RESOURCE_LIMIT",
+                }
                 for diagnostic in error.diagnostics
             ):
                 raise
         else:
             return proposal
 
-    if not regions:
-        boundaries = [*(mark.start() for mark in subsections), len(body)]
-        regions = [body[start:end] for start, end in pairwise(boundaries)]
     draft = _Draft()
     roots = [
         draft.node(
             "issue",
-            wording,
+            region,
             value="unsupported",
             reason="The rules could not resolve this passage in the full selection.",
         )
         for region in regions
-        if (wording := region.strip())
     ]
     proposal = draft.proposal(selection, *roots)
     return proposal if _unique_evidence(proposal, selection) else None
