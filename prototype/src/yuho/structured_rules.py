@@ -1747,6 +1747,60 @@ def _robbery_classification(graph: _Graph, sections: _Sections) -> list[Test]:
     return [graph.rule(graph.atom(words["scope"]), note), theft, extortion, presence]
 
 
+def _external_piracy_and_sentence(graph: _Graph, sections: _Sections) -> list[Test]:
+    defining, punishment = _require_sections(sections, "1", "2")
+    source = defining.match(
+        r"(?P<finding>A\s+person\s+commits\s+piracy)\s+who\s+"
+        r"(?P<test>does\s+any\s+act\s+that,\s*by\s+(?P<law>the\s+law\s+of\s+nations),\s*is\s+piracy)\."
+    )
+    words = punishment.match(
+        r"Whoever\s+(?P<base>commits\s+piracy)\s+"
+        r"(?P<life>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+life)\s+and\s+"
+        r"(?P<caning>shall\s+be\s+liable\s+to\s+caning),\s*(?P<but>but\s+if)\s+"
+        r"(?P<scope>while\s+committing\s+or\s+attempting\s+to\s+commit\s+piracy)\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+(?P<murder>murders\s+or\s+attempts\s+to\s+murder\s+another\s+person)\s+or\s+"
+        rf"(?P<danger>does\s+any\s+act\s+that\s+is\s+likely\s+to\s+endanger\s+the\s+life\s+of\s+another\s+person)\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+(?P<death>shall\s+be\s+punished\s+with\s+death)\."
+    )
+    offence = graph.rule(
+        graph.mention(graph.atom(source["test"]), source["law"]),
+        graph.effect("state", source["finding"]),
+        wording=defining,
+    )
+
+    def aggravated() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(words["scope"]), words["scope"], target=offence),
+            graph.group(
+                "any", graph.atom(words["murder"]), graph.atom(words["danger"])
+            ),
+        )
+
+    ordinary_terms: tuple[tuple[Literal["require", "state"], str], ...] = (
+        ("require", "life"),
+        ("state", "caning"),
+    )
+    ordinary = [
+        graph.exception(
+            graph.rule(
+                graph.mention(graph.atom(words["base"]), words["base"], target=offence),
+                graph.effect(mode, words[kind]),
+            ),
+            words["but"],
+            aggravated(),
+        )
+        for mode, kind in ordinary_terms
+    ]
+    return [
+        offence,
+        *ordinary,
+        graph.rule(
+            aggravated(), graph.effect("require", words["death"]), cue=words["but"]
+        ),
+    ]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -11891,6 +11945,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _penalty_for_intended_conviction,
     _interference_with_reporting_or_testimony,
     _robbery_classification,
+    _external_piracy_and_sentence,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -20289,6 +20344,60 @@ def _forfeiture_with_prison_and_fine(graph: _Graph, passage: _Passage) -> list[T
     return [offence, forfeiture]
 
 
+def _ship_offences_with_local_counselling(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    lead, (ship, cargo, mutiny, assist), indent = _list_parts(
+        passage, ("a", "b", "c", "d")
+    )
+    territory = lead.match(
+        r"Whoever,\s*(?P<scope>while\s+in\s+or\s+out\s+of\s+Singapore)\s*[—–:]"
+    )["scope"]
+    vessel = ship.match(r"(?P<steal>steals\s+a\s+Singapore\s+ship);")["steal"]
+    belongings = cargo.match(
+        r"(?P<steal>steals)\s+or\s+(?P<other>(?P<authority>without\s+lawful\s+authority)\s+"
+        r"throws\s+overboard,\s*damages\s+or\s+destroys)\s+"
+        r"(?P<object>anything\s+that\s+is\s+part\s+of\s+the\s+cargo,\s*supplies\s+or\s+fittings\s+in\s+a\s+Singapore\s+ship);"
+    )
+    mutinous = mutiny.match(
+        r"(?P<conduct>does\s+or\s+attempts\s+to\s+do\s+(?P<term>a\s+mutinous\s+act)\s+on\s+a\s+Singapore\s+ship);\s*or"
+    )
+    words = assist.match(
+        r"(?P<aid>counsels\s+or\s+procures\s+a\s+person\s+to\s+do\s+anything\s+mentioned\s+in\s+"
+        r"(?P<references>paragraph\s+\(a\),\s*\(b\)\s+or\s+\(c\))),"
+        rf"{_LINE_GAP}(?P<indent>[ \t]*)(?P<prison>shall\s+be\s+punished\s+with\s+[^.;!?]+?)\s+and\s+"
+        r"(?P<caning>shall\s+be\s+liable\s+to\s+caning)\."
+    )
+    _require_dedent(indent, words.match["indent"])
+    if not is_complete_penalty_effect(words["prison"].text):
+        raise _Unmatched
+
+    def condition() -> Test:
+        direct = (
+            graph.atom(vessel),
+            graph.group(
+                "any",
+                graph.atom(belongings["steal"], belongings["object"]),
+                graph.mention(
+                    graph.atom(belongings["other"], belongings["object"]),
+                    belongings["authority"],
+                ),
+            ),
+            graph.mention(graph.atom(mutinous["conduct"]), mutinous["term"]),
+        )
+        counsel = graph.atom(words["aid"])
+        for branch in direct:
+            graph.mention(counsel, words["references"], target=branch)
+        return graph.group(
+            "all", graph.atom(territory), graph.group("any", *direct, counsel)
+        )
+
+    return [
+        graph.rule(condition(), graph.effect("require", words["prison"])),
+        graph.rule(condition(), graph.effect("state", words["caning"])),
+    ]
+
+
 def _extortion_finding(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"Whoever\s+(?P<fear>intentionally\s+puts\s+any\s+person\s+in\s+fear)\s+"
@@ -20917,6 +21026,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _personation_in_proceedings,
     _war_against_allied_power,
     _forfeiture_with_prison_and_fine,
+    _ship_offences_with_local_counselling,
     _extortion_finding,
     _extortion_fear_sentences,
     _conjoint_robbery_classification,
