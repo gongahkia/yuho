@@ -4396,8 +4396,14 @@ def _unlawful_household_act(graph: _Graph, passage: _Passage, actor: str) -> Tes
         rf"(?P<own>an\s+act\s+by\s+{actor}),\s*is\s+(?P<ordinary>one\s+that\s+constitutes\s+an\s+offence)"
         r"\s+or\s+(?P<deemed>would\s+constitute\s+an\s+offence\s+but\s+for\s+being\s+the\s+act\s+of)\s*[—–:]"
     )
+    return _unlawful_act_from_alternatives(graph, terms, eligible, final=";")
+
+
+def _unlawful_act_from_alternatives(
+    graph: _Graph, terms: _Capture, eligible: tuple[_Passage, ...], *, final: str
+) -> Test:
     below, maturity, unsound, intoxication, mistake = _list_wording(
-        eligible, join="or", final=";"
+        eligible, join="or", final=final
     )
     youth = below.match(
         rf"a\s+person\s+below\s+the\s+age\s+specified\s+in\s+(?P<age>section\s+{_SECTION_NUMBER})"
@@ -7345,6 +7351,250 @@ def _group_offence_causing_death(graph: _Graph, sections: _Sections) -> list[Tes
     return [finding, penalty, group]
 
 
+def _protection_failure_definitions(
+    graph: _Graph, passage: _Passage
+) -> dict[str, Test]:
+    term = r'[“"][^”"\r\n]+[”"]'
+    imports = (
+        r"(?P<import>has\s+the\s+meaning\s+given\s+by)\s+(?P<cite>section\s+"
+        + _PROVISION_CITATION
+        + ")"
+    )
+    wording = passage.match(
+        r"In\s+this\s+section\s*[—–:]\s*"
+        rf"(?P<worker>{term}),\s*(?P<employer>{term}),\s*(?P<agent>{term})\s+and\s+(?P<member>{term})\s+"
+        rf"(?P<shared>have\s+the\s+meanings\s+given\s+by)\s+(?P<section>section\s+{_PROVISION_CITATION});\s*"
+        rf"(?P<neglect>{term})\s+{imports};\s*"
+        rf"(?P<abuse>{term})\s+(?P<means>means)\s+(?P<abuse_body>abuse\s+caused\s+to\s+a\s+victim\s+by\s+the\s+commission\s+of\s+"
+        rf"a\s+sexual\s+offence\s+within\s+the\s+meaning\s+of\s+(?P<procedure>section\s+{_PROVISION_CITATION}\s+of\s+the\s+Criminal\s+Procedure\s+Code\s+\d{{4}}));\s*"
+        rf"(?P<vulnerable>{term})\s+(?P<import_v>has\s+the\s+meaning\s+given\s+by)\s+(?P<cite_v>section\s+{_PROVISION_CITATION})\."
+    )
+    terms = (
+        ("worker", "domestic worker"),
+        ("employer", "employer"),
+        ("agent", "employment agent"),
+        ("member", "member of the employer’s household"),
+        ("neglect", "neglect"),
+        ("abuse", "sexual abuse"),
+        ("vulnerable", "vulnerable person"),
+    )
+    if any(
+        wording[k].text[1:-1].casefold().replace("'", "’") != label
+        for k, label in terms
+    ):
+        raise _Unmatched
+    return {
+        key: graph.mention(
+            graph.definition(wording[mode], wording[key], wording[meaning]),
+            wording[cite],
+        )
+        for keys, mode, meaning, cite in (
+            (("worker", "employer", "agent", "member"), "shared", "section", "section"),
+            (("neglect",), "import", "cite", "cite"),
+            (("abuse",), "means", "abuse_body", "procedure"),
+            (("vulnerable",), "import_v", "cite_v", "cite_v"),
+        )
+        for key in keys
+    }
+
+
+def _failure_to_protect_route(
+    graph: _Graph,
+    provision: _Passage,
+    *,
+    worker: bool,
+    parties: tuple[str, str, str],
+    definitions: dict[str, Test],
+    unlawful: Test,
+    circumstances: Test,
+) -> tuple[Test, Test]:
+    actor, victim, offender = parties
+    head, clauses, _ = _list_parts(provision, tuple("abcde"))
+    charge = head.match(
+        rf"A\s+person\s+\({actor}\)\s+(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<cue>if)\s*[—–:]"
+    )
+    harm, risk, role, inaction, foresee = _list_wording(clauses, join="and")
+    category = r"domestic\s+worker" if worker else r"vulnerable\s+person"
+    injuries = harm.match(
+        rf"(?P<victim>a\s+{category})\s+\({victim}\)\s+suffers\s+(?P<neglect>neglect),\s*hurt,\s*grievous\s+hurt,\s*"
+        rf"(?P<abuse>sexual\s+abuse)\s+or\s+any\s+injury\s+to\s+{victim}[’']s\s+mental\s+health\s+"
+        rf"as\s+a\s+result\s+of\s+(?P<unlawful>the\s+unlawful\s+act)\s+of\s+another\s+person\s+\({offender}\)"
+    )
+    awareness = risk.match(
+        rf"(?P<actor>{actor})\s+(?P<knew>knew)\s+or\s+(?P<reason>had\s+reason\s+to\s+believe)\s+"
+        rf"(?P<risk>that\s+{victim}\s+was\s+at\s+risk\s+of\s+(?:such\s+)?neglect,\s*hurt,\s*grievous\s+hurt,\s*"
+        rf"sexual\s+abuse\s+or\s+injury\s+caused\s+by\s+{offender})"
+    )
+    omission = inaction.match(
+        rf"{actor}\s+failed\s+to\s+take\s+such\s+steps\s+as\s+{actor}\s+could\s+reasonably\s+have\s+been\s+expected\s+to\s+"
+        rf"take\s+in\s+(?P<context>{actor}[’']s\s+circumstances)\s+to\s+protect\s+{victim}\s+from\s+the\s+risk\s+mentioned\s+in\s+(?P<ref>paragraph\s+\(b\))"
+    )
+    foresight = foresee.match(
+        rf"(?P<event>the\s+act\s+occurred\s+in\s+circumstances\s+of\s+the\s+kind\s+that\s+{actor})\s+"
+        r"(?P<actual>foresaw)\s+or\s+(?P<constructive>ought\s+to\s+have\s+foreseen)"
+    )
+    risky = graph.group(
+        "any",
+        *(
+            graph.atom(awareness["actor"], awareness[k], awareness["risk"])
+            for k in ("knew", "reason")
+        ),
+    )
+    if worker:
+        relationship = role.match(
+            rf"(?P<actor>{actor}\s+was)\s+(?P<timing>at\s+the\s+time\s+of\s+the\s+risk\s+mentioned\s+in\s+(?P<ref>paragraph\s+\(b\)))\s+"
+            rf"(?P<employer>the\s+employer\s+of\s+{victim}),\s*(?P<member>a\s+member\s+of\s+{victim}[’']s\s+employer[’']s\s+household)\s+"
+            rf"or\s+(?P<agent>an\s+employment\s+agent\s+of\s+{victim})"
+        )
+        roles = graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.mention(
+                        graph.atom(
+                            relationship["actor"],
+                            relationship["timing"],
+                            relationship[k],
+                        ),
+                        relationship[k],
+                        target=definitions[k],
+                    ),
+                    relationship["ref"],
+                    target=risky,
+                )
+                for k in ("employer", "member", "agent")
+            ),
+        )
+    else:
+        relationship = role.match(
+            rf"{actor}\s+had,\s*at\s+the\s+time\s+of\s+the\s+risk\s+mentioned\s+in\s+(?P<ref>paragraph\s+\(b\)),\s*"
+            rf"the\s+custody,\s*charge\s+or\s+care\s+of\s+{victim}"
+        )
+        roles = graph.mention(graph.atom(role), relationship["ref"], target=risky)
+    result = graph.atom(harm)
+    for key, target in (
+        ("victim", definitions["worker" if worker else "vulnerable"]),
+        ("unlawful", unlawful),
+        ("neglect", definitions["neglect"]),
+        ("abuse", definitions["abuse"]),
+    ):
+        graph.mention(result, injuries[key], target=target)
+    steps = graph.mention(graph.atom(inaction), omission["ref"], target=risky)
+    graph.mention(steps, omission["context"], target=circumstances)
+    finding = graph.rule(
+        graph.group(
+            "all",
+            result,
+            risky,
+            roles,
+            steps,
+            graph.group(
+                "any",
+                *(
+                    graph.atom(foresight["event"], foresight[k])
+                    for k in ("actual", "constructive")
+                ),
+            ),
+        ),
+        graph.effect("state", charge["finding"]),
+        cue=charge["cue"],
+    )
+    return finding, steps
+
+
+def _failure_to_protect_penalty(graph: _Graph, sections: _Sections) -> list[Test]:
+    domestic, vulnerable, unlawful, context, punishment, glossary = _require_sections(
+        sections, "1", "2", "3", "4", "5", "6"
+    )
+    opening = re.match(
+        r"A\s+person\s+\(([A-Z])\)\s+[^\r\n]+\r?\n[^\r\n]+\(([A-Z])\)\s+suffers[^\r\n]+\(([A-Z])\)",
+        domestic.text,
+    )
+    if opening is None or len(set(opening.groups())) != 3:
+        raise _Unmatched
+    actor, victim, offender = opening.groups()
+    head, branches, _ = _list_parts(unlawful, tuple("abcde"))
+    wording = head.match(
+        r'For\s+the\s+purposes\s+of\s+this\s+section,\s*(?P<scope>(?P<term>[“"]unlawful\s+act[”"])),\s*'
+        rf"(?P<except>other\s+than)\s+(?P<own>an\s+act\s+by\s+{actor}),\s*is\s+"
+        rf"(?P<ordinary>one\s+that\s+constitutes\s+an\s+offence\s+that\s+causes\s+neglect,\s*hurt,\s*grievous\s+hurt\s+or\s+"
+        rf"sexual\s+abuse\s+to\s+{victim}\s+or\s+injury\s+to\s+{victim}[’']s\s+mental\s+health)\s+or\s+"
+        r"(?P<deemed>would\s+constitute\s+such\s+an\s+offence\s+but\s+for\s+being\s+the\s+act\s+of)\s*[—–:]"
+    )
+    definition = _unlawful_act_from_alternatives(graph, wording, branches, final=r"\.")
+    background = context.match(
+        rf"(?P<term>{actor}[’']s\s+circumstances)\s+mentioned\s+in\s+(?P<references>subsections\s+\(1\)\(d\)\s+and\s+\(2\)\(d\)),\s*"
+        rf"(?P<includes>include\s+but\s+is\s+not\s+limited\s+to)\s+(?P<meaning>{actor}[’']s\s+past\s+or\s+present\s+experiences\s+of\s+suffering\s+"
+        rf"neglect,\s*hurt,\s*grievous\s+hurt,\s*sexual\s+abuse\s+or\s+any\s+injury\s+to\s+{actor}[’']s\s+mental\s+health\s+"
+        rf"as\s+a\s+result\s+of\s+(?P<act>an\s+unlawful\s+act)\s+by\s+{offender})\."
+    )
+    context_def = graph.mention(
+        graph.definition(
+            background["includes"],
+            background["term"],
+            background["meaning"],
+            mode="includes",
+        ),
+        background["act"],
+        target=definition,
+    )
+    definitions = _protection_failure_definitions(graph, glossary)
+    routes = [
+        _failure_to_protect_route(
+            graph,
+            passage,
+            worker=worker,
+            parties=(actor, victim, offender),
+            definitions=definitions,
+            unlawful=definition,
+            circumstances=context_def,
+        )
+        for worker, passage in ((True, domestic), (False, vulnerable))
+    ]
+    lead, penalties, _ = _list_parts(punishment, ("a", "b"))
+    convicted = lead.match(
+        r"(?P<guilty>Any\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<refs>subsection\s+\(1\)\s+or\s+\(2\)))\s+"
+        r"(?P<conviction>shall\s+on\s+conviction)\s*[—–:]"
+    )
+    death, other = _list_wording(penalties, join="and")
+    death_penalty = death.match(
+        r"(?P<death>in\s+the\s+case\s+where\s+death\s+is\s+caused\s+to\s+the\s+domestic\s+worker\s+or\s+vulnerable\s+person),\s*"
+        r"(?P<term>be\s+punished\s+with\s+.+)"
+    )
+    other_penalty = other.match(
+        r"(?P<other>in\s+any\s+other\s+case),\s*(?P<term>be\s+punished\s+with\s+.+)"
+    )
+    if any(
+        not is_complete_penalty_effect("shall " + branch["term"].text)
+        for branch in (death_penalty, other_penalty)
+    ):
+        raise _Unmatched
+    for _, steps in routes:
+        graph.mention(context_def, background["references"], target=steps)
+    findings = [finding for finding, _ in routes]
+    sentences = []
+    for terms in (death_penalty, other_penalty):
+        offender_found = graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(convicted["guilty"]), convicted["refs"], target=finding
+                )
+                for finding in findings
+            ),
+        )
+        event = graph.atom(death_penalty["death"])
+        if terms is other_penalty:
+            event = graph.negate(other_penalty["other"], event)
+        sentences.append(
+            graph.rule(
+                graph.group("all", offender_found, event),
+                graph.effect("require", convicted["conviction"], terms["term"]),
+            )
+        )
+    return [*findings, *sentences, definition, context_def, *definitions.values()]
+
+
 def _relational_definition(graph: _Graph, wording: _Passage) -> tuple[Test, _Capture]:
     words = wording.match(
         r'(?P<term>[“"][^”"\r\n]+[”"])(?:,\s*(?P<relation>in\s+relation\s+to\s+[^,]+),)?\s+'
@@ -8039,6 +8289,7 @@ def _limits_on_enhanced_sentences(graph: _Graph, sections: _Sections) -> list[Te
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _group_offence_causing_death,
+    _failure_to_protect_penalty,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
