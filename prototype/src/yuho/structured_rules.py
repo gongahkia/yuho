@@ -18968,6 +18968,17 @@ _NAMED_OFFENCE_COMMISSION = (
 )
 
 
+def _conditional_sentence_tiers(
+    graph: _Graph, words: _Capture, enhancement: Test, higher: Test
+) -> Test:
+    if not is_complete_penalty_effect(words["basic"].text):
+        raise _Unmatched
+    tiers = graph.rule(enhancement, higher, cue=words["if"])
+    basic = graph.effect("require", words["basic"])
+    graph.draft.link(tiers[0], "otherwise", basic[0], *basic[1])
+    return tiers
+
+
 def _aggravated_threat_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         _NAMED_OFFENCE_COMMISSION
@@ -18979,9 +18990,7 @@ def _aggravated_threat_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
         r"(?P<term>with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d*\s+years\s+or\s+more),\s*"
         r"(?P<higher>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
     )
-    if not all(
-        is_complete_penalty_effect(words[tier].text) for tier in ("basic", "higher")
-    ):
+    if not is_complete_penalty_effect(words["higher"].text):
         raise _Unmatched
     threats = graph.group(
         "any",
@@ -18993,13 +19002,9 @@ def _aggravated_threat_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
             graph.atom(words["purpose"], words["other"], words["term"]), words["other"]
         ),
     )
-    tiers = graph.rule(
-        threats,
-        graph.effect("require", words["higher"]),
-        cue=words["if"],
+    tiers = _conditional_sentence_tiers(
+        graph, words, threats, graph.effect("require", words["higher"])
     )
-    basic = graph.effect("require", words["basic"])
-    graph.draft.link(tiers[0], "otherwise", basic[0], *basic[1])
     return [
         graph.rule(
             graph.mention(graph.atom(words["conduct"]), words["offence"]),
@@ -19216,6 +19221,96 @@ def _fraudulent_court_order(graph: _Graph, passage: _Passage) -> list[Test]:
             wording=passage,
         )
     ]
+
+
+def _false_charge_sentence_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<intent>with\s+intent\s+to\s+cause\s+injury\s+to\s+any\s+person),\s*"
+        r"(?P<institute>institutes)\s+or\s+(?P<cause>causes\s+to\s+be\s+instituted)\s+"
+        r"(?P<proceeding>any\s+criminal\s+proceeding\s+against\s+that\s+person),\s*or\s+"
+        r"(?P<false>falsely\s+charges\s+any\s+person\s+with\s+having\s+committed\s+an\s+offence),\s*"
+        r"(?P<grounds>knowing\s+that\s+there\s+is\s+no\s+just\s+or\s+lawful\s+ground\s+for\s+such\s+proceeding\s+or\s+charge\s+against\s+that\s+person),\s*"
+        r"(?P<basic>shall\s+be\s+punished\s+with\s+[^.;!?]+);\s*and\s+"
+        r"(?P<if>if)\s+(?P<instituted>such\s+criminal\s+proceeding\s+be\s+instituted\s+on\s+a\s+false\s+charge)\s+"
+        r"(?P<offence>of\s+an\s+offence\s+punishable\s+with)\s+"
+        r"(?P<capital>death),?\s+or\s+(?P<long>imprisonment\s+for\s+[1-9]\d*\s+years\s+or\s+upwards),\s*"
+        r"(?P<higher>(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment\s+[^.;!?]+?)\s+and\s+"
+        r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+(?:a\s+)?fine))\."
+    )
+    if not is_complete_penalty_effect(words["prison"].text):
+        raise _Unmatched
+    conditions = graph.group(
+        "all",
+        graph.atom(words["intent"]),
+        graph.group(
+            "any",
+            graph.atom(words["institute"], words["proceeding"]),
+            graph.atom(words["cause"], words["proceeding"]),
+            graph.atom(words["false"]),
+        ),
+        graph.atom(words["grounds"]),
+    )
+    higher_charge = graph.group(
+        "all",
+        graph.atom(words["instituted"]),
+        graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(words["offence"], words[key]), words["offence"]
+                )
+                for key in ("capital", "long")
+            ),
+        ),
+    )
+    higher = graph.sanction_group(
+        "all_of",
+        words["higher"],
+        graph.effect("require", words["prison"]),
+        graph.effect("state", words["fine"]),
+    )
+    return [
+        graph.rule(
+            conditions,
+            _conditional_sentence_tiers(graph, words, higher_charge, higher),
+            wording=passage,
+        )
+    ]
+
+
+def _property_recovery_gratification(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<takes>takes),\s*or\s+(?P<agrees>agrees)\s+or\s+(?P<consents>consents)\s+(?P<take>to\s+take),\s*"
+        r"(?P<payment>any\s+gratification\s+for\s+(?:himself|herself|themselves)\s+or\s+any\s+other\s+person)\s+"
+        r"(?P<pretence>under\s+pretence)\s+or\s+(?P<account>on\s+account)\s+"
+        r"(?P<recover>of\s+helping\s+any\s+person\s+to\s+recover\s+any\s+movable\s+property)\s+"
+        r"(?P<loss>of\s+which\s+(?:he|she|they|the\s+person)\s+(?:has|have)\s+been\s+deprived\s+by\s+"
+        r"(?P<offence>any\s+offence\s+punishable\s+under\s+this\s+(?:Act|Code))),\s*"
+        r"(?P<modal>shall),\s*(?P<unless>unless)\s+"
+        r"(?P<effort>(?:he|she|they|the\s+person)\s+(?:uses|use)\s+all\s+means\s+in\s+"
+        r"(?:his|her|their|the\s+person[’']s)\s+power\s+to\s+cause\s+the\s+offender\s+to\s+be\s+apprehended\s+and\s+convicted\s+of\s+the\s+offence),\s*"
+        r"(?P<penalty>be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect("shall " + words["penalty"].text):
+        raise _Unmatched
+    payment = graph.group(
+        "any",
+        graph.atom(words["takes"], words["payment"]),
+        *(
+            graph.atom(words[key], words["take"], words["payment"])
+            for key in ("agrees", "consents")
+        ),
+    )
+    recovery = graph.group(
+        "any",
+        *(graph.atom(words[key], words["recover"]) for key in ("pretence", "account")),
+    )
+    loss = graph.mention(graph.atom(words["loss"]), words["offence"])
+    rule = graph.rule(
+        graph.group("all", payment, recovery, loss),
+        graph.effect("require", words["modal"], words["penalty"]),
+    )
+    return [graph.exception(rule, words["unless"], graph.atom(words["effort"]))]
 
 
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -19556,6 +19651,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _course_of_justice_obstruction,
     _preventing_court_taking,
     _fraudulent_court_order,
+    _false_charge_sentence_tiers,
+    _property_recovery_gratification,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
