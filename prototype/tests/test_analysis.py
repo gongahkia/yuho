@@ -554,6 +554,62 @@ def test_due_care_classification_has_no_converse():
     )
 
 
+def test_property_offence_links_explanations_to_the_element_they_clarify():
+    raw = (
+        "14. Whoever, with intent to cause, or knowing that she is likely to cause, "
+        "wrongful loss or damage to the public or any person, causes the destruction of "
+        "any property, or any such change in any property, or in the situation thereof, "
+        'as destroys or diminishes its value or utility, or affects it injuriously, commits "mischief".\r\n'
+        " Explanation 1.—It is not essential to the offence of mischief that the offender "
+        "should intend to cause loss or damage to the owner of the property injured or "
+        "destroyed. It is sufficient if she intends to cause, or knows that she is likely to "
+        "cause, wrongful loss or damage to any person by injuring any property, whether it "
+        "belongs to that person or not.\r\n"
+        " Explanation 2.—Mischief may be committed by an act affecting property belonging "
+        "to the person who commits the act, or to that person and others jointly.\r\n"
+        "Illustration\r\n A damages her own vehicle."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    assert result.illustrations is not None
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    offence, owner, sufficiency, affected_property = (
+        nodes[root] for root in artifact.roots
+    )
+    assert isinstance(offence, Conditional) and isinstance(sufficiency, Conditional)
+    criteria = nodes[offence.condition.to]
+    assert isinstance(criteria, All)
+    fault, conduct = (nodes[member.to] for member in criteria.members)
+    assert isinstance(fault, Any) and isinstance(conduct, Any)
+    destruction, change = (nodes[member.to] for member in conduct.members)
+    assert (
+        source.recover_text(destruction.anchors[0])
+        == "causes the destruction of any property"
+    )
+    assert isinstance(change, All)
+    target, consequence = (nodes[member.to] for member in change.members)
+    assert isinstance(target, Any) and isinstance(consequence, Any)
+    assert len(target.members) == 2 and len(consequence.members) == 3
+    for statement, element in (
+        (owner, fault.id),
+        (nodes[sufficiency.then.to], fault.id),
+        (affected_property, offence.then.to),
+    ):
+        assert isinstance(statement, Effect) and statement.mode == "state"
+        (reference,) = (nodes[link.to] for link in statement.references)
+        assert isinstance(reference, Reference) and reference.target.to == element
+    sufficient_if = nodes[sufficiency.condition.to]
+    assert isinstance(sufficient_if, Any)
+    for outcome in sufficient_if.members:
+        clause = nodes[outcome.to]
+        assert source.recover_text(clause.anchors[-1]) == (
+            "whether it belongs to that person or not"
+        )
+
+
 def test_intent_and_knowledge_share_the_outcome_and_both_sanctions():
     raw = (
         "7. Whoever commits sabotage by flooding or fire, intending to cause, or knowing "

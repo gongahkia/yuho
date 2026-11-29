@@ -2682,6 +2682,100 @@ def _separate_sanctions(
     ]
 
 
+def _mischief_definition(graph: _Graph, passage: _Passage) -> list[Test]:
+    sentence, explanations = _numbered_explanations(passage)
+    if len(explanations) != 2:
+        raise _Unmatched
+    term = r'(?:"mischief"|“mischief”)'
+    wrong = r"wrongful\s+loss\s+or\s+damage\s+to\s+"
+    body = sentence.match(
+        r"Whoever,\s*(?P<intent>with\s+intent\s+to\s+cause),?\s+or\s+"
+        r"(?P<knowledge>knowing\s+that\s+(?:he|she|the\s+person)\s+is\s+likely\s+to\s+cause),?\s+"
+        rf"(?P<wrong>{wrong}the\s+public\s+or\s+any\s+person),\s*"
+        r"(?P<destruction>(?P<causes>causes)\s+the\s+destruction\s+of\s+any\s+property),\s*or\s+"
+        r"(?P<change>any\s+such\s+change)\s+(?P<property>in\s+any\s+property),?\s+or\s+"
+        r"(?P<situation>in\s+the\s+situation\s+thereof),?\s+"
+        r"as\s+(?P<destroy>destroys)\s+or\s+(?P<diminish>diminishes)\s+"
+        r"(?P<worth>its\s+value\s+or\s+utility),?\s+or\s+(?P<injure>affects\s+it\s+injuriously),\s*"
+        rf"(?P<offence>commits\s+{term})\."
+    )
+    fault = graph.group(
+        "any",
+        graph.atom(body["intent"], body["wrong"]),
+        graph.atom(body["knowledge"], body["wrong"]),
+    )
+    change = graph.group(
+        "all",
+        graph.group(
+            "any",
+            graph.atom(body["causes"], body["change"], body["property"]),
+            graph.atom(body["causes"], body["change"], body["situation"]),
+        ),
+        graph.group(
+            "any",
+            graph.atom(body["destroy"], body["worth"]),
+            graph.atom(body["diminish"], body["worth"]),
+            graph.atom(body["injure"]),
+        ),
+    )
+    conduct = graph.group("any", graph.atom(body["destruction"]), change)
+    offence = graph.effect("state", body["offence"])
+    rule = graph.rule(graph.group("all", fault, conduct), offence, wording=sentence)
+
+    owner, own_property = explanations
+    fault_scope = owner.slice(0).match(
+        r"Explanation\s+1\.[—–]\s*(?P<owner>It\s+is\s+not\s+essential\s+to\s+"
+        r"(?P<offence>the\s+offence\s+of\s+mischief)\s+that\s+the\s+offender\s+should\s+intend\s+"
+        r"to\s+cause\s+loss\s+or\s+damage\s+to\s+the\s+owner\s+of\s+the\s+property\s+injured\s+or\s+destroyed)\.\s*"
+        r"(?P<sufficient>It\s+is\s+sufficient)\s+(?P<if>if)\s+"
+        r"(?P<intent>(?P<actor>he|she|the\s+person)\s+intends\s+to\s+cause),?\s+or\s+"
+        r"(?P<knowledge>knows\s+that\s+(?P=actor)\s+is\s+likely\s+to\s+cause),?\s+"
+        rf"(?P<wrong>{wrong}any\s+person)\s+(?P<injury>by\s+injuring\s+any\s+property),\s*"
+        r"(?P<ownership>whether\s+it\s+belongs\s+to\s+that\s+person\s+or\s+not)\."
+    )
+    owner_clarification = graph.mention(
+        graph.effect("state", fault_scope["owner"]),
+        fault_scope["offence"],
+        target=fault,
+        target_excerpt=body["wrong"],
+    )
+    sufficient = graph.rule(
+        graph.group(
+            "any",
+            *(
+                graph.atom(
+                    fault_scope[mode],
+                    fault_scope["wrong"],
+                    fault_scope["injury"],
+                    fault_scope["ownership"],
+                )
+                for mode in ("intent", "knowledge")
+            ),
+        ),
+        graph.mention(
+            graph.effect("state", fault_scope["sufficient"]),
+            fault_scope["sufficient"],
+            target=fault,
+            target_excerpt=body["wrong"],
+        ),
+        cue=fault_scope["if"],
+    )
+    ownership = own_property.slice(0).match(
+        r"Explanation\s+2\.[—–]\s*(?P<finding>(?P<offence>Mischief)\s+may\s+be\s+committed\s+"
+        r"by\s+an\s+act\s+affecting\s+property\s+belonging\s+"
+        r"to\s+the\s+person\s+who\s+commits\s+the\s+act,?\s+or\s+"
+        r"to\s+that\s+person\s+and\s+others\s+jointly)\."
+    )
+    # The second explanation confirms scope without making ownership sufficient.
+    included = graph.mention(
+        graph.effect("state", ownership["finding"]),
+        ownership["offence"],
+        target=offence,
+        target_excerpt=body["offence"],
+    )
+    return [rule, owner_clarification, sufficient, included]
+
+
 def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     source = passage.match(r"(?P<general>[^;]+)(?:;\s*and\s+(?P<special>[^;]+))?\.")
     terms = (
@@ -4127,6 +4221,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _resulting_execution_penalty,
     _excluded_sanction_choices,
     _compulsion_exception,
+    _mischief_definition,
     _explained_misappropriation,
 )
 
