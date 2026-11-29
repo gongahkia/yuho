@@ -17557,6 +17557,115 @@ def _definitions_in_other_laws(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _common_object_offence_liability(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<if>If)\s+(?P<event>an\s+offence\s+is\s+committed\s+by\s+any\s+member\s+of\s+(?P<assembly>an\s+unlawful\s+assembly))\s+"
+        r"(?P<object>in\s+prosecution\s+of\s+the\s+common\s+object\s+of\s+that\s+assembly),\s*or\s+"
+        r"(?P<knowledge>such\s+as\s+the\s+members\s+of\s+that\s+assembly\s+knew\s+to\s+be\s+likely\s+to\s+be\s+committed\s+"
+        r"in\s+prosecution\s+of\s+that\s+object),\s*"
+        r"(?P<member>every\s+person\s+who,\s*at\s+the\s+time\s+of\s+the\s+committing\s+of\s+that\s+offence,\s*is\s+a\s+member\s+of\s+the\s+same\s+assembly)\s+"
+        r"(?P<guilt>is\s+guilty\s+of\s+that\s+offence)\."
+    )
+    event = graph.mention(graph.atom(words["event"]), words["assembly"])
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                event,
+                graph.group(
+                    "any", graph.atom(words["object"]), graph.atom(words["knowledge"])
+                ),
+                graph.atom(words["member"]),
+            ),
+            graph.mention(
+                graph.effect("state", words["guilt"]), words["guilt"], target=event
+            ),
+            cue=words["if"],
+            wording=passage,
+        )
+    ]
+
+
+_ASSEMBLY_JOINING = (
+    r"to\s+join\s+or\s+become\s+(?:a\s+)?members?\s+of\s+an(?:y)?\s+unlawful\s+assembly"
+)
+
+
+def _assembly_recruiter_liability(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<recruit>hires,\s*or\s+engages,\s*or\s+employs,\s*or\s+promotes\s+or\s+connives\s+at\s+"
+        rf"the\s+hiring,\s*engagement,\s*or\s+employment\s+of\s+any\s+person)\s+(?P<join>{_ASSEMBLY_JOINING})\s+"
+        r"(?P<base>(?P<modal>shall\s+be\s+punishable)\s+as\s+(?P<capacity>a\s+member\s+of\s+such\s+unlawful\s+assembly)),\s*and\s+"
+        r"(?P<acts>for\s+any\s+offence\s+which\s+may\s+be\s+committed\s+by\s+any\s+such\s+person\s+as\s+a\s+member\s+of\s+such\s+unlawful\s+assembly),\s*"
+        r"(?P<connection>in\s+pursuance\s+of\s+such\s+hiring,\s*engagement,\s*or\s+employment),\s*"
+        r"(?P<comparison>in\s+the\s+same\s+manner\s+as\s+if\s+(?:he|she|the\s+person)\s+had\s+been\s+a\s+member\s+of\s+such\s+unlawful\s+assembly,\s*or\s+"
+        r"(?:himself|herself|themselves)\s+had\s+committed\s+such\s+offence)\."
+    )
+
+    def recruitment() -> Test:
+        return graph.mention(graph.atom(words["recruit"], words["join"]), words["join"])
+
+    membership = graph.rule(
+        recruitment(),
+        graph.mention(graph.effect("state", words["base"]), words["capacity"]),
+    )
+    within_scope = graph.group(
+        "all",
+        recruitment(),
+        graph.mention(graph.atom(words["acts"]), words["acts"]),
+        graph.atom(words["connection"]),
+    )
+    return [
+        membership,
+        graph.rule(
+            within_scope,
+            graph.mention(
+                graph.effect("state", words["modal"], words["comparison"]),
+                words["comparison"],
+            ),
+        ),
+    ]
+
+
+def _harbouring_assembly_recruits(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<conduct>harbours,\s*receives\s+or\s+assembles\s+in\s+any\s+house\s+or\s+premises\s+"
+        r"in\s+(?:his|her|their)\s+occupation\s+or\s+charge,\s*or\s+under\s+(?:his|her|their)\s+control,\s*any\s+persons),\s*"
+        r"(?P<knowledge>knowing\s+that\s+such\s+persons)\s+(?P<already>have\s+been\s+hired,\s*engaged\s+or\s+employed),\s*or\s+"
+        r"(?P<soon>are\s+about\s+to\s+be\s+hired,\s*engaged\s+or\s+employed),?\s+"
+        rf"(?P<join>{_ASSEMBLY_JOINING}),\s*"
+        r"(?P<intent>with\s+the\s+intention)\s+"
+        rf"(?P<facilitate>of\s+permitting\s+or\s+facilitating\s+them\s+{_ASSEMBLY_JOINING}),\s*or\s+"
+        r"(?P<screen>of\s+screening\s+them\s+or\s+any\s+of\s+them\s+from\s+punishment),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    knowledge = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words["knowledge"], words[key], words["join"]), words["join"]
+            )
+            for key in ("already", "soon")
+        ),
+    )
+    aim = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(words["intent"], words["facilitate"]), words["facilitate"]
+        ),
+        graph.atom(words["intent"], words["screen"]),
+    )
+    return [
+        graph.rule(
+            graph.group("all", graph.atom(words["conduct"]), knowledge, aim),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever,\s+(?P<awareness>being\s+aware\s+of\s+facts\s+(?:which|that)\s+"
@@ -20032,6 +20141,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _cooperation_in_several_acts,
     _different_offences_from_one_act,
     _definitions_in_other_laws,
+    _common_object_offence_liability,
+    _assembly_recruiter_liability,
+    _harbouring_assembly_recruits,
     _assembly_membership,
     _public_disturbance_classification,
     _classification_with_express_converse,
