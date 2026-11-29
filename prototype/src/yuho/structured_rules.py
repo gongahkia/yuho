@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import Literal
+from typing import Literal, cast
 
 from .diagnostics import CompilerError
 from .enrich import (
@@ -196,14 +196,20 @@ class _Graph:
         self.draft.link(qualified, "qualifies", target[0], evidence)
         return qualified, (evidence,)
 
-    def definition(self, anchor: _Passage, term: _Passage, meaning: _Passage) -> Test:
+    def definition(
+        self,
+        anchor: _Passage,
+        term: _Passage,
+        *meaning: _Passage,
+        mode: Literal["means", "includes", "excludes"] = "means",
+    ) -> Test:
         evidence = self.evidence(anchor)
         node = self.draft.node(
             "definition",
             evidence,
-            value="means",
+            value=mode,
             term=self.evidence(term),
-            meaning=(self.evidence(meaning),),
+            meaning=tuple(map(self.evidence, meaning)),
         )
         return node, (evidence,)
 
@@ -1785,9 +1791,115 @@ def _financial_penalty_rules(graph: _Graph, sections: _Sections) -> list[Test]:
     return roots
 
 
+_DEFINITION_SCOPE = re.compile(
+    r"In\s+(?:this\s+section|(?P<citation>subsection\s+\((?P<label>[1-9]\d{0,3}[A-Z]?)\)))\s*[—–:]",
+    re.I,
+)
+_QUOTED_DECLARATION = re.compile(
+    r'^(?P<term>"[^"\r\n]+"|“[^”\r\n]+”)\s+(?P<mode>means|includes|excludes)\s+',
+    re.I | re.M,
+)
+_DEFINITION_BACK_REFERENCE = re.compile(
+    r"\b(?:means|includes|excludes|despite|notwithstanding|except|unless|provided\s+that|"
+    r"subject\s+to|(?:this|that|preceding|following)\s+(?:section|subsection)|"
+    r"(?:definition|meaning)\s+of|subsections?\s+\()\b",
+    re.I,
+)
+
+
+def _definition_meanings(content: _Passage, final: str) -> tuple[_Passage, ...]:
+    if not _LETTER.search(content.text):
+        return (content.match(r"([^\r\n.;]+)" + final)[1],)
+    lead, items, _ = _lettered_list(content)
+    intro = lead.match(r"(?:any\s+of\s+the\s+following(?:\s+[\w -]+)?)?\s*[—–:]")
+    conjunction = re.search(r";\s*(and|or)$", items[-2].text, re.I)
+    if conjunction is None and not " ".join(lead.text.casefold().split()).startswith(
+        "any of the following"
+    ):
+        raise _Unmatched
+    join = (
+        cast(Literal["and", "or"], conjunction[1].casefold()) if conjunction else None
+    )
+    _list_wording(items, join=join, final=final)
+    return intro.passage, *items
+
+
+def _definitions_beside_unresolved_offences(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    if len(sections) < 2:
+        raise _Unmatched
+    roots: list[Test] = []
+    encountered: set[tuple[str, str]] = set()
+    kept = withheld = 0
+    for passage in sections.values():
+        if (intro := _DEFINITION_SCOPE.match(passage.text)) is None:
+            # Admit only an ordinary offence clause with an explicit, separate
+            # penalty. Wording that could modify the definitions blocks recovery.
+            if (
+                not re.match(r"(?:Whoever|(?:A|Any)\s+person)\s", passage.text, re.I)
+                or _DEFINITION_BACK_REFERENCE.search(passage.text)
+                or not (
+                    penalty := re.search(
+                        r"\bshall\s+be\s+punished\s+with\s+[^.;]+\.$",
+                        passage.text,
+                        re.I,
+                    )
+                )
+                or not is_complete_penalty_effect(penalty[0])
+            ):
+                raise _Unmatched
+            evidence = graph.evidence(passage)
+            issue = graph.draft.node(
+                "issue",
+                evidence,
+                value="unsupported",
+                reason="The operative offence wording remains unresolved.",
+            )
+            roots.append((issue, (evidence,)))
+            withheld += 1
+            continue
+        block = passage.slice(intro.end())
+        markers = list(_QUOTED_DECLARATION.finditer(block.text))
+        if not markers or markers[0].start() != 0 or len(markers) > MAX_SCOPE_BLOCKS:
+            raise _Unmatched
+        ends = [*(marker.start() for marker in markers[1:]), len(block.text)]
+        for index, (marker, end) in enumerate(zip(markers, ends, strict=True)):
+            declaration = _Capture(block, marker)
+            term = declaration["term"]
+            key = (intro["label"] or "", " ".join(term.text[1:-1].casefold().split()))
+            if key in encountered:
+                raise _Unmatched
+            encountered.add(key)
+            content = block.slice(marker.end(), end)
+            mode = cast(
+                Literal["means", "includes", "excludes"],
+                declaration["mode"].text.casefold(),
+            )
+            meanings = _definition_meanings(
+                content, r"\." if index == len(markers) - 1 else ";"
+            )
+            definition = graph.definition(
+                passage.slice(0, intro.end()), term, *meanings, mode=mode
+            )
+            if intro["citation"]:
+                citation = _Capture(passage, intro)["citation"]
+                graph.mention(
+                    definition, citation, unresolved=intro["label"].upper() in sections
+                )
+            for meaning in meanings:
+                _external_mentions(graph, definition, meaning)
+            roots.append(definition)
+            kept += 1
+    if not kept or not withheld:
+        raise _Unmatched
+    return roots
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _delegated_regulation_rules,
     _financial_penalty_rules,
+    _definitions_beside_unresolved_offences,
 )
 
 

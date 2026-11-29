@@ -764,6 +764,56 @@ def test_long_partial_withholds_earlier_duties_when_qualifier_scope_is_uncertain
     assert all(node.kind == "issue" for node in artifact.nodes)
 
 
+def test_long_unresolved_offence_keeps_exact_scoped_definitions():
+    raw = (
+        "60.—(1) Whoever —\r\n"
+        "  (a) alters the record of the café by inserting an entry "
+        + "containing a description of its ordinary activities "
+        * 22
+        + "that is inaccurate; or\r\n"
+        "  (b) alters the record of the agency by inserting an entry "
+        + "containing a description of its usual activities "
+        * 11
+        + "that is inaccurate,\r\n"
+        "shall be punished with imprisonment for a term which may extend to 2 years, or with fine, or with both.\r\n"
+        "(2) In subsection (1) —\r\n"
+        "“record” means any of the following documents:\r\n"
+        "  (a) a register kept by the licensing officer on paper for use in inspections;\r\n"
+        "  (b) the corresponding electronic register maintained at the principal place of business;\r\n"
+        "“agency” includes a council established under section 15A."
+    ).encode()
+    assert len(raw.decode()) > MAX_RULE_CHARACTERS
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    issue, record, agency = (nodes[key] for key in artifact.roots)
+    assert issue.kind == "issue" and source.recover_text(issue.anchors[0]).startswith(
+        "Whoever"
+    )
+    assert record.mode == "means" and agency.mode == "includes"
+    assert source.recover_text(record.anchors[0]) == "In subsection (1) —"
+    assert [source.recover_text(anchor) for anchor in record.meaning] == [
+        "any of the following documents:",
+        "a register kept by the licensing officer on paper for use in inspections;",
+        "the corresponding electronic register maintained at the principal place of business;",
+    ]
+    ref = nodes[record.references[0].to]
+    assert (
+        ref.resolution == "unresolved"
+        and source.recover_text(ref.anchors[0]) == "subsection (1)"
+    )
+    external = nodes[agency.references[-1].to]
+    assert external.resolution == "outside_selection"
+    assert source.recover_text(external.anchors[0]) == "section 15A"
+
+    veto = analyze(
+        raw + "\r\n(3) Despite subsection (2), an agency is excluded.".encode()
+    ).validated.artifact
+    assert veto.status == "unsupported"
+
+
 @pytest.mark.parametrize(
     "actor,instrument", [("A Board", "rules"), ("The Commissioner", "regulations")]
 )
