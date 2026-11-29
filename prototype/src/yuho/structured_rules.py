@@ -10428,24 +10428,152 @@ def _voluntary_environmental_harm_sentence(
     ]
 
 
-def _misleading_navigation_signal_sentence(
-    graph: _Graph, passage: _Passage
-) -> list[Test]:
+def _quarantine_disobedience_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
-        r"Whoever\s+(?P<conduct>exhibits\s+any\s+false\s+light,\s*mark\s+or\s+buoy),\s*"
-        r"(?P<intention>intending)\s+or\s+(?P<likelihood>knowing\s+it\s+to\s+be\s+likely)\s+"
-        r"(?P<effect>that\s+such\s+exhibition\s+will\s+mislead\s+any\s+navigator),\s*"
+        r"Whoever\s+(?P<breach>knowingly\s+disobeys\s+any\s+rule)\s+(?P<authority>lawfully\s+made\s+and\s+promulgated)\s+"
+        r"(?P<quarantine>for\s+putting\s+any\s+vessel\s+into\s+a\s+state\s+of\s+quarantine),\s*or\s+"
+        r"(?P<vessels>for\s+regulating\s+the\s+intercourse\s+of\s+vessels\s+in\s+a\s+state\s+of\s+quarantine\s+with\s+the\s+shore\s+or\s+with\s+other\s+vessels),\s*or\s+"
+        r"(?P<places>for\s+regulating\s+the\s+intercourse\s+between\s+places\s+where\s+an\s+infectious\s+disease\s+prevails\s+and\s+other\s+places),\s*"
         + _DIRECT_PENALTY
     )
     if not is_complete_penalty_effect(words["penalty"].text):
         raise _Unmatched
+    condition = graph.group(
+        "all",
+        graph.mention(
+            graph.atom(words["breach"], words["authority"]), words["authority"]
+        ),
+        graph.group(
+            "any",
+            *(graph.atom(words[key]) for key in ("quarantine", "vessels", "places")),
+        ),
+    )
+    return [graph.rule(condition, graph.effect("require", words["penalty"]))]
+
+
+_NUISANCE_TERM = r"a\s+public\s+nuisance"
+_NUISANCE_COMMUNITIES = r"(?P<public>to\s+the\s+public),\s*or\s+(?P<vicinity>to\s+the\s+people\s+in\s+general\s+who\s+dwell\s+or\s+occupy\s+property\s+in\s+the\s+vicinity)"
+
+
+def _public_nuisance_finding(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<finding>A\s+person\s+is\s+guilty\s+of\s+a\s+public\s+nuisance),\s*who\s+(?P<act>does\s+any\s+act),\s*or\s+"
+        r"(?P<omission>is\s+guilty\s+of\s+an\s+(?P<legal>illegal\s+omission)),\s*"
+        r"which\s+(?P<common>causes\s+any\s+common\s+injury,\s*danger\s+or\s+annoyance)\s+"
+        + _NUISANCE_COMMUNITIES
+        + r",\s*or\s+which\s+(?P<necessary>must\s+necessarily\s+cause\s+injury,\s*obstruction,\s*danger\s+or\s+annoyance\s+"
+        r"to\s+persons\s+who\s+may\s+have\s+occasion\s+to\s+use\s+any\s+(?P<right>public\s+right))\.\s*"
+        + _EXPLANATION_LABEL
+        + r"(?P<note>A\s+common\s+nuisance\s+is\s+not\s+excused\s+on\s+the\s+ground\s+that\s+it\s+causes\s+some\s+convenience\s+or\s+advantage)\."
+    )
+    effects = graph.group(
+        "any",
+        *(graph.atom(words["common"], words[k]) for k in ("public", "vicinity")),
+        graph.mention(graph.atom(words["necessary"]), words["right"]),
+    )
+    act = graph.group(
+        "any",
+        graph.atom(words["act"]),
+        graph.mention(graph.atom(words["omission"]), words["legal"]),
+    )
+    finding = graph.rule(
+        graph.group("all", act, effects), graph.effect("state", words["finding"])
+    )
+    return [
+        finding,
+        graph.mention(
+            graph.effect("state", words["note"]), words["note"], target=finding
+        ),
+    ]
+
+
+def _residual_public_nuisance_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, branches, _ = _list_parts(passage, ("a", "b", "c"))
+    words = lead.match(
+        rf"Whoever\s+(?P<act>commits\s+(?P<nuisance>{_NUISANCE_TERM}))\s+in\s+any\s+case\s+(?P<except>not)\s+"
+        r"(?P<other>otherwise\s+punishable\s+by\s+(?P<code>this\s+Code)),\s*"
+        r"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+(?P<modal>shall\s+be\s+punished)\s*[—–:]"
+    )
+    base, aware_penalty, subsequent = _list_wording(branches, join="or")
+    aware = aware_penalty.match(
+        r"(?P<knows>in\s+the\s+case\s+where\s+the\s+offender\s+knew\s+that\s+the\s+act\s+or\s+omission\s+constituting\s+the\s+public\s+nuisance\s+"
+        r"will\s+cause\s+or\s+will\s+probably\s+cause\s+any\s+common\s+injury,\s*danger\s+or\s+annoyance)\s+"
+        + _NUISANCE_COMMUNITIES
+        + r",\s*(?P<sentence>with\s+.+)"
+    )
+    repeated = subsequent.match(
+        r"(?P<recidivism>on\s+a\s+second\s+or\s+subsequent\s+conviction),\s*(?P<sentence>with\s+.+)"
+    )
+    if any(
+        not is_complete_penalty_effect("shall be punished " + part.text)
+        for part in (base, aware["sentence"], repeated["sentence"])
+    ):
+        raise _Unmatched
+    finding = graph.exception(
+        graph.rule(
+            graph.mention(graph.atom(words["act"]), words["nuisance"]),
+            graph.effect("state", words["finding"]),
+        ),
+        words["except"],
+        graph.mention(graph.atom(words["other"]), words["code"]),
+    )
+
+    def knowledge() -> Test:
+        return graph.group(
+            "any",
+            *(
+                graph.atom(aware["knows"], aware[where])
+                for where in ("public", "vicinity")
+            ),
+        )
+
+    def conviction() -> Test:
+        return graph.mention(
+            graph.atom(words["finding"]), words["finding"], target=finding
+        )
+
+    extended = [
+        graph.rule(
+            graph.group("all", conviction(), condition),
+            graph.effect("require", words["modal"], sentence),
+        )
+        for condition, sentence in (
+            (knowledge(), aware["sentence"]),
+            (graph.atom(repeated["recidivism"]), repeated["sentence"]),
+        )
+    ]
+    fine = graph.rule(
+        graph.group(
+            "all",
+            conviction(),
+            graph.negate(aware["knows"], knowledge()),
+            graph.negate(repeated["recidivism"], graph.atom(repeated["recidivism"])),
+        ),
+        graph.effect("require", words["modal"], base),
+    )
+    return [finding, fine, *extended]
+
+
+def _repeated_public_nuisance_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        rf"Whoever\s+(?P<repeats>repeats)\s+or\s+(?P<continues>continues)\s+(?P<offence>{_NUISANCE_TERM}),\s*"
+        r"(?P<enjoined>having\s+been\s+enjoined\s+by\s+any\s+public\s+servant\s+who\s+has\s+"
+        r"(?P<authority>lawful\s+authority\s+to\s+issue\s+such\s+injunction)\s+not\s+to\s+repeat\s+or\s+continue\s+such\s+nuisance),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    conduct = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[k], words["offence"]), words["offence"])
+            for k in ("repeats", "continues")
+        ),
+    )
+    injunction = graph.mention(graph.atom(words["enjoined"]), words["authority"])
     return [
         graph.rule(
-            graph.group(
-                "all",
-                graph.atom(words["conduct"]),
-                _explicit_intention_or_likelihood(graph, words, words["effect"]),
-            ),
+            graph.group("all", conduct, injunction),
             graph.effect("require", words["penalty"]),
         )
     ]
@@ -14539,7 +14667,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _knowing_dealing_with_adulterated_preparation,
     _misidentified_medical_article_sentence,
     _voluntary_environmental_harm_sentence,
-    _misleading_navigation_signal_sentence,
+    _quarantine_disobedience_sentence,
+    _public_nuisance_finding,
+    _residual_public_nuisance_penalty,
+    _repeated_public_nuisance_penalty,
     _unsafe_paid_passage_sentence,
     _public_way_harm_sentence,
     _unlawful_compulsion_sentence,

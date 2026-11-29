@@ -41,7 +41,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_specified_offences, propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v147"
+RULES_VERSION = "yuho.rules-baseline/v148"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -254,7 +254,7 @@ _OFFENCE_NAME_QUALIFIER = re.compile(
     re.IGNORECASE,
 )
 _OFFENCE_PUNISHMENT = re.compile(
-    rf"(?P<trigger>whoever\s+(?:commits\s+(?P<name>{_OFFENCE_NAME_WORD}(?:\s+{_OFFENCE_NAME_WORD}){{0,4}})"
+    rf"(?P<trigger>whoever\s+(?:commits\s+(?:an?\s+)?(?P<name>{_OFFENCE_NAME_WORD}(?:\s+{_OFFENCE_NAME_WORD}){{0,4}})"
     r"|(?P<verb>[^\W\d_]+s)(?:\s+by\s+[^\W\d_]+)?))\s+"
     r"(?:(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+)?"
     r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
