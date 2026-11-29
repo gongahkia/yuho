@@ -11,6 +11,7 @@ from yuho.ast import (
     Definition,
     Effect,
     Issue,
+    Not,
     Qualified,
     Reference,
 )
@@ -807,6 +808,108 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
     )
     with pytest.raises(CompilerError, match="Withhold the unresolved qualifier"):
         ground_proposal(selection, modified)
+
+
+@pytest.mark.parametrize("guardian", [True, False])
+def test_benefit_proviso_keeps_each_purpose_inside_its_own_exclusion(guardian):
+    if guardian:
+        lead = (
+            "62. Nothing, which is done in good faith for the benefit of a person below 11 "
+            "years of age, or of unsound mind, by or by consent, either express or implied, "
+            "of the guardian or other person having lawful charge of that person, is an "
+            "offence by reason of any harm which it may cause, or be intended by the doer "
+            "to cause, or be known by the doer to be likely to cause, to that person:\r\n"
+        )
+        injury = (
+            "the voluntary causing of grievous hurt, or to the attempting to cause grievous "
+            "hurt, unless it be for the purpose of preventing death or grievous hurt, "
+            "or the curing of any grievous disease or infirmity"
+        )
+        suffix = ""
+    else:
+        lead = (
+            "64. Nothing is an offence by reason of any harm which it may cause to a person "
+            "for whose benefit it is done in good faith, even without that person’s consent, "
+            "if the circumstances are such that it is impossible for that person to signify "
+            "consent, or if that person is incapable of giving consent, and has no guardian "
+            "or other person in lawful charge of her from whom it is possible to obtain "
+            "consent in time for the thing to be done with benefit:\r\n"
+        )
+        injury = (
+            "the voluntary causing of hurt, or to the attempting to cause hurt, for any "
+            "purpose other than the preventing of death or hurt"
+        )
+        suffix = (
+            "\r\n  Illustrations\r\n    (a) An example.\r\n"
+            "    (b) [Deleted by Act 7 of 2010]\r\n"
+            "Explanation.—Mere pecuniary benefit is not benefit within the meaning of sections "
+            "61, 62 and 64."
+        )
+    raw = (
+        lead + "Provided that this exception shall not extend to —\r\n"
+        "  (a) the intentional causing of death, or to the attempting to cause death;\r\n"
+        "  (b) the doing of anything which the person doing it knows to be likely to "
+        "cause death, for any purpose other than the preventing of death or grievous hurt, "
+        "or the curing of any grievous disease or infirmity;\r\n"
+        f"  (c) {injury};\r\n"
+        "  (d) the abetment of any offence, to the committing of which offence it would not extend."
+        + suffix
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, *explanations = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Qualified)
+    (exception,) = (nodes[link.to] for link in rule.modifiers)
+    exclusions = nodes[exception.condition.to]
+    assert isinstance(exclusions, Any) and len(exclusions.members) == 4
+    risk, hurt = (nodes[branch.to] for branch in exclusions.members[1:3])
+    assert isinstance(risk, All) and isinstance(hurt, All)
+    risk_purpose, hurt_purpose = (
+        nodes[branch.members[1].to] for branch in (risk, hurt)
+    )
+    assert isinstance(risk_purpose, Not) and isinstance(hurt_purpose, Not)
+    assert isinstance(nodes[risk_purpose.operand.to], Any)
+    if guardian:
+        assert isinstance(nodes[hurt_purpose.operand.to], Any)
+        assert source.recover_text(hurt_purpose.anchors[0]).startswith("unless")
+        assert not explanations and result.illustrations is None
+        selection = prepare_selection(source)
+        proposal = RulesExtractor().propose(selection)
+        operand = next(
+            node for node in proposal.nodes if node.id == hurt_purpose.operand.to
+        )
+        alternative = operand.model_copy(update={"kind": "all"})
+        altered = proposal.model_copy(
+            update={
+                "nodes": tuple(
+                    alternative if node.id == operand.id else node
+                    for node in proposal.nodes
+                )
+            }
+        )
+        with pytest.raises(CompilerError, match="Qualifier 'unless'"):
+            ground_proposal(selection, altered)
+    else:
+        assert source.recover_text(hurt_purpose.operand.anchors[0]) == (
+            "the preventing of death or hurt"
+        )
+        (meaning,) = explanations
+        assert isinstance(meaning, Effect) and result.illustrations is not None
+        assert "Deleted by Act 7 of 2010" in result.illustrations.diagram
+        assert "Mere pecuniary benefit" in source.recover_text(meaning.anchors[0])
+        references = [nodes[link.to] for link in meaning.references]
+        assert [ref.resolution for ref in references] == [
+            "outside_selection",
+            "outside_selection",
+            "local",
+        ]
+        assert references[-1].target.to == rule.id
+        unproven = raw.replace(b"[Deleted by Act 7 of 2010]", b"[Editor's note]")
+        assert analyze(unproven).validated.artifact.status == "unsupported"
 
 
 def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():

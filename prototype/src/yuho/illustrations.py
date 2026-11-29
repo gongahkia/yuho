@@ -9,6 +9,10 @@ from .mermaid import escape_label
 from .source import Anchor, Source
 
 _ITEM = re.compile(r"^\([a-z]{1,3}\)\s+", re.IGNORECASE)
+_DELETED_ITEM = re.compile(
+    r"\([a-z]{1,3}\)\s+\[Deleted\s+by\s+Act\s+[1-9]\d*\s+of\s+\d{4}\]",
+    re.IGNORECASE,
+)
 _NOTE = re.compile(
     r"^(?:\[(?:Act|S)\s+.+\s+wef\s+.+\]$"
     r"|This illustration (?:also )?(?:applies|is applicable)\b)",
@@ -148,7 +152,8 @@ def interleaved_illustration_spans(
     next_starts = (*[span.start for span in spans[1:]], len(raw))
     for group, span, next_start in zip(groups, spans, next_starts, strict=True):
         if any(
-            not raw[item.anchor.start : item.anchor.end].endswith(b".")
+            not (text := source.recover_text(item.anchor)).endswith(".")
+            and not _DELETED_ITEM.fullmatch(text)
             for item in group.examples
             if item.kind == "example"
         ):

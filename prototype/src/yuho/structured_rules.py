@@ -3137,6 +3137,151 @@ def _invalid_consent(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _guarded_benefit(graph: _Graph, lead: _Passage) -> Test:
+    wording = lead.match(
+        r"(?P<subject>Nothing),\s*(?P<benefit>which\s+is\s+done\s+(?P<faith>in\s+good\s+faith)\s+for\s+the\s+benefit\s+of)\s+"
+        r"(?P<age>a\s+person\s+below\s+[1-9][0-9]{0,2}\s+years\s+of\s+age),?\s+or\s+(?P<mind>of\s+unsound\s+mind),\s*"
+        r"(?P<authority>by\s+or\s+by\s+consent,\s*(?:either\s+)?express\s+or\s+implied,\s*"
+        r"of\s+the\s+guardian\s+or\s+other\s+person\s+having\s+lawful\s+charge\s+of\s+that\s+person),\s*"
+        rf"(?P<effect>{_HARM_FOR_PERSON},\s*to\s+that\s+person):"
+    )
+    return graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(wording["benefit"]), wording["faith"]),
+            graph.group("any", graph.atom(wording["age"]), graph.atom(wording["mind"])),
+            graph.atom(wording["authority"]),
+        ),
+        graph.effect("state", wording["subject"], wording["effect"]),
+        wording=lead,
+    )
+
+
+def _benefit_without_consent(graph: _Graph, lead: _Passage) -> Test:
+    wording = lead.match(
+        r"(?P<subject>Nothing\s+is\s+an\s+offence\s+by\s+reason\s+of\s+any\s+harm\s+which\s+it\s+may\s+cause)\s+"
+        r"(?P<faith>to\s+a\s+person\s+for\s+whose\s+benefit\s+it\s+is\s+done\s+(?P<good_faith>in\s+good\s+faith)),\s*"
+        r"(?P<without>even\s+without\s+that\s+person['’]s\s+consent),\s*"
+        r"(?P<impossible>if\s+the\s+circumstances\s+are\s+such\s+that\s+it\s+is\s+impossible\s+"
+        r"for\s+that\s+person\s+to\s+signify\s+consent),?\s+or\s+"
+        r"(?P<incapable>if\s+that\s+person\s+is\s+incapable\s+of\s+giving\s+consent),?\s+and\s+"
+        r"(?P<no_consent>has\s+no\s+guardian\s+or\s+other\s+person\s+in\s+lawful\s+charge\s+of\s+"
+        r"(?:him|her|them|that\s+person)\s+from\s+whom\s+it\s+is\s+possible\s+to\s+obtain\s+consent\s+in\s+"
+        r"time\s+for\s+the\s+thing\s+to\s+be\s+done\s+with\s+benefit):"
+    )
+    return graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(wording["faith"]), wording["good_faith"]),
+            graph.group(
+                "any",
+                graph.atom(wording["impossible"]),
+                graph.group(
+                    "all",
+                    graph.atom(wording["incapable"]),
+                    graph.atom(wording["no_consent"]),
+                ),
+            ),
+        ),
+        graph.effect("state", wording["subject"], wording["without"]),
+        wording=lead,
+    )
+
+
+_PREVENT_OR_CURE = (
+    r"(?P<prevent>(?:the\s+)?preventing\s+(?:of\s+)?death\s+or\s+grievous\s+hurt),?\s+or\s+"
+    r"(?P<cure>the\s+curing\s+of\s+any\s+grievous\s+disease\s+or\s+infirmity)"
+)
+
+
+def _benefit_proviso(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    text = passage.slice(0, marker.start()) if marker else passage
+    lead, items, _ = _list_parts(text, ("a", "b", "c", "d"))
+    introduction = lead.match(
+        r"(?P<rule>Nothing\b[^:]+:)\s*"
+        r"(?P<proviso>Provided\s+that\s+this\s+exception\s+shall\s+not\s+extend\s+to)\s*[—–:]"
+    )
+    guardian = re.match(
+        r"Nothing,\s*which\s+is\s+done", introduction["rule"].text, re.I
+    )
+    base = (_guarded_benefit if guardian else _benefit_without_consent)(
+        graph, introduction["rule"]
+    )
+    a, b, c, d = _list_wording(items)
+    death = a.match(
+        r"(?P<cause>the\s+intentional\s+causing\s+of\s+death),?\s+or\s+"
+        r"(?P<attempt>to\s+the\s+attempting\s+to\s+cause\s+death)"
+    )
+    risk = b.match(
+        r"(?P<known>the\s+doing\s+of\s+anything\s+which\s+the\s+person\s+doing\s+it\s+"
+        r"knows\s+to\s+be\s+likely\s+to\s+cause\s+death),?\s+"
+        rf"(?P<other>for\s+any\s+purpose\s+other\s+than)\s+{_PREVENT_OR_CURE}"
+    )
+    injury = c.match(
+        r"(?P<cause>the\s+voluntary\s+causing\s+of\s+(?P<harm>(?:grievous\s+)?hurt)),?\s+or\s+"
+        r"(?P<attempt>to\s+the\s+attempting\s+to\s+cause\s+(?P=harm)),?\s+"
+        + (
+            rf"(?P<other>unless\s+it\s+(?:be|is)\s+for\s+the\s+purpose\s+of)\s+{_PREVENT_OR_CURE}"
+            if guardian
+            else r"(?P<other>for\s+any\s+purpose\s+other\s+than)\s+(?P<prevent>the\s+preventing\s+of\s+death\s+or\s+hurt)"
+        )
+    )
+    if bool(guardian) != (len(injury["harm"].text.split()) == 2):
+        raise _Unmatched
+    abetment = d.match(
+        r"the\s+abetment\s+of\s+any\s+offence,?\s+to\s+the\s+committing\s+of\s+which\s+offence\s+"
+        r"(?P<extends>it\s+would\s+not\s+extend)"
+    )
+
+    def actions(clause: _Capture) -> Test:
+        return graph.group(
+            "any", graph.atom(clause["cause"]), graph.atom(clause["attempt"])
+        )
+
+    def outside_purposes(clause: _Capture) -> Test:
+        prevention = graph.atom(clause["prevent"])
+        purpose = (
+            graph.group("any", prevention, graph.atom(clause["cure"]))
+            if clause.match.groupdict().get("cure")
+            else prevention
+        )
+        return graph.negate(clause["other"], purpose)
+
+    qualified = graph.exception(
+        base,
+        introduction["proviso"],
+        graph.group(
+            "any",
+            actions(death),
+            graph.group("all", graph.atom(risk["known"]), outside_purposes(risk)),
+            graph.group("all", actions(injury), outside_purposes(injury)),
+            graph.mention(graph.atom(d), abetment["extends"], target=base),
+        ),
+    )
+    if marker is None:
+        return [qualified]
+    section = _SECTION_NUMBER
+    definition = passage.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}(?P<excluded>Mere\s+pecuniary\s+benefit)\s+is\s+not\s+(?P<term>benefit)\s+"
+        rf"within\s+the\s+meaning\s+of\s+(?P<sections>sections\s+{section},\s*{section},?\s+and\s+{section})\."
+    )
+    benefit = graph.effect("state", definition.passage)
+    header = _HEADING.match(graph.source.text.lstrip().removeprefix("\ufeff").lstrip())
+    current = header["section"].upper() if header else None
+    citations = definition["sections"]
+    start = 0
+    for match in re.finditer(section, citations.text):
+        graph.mention(
+            benefit,
+            citations.slice(start, match.end()),
+            target=qualified if match[0] == current else None,
+            unresolved=current is None,
+        )
+        start = match.end()
+    return [qualified, benefit]
+
+
 def _compulsion_exception(graph: _Graph, passage: _Passage) -> list[Test]:
     rule, explanations = _numbered_explanations(passage)
     wording = rule.match(
@@ -5414,6 +5559,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _good_faith_benefit_with_consent,
     _independently_prohibited_act,
     _invalid_consent,
+    _benefit_proviso,
     _named_offence_sentence,
     _comparative_punishment,
     _residual_abetment_penalty,

@@ -44,7 +44,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v32"
+GROUNDING_VERSION = "yuho.source-grounding/v33"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -808,6 +808,78 @@ def _intervening_sentence_boundaries(
     return boundaries
 
 
+def _purpose_unless_offsets(nodes: dict[str, Node], source: Source) -> set[int]:
+    cues: set[int] = set()
+    raw = source.original_bytes()
+    for exception in nodes.values():
+        if (
+            not isinstance(exception, ExceptionModifier)
+            or not any(
+                anchor.source_id == source.id
+                and re.fullmatch(
+                    r"provided\s+that\s+this\s+exception\s+shall\s+not\s+extend\s+to",
+                    source.recover_text(anchor),
+                    re.I,
+                )
+                for anchor in exception.target.anchors
+            )
+            or not isinstance(choices := nodes[exception.condition.to], Any)
+            or exception.condition.anchors != choices.anchors
+            or choices.anchors
+            != tuple(anchor for link in choices.members for anchor in link.anchors)
+        ):
+            continue
+        for choice in choices.members:
+            branch = nodes[choice.to]
+            if (
+                not isinstance(branch, All)
+                or branch.anchors != choice.anchors
+                or len(branch.members) != 2
+                or not isinstance(action := nodes[branch.members[0].to], Any)
+                or action.anchors != branch.members[0].anchors
+                or action.anchors
+                != tuple(anchor for arm in action.members for anchor in arm.anchors)
+                or not isinstance(negation := nodes[branch.members[1].to], Not)
+                or negation.anchors != branch.members[1].anchors
+                or len(negation.anchors) != 1
+                or not isinstance(purposes := nodes[negation.operand.to], Any)
+                or negation.operand.anchors != purposes.anchors
+                or len(purposes.anchors) != 2
+                or purposes.anchors
+                != tuple(anchor for arm in purposes.members for anchor in arm.anchors)
+                or any(
+                    not isinstance(leaf := nodes[item.to], Atom)
+                    or leaf.anchors != item.anchors
+                    for item in (*action.members, *purposes.members)
+                )
+            ):
+                continue
+            (cue,) = negation.anchors
+            first, second = purposes.anchors
+            preceding = action.anchors[-1]
+            if not (
+                all(
+                    anchor.source_id == source.id
+                    for anchor in (preceding, cue, first, second)
+                )
+                and preceding.end <= cue.start < cue.end <= first.start
+                and first.end <= second.start
+                and re.fullmatch(
+                    r"unless\s+it\s+(?:be|is)\s+for\s+the\s+purpose\s+of",
+                    source.recover_text(cue),
+                    re.I,
+                )
+                and re.fullmatch(r",?\s+", raw[preceding.end : cue.start].decode())
+                and raw[cue.end : first.start].decode().isspace()
+                and re.fullmatch(
+                    r",?\s+or\s+", raw[first.end : second.start].decode(), re.I
+                )
+            ):
+                continue
+            cues.add(cue.start)
+    return cues
+
+
 def _offence_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
     cues = set()
     for rule in nodes.values():
@@ -1069,6 +1141,7 @@ def _check_qualifiers(
         | _sanction_if_offsets(nodes, source)
         | _concessive_if_offsets(nodes, raw, source.id)
     )
+    purpose_unless = _purpose_unless_offsets(nodes, source)
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     partial_boundaries = boundaries
     if result.artifact.status == "partial":
@@ -1205,6 +1278,8 @@ def _check_qualifiers(
             if gap and end + len(gap[0].encode("utf-8")) in compound_when_starts:
                 continue
         if word == "if" and start in structured_if:
+            continue
+        if word == "unless" and start in purpose_unless:
             continue
         if word == "subject to" and any(
             scope.source_id == cite.source_id == source.id
