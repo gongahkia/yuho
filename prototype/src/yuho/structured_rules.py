@@ -4952,28 +4952,43 @@ def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Te
         ),
         wording=base,
     )
+    return _minimum_sentence_discretion(
+        graph, ordinary, special, clarification, "1", "2"
+    )
+
+
+def _minimum_sentence_discretion(
+    graph: _Graph,
+    ordinary: Test,
+    special: _Passage,
+    clarification: _Passage,
+    base_label: str,
+    discretion_label: str,
+    *,
+    subject: _Capture | None = None,
+) -> list[Test]:
     preamble, (fixed, discretion), _ = _list_parts(special, ("a", "b"))
     classes = preamble.match(
-        r"(?P<override>Despite\s+(?P<base>subsection\s+\(1\))),\s*"
+        rf"(?P<override>Despite\s+(?P<base>subsection\s+\({base_label}\))),\s*"
         r"Where\s+(?P<sentence>the\s+punishment\s+prescribed\s+for\s+an\s+offence\s+mentioned\s+in\s+that\s+subsection)\s+"
-        r"(?P<fixed>is\s+fixed\s+by\s+law),?\s+or\s+(?P<minimum>is\s+a\s+specified\s+minimum\s+sentence\s+"
+        r"(?P<fixed>is\s+fixed\s+by\s+law)(?:,?\s+or\s+|,\s+)(?P<minimum>(?:is\s+)?a\s+specified\s+minimum\s+sentence\s+"
         r"or\s+a\s+mandatory\s+minimum\s+sentence\s+of\s+imprisonment\s+or\s+fine\s+or\s+caning),\s*"
-        r"(?P<court>the\s+court\s+sentencing\s+the\s+person\s+who\s+abetted\s+the\s+offence)\s*[—–:]"
+        r"(?P<court>the\s+court\s+sentencing\s+the\s+person\s+who\s+(?:abetted|attempted\s+to\s+commit)\s+the\s+offence)\s*[—–:]"
     )
     freedom, cap = _list_wording((fixed, discretion), join="and")
     freedom.match(
-        r"shall\s+not\s+be\s+bound\s+to\s+impose\s+the\s+fixed,\s*"
-        r"specified\s+minimum\s+or\s+mandatory\s+minimum\s+sentence"
+        r"shall\s+not\s+be\s+bound\s+to\s+impose\s+(?:the|such)\s+fixed,\s*"
+        r"specified(?:\s+minimum)?\s+or\s+mandatory\s+minimum\s+sentence"
     )
     permission = cap.match(
-        r"may\s+sentence\s+the\s+abettor\s+to\s+such\s+sentence\s+or\s+combination\s+of\s+"
+        r"may\s+sentence\s+the\s+(?:abettor|offender)\s+to\s+such\s+sentence\s+or\s+combination\s+of\s+"
         r"sentences\s+as\s+the\s+court\s+thinks\s+fit\s+but\s+not\s+exceeding\s+"
         r"(?P<maximum>the\s+maximum\s+punishment\s+prescribed\s+for\s+that\s+offence)"
     )
     limit = clarification.match(
-        r"To\s+avoid\s+doubt,\s*nothing\s+in\s+(?P<discretion>subsection\s+\(2\)\(b\))\s+"
+        rf"To\s+avoid\s+doubt,\s*nothing\s+in\s+(?P<discretion>subsection\s+\({discretion_label}\)\(b\))\s+"
         r"empowers\s+a\s+court\s+to\s+impose\s+a\s+type\s+of\s+punishment\s+that\s+is\s+not\s+"
-        r"prescribed\s+for\s+an\s+offence\s+mentioned\s+in\s+(?P<offence>subsection\s+\(1\))\s+"
+        rf"prescribed\s+for\s+an\s+offence\s+mentioned\s+in\s+(?P<offence>subsection\s+\({base_label}\))\s+"
         r"or\s+otherwise\s+provided\s+by\s+(?P<law>any\s+written\s+law)\s+for\s+that\s+offence\."
     )
 
@@ -5010,17 +5025,113 @@ def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Te
         ),
         limit["law"],
     )
+    qualified = graph.exception(ordinary, classes["override"], fixed_or_minimum())
+    if subject is not None:
+        qualified = graph.subject_to(
+            qualified, subject["subject"], subject["reference"], restriction=bounded
+        )
     return [
-        graph.exception(ordinary, classes["override"], fixed_or_minimum()),
+        qualified,
         no_minimum,
         bounded,
         restrictions,
     ]
 
 
+_ATTEMPT_WITHOUT_SPECIFIC_PUNISHMENT = (
+    r"(?P<modal>shall),\s*(?P<residual>where\s+no\s+express\s+provision\s+is\s+made\s+"
+    r"by\s+(?P<attempt_code>this\s+(?:Code|Act))\s+or\s+by\s+"
+    r"(?P<attempt_law>such\s+other\s+written\s+law)\s+for\s+the\s+punishment\s+of\s+such\s+attempt),\s*"
+)
+
+
+def _attempt_penalty_guard(
+    graph: _Graph, wording: _Capture, offence_class: Test
+) -> Test:
+    trigger = graph.mention(graph.atom(wording["trigger"]), wording["attempt"])
+    source_of_offence = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(wording["punishable"], wording[name]), wording[name]
+            )
+            for name in ("code", "written")
+        ),
+    )
+    residual = graph.atom(wording["residual"])
+    for law in ("attempt_code", "attempt_law"):
+        graph.mention(residual, wording[law])
+    return graph.group("all", trigger, source_of_offence, offence_class, residual)
+
+
+def _residual_attempt_penalties(graph: _Graph, sections: _Sections) -> list[Test]:
+    capital, general, minimums, clarification = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    trigger = r"(?P<trigger>(?:A|any)\s+person\s+who\s+(?P<attempt>attempts\s+to\s+commit)\s+an\s+offence)\s+"
+    special = capital.match(
+        trigger
+        + _WRITTEN_OFFENCE_LAW
+        + r"\s+(?P<with>with)\s+(?P<death>death)\s+or\s+(?P<life>imprisonment\s+for\s+life),?\s+"
+        + _ATTEMPT_WITHOUT_SPECIFIC_PUNISHMENT
+        + r"be\s+punished\s+with\s+(?P<sentence>(?P<custody>imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+"
+        r"to\s+[1-9]\d{0,2}\s+years?),?\s+and\s+(?P<additional>shall\s+also\s+be\s+liable\s+"
+        r"to\s+(?P<fine>fine)\s+or\s+to\s+(?P<caning>caning)))\."
+    )
+    normal = general.match(
+        r"(?P<subject>Subject\s+to\s+(?P<reference>subsection\s+\(3\))),\s*"
+        + trigger
+        + _WRITTEN_OFFENCE_LAW
+        + r"\s+\((?P<except>other\s+than)\s+(?P<capital>an\s+offence\s+mentioned\s+in\s+(?P<first>subsection\s+\(1\)))\),?\s+"
+        + _ATTEMPT_WITHOUT_SPECIFIC_PUNISHMENT
+        + r"(?P<sentence>be\s+punished\s+with\s+(?P<basis>such\s+punishment\s+as\s+is\s+prescribed\s+for\s+that\s+offence))\."
+    )
+    offence_class = graph.group(
+        "any",
+        *(
+            graph.atom(special["punishable"], special["with"], special[name])
+            for name in ("death", "life")
+        ),
+    )
+    sentence = graph.sanction_group(
+        "all_of",
+        special["sentence"],
+        graph.effect("require", special["custody"]),
+        graph.sanction_group(
+            "one_of",
+            special["additional"],
+            *(graph.effect("state", special[name]) for name in ("fine", "caning")),
+        ),
+    )
+    capped = graph.rule(
+        _attempt_penalty_guard(graph, special, offence_class), sentence, wording=capital
+    )
+    different = graph.negate(
+        normal["except"],
+        graph.mention(
+            graph.atom(normal["capital"]), normal["first"], target=offence_class
+        ),
+    )
+    ordinary = graph.rule(
+        _attempt_penalty_guard(graph, normal, different),
+        graph.mention(
+            graph.effect("require", normal["modal"], normal["sentence"]),
+            normal["basis"],
+        ),
+        wording=general,
+    )
+    return [
+        capped,
+        *_minimum_sentence_discretion(
+            graph, ordinary, minimums, clarification, "2", "3", subject=normal
+        ),
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
+    _residual_attempt_penalties,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
