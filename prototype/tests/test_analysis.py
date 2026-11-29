@@ -657,6 +657,66 @@ def test_listed_offence_outcomes_link_to_the_matching_locally_scoped_definitions
     assert analyze(wrong_scope).validated.artifact.status != "interpreted"
 
 
+def test_preparation_has_a_shared_victim_and_purposes_remain_alternatives():
+    raw = (
+        "7. Whoever commits robbery, having made preparation for causing death or hurt "
+        "or restraint, or fear of death or of hurt or of restraint, to any person in order "
+        "to commit such robbery, or in order to effect their escape after committing such "
+        "robbery, or in order to retain property taken by such robbery, shall be punished "
+        "with imprisonment for a term which may extend to 10 years, and shall also be liable "
+        "to a fine not exceeding $30,000."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    for root in artifact.roots:
+        penalty = nodes[root]
+        assert isinstance(penalty, Conditional)
+        guard = nodes[penalty.condition.to]
+        assert isinstance(guard, All)
+        conduct, preparation, purposes = (nodes[link.to] for link in guard.members)
+        assert source.recover_text(conduct.anchors[0]) == "Whoever commits robbery"
+        assert isinstance(preparation, Any) and isinstance(purposes, Any)
+        assert len(purposes.members) == 3
+        for branch in preparation.members:
+            wording = nodes[branch.to].anchors
+            assert (
+                source.recover_text(wording[0]) == "having made preparation for causing"
+            )
+            assert source.recover_text(wording[-1]) == "to any person"
+    assert [p.sanctions[0].kind for p in artifact.penalties] == ["imprisonment", "fine"]
+
+
+def test_listed_methods_share_the_object_and_preserve_a_multiword_method():
+    raw = (
+        "8. Whoever commits sabotage by damaging, moving or rendering useless, any safety "
+        "device shall be punished with imprisonment for a term which may extend to "
+        "5 years, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    trigger = nodes[rule.condition.to]
+    assert isinstance(trigger, All)
+    _, methods = (nodes[link.to] for link in trigger.members)
+    assert isinstance(methods, Any)
+    assert [
+        [source.recover_text(a) for a in nodes[branch.to].anchors]
+        for branch in methods.members
+    ] == [
+        ["by", "damaging", "any safety device"],
+        ["by", "moving", "any safety device"],
+        ["by", "rendering useless", "any safety device"],
+    ]
+    (penalty,) = artifact.penalties
+    assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
+
+
 def test_intent_and_knowledge_share_the_outcome_and_both_sanctions():
     raw = (
         "7. Whoever commits sabotage by flooding or fire, intending to cause, or knowing "

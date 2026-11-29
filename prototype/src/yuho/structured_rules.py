@@ -4137,6 +4137,80 @@ def _shared_outcome_fault_with_additional_sanction(
     return _separate_sanctions(graph, wording, condition)
 
 
+def _offence_with_preparation(graph: _Graph, passage: _Passage) -> list[Test]:
+    word = _COMPARATIVE_NOUN
+    wording = passage.match(
+        rf"(?P<conduct>Whoever\s+(?P<commits>commits\s+(?P<offence>{word}(?:\s+{word}){{0,3}}))),\s*"
+        r"(?P<preparation>having\s+made\s+preparation\s+for\s+causing)\s+"
+        r"(?:(?P<before>to\s+any\s+person)\s+)?"
+        rf"(?P<harm>death\s+or\s+hurt\s+or\s+(?P<restraint>(?:{word}\s+)?restraint)),?\s+or\s+"
+        r"(?P<fear>fear\s+of\s+death\s+or\s+of\s+hurt\s+or\s+of\s+(?P=restraint))"
+        r"(?:,?\s+(?P<after>to\s+any\s+person))?"
+        r"(?:\s+(?P<purpose1>in\s+order\s+to\s+commit\s+such\s+(?P=offence)),?\s+or\s+"
+        r"(?P<purpose2>in\s+order\s+to\s+effect\s+(?:his|her|their)\s+escape\s+after\s+committing\s+"
+        r"such\s+(?P=offence)),?\s+or\s+(?P<purpose3>in\s+order\s+to\s+retain\s+"
+        r"property\s+taken\s+by\s+such\s+(?P=offence)))?,\s*"
+        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment[^;.!?\r\n]+?),\s*"
+        r"and\s+(?P<additional>shall\s+also\s+[^;.!?\r\n]+)\."
+    )
+    if bool(wording.match["before"]) == bool(wording.match["after"]):
+        raise _Unmatched
+
+    def condition() -> Test:
+        conduct = graph.mention(graph.atom(wording["conduct"]), wording["commits"])
+        prepared = []
+        for mode in ("harm", "fear"):
+            target = (
+                (wording["before"], wording[mode])
+                if wording.match["before"]
+                else (wording[mode], wording["after"])
+            )
+            prepared.append(graph.atom(wording["preparation"], *target))
+        criteria = [conduct, graph.group("any", *prepared)]
+        if wording.match["purpose1"]:
+            criteria.append(
+                graph.group(
+                    "any",
+                    *(graph.atom(wording[f"purpose{index}"]) for index in (1, 2, 3)),
+                )
+            )
+        return graph.group("all", *criteria)
+
+    return _separate_sanctions(graph, wording, condition)
+
+
+def _offence_by_listed_methods(graph: _Graph, passage: _Passage) -> list[Test]:
+    method = r"(?:rendering\s+useless|[^\W\d_]+ing)"
+    wording = passage.match(
+        rf"(?P<conduct>Whoever\s+commits\s+(?P<offence>{_COMPARATIVE_NOUN}"
+        rf"(?:\s+{_COMPARATIVE_NOUN}){{0,3}}?))\s+(?P<by>by)\s+"
+        rf"(?P<methods>{method}(?:,\s+{method})*,?\s+or\s+{method}),?\s+"
+        rf"(?P<object>(?:an?|any|the)\s+{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,3}}?),?\s+"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^;.!?\r\n]+)\."
+    )
+    target = wording["object"]
+    if re.search(
+        r"\b(?:or|and|when|unless|except|if|where)\b", target.text, re.I
+    ) or not is_complete_penalty_effect(wording["penalty"].text):
+        raise _Unmatched
+    methods = wording["methods"]
+    alternatives = graph.group(
+        "any",
+        *(
+            graph.atom(wording["by"], methods.slice(*match.span()), target)
+            for match in re.finditer(method, methods.text, re.I)
+        ),
+    )
+    conduct = graph.mention(graph.atom(wording["conduct"]), wording["offence"])
+    return [
+        graph.rule(
+            graph.group("all", conduct, alternatives),
+            graph.effect("require", wording["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _judicial_evidence_penalties(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     tiers = sentence.match(r"(?P<first>[^;\r\n]+);\s*and\s+(?P<other>[^;\r\n]+)\.")
@@ -4302,6 +4376,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _absconding_penalty_tiers,
     _life_or_capped_sentence,
     _shared_outcome_fault_with_additional_sanction,
+    _offence_with_preparation,
+    _offence_by_listed_methods,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
     _excluded_sanction_choices,
