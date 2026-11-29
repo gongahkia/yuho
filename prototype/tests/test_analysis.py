@@ -546,6 +546,109 @@ def test_false_reporting_composes_a_territorial_definition_without_changing_the_
 
 
 @pytest.mark.parametrize(
+    ("actor", "employment", "scope", "laws"),
+    [
+        (
+            "public servant",
+            "when acting or purporting to act in the course of their employment, ",
+            "the law in force in North Coast",
+            ["the law in force in North Coast"],
+        ),
+        (
+            "person",
+            "",
+            "Chapter\u00a05A (Public order) or Chapter 7B (Licensing)",
+            ["Chapter\u00a05A (Public order)", "Chapter 7B (Licensing)"],
+        ),
+    ],
+)
+def test_local_deeming_keeps_actual_and_hypothetical_territory_distinct(
+    actor, employment, scope, laws
+):
+    raw = (
+        f"12B. Every {actor} who, being a citizen or a permanent resident of North Coast, "
+        f"{employment}commits an act or omission outside North Coast that if committed in "
+        f"North Coast would constitute an offence under {scope}, is deemed to have committed "
+        "that act or omission in North Coast."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    subject, status, *context, conduct, hypothetical = guard.members
+    assert source.recover_text(subject.anchors[0]) == f"Every {actor}"
+    residence = nodes[status.to]
+    assert isinstance(residence, Any)
+    assert [source.recover_text(link.anchors[0]) for link in residence.members] == [
+        "a citizen",
+        "a permanent resident",
+    ]
+    assert [source.recover_text(link.anchors[0]) for link in context] == (
+        [employment.removesuffix(", ")] if employment else []
+    )
+    assert (
+        source.recover_text(conduct.anchors[0])
+        == "commits an act or omission outside North Coast"
+    )
+    assert source.recover_text(hypothetical.anchors[0]).startswith(
+        "if committed in North Coast would constitute an offence"
+    )
+    assert [
+        source.recover_text(node.anchors[0])
+        for node in nodes.values()
+        if isinstance(node, Reference) and node.resolution == "outside_selection"
+    ] == laws
+    consequence = nodes[rule.then.to]
+    assert isinstance(consequence, Effect) and consequence.mode == "state"
+    assert source.recover_text(consequence.anchors[0]) == (
+        "is deemed to have committed that act or omission in North Coast"
+    )
+    altered = raw.replace(
+        b"if committed in North Coast", b"if committed in South Coast"
+    )
+    assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+def test_foreign_trial_rule_presupposes_authority_to_try_the_offence():
+    raw = (
+        "Any person liable by law to be tried for an offence committed beyond the limits "
+        "of North Coast, shall be dealt with according to the provisions of this Act for any "
+        "act committed beyond North Coast, in the same manner as if such act had been committed "
+        "within North Coast."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    assert [source.recover_text(link.anchors[0]) for link in guard.members] == [
+        "Any person liable by law to be tried",
+        "for an offence committed beyond the limits of North Coast",
+    ]
+    effect = nodes[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "require"
+    assert source.recover_text(effect.anchors[0]).endswith(
+        "as if such act had been committed within North Coast"
+    )
+    assert [
+        source.recover_text(node.anchors[0])
+        for node in nodes.values()
+        if isinstance(node, Reference) and node.resolution == "outside_selection"
+    ] == ["liable by law to be tried", "this Act"]
+
+
+@pytest.mark.parametrize(
     ("header", "scope", "references"),
     [
         (

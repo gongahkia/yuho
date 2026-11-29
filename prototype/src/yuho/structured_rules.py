@@ -2227,6 +2227,7 @@ def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
 _COMPARATIVE_NOUN = r"[^\W\d_]+(?:-[^\W\d_]+)*"
 _COMPARATIVE_RECORD = rf"(?:electronic\s+)?{_COMPARATIVE_NOUN}"
 _COMPARATIVE_PRONOUN = r"(?:he|she|they|(?:that|the)\s+person)"
+_TERRITORY = rf"{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}}"
 _EXPLANATION_LABEL = r"Explanations?\.[^\S\r\n]*[—–]\s*"
 _EXPLANATION_SUFFIX = re.compile(rf"(?<=\.)\s+{_EXPLANATION_LABEL}", re.I)
 
@@ -2518,7 +2519,7 @@ def _offence_definition_extension(
         rf"(?:\s*,\s*{section})*,?\s+and\s+{section})\s+and\s+in\s+(?P<here>this\s+section))\s+"
         r'(?P<term>[“"]offence[”"])\s+includes\s+'
         r"(?P<foreign>any\s+act\s+committed\s+(?:at\s+any\s+place\s+out\s+of|outside)\s+"
-        rf"(?P<place>{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}}))\s+"
+        rf"(?P<place>{_TERRITORY}))\s+"
         r"which\s+(?P<hypothetical>if\s+committed\s+in\s+(?P=place)\s+would\s+be\s+punishable\s+"
         r"under\s+(?P<listed>any\s+of\s+the\s+following\s+sections,\s+namely,\s+"
         rf"{section}(?:\s*,\s*{section})*,?\s+(?:and|or)\s+{section}))\."
@@ -2570,6 +2571,81 @@ def _false_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
         _offence_definition_extension(
             graph, passage.slice(explanation.start()), rule, wording["offence"]
         ),
+    ]
+
+
+def _trial_for_foreign_offence(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<eligibility>Any\s+person\s+(?P<authority>liable\s+by\s+law\s+to\s+be\s+tried))\s+"
+        rf"(?P<foreign>for\s+an\s+offence\s+committed\s+beyond\s+the\s+limits\s+of\s+(?P<place>{_TERRITORY})),\s+"
+        r"(?P<effect>shall\s+be\s+dealt\s+with\s+according\s+to\s+the\s+provisions\s+of\s+"
+        r"(?P<applicable>this\s+(?:Act|Code))\s+for\s+any\s+act\s+committed\s+beyond\s+(?P=place),\s+"
+        r"in\s+the\s+same\s+manner\s+as\s+if\s+such\s+act\s+had\s+been\s+committed\s+within\s+(?P=place))\."
+    )
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(wording["eligibility"]), wording["authority"]),
+        graph.atom(wording["foreign"]),
+    )
+    effect = graph.mention(
+        graph.effect("require", wording["effect"]), wording["applicable"]
+    )
+    return [graph.rule(condition, effect, wording=passage)]
+
+
+def _deemed_local_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<actor>Every\s+(?:public\s+servant|person))\s+who,\s+being\s+"
+        r"(?P<citizen>a\s+citizen)\s+or\s+(?P<resident>(?:a\s+)?permanent\s+resident)\s+"
+        rf"(?P<status_place>of\s+(?P<place>{_TERRITORY})),\s+"
+        r"(?:(?P<employment>when\s+acting\s+or\s+purporting\s+to\s+act\s+in\s+the\s+course\s+of\s+"
+        r"(?:his|her|their)\s+employment),\s+)?"
+        r"(?P<conduct>commits\s+an\s+act\s+or\s+omission\s+outside\s+(?P=place))\s+that\s+"
+        r"(?P<hypothetical>if\s+committed\s+in\s+(?P=place)\s+would\s+constitute\s+an\s+offence\s+"
+        r"under\s+(?P<law>[^,.;]+)),\s+"
+        r"(?P<effect>is\s+deemed\s+to\s+have\s+committed\s+that\s+act\s+or\s+omission\s+in\s+(?P=place))\."
+    )
+    law = wording["law"]
+    place = wording["place"].text
+    if re.fullmatch(
+        rf"the\s+law\s+in\s+force\s+in\s+{re.escape(place)}", law.text, re.I
+    ):
+        predicate = graph.mention(graph.atom(wording["hypothetical"]), law)
+    else:
+        chapter = r"[1-9]\d{0,2}[A-Z]*(?:\s+\([^\W\d_]+(?:\s+[^\W\d_]+)*\))?"
+        scope = law.match(
+            rf"(?P<first>Chapter\s+{chapter})\s+or\s+(?P<second>(?:Chapter\s+)?{chapter})"
+        )
+        stem = passage.slice(
+            wording.match.start("hypothetical"), wording.match.start("law")
+        )
+        predicate = graph.group(
+            "any",
+            *(
+                graph.mention(graph.atom(stem, scope[name]), scope[name])
+                for name in ("first", "second")
+            ),
+            wording=(wording["hypothetical"],),
+        )
+    tests = [
+        graph.atom(wording["actor"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(wording[name], wording["status_place"])
+                for name in ("citizen", "resident")
+            ),
+        ),
+    ]
+    if wording.match["employment"]:
+        tests.append(graph.atom(wording["employment"]))
+    tests.extend((graph.atom(wording["conduct"]), predicate))
+    return [
+        graph.rule(
+            graph.group("all", *tests),
+            graph.effect("state", wording["effect"]),
+            wording=passage,
+        )
     ]
 
 
@@ -2853,6 +2929,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _comparative_punishment,
     _omitted_offence_report,
     _false_offence_report,
+    _trial_for_foreign_offence,
+    _deemed_local_act,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
