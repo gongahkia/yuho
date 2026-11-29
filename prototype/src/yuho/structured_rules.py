@@ -2066,6 +2066,137 @@ def _harm_to_facilitate_offence(graph: _Graph, sections: _Sections) -> list[Test
     return [graph.rule(conduct, special)]
 
 
+def _found_equipped_and_burden(graph: _Graph, sections: _Sections) -> list[Test]:
+    provision, burden, presumption = _require_sections(sections, "1", "2", "3")
+    lead, (armed, disguised, equipment), indent = _list_parts(
+        provision, ("a", "b", "c")
+    )
+    opening = lead.match(r"(?P<found>Any\s+person\s+who\s+is\s+found)\s*[—–:]")
+    weapons = armed.match(
+        r"(?P<armed>armed\s+with)\s+(?P<type>any\s+instrument\s+for\s+shooting,\s*stabbing\s+or\s+cutting),\s*or\s+"
+        r"(?P<risk>any\s+instrument\s+which,\s*used\s+as\s+a\s+weapon\s+of\s+offence,\s*is\s+likely\s+to\s+cause\s+death),\s*"
+        r"(?P<without>without)\s+(?P<authority>lawful\s+authority)\s+or\s+(?P<purpose>a\s+lawful\s+purpose);"
+    )
+    disguise = disguised.match(
+        r"(?P<act>having\s+(?:his|her|their)\s+face\s+covered\s+or\s+otherwise\s+found\s+disguised)\s+"
+        r"(?P<intent>with\s+intent\s+to\s+commit\s+any\s+offence);\s*or"
+    )
+    last = equipment.match(
+        r"(?P<equipped>equipped\s+with\s+any\s+article\s+or\s+instrument\s+for\s+use\s+in\s+the\s+course\s+of\s+or\s+"
+        r"in\s+connection\s+with\s+any\s+(?P<breaking>house[-‐‑]breaking)),"
+        rf"{_LINE_GAP}(?P<indent>[ \t]*)(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+"
+        r"(?P<sentence>shall\s+(?P<conviction>on\s+conviction)\s+(?P<penalty>be\s+punished\s+with\s+[^;.!?]+));\s*and\s+"
+        r"(?P<object>any\s+instrument\s+or\s+article),\s*(?P<listed>mentioned\s+in\s+paragraph\s+\(a\)\s+or\s+\(c\)),\s*"
+        r"(?P<possessed>found\s+in\s+the\s+possession\s+of\s+that\s+person)\s+(?P<forfeit>shall\s+be\s+forfeited)\."
+    )
+    _require_dedent(indent, last.match["indent"])
+    if not is_complete_penalty_effect("shall " + last["penalty"].text):
+        raise _Unmatched
+    proof = burden.match(
+        r"(?P<context>In\s+any\s+prosecution\s+for\s+an\s+offence\s+under\s+(?P<citation>subsection\s+\(1\)\(a\))),\s*"
+        r"(?P<sufficient>it\s+is\s+sufficient\s+for\s+the\s+prosecution\s+to\s+allege\s+and\s+prove\s+that\s+the\s+accused\s+was\s+found\s+"
+        r"to\s+be\s+armed\s+with\s+any\s+instrument\s+mentioned\s+in\s+(?P<paragraph>paragraph\s+\(a\)))\s+and\s+"
+        r"(?P<burden>the\s+burden\s+is\s+(?P<then>then)\s+on\s+the\s+accused\s+to\s+show\s+that\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+had\s+lawful\s+authority\s+or\s+a\s+lawful\s+purpose\s+to\s+be\s+so\s+armed)\."
+    )
+    categories, classes, _ = _list_parts(presumption, ("a", "b", "c", "d"))
+    presumed = categories.match(
+        r"(?P<effect>An\s+article\s+or\s+instrument\s+is\s+presumed\s+to\s+be\s+carried\s+with\s+lawful\s+authority)"
+        r"\s+(?P<if>if\s+it\s+is\s+carried\s+by)\s*[—–:]"
+    )
+    carriers = _list_wording(classes, join="or")
+    for carrier, prefix in zip(
+        carriers,
+        (
+            r"any\s+member\s+of\s+",
+            r"a\s+forensic\s+specialist\s+or\s+law\s+enforcement\s+officer\s+",
+            r"any\s+visiting\s+force\s+lawfully\s+present\s+",
+            r"any\s+person\s+as\s+part\s+of\s+",
+        ),
+        strict=True,
+    ):
+        if not re.match(prefix, carrier.text, re.I):
+            raise _Unmatched
+    lawful = graph.atom(weapons["authority"])
+    exception = graph.negate(
+        weapons["without"], graph.group("any", lawful, graph.atom(weapons["purpose"]))
+    )
+    weapon = graph.group(
+        "any",
+        *(graph.atom(weapons["armed"], weapons[key]) for key in ("type", "risk")),
+    )
+    unauthorised = graph.group("all", weapon, exception)
+    gear = graph.mention(graph.atom(last["equipped"]), last["breaking"])
+    guilt = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(opening["found"]),
+            graph.group(
+                "any",
+                unauthorised,
+                graph.atom(disguise["act"], disguise["intent"]),
+                gear,
+            ),
+        ),
+        graph.effect("state", last["guilt"]),
+    )
+    item = graph.mention(
+        graph.atom(last["object"], last["possessed"]), last["possessed"], target=guilt
+    )
+    for route in (unauthorised, gear):
+        graph.mention(item, last["listed"], target=route)
+    forfeiture = graph.rule(
+        item, graph.effect("require", last["object"], last["forfeit"])
+    )
+
+    def trial() -> Test:
+        return graph.mention(
+            graph.atom(proof["context"]), proof["citation"], target=unauthorised
+        )
+
+    prosecution = graph.rule(
+        trial(),
+        graph.mention(
+            graph.effect("state", proof["sufficient"]),
+            proof["paragraph"],
+            target=weapon,
+        ),
+    )
+    accused = graph.rule(
+        trial(),
+        graph.mention(
+            graph.effect("state", proof["burden"]), proof["then"], target=prosecution
+        ),
+    )
+    return [
+        guilt,
+        graph.rule(
+            graph.mention(
+                graph.atom(last["conviction"]), last["conviction"], target=guilt
+            ),
+            graph.effect("require", last["sentence"]),
+        ),
+        forfeiture,
+        prosecution,
+        accused,
+        graph.rule(
+            graph.group(
+                "any",
+                *(
+                    _external_mentions(graph, graph.atom(part), part)
+                    for part in carriers
+                ),
+            ),
+            graph.mention(
+                graph.effect("state", presumed["effect"]),
+                presumed["effect"],
+                target=lawful,
+            ),
+            cue=presumed["if"],
+        ),
+    ]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -12309,6 +12440,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _remote_communication_finding,
     _vehicle_theft_with_licence_disqualification,
     _harm_to_facilitate_offence,
+    _found_equipped_and_burden,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
