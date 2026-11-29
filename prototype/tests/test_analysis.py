@@ -15,6 +15,7 @@ from yuho.ast import (
     Reference,
 )
 from yuho.cli import main
+from yuho.diagnostics import CompilerError
 from yuho.enrich import enrich
 from yuho.layout import MAX_RULE_CHARACTERS
 from yuho.validate import load_artifact
@@ -1009,6 +1010,30 @@ def test_court_service_switches_the_applicable_penalty():
         (regular.then.to, 2, "month"),
         (court.then.to, 8, "month"),
     ]
+    assert artifact.schema_version == "yuho.semantic-ast/v7"
+    assert [(p.owner, p.choice) for p in artifact.penalties] == [
+        (regular.then.to, "one_or_both"),
+        (court.then.to, "one_or_both"),
+    ]
+    for penalty in artifact.penalties:
+        assert [sanction.kind for sanction in penalty.sanctions] == [
+            "imprisonment",
+            "fine",
+        ]
+    assert source.recover_text(artifact.penalties[1].anchor).startswith(
+        "with imprisonment for a term which may extend to 8 months"
+    )
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    prior = artifact.model_copy(
+        update={"schema_version": "yuho.semantic-ast/v3", "penalties": ()}
+    )
+    assert load_artifact(prior.model_dump_json().encode()).artifact == prior
+    incomplete = artifact.model_copy(update={"penalties": artifact.penalties[:1]})
+    with pytest.raises(CompilerError) as invalid:
+        load_artifact(incomplete.model_dump_json().encode())
+    assert {diagnostic.code for diagnostic in invalid.value.diagnostics} == {
+        "PENALTY_EVIDENCE"
+    }
 
 
 @pytest.mark.parametrize(

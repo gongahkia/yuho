@@ -7,6 +7,7 @@ from typing import Literal, cast
 
 from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
+    BRANCHED_ENRICHED_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
@@ -23,6 +24,7 @@ from .ast import (
     ExceptionModifier,
     Node,
     Penalty,
+    Qualified,
     Quantity,
     QuantityUnit,
     Sanction,
@@ -938,6 +940,136 @@ def _alternative_penalties(
     return penalties
 
 
+def _qualified_penalty_switches(
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    quantities: tuple[Quantity, ...],
+) -> list[Penalty]:
+    by_id = {node.id: node for node in nodes}
+    rules = [node for node in nodes if isinstance(node, Conditional)]
+    result = []
+    for qualification in nodes:
+        if (
+            not isinstance(qualification, Qualified)
+            or len(qualification.modifiers) != 1
+            or not isinstance(ordinary := by_id[qualification.target.to], Conditional)
+            or not isinstance(
+                modifier := by_id[qualification.modifiers[0].to], ExceptionModifier
+            )
+            or modifier.target.to != ordinary.id
+            or not isinstance(switch := by_id[modifier.condition.to], All)
+            or switch.anchors != modifier.condition.anchors
+            or len(switch.members) < 2
+            or any(
+                not isinstance(test := by_id[member.to], Atom)
+                or test.anchors != member.anchors
+                for member in switch.members
+            )
+            or not isinstance(effect := by_id[ordinary.then.to], Effect)
+            or effect.mode != "require"
+            or len(effect.anchors) != 1
+            or ordinary.then.anchors != effect.anchors
+        ):
+            continue
+        (primary,) = effect.anchors
+        raw = sources[primary.source_id]
+        wording = raw[primary.start : primary.end].decode()
+        modal = re.match(r"shall\s+be\s+punished\b", wording, re.I)
+        first = re.fullmatch(_PENALTY_WORDING, wording, re.I)
+        if (
+            first is None
+            or modal is None
+            or (basic_choice := _penalty_choice(first)) is None
+            or (
+                first["second"]
+                and _sanction_kind(first["first"].lower())
+                == _sanction_kind(first["second"].lower())
+            )
+        ):
+            continue
+        shared = Anchor(
+            source_id=primary.source_id,
+            start=primary.start,
+            end=primary.start + len(modal[0].encode()),
+        )
+        matches = []
+        for rule in rules:
+            if (
+                not isinstance(guard := by_id[rule.condition.to], All)
+                or guard.anchors != rule.condition.anchors
+                or tuple(link.anchors for link in guard.members[-len(switch.members) :])
+                != tuple(link.anchors for link in switch.members)
+                or any(
+                    not isinstance(test := by_id[member.to], Atom)
+                    or test.anchors != member.anchors
+                    for member in guard.members[-len(switch.members) :]
+                )
+                or not isinstance(alternative := by_id[rule.then.to], Effect)
+                or alternative.mode != "require"
+                or alternative.anchors != rule.then.anchors
+                or len(alternative.anchors) != 2
+                or alternative.anchors[0] != shared
+            ):
+                continue
+            phrase = alternative.anchors[1]
+            if phrase.source_id != primary.source_id or phrase.start <= primary.end:
+                continue
+            gap = raw[primary.end : phrase.start].decode()
+            separator = re.fullmatch(
+                r";\s*(?P<cue>or,)\s*(?P<test>if\s+[^;]+),\s*", gap, re.I
+            )
+            if separator is None:
+                continue
+            offsets = source_offsets(gap)
+            cue, criterion = (
+                Anchor(
+                    source_id=primary.source_id,
+                    start=primary.end + offsets[separator.start(key)],
+                    end=primary.end + offsets[separator.end(key)],
+                )
+                for key in ("cue", "test")
+            )
+            if qualification.anchors != (cue,) or switch.members[-1].anchors != (
+                criterion,
+            ):
+                continue
+            match = re.fullmatch(
+                rf"with\s+{_SANCTIONS}", raw[phrase.start : phrase.end].decode(), re.I
+            )
+            if (
+                match is not None
+                and (choice := _penalty_choice(match)) is not None
+                and (
+                    not match["second"]
+                    or _sanction_kind(match["first"].lower())
+                    != _sanction_kind(match["second"].lower())
+                )
+            ):
+                matches.append(
+                    _matched_penalty(
+                        alternative.id,
+                        phrase,
+                        match,
+                        ("first", "second"),
+                        choice,
+                        quantities,
+                    )
+                )
+        if len(matches) == 1:
+            result.append(
+                _matched_penalty(
+                    effect.id,
+                    primary,
+                    first,
+                    ("first", "second"),
+                    basic_choice,
+                    quantities,
+                )
+            )
+            result.extend(matches)
+    return result
+
+
 def infer_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
@@ -946,10 +1078,13 @@ def infer_penalties(
     extended: bool = False,
     scoped: bool = False,
     alternatives: bool = False,
+    branched: bool = False,
 ) -> tuple[Penalty, ...]:
     result = _scoped_penalties(nodes, sources, quantities) if scoped else []
     if alternatives:
         result.extend(_alternative_penalties(nodes, sources, quantities))
+    if branched:
+        result.extend(_qualified_penalty_switches(nodes, sources, quantities))
     if len(result) > MAX_FACTS_PER_KIND:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
@@ -1055,7 +1190,8 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    alternatives = bool(_alternative_penalties(artifact.nodes, sources, ()))
+    branched = bool(_qualified_penalty_switches(artifact.nodes, sources, ()))
+    alternatives = branched or bool(_alternative_penalties(artifact.nodes, sources, ()))
     scoped = alternatives or bool(_scoped_penalties(artifact.nodes, sources, ()))
     extended = scoped or any(
         match_imprisonment_range(wording) or match_additional_sanction(wording)
@@ -1067,7 +1203,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=ALTERNATIVE_ENRICHED_SCHEMA_VERSION
+        schema_version=BRANCHED_ENRICHED_SCHEMA_VERSION
+        if branched
+        else ALTERNATIVE_ENRICHED_SCHEMA_VERSION
         if alternatives
         else SCOPED_ENRICHED_SCHEMA_VERSION
         if scoped
@@ -1086,5 +1224,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             extended=extended,
             scoped=scoped,
             alternatives=alternatives,
+            branched=branched,
         ),
     )

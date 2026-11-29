@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
+    BRANCHED_ENRICHED_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
@@ -113,6 +114,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         EXTENDED_ENRICHED_SCHEMA_VERSION,
         SCOPED_ENRICHED_SCHEMA_VERSION,
         ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
+        BRANCHED_ENRICHED_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -418,7 +420,10 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        alternatives = artifact.schema_version == ALTERNATIVE_ENRICHED_SCHEMA_VERSION
+        branched = artifact.schema_version == BRANCHED_ENRICHED_SCHEMA_VERSION
+        alternatives = (
+            branched or artifact.schema_version == ALTERNATIVE_ENRICHED_SCHEMA_VERSION
+        )
         scoped = (
             alternatives or artifact.schema_version == SCOPED_ENRICHED_SCHEMA_VERSION
         )
@@ -440,6 +445,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             extended=extended,
             scoped=scoped,
             alternatives=alternatives,
+            branched=branched,
         ):
             raise CompilerError(
                 Diagnostic(

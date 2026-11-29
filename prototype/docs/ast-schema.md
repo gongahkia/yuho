@@ -111,6 +111,13 @@ effect owns both alternatives. When the fine depends on the absence of a
 life sentence, the fine sanction carries a separate exact
 `condition_anchor`. The condition is absent from the caning sanction.
 
+Enrichment writes v7 when a conditional alternative shares the ordinary
+penalty's verb. The ordinary rule must carry the qualification, and the
+alternative rule must carry the same switching condition. The validator
+checks the exact cue, condition, shared verb, and sanction wording before
+assigning penalties to the two effects. Earlier schema versions retain
+their original inference rules.
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.
