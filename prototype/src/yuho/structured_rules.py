@@ -50,6 +50,7 @@ _LETTER_WITH_INSERTIONS = re.compile(
     r"^([ \t]*)\(([a-z]{1,2})\)[^\S\r\n]+", re.MULTILINE
 )
 _ROMAN = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
+_CAPITAL_LETTER = re.compile(r"^([ \t]*)\(([A-Z])\)[^\S\r\n]+", re.MULTILINE)
 _TWO_PARAGRAPHS = re.compile(r"^([ \t]*)\(([ab])\)[^\S\r\n]+", re.MULTILINE)
 _EXPLANATION = re.compile(
     r"^[^\S\r\n]*Explanation[^\S\r\n]+([1-9]\d*)\.[—–][^\S\r\n]*",
@@ -9112,6 +9113,198 @@ def _offence_by_lettered_conduct_tiers(
     return [offence, *rules]
 
 
+def _meaning_by_cited_offences(graph: _Graph, passage: _Passage) -> Test:
+    lead, items, _ = _lettered_list(passage)
+    scope = lead.match(
+        r'In\s+subsection\s+\(1\),\s*(?P<term>[“"]relevant\s+offence[”"])\s+(?P<means>means)\s+an\s+offence\s+under\s*[—–:]'
+    )
+    code, *acts = _list_wording(items, join="or")
+    code.match(
+        rf"sections?\s+{_PROVISION_CITATION}(?:,\s*[0-9A-Za-z()]+|\s+or\s+[0-9A-Za-z()]+)+"
+    )
+    for act in acts:
+        act.match(
+            rf"section\s+{_PROVISION_CITATION}\s+of\s+the\s+[^,.;\r\n]+?\s+(?:Act|Charter|Code)\s+\d{{4}}"
+        )
+    term = graph.definition(scope["means"], scope["term"], code, *acts)
+    for citation in (code, *acts):
+        graph.mention(term, citation)
+    return term
+
+
+def _age_scoped_meeting_sentence(
+    graph: _Graph, passage: _Passage, offence: Test, actor: str, child: str
+) -> list[Test]:
+    if not _LETTER.search(passage.text):
+        words = passage.match(
+            r"(?P<convicted>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<here>this\s+section))\s+"
+            + _DIRECT_PENALTY
+        )
+        if not is_complete_penalty_effect(words["penalty"].text):
+            raise _Unmatched
+        return [
+            graph.rule(
+                graph.mention(
+                    graph.atom(words["convicted"]), words["here"], target=offence
+                ),
+                graph.effect("require", words["penalty"]),
+            )
+        ]
+    lead, clauses, _ = _list_parts(passage, ("a", "b"))
+    words = lead.match(
+        r"(?P<convicted>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<here>this\s+section))\s+"
+        r"(?P<conviction>shall\s+on\s+conviction)\s*[—–:]"
+    )
+    first, otherwise = _list_wording(clauses, join="or")
+    increased = first.match(
+        r"in\s+the\s+case\s+where\s+(?P<age>the\s+offence\s+is\s+committed\s+against\s+a\s+victim\s+who\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+and\s+"
+        rf"(?P<belief>{actor}\s+does\s+not\s+reasonably\s+believe\s+that\s+{child}\s+is\s+of\s+or\s+above\s+that\s+age),\s*(?P<sentence>be\s+punished\s+with\s+[^.;\r\n]+)"
+    )
+    residual = otherwise.match(
+        r"(?P<other>in\s+any\s+other\s+case),\s*(?P<sentence>be\s+punished\s+with\s+[^.;\r\n]+)"
+    )
+    roots = []
+    for branch in (increased, residual):
+        if not is_complete_penalty_effect("shall " + branch["sentence"].text):
+            raise _Unmatched
+        requirement = graph.group(
+            "all", graph.atom(increased["age"]), graph.atom(increased["belief"])
+        )
+        if branch is residual:
+            requirement = graph.negate(residual["other"], requirement)
+        roots.append(
+            graph.rule(
+                graph.group(
+                    "all",
+                    graph.mention(
+                        graph.atom(words["convicted"]), words["here"], target=offence
+                    ),
+                    requirement,
+                ),
+                graph.effect("require", words["conviction"], branch["sentence"]),
+            )
+        )
+    return roots
+
+
+def _meeting_after_prior_contact(graph: _Graph, sections: _Sections) -> list[Test]:
+    provision, glossary, clarification, sentence = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    lead, clauses, _ = _list_parts(provision, ("a", "b"), nested=True)
+    words = lead.match(
+        r"(?P<actor>Any\s+person\s+of\s+or\s+above\s+[1-9]\d?\s+years\s+of\s+age\s+\((?P<a>[A-Z])\))\s+"
+        r"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<cue>if)\s+"
+        r"(?P<previous>having\s+met\s+or\s+communicated\s+with\s+another\s+person\s+\((?P<b>[A-Z])\)\s+on\s+at\s+least\s+one\s+previous\s+occasion)\s*[—–:]"
+    )
+    a, b = words["a"].text, words["b"].text
+    if a == b:
+        raise _Unmatched
+    intro, travel, _ = _list_parts(
+        clauses[0], ("i", "ii", "iii", "iv", "v"), marker=_ROMAN
+    )
+    intro.match(r"any\s+of\s+the\s+following\s+acts\s+takes\s+place:")
+    direct, inside, outside, attendee, abroad = _list_wording(travel, final=r";\s*and")
+    territory = direct.match(
+        rf"{a}\s+intentionally\s+meets\s+{b}\s+in\s+(?P<place>{_TERRITORY})"
+    )["place"].text
+    place = r"\s+".join(map(re.escape, territory.split()))
+    inside.match(
+        rf"{a}\s+travels\s+in\s+{place}\s+with\s+the\s+intention\s+of\s+meeting\s+{b}\s+in\s+{place}"
+    )
+    outside.match(
+        rf"{a}\s+travels\s+from\s+a\s+location\s+in\s+{place}\s+with\s+the\s+intention\s+of\s+meeting\s+{b}\s+outside\s+{place}"
+    )
+    agreement = rf"which\s+{a}\s+has\s+either\s+initiated\s+or\s+agreed\s+to\s+whether\s+expressly\s+or\s+by\s+implication"
+    attendee.match(
+        rf"{b}\s+travels\s+in\s+{place}\s+to\s+attend\s+a\s+meeting\s+with\s+{a}\s+in\s+{place}\s+{agreement}"
+    )
+    abroad.match(
+        rf"{b}\s+travels\s+from\s+a\s+location\s+in\s+{place}\s+to\s+attend\s+a\s+meeting\s+with\s+{a}\s+outside\s+{place}\s+{agreement}"
+    )
+    age_tier = _ROMAN.search(clauses[1].text)
+    if age_tier is None:
+        raise _Unmatched
+    matching = tuple(
+        m[2] for m in _ROMAN.finditer(clauses[1].text) if m[1] == age_tier[1]
+    )
+    if matching not in (("i", "ii", "iii"), ("i", "ii", "iii", "iv")):
+        raise _Unmatched
+    intro, (goal, *criteria), _ = _list_parts(clauses[1], matching, marker=_ROMAN)
+    timing = intro.match(
+        r"(?P<when>at\s+the\s+time\s+of\s+the\s+acts\s+(?:referred\s+to|mentioned)\s+in\s+(?P<ref>paragraph\s+\(a\)))\s*[—–:]"
+    )
+    preamble, aims, _ = _list_parts(goal, ("A", "B"), marker=_CAPITAL_LETTER)
+    purpose = preamble.match(
+        rf"(?P<intent>{a}\s+intends,\s*during\s+or\s+after\s+the\s+meeting)\s*[—–:]"
+    )
+    here, there = _list_wording(aims, join="or", final=";")
+    local = here.match(
+        rf"to\s+do\s+\(in\s+{place}\)\s+anything\s+to\s+or\s+in\s+respect\s+of\s+{b}\s+which\s+will\s+involve\s+the\s+commission\s+by\s+{a}\s+of\s+(?P<ref>a\s+relevant\s+offence)"
+    )
+    external = there.match(
+        rf"to\s+do\s+\(outside\s+{place}\)\s+anything\s+to\s+or\s+in\s+respect\s+of\s+{b}\s+which\s+would,\s*if\s+done\s+in\s+{place},\s*"
+        rf"involve\s+the\s+commission\s+by\s+{a}\s+of\s+(?P<ref>a\s+relevant\s+offence)"
+    )
+    age, belief, *relationship = _list_wording(tuple(criteria), join="and")
+    qualifier = age.match(
+        rf"{b}\s+is\s+(?:of\s+or\s+above\s+(?P<from>[1-9]\d?)\s+but\s+)?below\s+(?P<age>[1-9]\d?)\s+years\s+of\s+age"
+    )
+    if bool(qualifier.match["from"]) != bool(relationship):
+        raise _Unmatched
+    threshold = qualifier["age"].text
+    belief.match(
+        rf"{a}\s+does\s+not\s+reasonably\s+believe\s+that\s+{b}\s+is\s+of\s+or\s+above\s+{threshold}\s+years\s+of\s+age"
+    )
+    if relationship:
+        relationship[0].match(
+            rf"{a}\s+is\s+in\s+a\s+relationship\s+that\s+is\s+exploitative\s+of\s+{b}"
+        )
+    term = _meaning_by_cited_offences(graph, glossary)
+    prior = graph.atom(words["previous"])
+    meetings = graph.group(
+        "any",
+        *(graph.atom(item) for item in (direct, inside, outside, attendee, abroad)),
+    )
+    intent = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(purpose["intent"], detail), cite["ref"], target=term
+            )
+            for detail, cite in ((here, local), (there, external))
+        ),
+    )
+    offence = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["actor"]),
+            prior,
+            meetings,
+            graph.mention(graph.atom(timing["when"]), timing["ref"], target=meetings),
+            intent,
+            graph.atom(age),
+            graph.atom(belief),
+            *(graph.atom(fact) for fact in relationship),
+        ),
+        graph.effect("state", words["finding"]),
+        cue=words["cue"],
+    )
+    note = clarification.match(
+        rf"For\s+the\s+purposes\s+of\s+this\s+section,\s*(?P<effect>it\s+is\s+immaterial\s+whether\s+the\s+previous\s+occasion\s+of\s+{a}\s+having\s+met\s+or\s+communicated\s+with\s+{b}\s+"
+        rf"(?:referred\s+to|mentioned)\s+in\s+(?P<ref>subsection\s+\(1\))\s+took\s+place\s+in\s+or\s+outside\s+{place})\."
+    )
+    historical_scope = graph.mention(
+        graph.effect("state", note["effect"]), note["ref"], target=prior
+    )
+    return [
+        offence,
+        *_age_scoped_meeting_sentence(graph, sentence, offence, a, b),
+        term,
+        historical_scope,
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -9801,6 +9994,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _multiple_act_consent_age_offence,
     _underage_act_and_spouse_exclusion,
     _offence_by_lettered_conduct_tiers,
+    _meeting_after_prior_contact,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,

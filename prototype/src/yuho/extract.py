@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v47"
+GROUNDING_VERSION = "yuho.source-grounding/v48"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -658,6 +658,7 @@ _EMBEDDED_CUES = tuple(
         r"\(other than [A-Z][’']s penis, (?P<cue>if) (?:[A-Z] is )?a man\)",
         r"penis \((?P<cue>if) [A-Z] is a man\)",
         r"\(other than the penis, (?P<cue>if) the human corpse is that of a deceased man\)",
+        r"\bwould, (?P<cue>if) done in [\w -]+, involve the commission\b",
         r"\b(?P<cue>otherwise) than by way of \w+",
         r"\b(?P<cue>otherwise)[^\S\r\n]+than[^\S\r\n]+on[^\S\r\n]+grave[^\S\r\n]+and[^\S\r\n]+sudden[^\S\r\n]+provocation\b",
         r"\bit is expressly (?P<cue>provided that) \w+",
