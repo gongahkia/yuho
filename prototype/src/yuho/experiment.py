@@ -32,6 +32,7 @@ from .extract import (
     MAX_PROPOSAL_BYTES,
     PROMPT_VERSION,
     PROPOSAL_VERSION,
+    SANCTION_GROUP_PROPOSAL_VERSION,
     CompactExtractionProposal,
     ExtractionProposal,
     extraction_prompt,
@@ -301,6 +302,8 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
             ),
         ),
     }
+    if not is_openai:
+        provenance["additional_proposal_versions"] = [SANCTION_GROUP_PROPOSAL_VERSION]
     publish(output, output / "run-settings.json", json_bytes(provenance))
     if live_settings:
         _claim_live_run(claim, output, manifest_artifact["sha256"])

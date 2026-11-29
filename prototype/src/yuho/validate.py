@@ -1,4 +1,5 @@
 import json
+import re
 from collections import deque
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -9,12 +10,14 @@ from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     BRANCHED_ENRICHED_SCHEMA_VERSION,
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
+    ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     INLINE_SANCTION_SCHEMA_VERSION,
     INTERRUPTED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     LETTERED_ENRICHED_SCHEMA_VERSION,
+    SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
     STATUTORY_PENALTY_SCHEMA_VERSION,
@@ -24,12 +27,14 @@ from .ast import (
     Any,
     Artifact,
     Definition,
+    Effect,
     EnrichedArtifact,
     ExceptionModifier,
     Issue,
     Node,
     Qualified,
     Reference,
+    SanctionGroup,
     SubjectTo,
     containment,
     cross_links,
@@ -48,6 +53,7 @@ MAX_JSON_DEPTH = 16
 
 _TARGET_TYPES = {
     "member": TESTS,
+    "sanction": (Effect, SanctionGroup),
     "operand": TESTS,
     "when": TESTS,
     "exception_when": TESTS,
@@ -125,16 +131,18 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         INLINE_SANCTION_SCHEMA_VERSION,
         CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
         STATUTORY_PENALTY_SCHEMA_VERSION,
+        ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
         and "schema_version" in fields
-        and version not in (SCHEMA_VERSION, *enriched_versions)
+        and version
+        not in (SCHEMA_VERSION, SANCTION_GROUP_SCHEMA_VERSION, *enriched_versions)
     ):
         raise CompilerError(
             Diagnostic(
                 "SCHEMA_VERSION",
-                f"Expected {SCHEMA_VERSION} or one of {', '.join(enriched_versions)}.",
+                f"Expected {SCHEMA_VERSION}, {SANCTION_GROUP_SCHEMA_VERSION} or one of {', '.join(enriched_versions)}.",
                 ("schema_version",),
             )
         )
@@ -165,6 +173,86 @@ def _check_json_depth(fields: object) -> None:
                 )
             children = value.values() if isinstance(value, dict) else value
             pending.extend((child, depth + 1) for child in children)
+
+
+_SANCTION_DISJUNCTION = re.compile(
+    r"(?:,?\s+or\s+(?:(?:with|to)\s+)?|;[^\S\r\n]+or[^\S\r\n]*\r?\n[ \t]*"
+    r"\((?:[b-z]|ii|iii|iv|v|vi|vii|viii|ix|x)\)[^\S\r\n]+)",
+    re.I,
+)
+
+
+def _sanction_group_matches_source(
+    group: SanctionGroup, nodes: dict[str, Node], sources: dict[str, bytes]
+) -> bool:
+    if len(group.anchors) != 1 or len(group.members) < 2:
+        return False
+    (scope,) = group.anchors
+    raw = sources[scope.source_id]
+    members = []
+    effects = []
+    all_liabilities = True
+    for link in group.members:
+        node = nodes[link.to]
+        if (
+            len(link.anchors) != 1
+            or node.anchors != link.anchors
+            or isinstance(node, Effect)
+            and node.mode not in ("require", "state")
+        ):
+            return False
+        (part,) = link.anchors
+        if (
+            part.source_id != scope.source_id
+            or not scope.start <= part.start < part.end <= scope.end
+        ):
+            return False
+        members.append(part)
+        if isinstance(node, Effect):
+            effects.append((node, part))
+        all_liabilities &= isinstance(node, Effect) and node.mode == "state"
+
+    lead = raw[scope.start : members[0].start].decode()
+    if lead and not (
+        all_liabilities
+        and re.fullmatch(r"shall\s+also\s+be\s+liable\s+to\s+", lead, re.I)
+    ):
+        return False
+    if not lead and any(
+        (node.mode == "state")
+        != bool(
+            re.match(
+                r"shall\s+also\s+be\s+liable\s+to\b",
+                raw[part.start : part.end].decode(),
+                re.I,
+            )
+        )
+        for node, part in effects
+    ):
+        return False
+    between = (
+        re.compile(r",?\s+and\s+", re.I)
+        if group.mode == "all_of"
+        else _SANCTION_DISJUNCTION
+    )
+    if any(
+        left.end >= right.start
+        or not between.fullmatch(raw[left.end : right.start].decode())
+        for left, right in zip(members, members[1:])
+    ):
+        return False
+    tail = raw[members[-1].end : scope.end].decode()
+    if group.mode != "one_or_more":
+        return not tail
+    return bool(
+        re.fullmatch(
+            r",?\s+or\s+with\s+any\s+combination\s+of\s+such\s+punishments", tail, re.I
+        )
+        or (
+            len(members) == 2
+            and re.fullmatch(r",?\s+or\s+(?:to\s+|with\s+)?both", tail, re.I)
+        )
+    )
 
 
 def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifact:
@@ -428,9 +516,31 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
 
     if diagnostics:
         raise CompilerError(*diagnostics)
+    for node in nodes.values():
+        if isinstance(node, SanctionGroup):
+            if artifact.schema_version not in (
+                SANCTION_GROUP_SCHEMA_VERSION,
+                ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
+            ):
+                issue(
+                    "SCHEMA_VERSION",
+                    "This artifact version does not support sanction groups.",
+                    node.id,
+                )
+            elif not _sanction_group_matches_source(node, nodes, sources):
+                issue(
+                    "SANCTION_GROUP_EVIDENCE",
+                    "The group and its members must cite the exact stated combination or alternatives.",
+                    node.id,
+                )
+    if diagnostics:
+        raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        statutory = artifact.schema_version == STATUTORY_PENALTY_SCHEMA_VERSION
+        grouped = artifact.schema_version == ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
+        statutory = (
+            grouped or artifact.schema_version == STATUTORY_PENALTY_SCHEMA_VERSION
+        )
         conditional_list = (
             statutory
             or artifact.schema_version == CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
@@ -478,6 +588,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             inline=inline,
             conditional_list=conditional_list,
             statutory=statutory,
+            grouped=grouped,
         ):
             raise CompilerError(
                 Diagnostic(

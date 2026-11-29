@@ -5,8 +5,8 @@ from pydantic import Field
 
 from .source import Anchor, Identifier, Record, Source
 
-SchemaVersion = Literal["yuho.semantic-ast/v1"]
-SCHEMA_VERSION: SchemaVersion = "yuho.semantic-ast/v1"
+SchemaVersion = Literal["yuho.semantic-ast/v1", "yuho.semantic-ast/v13"]
+SCHEMA_VERSION: Literal["yuho.semantic-ast/v1"] = "yuho.semantic-ast/v1"
 LEGACY_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v2"] = "yuho.semantic-ast/v2"
 ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v3"] = "yuho.semantic-ast/v3"
 EXTENDED_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v4"] = (
@@ -33,6 +33,12 @@ CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION: Literal["yuho.semantic-ast/v11"] = (
 )
 STATUTORY_PENALTY_SCHEMA_VERSION: Literal["yuho.semantic-ast/v12"] = (
     "yuho.semantic-ast/v12"
+)
+SANCTION_GROUP_SCHEMA_VERSION: Literal["yuho.semantic-ast/v13"] = (
+    "yuho.semantic-ast/v13"
+)
+ENRICHED_SANCTION_GROUP_SCHEMA_VERSION: Literal["yuho.semantic-ast/v14"] = (
+    "yuho.semantic-ast/v14"
 )
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
@@ -72,6 +78,15 @@ class Effect(LocatedNode):
     kind: Literal["effect"]
     mode: Mode
     references: tuple[Link, ...] = ()
+
+
+SanctionGroupMode = Literal["one_of", "all_of", "one_or_more"]
+
+
+class SanctionGroup(LocatedNode):
+    kind: Literal["sanction_group"]
+    mode: SanctionGroupMode
+    members: tuple[Link, ...]
 
 
 class Conditional(LocatedNode):
@@ -124,6 +139,7 @@ Node = Annotated[
     | Any
     | Not
     | Effect
+    | SanctionGroup
     | Conditional
     | Qualified
     | Definition
@@ -212,6 +228,7 @@ class EnrichedArtifact(Record):
         "yuho.semantic-ast/v10",
         "yuho.semantic-ast/v11",
         "yuho.semantic-ast/v12",
+        "yuho.semantic-ast/v14",
     ]
     sources: tuple[Source, ...]
     status: Interpretation
@@ -222,7 +239,7 @@ class EnrichedArtifact(Record):
 
 
 TESTS = (Atom, All, Any, Not)
-STATEMENTS = (Effect, Conditional, Qualified, Definition)
+STATEMENTS = (Effect, SanctionGroup, Conditional, Qualified, Definition)
 
 
 def containment(node: Node) -> tuple[tuple[str, Link], ...]:
@@ -235,6 +252,8 @@ def containment(node: Node) -> tuple[tuple[str, Link], ...]:
             return tuple(("mentions", ref) for ref in refs)
         case All(members=members) | Any(members=members):
             return tuple(("member", member) for member in members)
+        case SanctionGroup(members=members):
+            return tuple(("sanction", member) for member in members)
         case Not(operand=operand):
             return (("operand", operand),)
         case Conditional(condition=condition, then=then, otherwise=otherwise):

@@ -8,6 +8,7 @@ from typing import Literal, Protocol
 from pydantic import Field, ValidationError
 
 from .ast import (
+    SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
     All,
     Any,
@@ -40,11 +41,14 @@ from .validate import (
     validate_artifact,
 )
 
-ProposalVersion = Literal["yuho.extraction-proposal/v1"]
-PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
+ProposalVersion = Literal["yuho.extraction-proposal/v1", "yuho.extraction-proposal/v3"]
+PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v1"] = "yuho.extraction-proposal/v1"
+SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
+    "yuho.extraction-proposal/v3"
+)
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v35"
+GROUNDING_VERSION = "yuho.source-grounding/v36"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -75,6 +79,8 @@ Role = Literal[
     "subject_to",
     "refers_to",
 ]
+ProposedKind = Literal[Kind, "sanction_group"]
+ProposedRole = Literal[Role, "sanction"]
 
 
 class Evidence(Record):
@@ -84,7 +90,7 @@ class Evidence(Record):
 
 class ProposedNode(Record):
     id: str
-    kind: Kind
+    kind: ProposedKind
     evidence: tuple[Evidence, ...]
     value: str | None
     reason: str | None
@@ -95,7 +101,7 @@ class ProposedNode(Record):
 class ProposedLink(Record):
     owner: str
     to: str
-    role: Role = Field(
+    role: ProposedRole = Field(
         description="exception_to and refers_to are cross-links. All other roles contain the target."
     )
     evidence: tuple[Evidence, ...]
@@ -250,11 +256,12 @@ def load_proposal(data: bytes) -> ExtractionProposal:
     if isinstance(fields, dict) and version not in (
         PROPOSAL_VERSION,
         COMPACT_PROPOSAL_VERSION,
+        SANCTION_GROUP_PROPOSAL_VERSION,
     ):
         raise CompilerError(
             Diagnostic(
                 "PROPOSAL_VERSION",
-                f"Expected {PROPOSAL_VERSION} or {COMPACT_PROPOSAL_VERSION}.",
+                "Unrecognised extraction proposal version.",
             )
         )
     try:
@@ -339,12 +346,13 @@ def extract(source: Source, extractor: Extractor) -> ValidatedArtifact:
 
 
 # Each role maps to a field in the existing AST. Singleton roles cannot be overwritten.
-_ROLE_FIELDS: dict[Kind, dict[Role, tuple[str, bool]]] = {
+_ROLE_FIELDS: dict[ProposedKind, dict[ProposedRole, tuple[str, bool]]] = {
     "atom": {"mentions": ("references", True)},
     "effect": {"mentions": ("references", True)},
     "definition": {"mentions": ("references", True)},
     "all": {"member": ("members", True)},
     "any": {"member": ("members", True)},
+    "sanction_group": {"sanction": ("members", True)},
     "not": {"operand": ("operand", False)},
     "conditional": {
         "when": ("condition", False),
@@ -361,6 +369,7 @@ _ROLE_FIELDS: dict[Kind, dict[Role, tuple[str, bool]]] = {
 }
 _VALUE_FIELDS = {
     "effect": "mode",
+    "sanction_group": "mode",
     "definition": "mode",
     "reference": "resolution",
     "issue": "status",
@@ -453,9 +462,16 @@ def ground_proposal(
             material.append(anchor)
         return tuple(anchors)
 
-    kinds: dict[str, Kind] = {}
+    kinds: dict[str, ProposedKind] = {}
     nodes: dict[str, dict[str, object]] = {}
     for node in proposal.nodes:
+        if (
+            node.kind == "sanction_group"
+            and proposal.schema_version != SANCTION_GROUP_PROPOSAL_VERSION
+        ):
+            raise _failure(
+                "PROPOSAL_VERSION", "Sanction groups require proposal v3.", node.id
+            )
         if node.id in nodes:
             raise _failure("PROPOSAL_NODE", "Duplicate proposed node ID.", node.id)
         if (node.value is not None) != (node.kind in _VALUE_FIELDS) or (
@@ -485,7 +501,7 @@ def ground_proposal(
             row.update(
                 term=resolve(node.term, node.id), meaning=resolve(node.meaning, node.id)
             )
-        if node.kind in ("all", "any", "qualified"):
+        if node.kind in ("all", "any", "sanction_group", "qualified"):
             row["modifiers" if node.kind == "qualified" else "members"] = ()
         kinds[node.id], nodes[node.id] = node.kind, row
 
@@ -524,7 +540,8 @@ def ground_proposal(
         if node.kind == "issue" and node.id in proposal.roots
     ]
     has_statements = any(
-        kinds.get(root) in ("effect", "conditional", "qualified", "definition")
+        kinds.get(root)
+        in ("effect", "sanction_group", "conditional", "qualified", "definition")
         for root in proposal.roots
     )
     status = (
@@ -539,7 +556,11 @@ def ground_proposal(
     try:
         artifact = Artifact.model_validate(
             {
-                "schema_version": SCHEMA_VERSION,
+                "schema_version": (
+                    SANCTION_GROUP_SCHEMA_VERSION
+                    if "sanction_group" in kinds.values()
+                    else SCHEMA_VERSION
+                ),
                 "sources": (source,),
                 "status": status,
                 "roots": proposal.roots,

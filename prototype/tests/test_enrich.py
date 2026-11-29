@@ -5,8 +5,10 @@ from yuho.analysis import analyze
 from yuho.ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
+    ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
+    SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
     STATUTORY_PENALTY_SCHEMA_VERSION,
@@ -15,12 +17,15 @@ from yuho.ast import (
     Conditional,
     ConditionalSanction,
     Effect,
+    SanctionGroup,
 )
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.enrich import enrich
+from yuho.extract import ground_proposal, load_proposal, prepare_selection
 from yuho.graph import project
 from yuho.mermaid import to_mermaid
+from yuho.rules import RulesExtractor
 from yuho.source import Anchor, ingest_source
 from yuho.validate import load_artifact, validate_artifact
 
@@ -199,6 +204,74 @@ def test_shared_shall_types_only_the_term_owned_by_the_exact_lettered_guard():
     )
     with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
         validate_artifact(shifted)
+
+
+def test_grouped_sentences_keep_their_own_liability_and_caps():
+    raw = (
+        "21. Whoever commits culpable homicide not amounting to murder shall\u00a0—\r\n"
+        "  (a) if the act by which death is caused is done with the intention of causing "
+        "death, or of causing such bodily injury as is likely to cause death, be punished with —\r\n"
+        "    (i) imprisonment for life, and shall also be liable to caning; or\r\n"
+        "    (ii) imprisonment for a term which may extend to 18\u00a0years, and shall also "
+        "be liable to fine or to caning; or\r\n"
+        "  (b) if the act is done with the knowledge that it is likely to cause death, "
+        "but without any intention to cause death, or to cause such bodily injury as is "
+        "likely to cause death, be punished with imprisonment for a term which may "
+        "extend to 13\u00a0years, or with fine, or with caning, or with any combination "
+        "of such punishments."
+    ).encode()
+    core = analyze(raw).validated.artifact
+    assert core.schema_version == SANCTION_GROUP_SCHEMA_VERSION
+    selection = prepare_selection(core.sources[0])
+    proposal = RulesExtractor().propose(selection)
+    assert proposal.schema_version == "yuho.extraction-proposal/v3"
+    restored = load_proposal(proposal.model_dump_json().encode())
+    assert ground_proposal(selection, restored).artifact == core
+    with pytest.raises(CompilerError, match="PROPOSAL_VERSION"):
+        ground_proposal(
+            selection,
+            restored.model_copy(
+                update={"schema_version": "yuho.extraction-proposal/v1"}
+            ),
+        )
+    artifact = enrich(core)
+    assert artifact.schema_version == ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
+    assert artifact.sources[0].original_bytes() == raw
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    intention, knowledge = [nodes[root] for root in artifact.roots]
+    assert isinstance(intention, Conditional) and isinstance(knowledge, Conditional)
+    options, combinations = nodes[intention.then.to], nodes[knowledge.then.to]
+    assert isinstance(options, SanctionGroup) and options.mode == "one_of"
+    assert (
+        isinstance(combinations, SanctionGroup) and combinations.mode == "one_or_more"
+    )
+    life, term = [nodes[item.to] for item in options.members]
+    assert isinstance(life, SanctionGroup) and isinstance(term, SanctionGroup)
+    assert life.mode == term.mode == "all_of"
+    choice = nodes[term.members[1].to]
+    assert isinstance(choice, SanctionGroup) and choice.mode == "one_of"
+    for link in choice.members:
+        item = nodes[link.to]
+        assert isinstance(item, Effect) and item.mode == "state"
+    by_owner = {penalty.owner: penalty.sanctions[0] for penalty in artifact.penalties}
+    assert len(by_owner) == 8 and by_owner[life.members[0].to].life
+    assert by_owner[life.members[1].to].kind == "caning"
+    assert {q.owner: q.value for q in artifact.quantities} == {
+        term.members[0].to: Decimal(18),
+        combinations.members[0].to: Decimal(13),
+    }
+    forged = options.model_copy(update={"mode": "all_of"})
+    changed = core.model_copy(
+        update={
+            "nodes": tuple(
+                forged if item.id == options.id else item for item in core.nodes
+            )
+        }
+    )
+    with pytest.raises(CompilerError, match="SANCTION_GROUP_EVIDENCE"):
+        validate_artifact(changed)
+    assert load_artifact(core.model_dump_json().encode()).artifact == core
 
 
 def test_sentence_condition_belongs_to_the_fine_alternative_only():

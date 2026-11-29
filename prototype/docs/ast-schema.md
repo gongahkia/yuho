@@ -154,3 +154,18 @@ additional sanction keeps its own owner. Version 12 also recognises
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.
+
+## Sanction groups in v13 and v14
+
+Core v13 adds a `sanction_group` statement with `mode` and ordered
+`members`. Members are effects or other sanction groups. `one_of`
+represents alternative sentencing options, `all_of` keeps the
+consequences that accompany an option together, and `one_or_more`
+requires express wording allowing a combination. A member's effect
+retains its own modality. An additional liability is a `state` effect.
+
+The group's anchor covers its source wording. Every member link uses
+its member's exact anchor. The validator checks the conjunction, the
+order and the wording that permits combinations. Enriched v14 adds
+typed sanction annotations to supported member effects while retaining
+the same group and the same individual owners.

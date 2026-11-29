@@ -9,6 +9,7 @@ from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     BRANCHED_ENRICHED_SCHEMA_VERSION,
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
+    ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     INLINE_SANCTION_SCHEMA_VERSION,
@@ -34,6 +35,7 @@ from .ast import (
     Quantity,
     QuantityUnit,
     Sanction,
+    SanctionGroup,
     TimeWindow,
     UnitQualifier,
     WindowWording,
@@ -1480,6 +1482,30 @@ def _that_term_penalties(
     return results
 
 
+def _grouped_penalties(
+    nodes: tuple[Node, ...], sources: dict[str, bytes], quantities: tuple[Quantity, ...]
+) -> list[Penalty]:
+    by_id = {node.id: node for node in nodes}
+    results = []
+    for group in nodes:
+        if not isinstance(group, SanctionGroup):
+            continue
+        for member in group.members:
+            effect = by_id[member.to]
+            if not isinstance(effect, Effect):
+                continue
+            (phrase,) = effect.anchors
+            wording = sources[phrase.source_id][phrase.start : phrase.end].decode()
+            match = re.fullmatch(rf"(?P<sanction>{_SANCTION}|caning)", wording, re.I)
+            if match is not None:
+                results.append(
+                    _matched_penalty(
+                        effect.id, phrase, match, ("sanction",), "single", quantities
+                    )
+                )
+    return results
+
+
 def infer_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
@@ -1494,6 +1520,7 @@ def infer_penalties(
     inline: bool = False,
     conditional_list: bool = False,
     statutory: bool = False,
+    grouped: bool = False,
 ) -> tuple[Penalty, ...]:
     result = (
         _scoped_penalties(
@@ -1519,6 +1546,8 @@ def infer_penalties(
             _conditional_list_penalties(nodes, sources, quantities, shared_shall=True)
         )
         result.extend(_that_term_penalties(nodes, sources, quantities))
+    if grouped:
+        result.extend(_grouped_penalties(nodes, sources, quantities))
     if len(result) > MAX_FACTS_PER_KIND:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
@@ -1624,7 +1653,8 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    statutory = bool(
+    grouped = any(isinstance(node, SanctionGroup) for node in artifact.nodes)
+    statutory = grouped or bool(
         _conditional_list_penalties(artifact.nodes, sources, (), shared_shall=True)
         or _that_term_penalties(artifact.nodes, sources, ())
     )
@@ -1655,7 +1685,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=STATUTORY_PENALTY_SCHEMA_VERSION
+        schema_version=ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
+        if grouped
+        else STATUTORY_PENALTY_SCHEMA_VERSION
         if statutory
         else CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION
         if conditional_list
@@ -1692,5 +1724,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             inline=inline,
             conditional_list=conditional_list,
             statutory=statutory,
+            grouped=grouped,
         ),
     )

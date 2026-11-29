@@ -11,6 +11,7 @@ from .ast import (
     Issue,
     Node,
     Reference,
+    SanctionGroup,
     containment,
     cross_links,
 )
@@ -58,7 +59,7 @@ def meaning(validated: ValidatedArtifact, *, include_wording: bool = True) -> Me
         if not include_wording:
             return ()
         match node:
-            case Atom() | Effect() | Reference() | Issue():
+            case Atom() | Effect() | Reference() | Issue() | SanctionGroup():
                 return wording(node.anchors)
             case Definition():
                 return (wording(node.term), wording(node.meaning))
@@ -67,7 +68,7 @@ def meaning(validated: ValidatedArtifact, *, include_wording: bool = True) -> Me
 
     def value(node: Node) -> str:
         match node:
-            case Effect() | Definition():
+            case Effect() | Definition() | SanctionGroup():
                 return node.mode
             case Reference():
                 return node.resolution
@@ -114,7 +115,7 @@ def meaning(validated: ValidatedArtifact, *, include_wording: bool = True) -> Me
                 add("external_reference", label(node), node.resolution)
             case Issue():
                 add("unresolved", label(node), node.status)
-        if node.kind in ("all", "any", "not"):
+        if node.kind in ("all", "any", "not", "sanction_group"):
             add("operator_scope", tree(node))
         for role, link in links:
             target = nodes[link.to]

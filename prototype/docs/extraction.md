@@ -22,7 +22,9 @@ uv run --locked yuho render rule.json --output rule.mmd
 
 The serialized `yuho.extraction-proposal/v1` has a source SHA-256, root IDs, a flat node table and a flat link table. A node has `id`, `kind`, `evidence`, `value`, `reason`, `term`, and `meaning`. A link has `owner`, `to`, `role`, and `evidence`. Each evidence item has a `segment` and an exact `excerpt`. The schema requires all fields. Inapplicable scalar fields are `null` and inapplicable evidence arrays are empty. See the [partial replay example](../tests/fixtures/extraction/partial.proposal.json) and the exported `ExtractionProposal.model_json_schema()`.
 
-The OpenAI wire format, `yuho.extraction-proposal/v2`, adds a top-level `evidence` table. Node and link evidence and definition term and meaning use zero-based indices into that table. List each exact segment and excerpt pair once and reuse its index when the same evidence serves multiple fields. The loader checks index bounds and expands the entries before grounding. Replay reads both versions.
+The OpenAI wire format, `yuho.extraction-proposal/v2`, adds a top-level `evidence` table. Node and link evidence and definition term and meaning use zero-based indices into that table. List each exact segment and excerpt pair once and reuse its index when the same evidence serves multiple fields. The loader checks index bounds and expands the entries before grounding.
+
+Rules emit `yuho.extraction-proposal/v3` for grouped sanctions. This uses the flat v1 format with the `sanction_group` node, its selection mode in `value`, and `sanction` links to its members. Replay accepts v1, v2 and v3.
 
 Only statements and issues can be roots. Every other node has one containing parent. A `qualified` statement contains its target via `qualifies` and contains the exception via `modifier`. The exception's `exception_to` cross-link points to that same target and contributes no containing parent. A local `refers_to` cross-link can point to a test or statement. The canonical validator checks these constraints across the node and link tables.
 

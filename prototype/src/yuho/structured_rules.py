@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Literal, cast
 
+from .ast import SanctionGroupMode
 from .diagnostics import CompilerError
 from .enrich import (
     ADDITIONAL_SANCTION_CHOICE,
@@ -141,6 +142,15 @@ class _Graph:
         return test_group(
             self.draft, kind, list(members), excerpts=tuple(map(self.evidence, wording))
         )
+
+    def sanction_group(
+        self, mode: SanctionGroupMode, passage: _Passage, *members: Test
+    ) -> Test:
+        evidence = self.evidence(passage)
+        root = self.draft.node("sanction_group", evidence, value=mode)
+        for member, excerpts in members:
+            self.draft.link(root, "sanction", member, *excerpts)
+        return root, (evidence,)
 
     def negate(self, cue: _Passage, test: Test) -> Test:
         evidence = self.evidence(cue)
@@ -4946,6 +4956,118 @@ def _counterfactual_abetment_penalty(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
+def _combined_sanctions(graph: _Graph, passage: _Passage) -> Test:
+    wording = passage.match(
+        r"(?P<prison>imprisonment\s+for\s+a\s+term[^,.;!?]+),?\s+or\s+with\s+"
+        r"(?P<fine>fine),?\s+or\s+with\s+(?P<caning>caning),?\s+or\s+"
+        r"with\s+any\s+combination\s+of\s+such\s+punishments"
+    )
+    if not is_complete_penalty_effect(
+        "shall be punished with " + wording["prison"].text
+    ):
+        raise _Unmatched
+    return graph.sanction_group(
+        "one_or_more",
+        passage,
+        *(
+            graph.effect("require", wording[name])
+            for name in ("prison", "fine", "caning")
+        ),
+    )
+
+
+def _alternative_prison_terms(
+    graph: _Graph, scope: _Passage, life: _Passage, term: _Passage
+) -> Test:
+    life_sentence = life.match(
+        r"(?P<prison>imprisonment\s+for\s+life),?\s+and\s+"
+        r"(?P<caning>shall\s+also\s+be\s+liable\s+to\s+caning)"
+    )
+    capped = term.match(
+        r"(?P<prison>imprisonment\s+for\s+a\s+term[^,.;!?]+),?\s+and\s+"
+        r"(?P<liability>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>fine),?\s+or\s+"
+        r"(?:to\s+)?(?P<caning>caning)(?P<both>,?\s+or\s+(?:to\s+)?both)?)"
+    )
+    if not is_complete_penalty_effect(
+        "shall be punished with " + capped["prison"].text
+    ):
+        raise _Unmatched
+    alongside_life = graph.sanction_group(
+        "all_of",
+        life,
+        graph.effect("require", life_sentence["prison"]),
+        graph.effect("state", life_sentence["caning"]),
+    )
+    liability = graph.sanction_group(
+        "one_or_more" if capped.match["both"] else "one_of",
+        capped["liability"],
+        graph.effect("state", capped["fine"]),
+        graph.effect("state", capped["caning"]),
+    )
+    alongside_term = graph.sanction_group(
+        "all_of", term, graph.effect("require", capped["prison"]), liability
+    )
+    return graph.sanction_group("one_of", scope, alongside_life, alongside_term)
+
+
+def _homicide_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, (first, second), _ = _list_parts(passage, ("a", "b"), nested=True)
+    offence = lead.match(
+        r"(?P<conduct>Whoever\s+commits\s+(?P<name>culpable\s+homicide\s+not\s+amounting\s+to\s+murder))"
+        r"\s+shall\s*[—–:]"
+    )
+    preamble, options, _ = _list_parts(first, ("i", "ii"), marker=_ROMAN)
+    intended = preamble.match(
+        r"(?P<act>if\s+the\s+act\s+by\s+which\s+death\s+is\s+caused\s+is\s+done\s+with\s+the\s+intention)\s+"
+        r"(?P<death>of\s+causing\s+death),?\s+or\s+"
+        r"(?P<injury>of\s+causing\s+such\s+bodily\s+injury\s+as\s+is\s+likely\s+to\s+cause\s+death),\s*"
+        r"be\s+punished\s+with\s*[—–:]"
+    )
+    life, term = _list_wording(options, join="or", final=r";\s*or")
+    option_scope = first.slice(
+        life.start - first.start, term.start + len(term.text) - first.start
+    )
+    known = second.match(
+        r"(?P<act>if\s+the\s+act\s+is\s+done\s+with\s+the\s+knowledge\s+that\s+it\s+is\s+likely\s+to\s+cause\s+death),?\s*"
+        r"but\s+(?P<without>without)\s+(?P<intention>any\s+intention)\s+"
+        r"(?P<death>to\s+cause\s+death),?\s+or\s+"
+        r"(?P<injury>to\s+cause\s+such\s+bodily\s+injury\s+as\s+is\s+likely\s+to\s+cause\s+death),\s*"
+        r"be\s+punished\s+with\s+(?P<penalties>[^.;!?]+)\."
+    )
+
+    def liability() -> Test:
+        return graph.mention(graph.atom(offence["conduct"]), offence["name"])
+
+    purpose = graph.group(
+        "any",
+        *(graph.atom(intended["act"], intended[kind]) for kind in ("death", "injury")),
+    )
+    knowledge = graph.group(
+        "all",
+        graph.atom(known["act"]),
+        graph.negate(
+            known["without"],
+            graph.group(
+                "any",
+                *(
+                    graph.atom(known["intention"], known[kind])
+                    for kind in ("death", "injury")
+                ),
+            ),
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", liability(), purpose),
+            _alternative_prison_terms(graph, option_scope, life, term),
+        ),
+        graph.rule(
+            graph.group("all", liability(), knowledge),
+            _combined_sanctions(graph, known["penalties"]),
+        ),
+    ]
+
+
 def _causing_death_with_fault(graph: _Graph, passage: _Passage) -> list[Test]:
     rule_text, notes = _numbered_explanations(passage)
     wording = rule_text.match(
@@ -8001,6 +8123,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _comparative_punishment,
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
+    _homicide_sentencing,
     _causing_death_with_fault,
     _death_by_rash_or_negligent_act,
     _offence_with_intent_and_listed_acts,

@@ -3,12 +3,13 @@ from typing import Literal
 
 from .extract import (
     PROPOSAL_VERSION,
+    SANCTION_GROUP_PROPOSAL_VERSION,
     Evidence,
     ExtractionProposal,
-    Kind,
+    ProposedKind,
     ProposedLink,
     ProposedNode,
-    Role,
+    ProposedRole,
     Selection,
 )
 
@@ -21,7 +22,7 @@ class Draft:
 
     def node(
         self,
-        kind: Kind,
+        kind: ProposedKind,
         text: str | Evidence,
         *,
         value: str | None = None,
@@ -46,14 +47,20 @@ class Draft:
         )
         return key
 
-    def link(self, owner: str, role: Role, to: str, *text: str | Evidence) -> None:
+    def link(
+        self, owner: str, role: ProposedRole, to: str, *text: str | Evidence
+    ) -> None:
         self.links.append(
             ProposedLink(owner=owner, role=role, to=to, evidence=_evidence(*text))
         )
 
     def proposal(self, selection: Selection, *roots: str) -> ExtractionProposal:
         return ExtractionProposal(
-            schema_version=PROPOSAL_VERSION,
+            schema_version=(
+                SANCTION_GROUP_PROPOSAL_VERSION
+                if any(node.kind == "sanction_group" for node in self.nodes)
+                else PROPOSAL_VERSION
+            ),
             source_sha256=selection.source.sha256,
             roots=roots,
             nodes=tuple(self.nodes),

@@ -8,6 +8,7 @@ from .ast import (
     Issue,
     Node,
     Reference,
+    SanctionGroup,
     containment,
     cross_links,
 )
@@ -19,6 +20,7 @@ _EDGE_LABELS = {
     "then": "then",
     "otherwise": "otherwise (stated)",
     "member": "member",
+    "sanction": "sanction",
     "operand": "negates",
     "qualifies": "qualified statement",
     "modifier": "modified by",
@@ -109,6 +111,12 @@ def _label(node: Node, sources: dict[str, bytes]) -> str:
             label = excerpt(node.anchors)
         case Effect(mode=mode):
             label = f"{mode.upper()}: {excerpt(node.anchors)}"
+        case SanctionGroup(mode=mode):
+            label = {
+                "one_of": "ONE OPTION",
+                "all_of": "APPLY TOGETHER",
+                "one_or_more": "ONE OR ANY COMBINATION",
+            }[mode]
         case Definition(mode=mode):
             label = f"{excerpt(node.term)} {mode} {excerpt(node.meaning)}"
         case Reference(resolution=resolution):
