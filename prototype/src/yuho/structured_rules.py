@@ -3261,7 +3261,7 @@ def _offence_class_penalties(
     third = term.match(
         r"(?P<condition>if\s+the\s+offence\s+is\s+punishable\s+with\s+imprisonment\s+"
         r"(?:which\s+may\s+extend\s+to\s+(?:one|[1-9]\d*)\s+years?\s+and\s+not\s+to"
-        r"|for\s+any\s+term\s+not\s+extending\s+to)\s+[1-9]\d*\s+years),\s*"
+        r"|(?:for\s+any\s+term\s+)?not\s+extending\s+to)\s+[1-9]\d*\s+years),\s*"
         rf"(?:{_COMPARATIVE_PRONOUN}\s+)?(?P<effect>shall\s+be\s+punished\s+with\s+imprisonment\s+"
         r"for\s+a\s+term\s+which\s+may\s+extend\s+to\s+one[-‐‑](?:half|third|fourth|fifth|sixth|eighth|tenth)\s+"
         r"(?:part\s+)?of\s+(?P<basis>the\s+longest\s+term\s+of\s+(?:the\s+)?imprisonment\s+provided\s+"
@@ -6312,6 +6312,102 @@ def _reporting_offence_awareness(graph: _Graph, wording: _Capture) -> Test:
     )
 
 
+def _consideration_for_screening(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = re.search(r"(?<=\.)\s+Exceptions?\.[^\S\r\n]*[—–]\s*", passage.text, re.I)
+    rule_text = passage.slice(0, marker.start()) if marker else passage
+    lead, items, _ = _list_parts(rule_text, ("a", "b", "c"))
+    wording = lead.match(
+        r"Whoever\s+(?P<acts>[^.;!?]+?),\s*(?P<consideration>in\s+consideration)\s+"
+        r"(?P<concealing>of\s+(?:his|her|their|that\s+person[’']s)\s+concealing\s+an\s+offence),?\s+or\s+"
+        r"(?P<screening>of\s+(?:his|her|their|that\s+person[’']s)\s+screening\s+any\s+person\s+"
+        r"from\s+legal\s+punishment\s+for\s+any\s+offence),?\s+or\s+"
+        r"(?P<inaction>of\s+(?:his|her|their|that\s+person[’']s)\s+not\s+proceeding\s+against\s+any\s+person\s+"
+        r"for\s+the\s+purpose\s+of\s+bringing\s+(?:him|her|them|that\s+person)\s+to\s+legal\s+punishment),\s*"
+        r"(?P<modal>shall)\s*[—–:]"
+    )
+    actions = wording["acts"]
+    taking = re.match(r"accepts\b", actions.text, re.I) is not None
+    if taking:
+        choices = actions.match(
+            r"(?P<accepts>accepts),?\s+or\s+(?P<agreement>agrees\s+to\s+accept),?\s+or\s+"
+            r"(?P<attempt>attempts\s+to\s+obtain)\s+"
+            r"(?P<gratification>any\s+gratification\s+for\s+(?:himself|herself|themselves)\s+or\s+any\s+other\s+person),?\s+or\s+"
+            r"(?P<return>any\s+restitution\s+of\s+property\s+to\s+(?:himself|herself|themselves)\s+or\s+any\s+other\s+person)"
+        )
+    else:
+        choices = actions.match(
+            r"(?P<gives>gives)\s+or\s+(?P<causes>causes),?\s+or\s+"
+            r"(?P<offers>offers)\s+or\s+(?P<agrees>agrees)\s+"
+            r"(?P<give>to\s+give)\s+or\s+(?P<cause>cause),?\s+"
+            r"(?P<gratification>any\s+gratification\s+to\s+any\s+person),?\s+"
+            r"(?P<return>or\s+to\s+restore\s+or\s+cause\s+the\s+restoration\s+of\s+any\s+property\s+to\s+any\s+person)"
+        )
+
+    def conduct() -> Test:
+        if taking:
+            paths = [
+                graph.atom(choices[act], choices[object_])
+                for act in ("accepts", "agreement", "attempt")
+                for object_ in ("gratification", "return")
+            ]
+        else:
+            paths = [
+                graph.atom(choices[act], choices["gratification"])
+                for act in ("gives", "causes")
+            ] + [
+                graph.atom(choices[act], choices[effect], choices["gratification"])
+                for act in ("offers", "agrees")
+                for effect in ("give", "cause")
+            ]
+        reason = graph.group(
+            "any",
+            *(
+                graph.atom(wording["consideration"], wording[route])
+                for route in ("concealing", "screening", "inaction")
+            ),
+        )
+        return graph.group("all", graph.group("any", *paths), reason)
+
+    rules = _offence_class_penalties(graph, items, conduct, wording["modal"])
+    if marker:
+        exception = passage.slice(marker.end()).match(
+            rf"(?P<cue>(?P<first>Sections\s+(?P<first_number>{_SECTION_NUMBER}))\s+and\s+"
+            rf"(?P<second>{_SECTION_NUMBER})\s+do\s+not\s+extend\s+to)\s+"
+            r"(?P<test>any\s+case\s+in\s+which\s+the\s+offence\s+may\s+lawfully\s+be\s+compounded)\."
+        )
+        heading = _HEADING.match(graph.source.text.removeprefix("\ufeff").lstrip())
+        selected = heading["section"].casefold() if heading else None
+        subjects = (
+            (exception["first_number"].text.casefold(), exception["first"]),
+            (exception["second"].text.casefold(), exception["second"]),
+        )
+        if selected in {label for label, _ in subjects}:
+            excluded = []
+            for rule in rules:
+                test = graph.mention(graph.atom(exception["test"]), exception["test"])
+                for label, cite in subjects:
+                    graph.mention(
+                        test, cite, target=rule if label == selected else None
+                    )
+                excluded.append(graph.exception(rule, exception["cue"], test))
+            rules = excluded
+        else:
+            # Without a matching section heading, keep the named exclusion as written.
+            effect = graph.effect("state", exception["cue"])
+            for _, cite in subjects:
+                graph.mention(effect, cite)
+            test = graph.mention(graph.atom(exception["test"]), exception["test"])
+            rules.append(graph.rule(test, effect))
+    if not taking:
+        rules.append(
+            graph.ambiguity(
+                choices["return"],
+                "The restoration phrase uses an infinitive. Its relationship to completed, offered and agreed conduct is unresolved.",
+            )
+        )
+    return rules
+
+
 def _screening_an_offender(graph: _Graph, passage: _Passage) -> list[Test]:
     lead, items, _ = _list_parts(passage, ("a", "b", "c"))
     wording = lead.match(
@@ -7686,6 +7782,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _harbouring_deserter_penalty,
     _harbouring_with_alternative_purposes,
     _screening_an_offender,
+    _consideration_for_screening,
     _concealment_despite_ignorance,
     _omitted_offence_report,
     _false_offence_report,

@@ -1689,6 +1689,50 @@ def test_public_servant_disobedience_keeps_each_relief_purpose_under_its_fault()
     assert penalty.owner == maximum.owner == root.then.to
 
 
+def test_compounding_exception_applies_to_each_local_gratification_tier():
+    raw = (
+        "34B. Whoever gives or causes, or offers or agrees to give or cause, any "
+        "gratification to any person, or to restore or cause the restoration of any "
+        "property to any person, in consideration of that person’s concealing an offence, "
+        "or of her screening any person from legal punishment for any offence, or of "
+        "her not proceeding against any person for the purpose of bringing them to legal "
+        "punishment, shall —\r\n"
+        "  (a) if the offence is punishable with death, be punished with imprisonment for "
+        "a term which may extend to 8 years, and shall also be liable to fine;\r\n"
+        "  (b) if the offence is punishable with imprisonment for life, or with imprisonment "
+        "which may extend to 18 years, shall be punished with imprisonment for a term which "
+        "may extend to 5 years, and shall also be liable to fine; and\r\n"
+        "  (c) if the offence is punishable with imprisonment not extending to 18 years, "
+        "shall be punished with imprisonment for a term which may extend to one‑third "
+        "part of the longest term of imprisonment provided for that offence, or with fine, "
+        "or with both.\r\n"
+        "Exceptions.—Sections 34A and 34B do not extend to any case in which the offence "
+        "may lawfully be compounded."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    *rules, withheld = [nodes[root] for root in artifact.roots]
+    assert isinstance(withheld, Issue)
+    assert source.recover_text(withheld.anchors[0]).startswith("or to restore")
+    assert len(rules) == 5 and all(isinstance(rule, Qualified) for rule in rules)
+    for rule in rules:
+        (modifier,) = [nodes[link.to] for link in rule.modifiers]
+        test = nodes[modifier.condition.to]
+        refs = [nodes[link.to] for link in test.references]
+        assert source.recover_text(test.anchors[0]).endswith(
+            "may lawfully be compounded"
+        )
+        assert refs[-2].resolution == "outside_selection"
+        assert source.recover_text(refs[-2].anchors[0]) == "Sections 34A"
+        assert refs[-1].target.to == rule.target.to
+    unnumbered = analyze(raw[len(b"34B. ") :]).validated.artifact
+    assert unnumbered.status == "partial"
+    assert not any(isinstance(node, Qualified) for node in unnumbered.nodes)
+
+
 def test_screening_preserves_both_acts_and_the_relative_sentence_dependency():
     raw = (
         "32. Whoever, knowing or having reason to believe that an offence has been committed, "
