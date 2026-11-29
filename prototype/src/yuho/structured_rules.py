@@ -3048,6 +3048,95 @@ def _independently_prohibited_act(graph: _Graph, passage: _Passage) -> list[Test
     ]
 
 
+def _invalid_consent(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, (coercion, incapacity, age), indent = _list_parts(
+        passage, ("a", "b", "c"), nested=True
+    )
+    wording = lead.match(
+        r"(?P<finding>A\s+consent\s+is\s+not\s+such\s+a\s+consent\s+as\s+is\s+intended\s+by"
+        r"\s+(?P<scope>any\s+section\s+of\s+this\s+(?:Act|Code)))\s*[—–:]"
+    )
+    introduction, (fear, misconception), nested_indent = _list_parts(
+        coercion, ("i", "ii"), marker=_ROMAN
+    )
+    introduction.match(r"if\s+the\s+consent\s+is\s+given\s+by\s+a\s+person\s*[—–:]")
+    intimidation = fear.match(
+        r"(?P<grounds>under\s+fear\s+of\s+injury\s+or\s+wrongful\s+restraint\s+"
+        r"to\s+the\s+person\s+or\s+to\s+some\s+other\s+person);\s*or"
+    )
+    mistake = misconception.match(
+        r"(?P<grounds>under\s+a\s+misconception\s+of\s+fact),\s*\r?\n"
+        r"(?P<indent>[^\S\r\n]*)and\s+(?P<actor>the\s+person\s+doing\s+the\s+act)\s+"
+        r"(?P<knows>knows),?\s+or\s+(?P<believes>has\s+reason\s+to\s+believe),?\s+"
+        r"(?P<cause>that\s+the\s+consent\s+was\s+given\s+in\s+consequence\s+of\s+such\s+fear\s+or\s+misconception);"
+    )
+    _require_dedent(nested_indent, mistake.match["indent"])
+    if mistake.match["indent"] != indent:
+        raise _Unmatched
+    capacity = incapacity.match(
+        r"(?P<lead>if\s+the\s+consent\s+is\s+given\s+by\s+a\s+person\s+who),\s*(?P<from>from)\s+"
+        r"(?P<mind>unsoundness\s+of\s+mind),\s*(?P<mental>mental\s+incapacity),\s*"
+        r"(?P<intoxication>intoxication),?\s+or\s+(?P<substance>the\s+influence\s+of\s+any\s+drug\s+or\s+other\s+substance),\s*"
+        r"(?P<understanding>is\s+unable\s+to\s+understand\s+the\s+nature\s+and\s+consequence\s+"
+        r"of\s+that\s+to\s+which\s+(?:he|she|the\s+person)\s+gives\s+(?:his|her|their)\s+consent);\s*or"
+    )
+    minor = age.match(
+        r"(?P<unless>unless)\s+(?P<context>the\s+contrary\s+appears\s+from\s+the\s+context),\s*"
+        r"(?P<age>if\s+the\s+consent\s+is\s+given\s+by\s+a\s+person\s+who\s+is\s+below\s+[1-9][0-9]{0,2}\s+years\s+of\s+age)\."
+    )
+
+    def finding() -> Test:
+        return graph.mention(
+            graph.effect("state", wording["finding"]), wording["scope"]
+        )
+
+    inducement = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(introduction, part["grounds"])
+                    for part in (intimidation, mistake)
+                ),
+            ),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(mistake["actor"], mistake[mental], mistake["cause"])
+                    for mental in ("knows", "believes")
+                ),
+            ),
+        ),
+        finding(),
+    )
+    cannot_understand = graph.rule(
+        graph.group(
+            "any",
+            *(
+                graph.atom(
+                    capacity["lead"],
+                    capacity["from"],
+                    capacity[cause],
+                    capacity["understanding"],
+                )
+                for cause in ("mind", "mental", "intoxication", "substance")
+            ),
+        ),
+        finding(),
+    )
+    below_age = graph.rule(graph.atom(minor["age"]), finding())
+    return [
+        inducement,
+        cannot_understand,
+        graph.exception(
+            below_age,
+            minor["unless"],
+            graph.mention(graph.atom(minor["context"]), minor["context"]),
+        ),
+    ]
+
+
 def _compulsion_exception(graph: _Graph, passage: _Passage) -> list[Test]:
     rule, explanations = _numbered_explanations(passage)
     wording = rule.match(
@@ -5324,6 +5413,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _consent_to_harm_or_risk,
     _good_faith_benefit_with_consent,
     _independently_prohibited_act,
+    _invalid_consent,
     _named_offence_sentence,
     _comparative_punishment,
     _residual_abetment_penalty,

@@ -809,6 +809,59 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():
+    raw = (
+        "44. A consent is not such a consent as is intended by any section of this Act —\n"
+        "  (a) if the consent is given by a person —\n"
+        "    (i) under fear of injury or wrongful restraint to the person or to some other person; or\n"
+        "    (ii) under a misconception of fact,\n"
+        "  and the person doing the act knows, or has reason to believe, that the consent "
+        "was given in consequence of such fear or misconception;\n"
+        "  (b) if the consent is given by a person who, from unsoundness of mind, mental "
+        "incapacity, intoxication, or the influence of any drug or other substance, is "
+        "unable to understand the nature and consequence of that to which she gives her consent; or\n"
+        "  (c) unless the contrary appears from the context, if the consent is given by "
+        "a person who is below 11 years of age."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    fear_or_mistake, incapacity, age = (nodes[root] for root in artifact.roots)
+    assert isinstance(fear_or_mistake, Conditional)
+    guard = nodes[fear_or_mistake.condition.to]
+    assert isinstance(guard, All)
+    grounds, awareness = (nodes[link.to] for link in guard.members)
+    assert isinstance(grounds, Any) and len(grounds.members) == 2
+    assert isinstance(awareness, Any) and len(awareness.members) == 2
+    assert [source.recover_text(link.anchors[1]) for link in awareness.members] == [
+        "knows",
+        "has reason to believe",
+    ]
+    assert isinstance(incapacity, Conditional)
+    incapacity_tests = nodes[incapacity.condition.to]
+    assert isinstance(incapacity_tests, Any) and len(incapacity_tests.members) == 4
+    assert all(
+        "unable to understand" in source.recover_text(link.anchors[-1])
+        for link in incapacity_tests.members
+    )
+    assert isinstance(age, Qualified)
+    minor = nodes[age.target.to]
+    assert isinstance(minor, Conditional)
+    assert source.recover_text(minor.condition.anchors[0]).endswith(
+        "below 11 years of age"
+    )
+    (exception,) = (nodes[link.to] for link in age.modifiers)
+    assert (
+        source.recover_text(exception.condition.anchors[0])
+        == "the contrary appears from the context"
+    )
+
+    ambiguous_indent = raw.replace(b"\n  and the person", b"\n    and the person")
+    assert analyze(ambiguous_indent).validated.artifact.status != "interpreted"
+
+
 def test_harm_and_risk_consent_protect_different_reasons_under_shared_limits():
     raw = (
         "61. Nothing, which is not intended to cause death or grievous hurt, and which "
