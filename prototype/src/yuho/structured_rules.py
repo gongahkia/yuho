@@ -7275,6 +7275,168 @@ def _imported_definition(graph: _Graph, passage: _Passage) -> Test:
     )
 
 
+def _relational_definition(graph: _Graph, wording: _Passage) -> tuple[Test, _Capture]:
+    words = wording.match(
+        r'(?P<term>[“"][^”"\r\n]+[”"])(?:,\s*(?P<relation>in\s+relation\s+to\s+[^,]+),)?\s+'
+        r"(?P<mode>means|includes)\s+(?P<body>[^.;\r\n]+)[.;]"
+    )
+    scope = (
+        (words["term"], words["relation"])
+        if words.match["relation"]
+        else (words["term"],)
+    )
+    definition = graph.definition(
+        words["mode"],
+        scope,
+        words["body"],
+        mode="includes" if words["mode"].text.casefold() == "includes" else "means",
+    )
+    return definition, words
+
+
+def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
+    blocks = {
+        term.replace("'", "’"): passage
+        for term, passage in _quoted_definition_blocks(wording).items()
+    }
+    if tuple(blocks) != (
+        "domestic worker",
+        "dwelling house",
+        "employer",
+        "employment agency personnel",
+        "employment agent",
+        "excluded offence",
+        "member of the employer’s household",
+    ):
+        raise _Unmatched
+    roles = ("employer", "employment agent", "member of the employer’s household")
+    worker, worker_words = _relational_definition(graph, blocks["domestic worker"])
+    residence, _ = _relational_definition(graph, blocks["dwelling house"])
+    personnel = _imported_definition(graph, blocks["employment agency personnel"])
+    terms = {role: _relational_definition(graph, blocks[role]) for role in roles}
+    for term, words in terms.values():
+        graph.mention(term, words["relation"], target=worker)
+    resident, resident_words = terms[roles[-1]]
+    for owner, evidence, key in (
+        (
+            worker,
+            worker_words["body"],
+            r"domestic\s+services\s+of\s+her\s+employer[’']s\s+private\s+dwelling\s+house",
+        ),
+        (
+            resident,
+            resident_words["body"],
+            r"private\s+dwelling\s+house\s+of\s+the\s+domestic\s+worker[’']s\s+employer",
+        ),
+    ):
+        matched = evidence.match(rf"[^.;]+?(?P<residence>{key})[^.;]+")
+        graph.mention(owner, matched["residence"], target=residence)
+    agent, agent_words = terms["employment agent"]
+    agency = agent_words["body"].match(
+        r"[^.;]+\s+(?P<staff>similar\s+to\s+an\s+employment\s+agency\s+personnel),\s*[^.;]+"
+    )
+    graph.mention(agent, agency["staff"], target=personnel)
+    head, branches, _ = _list_parts(blocks["excluded offence"], ("a", "b"))
+    label = head.match(
+        r'(?P<term>[“"]excluded\s+offence[”"])\s+(?P<cue>means)\s+an\s+offence\s*[—–:]'
+    )
+    listed, capital = _list_wording(branches, join="or", final=";")
+    citations = listed.match(rf"under\s+(?P<cite>{_CODE_CITATIONS})")["cite"]
+    code = capital.match(
+        r"under\s+(?P<code>this\s+Code)\s+which\s+is\s+" + _DEATH_OR_LIFE
+    )["code"]
+    excluded = graph.rule(
+        graph.group(
+            "any",
+            graph.mention(graph.atom(listed), citations),
+            graph.mention(graph.atom(capital), code),
+        ),
+        graph.definition(label["cue"], label["term"], listed, capital),
+    )
+    return {
+        "domestic worker": worker,
+        "dwelling house": residence,
+        "employment agency personnel": personnel,
+        **{role: definition for role, (definition, _) in terms.items()},
+        "excluded offence": excluded,
+    }
+
+
+def _domestic_worker_sentencing_enhancement(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    punishment, exclusion, court, glossary = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    words = punishment.match(
+        r"Where\s+(?P<employer>an\s+employer\s+of\s+a\s+domestic\s+worker),\s*"
+        r"(?P<member>a\s+member\s+of\s+the\s+employer[’']s\s+household)\s+or\s+"
+        r"(?P<agent>an\s+employment\s+agent\s+of\s+a\s+domestic\s+worker)\s+is\s+"
+        r"(?P<conviction>convicted\s+of)\s+(?P<offence>an\s+offence\s+under\s+(?P<code>this\s+Code))\s+"
+        r"\((?P<except>other\s+than)\s+(?P<excluded>an\s+excluded\s+offence)\)\s+"
+        r"(?P<victim>that\s+is\s+committed\s+against\s+that\s+domestic\s+worker),\s*"
+        r"(?P<effect>the\s+court\s+may\s+sentence\s+the\s+person\s+convicted\s+to\s+twice\s+"
+        r"(?P<maximum>the\s+maximum\s+punishment\s+that\s+the\s+court\s+could,\s*but\s+for\s+this\s+section,\s*"
+        r"impose\s+for\s+that\s+offence))\."
+    )
+    relationship = exclusion.match(
+        r"(?P<except>This\s+section\s+does\s+not\s+apply)\s+(?P<offender>where\s+the\s+offender\s+\((?P<a>[A-Z])\)\s+proves\s+that),\s*"
+        r"(?P<despite>despite\s+(?P=a)\s+being\s+an\s+employer\s+of\s+the\s+domestic\s+worker\s+\((?P<b>[A-Z])\),\s*"
+        r"a\s+member\s+of\s+(?P=b)[’']s\s+employer[’']s\s+household\s+or\s+an\s+employment\s+agent\s+of\s+(?P=b)),\s*"
+        r"(?P<proof>the\s+relationship\s+between\s+(?P=a)\s+and\s+(?P=b)\s+did\s+not\s+adversely\s+affect\s+"
+        r"(?P=b)[’']s\s+ability\s+to\s+protect\s+(?:herself|himself|themselves)\s+from\s+(?P=a)\s+in\s+respect\s+of\s+"
+        r"the\s+harm\s+caused\s+by\s+the\s+offence)\."
+    )
+    if relationship["a"].text == relationship["b"].text:
+        raise _Unmatched
+    definitions = _domestic_worker_definitions(graph, glossary)
+    roles = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[role]), words[role], target=definitions[key])
+            for role, key in (
+                ("employer", "employer"),
+                ("member", "member of the employer’s household"),
+                ("agent", "employment agent"),
+            )
+        ),
+    )
+    offence = graph.mention(graph.atom(words["offence"]), words["code"])
+    victim = graph.mention(
+        graph.atom(words["victim"]),
+        words["victim"],
+        target=definitions["domestic worker"],
+    )
+    ordinary_exclusion = graph.mention(
+        graph.atom(words["excluded"]),
+        words["excluded"],
+        target=definitions["excluded offence"],
+    )
+    eligibility = graph.group(
+        "all", roles, offence, victim, graph.negate(words["except"], ordinary_exclusion)
+    )
+    power = graph.rule(
+        graph.group(
+            "all", eligibility, graph.atom(words["conviction"], words["offence"])
+        ),
+        graph.mention(graph.effect("permit", words["effect"]), words["maximum"]),
+    )
+    sentence = graph.exception(
+        power,
+        relationship["except"],
+        graph.mention(
+            graph.atom(relationship["offender"], relationship["proof"]),
+            relationship["despite"],
+            target=roles,
+        ),
+    )
+    return [
+        sentence,
+        *_enhancement_jurisdiction(graph, court, eligibility, sentence),
+        *definitions.values(),
+    ]
+
+
 def _aggravated_offence_findings(
     graph: _Graph, meaning: _Passage, qualification: _Passage, definitions: _Passage
 ) -> tuple[Test, ...]:
@@ -7815,6 +7977,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _trust_in_employment,
     _trust_in_listed_roles,
     _public_servant_definition,
+    _domestic_worker_sentencing_enhancement,
     _aggravated_sentence_enhancement,
     _vulnerable_victim_enhancement,
     _underage_victim_enhancement,
