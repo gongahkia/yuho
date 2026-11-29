@@ -19676,6 +19676,67 @@ def _joint_robbery_sentences(graph: _Graph, passage: _Passage) -> list[Test]:
     return [rule, graph.mention(addition, extra["addition"], target=rule)]
 
 
+_GANG_ROBBERY = r"gang[-‐‑]robbery"
+
+
+def _gang_membership_or_assembly(graph: _Graph, trigger: _Passage) -> Test:
+    if re.match(r"shall\s+be\s+one\s+of\b", trigger.text, re.I):
+        words = trigger.match(
+            r"(?P<assembly>shall\s+be\s+one\s+of\s+[1-9]\d*\s+or\s+more\s+persons\s+assembled)\s+"
+            rf"(?P<purpose>for\s+the\s+purpose\s+of\s+committing\s+(?P<offence>{_GANG_ROBBERY}))"
+        )
+        return graph.group(
+            "all",
+            graph.atom(words["assembly"]),
+            graph.mention(graph.atom(words["purpose"]), words["offence"]),
+        )
+    words = trigger.match(
+        r"(?P<member>shall\s+belong\s+to\s+(?:a|any)\s+gang\s+of\s+persons)\s+"
+        r"(?P<association>associated\s+for\s+the\s+purpose\s+of\s+habitually\s+committing)\s+"
+        rf"(?:(?P<gang>{_GANG_ROBBERY})|(?P<theft>theft)\s+or\s+(?P<robbery>robbery),\s*and\s+"
+        r"(?P<not>not\s+being)\s+(?P<exclusion>gang[-‐‑]robbers))"
+    )
+    membership = graph.atom(words["member"])
+
+    def purpose(key: str) -> Test:
+        return graph.mention(graph.atom(words["association"], words[key]), words[key])
+
+    if words.match["gang"]:
+        return graph.group("all", membership, purpose("gang"))
+    exclusion = graph.mention(graph.atom(words["exclusion"]), words["exclusion"])
+    return graph.group(
+        "all",
+        membership,
+        graph.group("any", purpose("theft"), purpose("robbery")),
+        graph.negate(words["not"], exclusion),
+    )
+
+
+def _gang_conduct_sentences(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<conduct>shall\s+(?:belong|be)\s+[^.;]+?),\s*"
+        r"(?P<combined>(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment[^.;]+?)"
+        r"(?:,?\s+and\s+(?P<additional>shall\s+also\s+be\s+liable\s+to\s+caning))?)\."
+    )
+    if match_life_or_term(
+        words["prison"].text
+    ) is None and not is_complete_penalty_effect(words["prison"].text):
+        raise _Unmatched
+    trigger = _gang_membership_or_assembly(graph, words["conduct"])
+    prison = graph.effect("require", words["prison"])
+    penalty = (
+        graph.sanction_group(
+            "all_of",
+            words["combined"],
+            prison,
+            graph.effect("state", words["additional"]),
+        )
+        if words.match["additional"]
+        else prison
+    )
+    return [graph.rule(trigger, penalty, wording=passage)]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -20022,6 +20083,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _extortion_fear_sentences,
     _conjoint_robbery_classification,
     _joint_robbery_sentences,
+    _gang_conduct_sentences,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
