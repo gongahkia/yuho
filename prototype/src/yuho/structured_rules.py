@@ -10878,6 +10878,163 @@ def _public_way_harm_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+_REVENUE_STAMP = (
+    r"any\s+stamp\s+issued\s+by\s+the\s+Government\s+for\s+the\s+purpose\s+of\s+revenue"
+)
+_CURRENCY_OR_NOTE = r"currency\s+or\s+bank\s+note"
+_POSSESSIVE = r"(?:his|her|their|the\s+person[’']s)"
+_PRISON_AND_FINE_LIABILITY = (
+    r"(?:(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+)?"
+    r"(?P<punishment>(?P<prison>shall\s+(?:(?P<conviction>on\s+conviction)\s+)?be\s+punished\s+with\s+"
+    r"(?P<term>imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+?)),?\s+and\s+"
+    r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+(?:a\s+)?fine))\."
+)
+
+
+def _prison_and_fine_routes(
+    graph: _Graph, words: _Capture, condition: Test
+) -> list[Test]:
+    if not is_complete_penalty_effect("shall be punished with " + words["term"].text):
+        raise _Unmatched
+    if bool(words.match["guilt"]) != bool(words.match["conviction"]):
+        raise _Unmatched
+    sanctions = graph.sanction_group(
+        "all_of",
+        words["punishment"],
+        graph.effect("require", words["prison"]),
+        graph.effect("state", words["fine"]),
+    )
+    if not words.match["guilt"]:
+        return [graph.rule(condition, sanctions)]
+    found = graph.rule(condition, graph.effect("state", words["guilt"]))
+    conviction = graph.mention(
+        graph.atom(words["conviction"]), words["conviction"], target=found
+    )
+    return [found, graph.rule(conviction, sanctions)]
+
+
+def _instrument_for_counterfeiting(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?:(?P<make>makes(?:,\s*mends)?)\s*(?:,|or)\s*(?P<process>performs\s+any\s+part\s+of\s+the\s+process\s+of\s+making(?:\s+or\s+mending)?)"
+        r"(?:,|\s+or)\s+(?P<transfer>buys,\s*sells\s+or\s+disposes\s+of),\s*(?:or\s+)?)?"
+        rf"(?:(?P<possess>has\s+in\s+{_POSSESSIVE}\s+possession),?\s+)?"
+        r"(?P<object>any\s+(?:die,\s*machinery,\s*)?instrument(?:\s+or\s+material)?)\s+"
+        r"(?P<intended>for\s+the\s+purpose\s+of\s+being\s+used),\s*or\s+(?P<knowing>knowing)\s+or\s+"
+        r"(?P<reason>having\s+reason\s+to\s+believe)\s+(?P<known_intention>that\s+it\s+is\s+intended\s+to\s+be\s+used),\s*"
+        rf"(?P<purpose>for\s+(?:the\s+purpose\s+of\s+counterfeiting\s+(?P<stamp>{_REVENUE_STAMP})|"
+        rf"forging\s+or\s+counterfeiting\s+(?P<currency>any\s+{_CURRENCY_OR_NOTE}))),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    roles = [
+        graph.atom(words[k], words["object"])
+        for k in ("make", "process", "transfer", "possess")
+        if words.match[k]
+    ]
+    if not roles:
+        raise _Unmatched
+    target = "stamp" if words.match["stamp"] else "currency"
+    use = graph.mention(graph.atom(words["purpose"]), words[target])
+    mental = graph.group(
+        "any",
+        graph.atom(words["intended"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(words[k], words["known_intention"])
+                for k in ("knowing", "reason")
+            ),
+        ),
+    )
+    actions = roles[0] if len(roles) == 1 else graph.group("any", *roles)
+    return _prison_and_fine_routes(
+        graph, words, graph.group("all", actions, mental, use)
+    )
+
+
+def _sale_of_counterfeit_stamp(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<sale>sells),?\s+or\s+(?P<offer>offers\s+for\s+sale),\s*(?P<stamp>any\s+stamp\s+which)\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+(?P<knows>knows)\s+or\s+(?P<reason>has\s+reason\s+to\s+believe)\s+"
+        rf"(?P<counterfeit>to\s+be\s+a\s+counterfeit\s+of\s+(?P<reference>{_REVENUE_STAMP})),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    actions = graph.group(
+        "any", *(graph.atom(words[k], words["stamp"]) for k in ("sale", "offer"))
+    )
+    fault = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words[k], words["counterfeit"]), words["reference"]
+            )
+            for k in ("knows", "reason")
+        ),
+    )
+    return _prison_and_fine_routes(graph, words, graph.group("all", actions, fault))
+
+
+def _possession_of_counterfeit_article(graph: _Graph, passage: _Passage) -> list[Test]:
+    if re.search(r"\bany\s+stamp\s+which\b", passage.text, re.I):
+        words = passage.match(
+            rf"Whoever\s+(?P<possession>has\s+in\s+{_POSSESSIVE}\s+possession\s+any\s+stamp)\s+"
+            rf"(?P<awareness>which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+to\s+be\s+a\s+counterfeit\s+of\s+(?P<reference>{_REVENUE_STAMP})),\s*"
+            r"(?P<use>intending\s+to\s+use\s+or\s+dispose\s+of\s+the\s+same\s+as\s+a\s+genuine\s+stamp),\s*or\s+"
+            r"(?P<other>in\s+order\s+that\s+it\s+may\s+be\s+used\s+as\s+a\s+genuine\s+stamp),\s*"
+            + _PRISON_AND_FINE_LIABILITY
+        )
+        awareness = graph.mention(graph.atom(words["awareness"]), words["reference"])
+        intent = graph.group(
+            "any", graph.atom(words["use"]), graph.atom(words["other"])
+        )
+    else:
+        words = passage.match(
+            rf"Whoever\s+(?P<possession>has\s+in\s+{_POSSESSIVE}\s+possession\s+any\s+forged\s+or\s+counterfeit\s+(?P<reference>{_CURRENCY_OR_NOTE})),\s*"
+            r"(?P<knows>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+(?P<awareness>the\s+same\s+to\s+be\s+forged\s+or\s+counterfeit)\s+and\s+"
+            r"(?P<intend>intending)\s+(?P<use>to\s+use\s+the\s+same\s+as\s+genuine)\s+or\s+(?P<other>that\s+it\s+may\s+be\s+used\s+as\s+genuine),\s*"
+            + _PRISON_AND_FINE_LIABILITY
+        )
+        awareness = graph.group(
+            "any",
+            *(graph.atom(words[k], words["awareness"]) for k in ("knows", "reason")),
+        )
+        intent = graph.group(
+            "any", *(graph.atom(words["intend"], words[k]) for k in ("use", "other"))
+        )
+    possession = graph.mention(graph.atom(words["possession"]), words["reference"])
+    return _prison_and_fine_routes(
+        graph, words, graph.group("all", possession, awareness, intent)
+    )
+
+
+def _dealing_in_counterfeit_currency(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<gives>delivers\s+or\s+sells\s+to),\s*or\s+(?P<receives>buys\s+or\s+receives\s+from),\s*"
+        r"(?P<other>any\s+other\s+person),\s*(?P<trades>or\s+otherwise\s+imports,\s*exports\s+or\s+traffics\s+in)\s+or\s+"
+        rf"(?P<uses>uses\s+as\s+genuine),\s*(?P<article>any\s+forged\s+or\s+counterfeit\s+(?P<currency>{_CURRENCY_OR_NOTE})),\s*"
+        r"(?P<knows>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+(?P<counterfeit>the\s+same\s+to\s+be\s+forged\s+or\s+counterfeit),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    dealings = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words[k], words["other"], words["article"]),
+                words["currency"],
+            )
+            for k in ("gives", "receives")
+        ),
+        *(
+            graph.mention(graph.atom(words[k], words["article"]), words["currency"])
+            for k in ("trades", "uses")
+        ),
+    )
+    mental = graph.group(
+        "any",
+        *(graph.atom(words[k], words["counterfeit"]) for k in ("knows", "reason")),
+    )
+    return _prison_and_fine_routes(graph, words, graph.group("all", dealings, mental))
+
+
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<unlawful>unlawfully)\s+"
@@ -14907,6 +15064,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _repeated_public_nuisance_penalty,
     _unsafe_paid_passage_sentence,
     _public_way_harm_sentence,
+    _instrument_for_counterfeiting,
+    _sale_of_counterfeit_stamp,
+    _possession_of_counterfeit_article,
+    _dealing_in_counterfeit_currency,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
