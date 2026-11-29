@@ -937,24 +937,6 @@ def _omission_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
         r"(?P<guilty>any\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<cite>subsection\s+\(1\)))"
         r"\s+(?P<modal>shall\s*[—–:])"
     )
-    cases: list[_Capture] = []
-    for pair in (basic_cases, specified_cases):
-        individual, other = (
-            part.match(
-                rf"(?P<category>{PENALTY_CATEGORY}),\s*(?P<terms>{LETTERED_PENALTY}){close}"
-            )
-            for part, close in zip(pair, (r";\s*or", r"\."), strict=True)
-        )
-        if (
-            not re.match(r"in\s+the\s+case\b", individual["category"].text, re.I)
-            or not re.match(r"in\s+any\s+other\b", other["category"].text, re.I)
-            or any(
-                not is_complete_penalty_effect("shall " + branch["terms"].text)
-                for branch in (individual, other)
-            )
-        ):
-            raise _Unmatched
-        cases.extend((individual, other))
 
     def liability() -> Test:
         return graph.group(
@@ -972,17 +954,82 @@ def _omission_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
         return graph.group("all", circumstances, guilt)
 
     primary = liability()
+    return _person_penalty_rules(
+        graph,
+        (basic_cases, (primary, liability()), offence["modal"]),
+        (specified_cases, (enhanced(), enhanced()), tier["modal"]),
+    )
+
+
+def _person_penalty_rules(
+    graph: _Graph,
+    *tiers: tuple[tuple[_Passage, ...], tuple[Test, Test], _Passage],
+) -> list[Test]:
+    rules = []
+    for categories, predicates, modal in tiers:
+        for index, (paragraph, predicate) in enumerate(
+            zip(categories, predicates, strict=True)
+        ):
+            close = (r";\s*or", r"\.")[index]
+            branch = paragraph.match(
+                rf"(?P<category>{PENALTY_CATEGORY}),\s*(?P<terms>{LETTERED_PENALTY}){close}"
+            )
+            category = (r"in\s+the\s+case\b", r"in\s+any\s+other\b")[index]
+            if not re.match(
+                category, branch["category"].text, re.I
+            ) or not is_complete_penalty_effect("shall " + branch["terms"].text):
+                raise _Unmatched
+            rules.append(
+                graph.rule(
+                    graph.group("all", predicate, graph.atom(branch["category"])),
+                    graph.effect("require", modal, branch["terms"]),
+                )
+            )
+    return rules
+
+
+def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
+    basic, court = _require_sections(sections, "1", "2")
+    first, basic_cases, _ = _list_parts(basic, ("a", "b"))
+    second, court_cases, _ = _list_parts(court, ("a", "b"))
+    offence = first.match(
+        r"A\s+person\s+who,\s*(?P<duty>being\s+legally\s+bound\s+to\s+attend\s+in\s+person\s+or\s+by\s+an\s+agent\s+at\s+a\s+certain\s+place\s+and\s+time\s+"
+        r"in\s+obedience\s+to\s+a\s+summons,\s*a\s+notice,\s*an\s+order\s+or\s+a\s+proclamation,\s*"
+        r"proceeding\s+from\s+any\s+public\s+servant\s+legally\s+competent,\s*as\s+such\s+public\s+servant,\s*to\s+issue\s+the\s+same),\s*"
+        r"(?P<omission>intentionally\s+omits\s+to\s+attend\s+at\s+the\s+place\s+or\s+time),\s*"
+        r"(?P<departure>or\s+departs\s+from\s+the\s+place\s+where\s+the\s+person\s+is\s+bound\s+to\s+attend\s+"
+        r"before\s+the\s+time\s+at\s+which\s+it\s+is\s+lawful\s+for\s+the\s+person\s+to\s+depart),\s*(?P<modal>shall\s*[—–:])"
+    )
+    tier = second.match(
+        r"(?P<attendance>If\s+the\s+summons,\s*notice,\s*order\s+or\s+proclamation\s+is\s+to\s+attend\s+"
+        r"in\s+person\s+or\s+by\s+(?:an\s+)?agent\s+before\s+a\s+court),\s*"
+        r"(?P<guilty>any\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<cite>subsection\s+\(1\)))"
+        r"\s+(?P<modal>shall\s*[—–:])"
+    )
+
+    def omission() -> Test:
+        return graph.group(
+            "all", graph.atom(offence["duty"]), graph.atom(offence["omission"])
+        )
+
+    def court_attendance() -> Test:
+        # The cross-reference covers all of subsection (1), including its withheld route.
+        return graph.group(
+            "all",
+            graph.atom(tier["attendance"]),
+            graph.mention(graph.atom(tier["guilty"]), tier["cite"], unresolved=True),
+        )
+
     return [
-        graph.rule(
-            graph.group("all", predicate, graph.atom(branch["category"])),
-            graph.effect("require", modal, branch["terms"]),
-        )
-        for branch, predicate, modal in (
-            (cases[0], primary, offence["modal"]),
-            (cases[1], liability(), offence["modal"]),
-            (cases[2], enhanced(), tier["modal"]),
-            (cases[3], enhanced(), tier["modal"]),
-        )
+        *_person_penalty_rules(
+            graph,
+            (basic_cases, (omission(), omission()), offence["modal"]),
+            (court_cases, (court_attendance(), court_attendance()), tier["modal"]),
+        ),
+        graph.ambiguity(
+            offence["departure"],
+            "Early departure is a separate route. It is unclear whether intentionally also governs that route.",
+        ),
     ]
 
 
@@ -1221,6 +1268,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _group_shareholding,
     _incapacity_exception,
     _omission_penalty_tiers,
+    _attendance_penalty_tiers,
     _mistake_and_fault,
     _scheduled_offence,
 )
@@ -1500,24 +1548,37 @@ def _finder_explanation(graph: _Graph, passage: _Passage, trigger: Test) -> list
     ]
 
 
-def _life_or_capped_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
-    split = re.search(r"\r?\n[^\S\r\n]*Explanation\.[—–]", passage.text, re.I)
-    sentence = passage.slice(0, split.start()) if split else passage
+def _life_sentence_with_fine(sentence: _Passage) -> _Capture:
     parts = sentence.match(
         rf"(?P<trigger>Whoever,?\s+[^;.!?\r\n]+?),?\s+(?P<prison>{LIFE_OR_TERM}),?\s+"
         rf"and\s+(?P<modal>shall),\s*(?P<test>{NON_LIFE_CONDITION}),\s*"
-        rf"(?P<liability>{CONDITIONAL_FINE})\."
+        rf"(?P<liability>{CONDITIONAL_FINE})"
     )
     if match_life_or_term(parts["prison"].text) is None:
         raise _Unmatched
-    trigger = graph.atom(parts["trigger"])
-    rules = [
+    return parts
+
+
+def _conditional_fine_rules(
+    graph: _Graph, parts: _Capture, trigger: Test
+) -> list[Test]:
+    return [
         graph.rule(trigger, graph.effect("require", parts["prison"])),
         graph.rule(
             graph.group("all", graph.atom(parts["trigger"]), graph.atom(parts["test"])),
             graph.effect("state", parts["modal"], parts["liability"]),
         ),
     ]
+
+
+def _life_or_capped_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    split = re.search(r"\r?\n[^\S\r\n]*Explanation\.[—–]", passage.text, re.I)
+    sentence = passage.slice(0, split.start()) if split else passage
+    if not sentence.text.endswith("."):
+        raise _Unmatched
+    parts = _life_sentence_with_fine(sentence.slice(0, -1))
+    trigger = graph.atom(parts["trigger"])
+    rules = _conditional_fine_rules(graph, parts, trigger)
     if split:
         explanation = passage.slice(split.start()).match(
             r"Explanation\.[—–]\s*(?P<person>A\s+prisoner\s+of\s+State\s+or\s+prisoner\s+of\s+war\s+"
@@ -1547,6 +1608,86 @@ def _life_or_capped_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     return rules
 
 
+def _judicial_evidence_penalties(graph: _Graph, passage: _Passage) -> list[Test]:
+    sentence, explanations = _numbered_explanations(passage)
+    tiers = sentence.match(r"(?P<first>[^;\r\n]+);\s*and\s+(?P<other>[^;\r\n]+)\.")
+    terms = (
+        r",\s*(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment[^;,]+),\s*"
+        r"and\s+(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?:a\s+)?fine)"
+    )
+    trial = tiers["first"].match(
+        r"Whoever\s+(?P<giving>intentionally\s+gives\s+false\s+evidence\s+in\s+any\s+stage\s+of\s+a\s+judicial\s+proceeding),\s*or\s+"
+        rf"(?P<fabricating>fabricates\s+false\s+evidence\s+for\s+the\s+purpose\s+of\s+being\s+used\s+in\s+any\s+stage\s+of\s+a\s+judicial\s+proceeding){terms}"
+    )
+    residual = tiers["other"].match(
+        r"(?P<conduct>whoever\s+intentionally\s+gives\s+or\s+fabricates\s+false\s+evidence)"
+        rf"\s+(?P<other>in\s+any\s+other\s+case){terms}"
+    )
+
+    judicial_guards: list[Test] = []
+
+    def judicial() -> Test:
+        guard = graph.group(
+            "any", graph.atom(trial["giving"]), graph.atom(trial["fabricating"])
+        )
+        judicial_guards.append(guard)
+        return guard
+
+    judicial_rules = _separate_sanctions(graph, trial, judicial)
+
+    def other_case() -> Test:
+        return graph.mention(
+            graph.atom(residual["conduct"], residual["other"]),
+            residual["other"],
+            target=judicial_guards[0],
+        )
+
+    rules = [*judicial_rules, *_separate_sanctions(graph, residual, other_case)]
+    for explanation in explanations:
+        body = explanation.slice(0).match(
+            r"Explanation\s+\d+\.[—–]\s*"
+            r"(?P<subject>A\s+trial\s+before\s+a\s+court\s+martial|An\s+investigation\s+directed\s+by\s+"
+            r"(?:law\s+preliminary\s+to\s+a\s+proceeding\s+before\s+a\s+court\s+of\s+justice|"
+            r"a\s+court\s+of\s+justice\s+according\s+to\s+law,\s*and\s+conducted\s+under\s+the\s+authority\s+of\s+a\s+court\s+of\s+justice))"
+            r",?\s+(?P<finding>is\s+(?:a\s+stage\s+of\s+)?a\s+judicial\s+proceeding"
+            r"(?:,\s*though\s+that\s+investigation\s+may\s+not\s+take\s+place\s+before\s+a\s+court\s+of\s+justice)?)\."
+        )
+        rules.append(
+            graph.rule(
+                graph.atom(body["subject"]),
+                graph.mention(
+                    graph.effect("state", body["finding"]),
+                    body["finding"],
+                    target=judicial_guards[0],
+                ),
+                wording=explanation,
+            )
+        )
+    return rules
+
+
+def _resulting_execution_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<prior>Whoever\s+gives\s+or\s+fabricates\s+false\s+evidence,\s*[^;\r\n]+);\s*and\s+"
+        r"(?P<result>if\s+an\s+innocent\s+person\s+is\s+convicted\s+and\s+executed\s+in\s+consequence\s+of\s+such\s+false\s+evidence),\s*"
+        r"(?P<actor>the\s+person\s+who\s+gives\s+such\s+false\s+evidence)\s+"
+        r"(?P<sentence>shall\s+be\s+punished\s+either\s+with\s+death\s+or\s+(?P<prior_sentence>the\s+punishment\s+hereinbefore\s+described))\."
+    )
+    parts = _life_sentence_with_fine(wording["prior"])
+    trigger = graph.atom(parts["trigger"])
+    rules = _conditional_fine_rules(graph, parts, trigger)
+    actor = graph.mention(
+        graph.atom(wording["actor"]), wording["actor"], target=trigger
+    )
+    sentence = graph.effect("require", wording["sentence"])
+    for rule in rules:
+        graph.mention(sentence, wording["prior_sentence"], target=rule)
+    return [
+        *rules,
+        graph.rule(graph.group("all", graph.atom(wording["result"]), actor), sentence),
+    ]
+
+
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dishonesty_routes,
     _taking_by_movement,
@@ -1554,6 +1695,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _reason_limited_no_offence,
     _named_offence_sentence,
     _life_or_capped_sentence,
+    _judicial_evidence_penalties,
+    _resulting_execution_penalty,
     _compulsion_exception,
     _explained_misappropriation,
 )
