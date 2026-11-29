@@ -787,7 +787,7 @@ def _intervening_sentence_boundaries(
                 non_committed.add(
                     (criterion.start, criterion.end, effect.anchors[0].start)
                 )
-    boundaries = set()
+    boundaries: set[int] = set()
     for limb in matches:
         left, right, condition_start, condition_end, effect_start = (
             len(source.text[:position].encode())

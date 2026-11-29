@@ -3291,6 +3291,7 @@ def _concealment_guard(graph: _Graph, trigger: _Passage) -> Test:
         r"(?P<falsehood>makes\s+any\s+representation\s+which\s+"
         r"(?:he|she|the\s+person)\s+knows\s+to\s+be\s+false\s+respecting\s+such\s+design)"
     )
+    service: tuple[Test, ...]
     if wording.match["actor"]:
         if not wording.match["duty"] or wording.match["limit"]:
             raise _Unmatched
