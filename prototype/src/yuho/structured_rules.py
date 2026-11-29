@@ -3251,6 +3251,83 @@ def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _criminal_conspiracy(graph: _Graph, sections: _Sections) -> list[Test]:
+    base, impossible, other_party, abroad, domestic = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    core = base.match(
+        r"(?P<agreement>When\s+a\s+person\s+agrees\s+with\s+another\s+person)\s+"
+        r"(?P<commit>to\s+commit\s+an\s+offence)\s+or\s+"
+        r"(?P<cause>cause\s+an\s+offence\s+to\s+be\s+committed),\s*"
+        r"(?P<effect>such\s+an\s+agreement\s+is\s+designated\s+a\s+(?P<term>criminal\s+conspiracy))\."
+    )
+    party = (
+        r"A\s+person\s+may\s+be\s+a\s+party\s+to\s+a\s+(?P<term>criminal\s+conspiracy)"
+    )
+    possibility = impossible.match(
+        rf"{party}\s+despite\s+the\s+existence\s+of\s+facts\s+of\s+which\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+unaware\s+"
+        r"which\s+make\s+the\s+commission\s+of\s+the\s+offence\s+impossible\."
+    )
+    intention = other_party.match(
+        rf"{party}\s+even\s+though\s+any\s+other\s+person\s+who\s+agrees\s+to\s+"
+        r"commit\s+the\s+offence\s+that\s+is\s+the\s+subject\s+of\s+the\s+conspiracy\s+or\s+to\s+cause\s+"
+        r"that\s+offence\s+to\s+be\s+committed\s+does\s+not\s+intend\s+to\s+carry\s+out\s+that\s+agreement\."
+    )
+    foreign = abroad.match(
+        rf"(?P<effect>{party}\s+in\s+(?P<territory>{_TERRITORY}))\s+"
+        r"(?P<object>to\s+commit\s+an\s+offence\s+outside\s+(?P=territory)),?\s+"
+        r"(?P<comparison>which\s+(?P<qualifies>would\s+constitute\s+an\s+offence)"
+        r"\s+if\s+committed\s+in\s+(?P=territory))\."
+    )
+    marker = _EXPLANATION_SUFFIX.search(domestic.text)
+    if marker is None:
+        raise _Unmatched
+    local = domestic.slice(0, marker.start())
+    domestic_object = local.match(
+        rf"(?P<participation>{party})\s+to\s+commit\s+an\s+offence\s+in\s+(?P<territory>{_TERRITORY})\s+"
+        r"even\s+though\s+(?:all\s+or\s+any|any\s+or\s+all)\s+of\s+the\s+acts\s+constituting\s+"
+        r"the\s+criminal\s+conspiracy\s+were\s+done\s+outside\s+(?P=territory)\."
+    )
+    explanation = domestic.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}It\s+is\s+immaterial\s+whether\s+the\s+offence\s+is\s+the\s+ultimate\s+"
+        r"object\s+of\s+(?P<agreement>such\s+agreement),?\s+or\s+is\s+merely\s+incidental\s+to\s+that\s+object\."
+    )
+    definition = graph.rule(
+        graph.group(
+            "any",
+            *(graph.atom(core["agreement"], core[way]) for way in ("commit", "cause")),
+        ),
+        graph.effect("state", core["effect"]),
+        wording=base,
+    )
+
+    def clarification(passage: _Passage, phrase: _Passage) -> Test:
+        return graph.mention(
+            graph.effect("state", passage),
+            phrase,
+            target=definition,
+            target_excerpt=core["effect"],
+        )
+
+    return [
+        definition,
+        clarification(impossible, possibility["term"]),
+        clarification(other_party, intention["term"]),
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(foreign["object"]),
+                graph.mention(graph.atom(foreign["comparison"]), foreign["qualifies"]),
+            ),
+            clarification(foreign["effect"], foreign["term"]),
+            wording=abroad,
+        ),
+        clarification(local, domestic_object["participation"]),
+        clarification(explanation.passage, explanation["agreement"]),
+    ]
+
+
 def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Test]:
     base, special, clarification = _require_sections(sections, "1", "2", "3")
     wording = _residual_abetment_sentence(base)
@@ -3376,6 +3453,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _series_of_acts_and_omissions,
     _fault_and_physical_elements,
     _forms_of_abetment,
+    _criminal_conspiracy,
     _residual_abetment_discretion,
     *_LONG_RULES,
 )

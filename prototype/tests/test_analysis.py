@@ -1002,6 +1002,62 @@ def test_territorial_abetment_distinguishes_a_foreign_act_from_foreign_assistanc
     assert isinstance(ref, Reference) and ref.target.to == local_rule.id
 
 
+def test_conspiracy_keeps_the_agreement_and_its_qualifications_distinct():
+    raw = (
+        "12.—(1) When a person agrees with another person to commit an offence or cause "
+        "an offence to be committed, such an agreement is designated a criminal conspiracy.\r\n"
+        "(2) A person may be a party to a criminal conspiracy despite the existence of "
+        "facts of which she is unaware which make the commission of the offence impossible.\r\n"
+        "(3) A person may be a party to a criminal conspiracy even though any other person "
+        "who agrees to commit the offence that is the subject of the conspiracy or to cause "
+        "that offence to be committed does not intend to carry out that agreement.\r\n"
+        "(4) A person may be a party to a criminal conspiracy in North Isles to commit an "
+        "offence outside North Isles, which would constitute an offence if committed in North Isles.\r\n"
+        "(5) A person may be a party to a criminal conspiracy to commit an offence in North "
+        "Isles even though any or all of the acts constituting the criminal conspiracy were "
+        "done outside North Isles.\r\n"
+        "Explanation.—It is immaterial whether the offence is the ultimate object of such "
+        "agreement, or is merely incidental to that object."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    core, impossible, other_party, foreign, domestic, explanation = (
+        nodes[root] for root in artifact.roots
+    )
+    assert isinstance(core, Conditional) and isinstance(foreign, Conditional)
+    alternatives = nodes[core.condition.to]
+    assert isinstance(alternatives, Any)
+    assert [source.recover_text(link.anchors[1]) for link in alternatives.members] == [
+        "to commit an offence",
+        "cause an offence to be committed",
+    ]
+    criteria = nodes[foreign.condition.to]
+    assert isinstance(criteria, All)
+    assert [source.recover_text(link.anchors[0]) for link in criteria.members] == [
+        "to commit an offence outside North Isles",
+        "which would constitute an offence if committed in North Isles",
+    ]
+    for qualification in (
+        impossible,
+        other_party,
+        nodes[foreign.then.to],
+        domestic,
+        explanation,
+    ):
+        assert isinstance(qualification, Effect)
+        (ref,) = (nodes[link.to] for link in qualification.references)
+        assert isinstance(ref, Reference) and ref.target.to == core.id
+    assert (
+        analyze(
+            raw.replace(b"if committed in North Isles", b"if committed in South Isles")
+        ).validated.artifact.status
+        != "interpreted"
+    )
+
+
 def test_public_authority_disclosure_routes_qualify_only_the_directed_act():
     def restriction(actor, authority, concession):
         return (
