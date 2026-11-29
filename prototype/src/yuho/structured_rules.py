@@ -3216,6 +3216,88 @@ def _codewide_exceptions(graph: _Graph, passage: _Passage) -> list[Test]:
     return [qualified, clarification]
 
 
+def _individual_liability_in_joint_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    if re.match(r"When\s+", passage.text, re.I):
+        wording = passage.match(
+            r"(?P<collective>When\s+a\s+criminal\s+act\s+is\s+done\s+by\s+several\s+persons),\s*"
+            r"(?P<intention>in\s+furtherance\s+of\s+the\s+common\s+intention\s+of\s+all),\s*"
+            r"(?P<effect>each\s+of\s+such\s+persons\s+is\s+liable\s+for\s+that\s+act\s+in\s+the\s+"
+            r"same\s+manner\s+as\s+if\s+the\s+act\s+were\s+done\s+by\s+(?:him|her|them|that\s+person)\s+alone)\."
+        )
+        condition = graph.group(
+            "all", graph.atom(wording["collective"]), graph.atom(wording["intention"])
+        )
+        effect = graph.effect("state", wording["effect"])
+    else:
+        wording = passage.match(
+            r"(?P<collective>Whenever\s+an\s+act,\s*which\s+is\s+criminal\s+only\s+by\s+reason\s+"
+            r"of\s+its\s+being\s+done\s+with\s+a\s+criminal\s+knowledge\s+or\s+intention,\s*"
+            r"is\s+done\s+by\s+several\s+persons),\s*"
+            r"(?P<actor>each\s+of\s+such\s+persons)\s+(?P<participation>who\s+joins\s+in\s+the\s+act\s+"
+            r"with\s+such\s+knowledge\s+or\s+intention),\s*"
+            r"(?P<effect>is\s+liable\s+for\s+the\s+act\s+in\s+the\s+same\s+manner\s+as\s+"
+            r"if\s+the\s+act\s+were\s+done\s+by\s+(?:him|her|them|that\s+person)\s+alone\s+"
+            r"with\s+that\s+knowledge\s+or\s+intention)\."
+        )
+        condition = graph.group(
+            "all",
+            graph.atom(wording["collective"]),
+            graph.atom(wording["participation"]),
+        )
+        effect = graph.effect("state", wording["actor"], wording["effect"])
+    return [graph.rule(condition, effect, wording=passage)]
+
+
+def _combined_act_and_omission(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<cause>Wherever\s+the\s+causing\s+of\s+a\s+certain\s+effect),\s*or\s+"
+        r"(?P<attempt>an\s+attempt\s+to\s+cause\s+that\s+effect),\s*"
+        r"(?P<offence>by\s+an\s+act\s+or\s+by\s+an\s+omission,\s*is\s+an\s+offence),\s*"
+        r"(?P<effect>it\s+is\s+to\s+be\s+understood\s+that\s+the\s+causing\s+of\s+that\s+"
+        r"effect\s+partly\s+by\s+an\s+act\s+and\s+partly\s+by\s+an\s+omission\s+is\s+the\s+same\s+offence)\."
+    )
+    condition = graph.group(
+        "any",
+        *(
+            graph.atom(wording[route], wording["offence"])
+            for route in ("cause", "attempt")
+        ),
+    )
+    return [
+        graph.rule(condition, graph.effect("state", wording["effect"]), wording=passage)
+    ]
+
+
+def _cooperation_in_several_acts(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<offence>When\s+an\s+offence\s+is\s+committed\s+by\s+means\s+of\s+several\s+acts),\s*"
+        r"(?P<actor>whoever)\s+(?P<cooperation>intentionally\s+cooperates\s+in\s+the\s+"
+        r"commission\s+of\s+that\s+offence\s+by\s+doing\s+any\s+one\s+of\s+those\s+acts,\s*"
+        r"either\s+singly\s+or\s+jointly\s+with\s+any\s+other\s+person),\s*"
+        r"(?P<effect>commits\s+that\s+offence)\."
+    )
+    condition = graph.group(
+        "all", graph.atom(wording["offence"]), graph.atom(wording["cooperation"])
+    )
+    effect = graph.effect("state", wording["actor"], wording["effect"])
+    return [graph.rule(condition, effect, wording=passage)]
+
+
+def _different_offences_from_one_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<condition>Where\s+several\s+persons\s+are\s+engaged\s+or\s+concerned\s+in\s+"
+        r"the\s+commission\s+of\s+a\s+criminal\s+act),\s*"
+        r"(?P<effect>they\s+may\s+be\s+guilty\s+of\s+different\s+offences\s+by\s+means\s+of\s+that\s+act)\."
+    )
+    return [
+        graph.rule(
+            graph.atom(wording["condition"]),
+            graph.effect("state", wording["effect"]),
+            wording=passage,
+        )
+    ]
+
+
 def _definitions_in_other_laws(graph: _Graph, passage: _Passage) -> list[Test]:
     section = _SECTION_NUMBER
     quote = r'(?:"[^";.]+"|“[^”;.]+”)'
@@ -3824,6 +3906,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _deemed_local_act,
     _definitions_with_shared_scope,
     _codewide_exceptions,
+    _individual_liability_in_joint_act,
+    _combined_act_and_omission,
+    _cooperation_in_several_acts,
+    _different_offences_from_one_act,
     _definitions_in_other_laws,
     _assembly_membership,
     _public_disturbance_classification,

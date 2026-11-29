@@ -1192,6 +1192,78 @@ def test_contextual_definition_links_the_two_exceptions_and_the_borrowed_meaning
     )
 
 
+@pytest.mark.parametrize(
+    ("raw", "participation", "comparison"),
+    [
+        (
+            "8. When a criminal act is done by several persons, in furtherance of the common "
+            "intention of all, each of such persons is liable for that act in the same manner "
+            "as if the act were done by them alone.",
+            "in furtherance of the common intention of all",
+            "as if the act were done by them alone",
+        ),
+        (
+            "Whenever an act, which is criminal only by reason of its being done with a "
+            "criminal knowledge or intention, is done by several persons, each of such persons "
+            "who joins in the act with such knowledge or intention, is liable for the act in "
+            "the same manner as if the act were done by that person alone with that knowledge "
+            "or intention.",
+            "who joins in the act with such knowledge or intention",
+            "as if the act were done by that person alone with that knowledge or intention",
+        ),
+    ],
+)
+def test_joint_liability_keeps_the_comparison_under_its_own_participation_test(
+    raw, participation, comparison
+):
+    compiled = analyze(raw.encode()).validated.artifact
+    assert compiled.status == "interpreted"
+    (source,) = compiled.sources
+    assert source.original_bytes() == raw.encode()
+    nodes = {node.id: node for node in compiled.nodes}
+    (root,) = compiled.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    assert source.recover_text(guard.members[-1].anchors[0]) == participation
+    effect = nodes[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "state"
+    assert source.recover_text(effect.anchors[-1]).endswith(comparison)
+    assert not enrich(compiled).penalties
+    changed = raw.replace(
+        "in the same manner", "except in cases prescribed by law, in the same manner"
+    )
+    assert analyze(changed.encode()).validated.artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
+def test_composed_offence_retains_attempt_but_only_deems_the_caused_effect():
+    raw = (
+        "Wherever the causing of a certain effect, or an attempt to cause that effect, "
+        "by an act or by an omission, is an offence, it is to be understood that the causing "
+        "of that effect partly by an act and partly by an omission is the same offence."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, Any)
+    assert [source.recover_text(link.anchors[0]) for link in guard.members] == [
+        "Wherever the causing of a certain effect",
+        "an attempt to cause that effect",
+    ]
+    assert source.recover_text(rule.then.anchors[0]).endswith(
+        "the causing of that effect partly by an act and partly by an omission is the same offence"
+    )
+
+
 def test_inclusion_that_preserves_generality_links_to_the_base_definition():
     raw = (
         "5A.—(1) The term “service record” denotes a document that records hours.\r\n"
