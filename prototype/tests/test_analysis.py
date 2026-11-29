@@ -4,7 +4,16 @@ from zipfile import ZipFile
 
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import All, Any, Conditional, Effect, Issue, Qualified, Reference
+from yuho.ast import (
+    All,
+    Any,
+    Conditional,
+    Definition,
+    Effect,
+    Issue,
+    Qualified,
+    Reference,
+)
 from yuho.cli import main
 from yuho.enrich import enrich
 from yuho.layout import MAX_RULE_CHARACTERS
@@ -479,6 +488,60 @@ def test_omission_to_report_keeps_knowledge_duty_and_intent_distinct(citations):
     assert term.owner == penalty.owner == rule.then.to and term.value == 3
     assert term.unit == "month"
     altered = raw.replace(b"intentionally omits", b"unless notified, omits")
+    assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+def test_false_reporting_composes_a_territorial_definition_without_changing_the_trigger():
+    sentence = (
+        "Whoever, knowing or having reason to believe that an offence has been committed, "
+        "provides any information about that offence which she knows or believes to be false, "
+        "shall be punished with imprisonment for a term which may extend to 4 months, "
+        "or with fine, or with both."
+    )
+    raw = (
+        sentence
+        + "\r\nExplanation. – In sections\u00a012 and 13 and in this section “offence” "
+        "includes any act committed outside North Coast which if committed in North Coast "
+        "would be punishable under any of the following sections, namely, 6, 7A or 8."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    operative, extension = (nodes[root] for root in artifact.roots)
+    assert isinstance(operative, Conditional) and isinstance(extension, Conditional)
+    assert source.recover_text(operative.anchors[0]) == sentence
+    assert all(
+        "North Coast" not in source.recover_text(anchor)
+        for anchor in operative.condition.anchors
+    )
+    condition = nodes[extension.condition.to]
+    assert isinstance(condition, All)
+    foreign, hypothetical = condition.members
+    assert (
+        source.recover_text(foreign.anchors[0])
+        == "any act committed outside North Coast"
+    )
+    assert source.recover_text(hypothetical.anchors[0]).startswith(
+        "if committed in North Coast would be punishable"
+    )
+    (listed,) = (nodes[link.to] for link in nodes[hypothetical.to].references)
+    assert isinstance(listed, Reference) and listed.resolution == "outside_selection"
+    assert source.recover_text(listed.anchors[0]).endswith("namely, 6, 7A or 8")
+    definition = nodes[extension.then.to]
+    assert isinstance(definition, Definition) and definition.mode == "includes"
+    outside, here = (nodes[link.to] for link in definition.references)
+    assert isinstance(outside, Reference) and outside.resolution == "outside_selection"
+    assert source.recover_text(outside.anchors[0]) == "sections\u00a012 and 13"
+    assert isinstance(here, Reference) and here.resolution == "local"
+    assert here.target.to == operative.id
+    assert source.recover_text(here.target.anchors[-1]) == (
+        "that an offence has been committed"
+    )
+    altered = raw.replace(
+        b"if committed in North Coast", b"if committed in South Coast"
+    )
     assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
 
 

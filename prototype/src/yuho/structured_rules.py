@@ -2227,8 +2227,8 @@ def _named_offence_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
 _COMPARATIVE_NOUN = r"[^\W\d_]+(?:-[^\W\d_]+)*"
 _COMPARATIVE_RECORD = rf"(?:electronic\s+)?{_COMPARATIVE_NOUN}"
 _COMPARATIVE_PRONOUN = r"(?:he|she|they|(?:that|the)\s+person)"
-_EXPLANATION_LABEL = r"Explanation\.[^\S\r\n]*[—–]\s*"
-_COMPARATIVE_EXPLANATION = re.compile(rf"(?<=\.)\s+{_EXPLANATION_LABEL}", re.I)
+_EXPLANATION_LABEL = r"Explanations?\.[^\S\r\n]*[—–]\s*"
+_EXPLANATION_SUFFIX = re.compile(rf"(?<=\.)\s+{_EXPLANATION_LABEL}", re.I)
 
 
 def _use_with_fault(graph: _Graph, trigger: _Passage) -> tuple[Test, _Passage | None]:
@@ -2421,7 +2421,7 @@ def _comparative_inclusion(
 
 
 def _comparative_punishment(graph: _Graph, passage: _Passage) -> list[Test]:
-    explanation = _COMPARATIVE_EXPLANATION.search(passage.text)
+    explanation = _EXPLANATION_SUFFIX.search(passage.text)
     sentence = passage.slice(0, explanation.start()) if explanation else passage
     clause = sentence.match(
         r"(?P<trigger>Whoever(?:,\s*|\s+)[^.;!?]+?)\s*,?\s+(?P<modal>shall)"
@@ -2507,6 +2507,70 @@ def _omitted_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
         graph.atom(wording["actor"], wording["omission"]),
     )
     return [graph.rule(condition, graph.effect("require", punishment), wording=passage)]
+
+
+def _offence_definition_extension(
+    graph: _Graph, passage: _Passage, operative: Test, premise: _Passage
+) -> Test:
+    section = r"[1-9]\d{0,3}[A-Z]*"
+    extension = passage.match(
+        rf"{_EXPLANATION_LABEL}(?P<scope>In\s+(?P<sections>sections\s+{section}"
+        rf"(?:\s*,\s*{section})*,?\s+and\s+{section})\s+and\s+in\s+(?P<here>this\s+section))\s+"
+        r'(?P<term>[“"]offence[”"])\s+includes\s+'
+        r"(?P<foreign>any\s+act\s+committed\s+(?:at\s+any\s+place\s+out\s+of|outside)\s+"
+        rf"(?P<place>{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,2}}))\s+"
+        r"which\s+(?P<hypothetical>if\s+committed\s+in\s+(?P=place)\s+would\s+be\s+punishable\s+"
+        r"under\s+(?P<listed>any\s+of\s+the\s+following\s+sections,\s+namely,\s+"
+        rf"{section}(?:\s*,\s*{section})*,?\s+(?:and|or)\s+{section}))\."
+    )
+    inclusion = graph.definition(
+        extension["scope"], extension["term"], extension["foreign"], mode="includes"
+    )
+    graph.mention(inclusion, extension["sections"])
+    graph.mention(
+        inclusion, extension["here"], target=operative, target_excerpt=premise
+    )
+    condition = graph.group(
+        "all",
+        graph.atom(extension["foreign"]),
+        graph.mention(graph.atom(extension["hypothetical"]), extension["listed"]),
+    )
+    return graph.rule(condition, inclusion, wording=passage)
+
+
+def _false_offence_report(graph: _Graph, passage: _Passage) -> list[Test]:
+    explanation = _EXPLANATION_SUFFIX.search(passage.text)
+    sentence = passage.slice(0, explanation.start()) if explanation else passage
+    wording = sentence.match(
+        rf"(?P<actor>Whoever),?\s+{_REPORTING_OFFENCE},?\s+"
+        r"(?P<report>(?:gives|provides|furnishes)\s+any\s+information\s+"
+        r"(?:respecting|about)\s+that\s+offence)\s+"
+        rf"which\s+{_COMPARATIVE_PRONOUN}\s+(?P<knows>knows)\s+or\s+"
+        r"(?P<believes>believes)\s+(?P<falsehood>to\s+be\s+false),\s+"
+        r"(?P<punishment>shall\s+be\s+punished\s+with\s+[^.;]+)\."
+    )
+    punishment = wording["punishment"]
+    if not is_complete_penalty_effect(punishment.text):
+        raise _Unmatched
+    condition = graph.group(
+        "all",
+        _reporting_offence_awareness(graph, wording),
+        graph.atom(wording["actor"], wording["report"]),
+        graph.group(
+            "any",
+            graph.atom(wording["report"], wording["knows"], wording["falsehood"]),
+            graph.atom(wording["report"], wording["believes"], wording["falsehood"]),
+        ),
+    )
+    rule = graph.rule(condition, graph.effect("require", punishment), wording=sentence)
+    if not explanation:
+        return [rule]
+    return [
+        rule,
+        _offence_definition_extension(
+            graph, passage.slice(explanation.start()), rule, wording["offence"]
+        ),
+    ]
 
 
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -2788,6 +2852,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _named_offence_sentence,
     _comparative_punishment,
     _omitted_offence_report,
+    _false_offence_report,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
