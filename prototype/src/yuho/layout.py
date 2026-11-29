@@ -12,6 +12,22 @@ NUMBERED_EXCEPTION = re.compile(
     r"[—–][^\S\r\n]*",
     re.IGNORECASE | re.MULTILINE,
 )
+ORDINAL_EXCEPTION_NAMES = (
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "sixth",
+    "seventh",
+    "eighth",
+    "ninth",
+    "tenth",
+)
+ORDINAL_EXCEPTION = re.compile(
+    rf"^[^\S\r\n]*(?P<label>(?P<ordinal>{'|'.join(ORDINAL_EXCEPTION_NAMES)})[^\S\r\n]+Exception\.)[—–][^\S\r\n]*",
+    re.IGNORECASE | re.MULTILINE,
+)
 ILLUSTRATION_HEADING = re.compile(r"Illustrations?\s*(?:\.[—–]?|[:—–])?", re.IGNORECASE)
 _ILLUSTRATION_BOUNDARY = re.compile(
     r"^(?:\(\d+[A-Z]?\)|Provided that\b"
@@ -92,7 +108,13 @@ def subsection_subheading(line: str, following: str) -> bool:
 
 
 def exception_subheading(line: str, following: str) -> bool:
-    """Recognize a heading that repeats the first numbered exception's finding."""
+    """Recognize a descriptive heading immediately before a labelled exception."""
+    if ORDINAL_EXCEPTION.match(following.lstrip()):
+        return (
+            8 <= len(line) <= 180
+            and line[0].isupper()
+            and not illustration_boundary(line)
+        )
     if not line.casefold().startswith("when "):
         return False
     heading = " ".join(line[5:].casefold().split())

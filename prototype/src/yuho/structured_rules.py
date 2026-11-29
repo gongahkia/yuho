@@ -37,6 +37,8 @@ from .layout import (
     MAX_RULE_CHARACTERS,
     MAX_SCOPE_BLOCKS,
     NUMBERED_EXCEPTION,
+    ORDINAL_EXCEPTION,
+    ORDINAL_EXCEPTION_NAMES,
     exception_subheading,
     schedule_entries,
     subsection_body_end,
@@ -3703,6 +3705,282 @@ def _numbered_exception_blocks(
     ):
         raise _Unmatched
     return prefix, blocks
+
+
+def _ordinal_exception_blocks(
+    passage: _Passage,
+) -> tuple[_Passage, list[tuple[_Passage, _Passage]], _Passage]:
+    marks = list(ORDINAL_EXCEPTION.finditer(passage.text))
+    if tuple(mark["ordinal"].casefold() for mark in marks) != ORDINAL_EXCEPTION_NAMES:
+        raise _Unmatched
+    terminal = re.search(
+        r"(?m)^[^\S\r\n]*Explanation to Exceptions[^\S\r\n]*\r?$", passage.text
+    )
+    if terminal is None or terminal.start() <= marks[-1].end():
+        raise _Unmatched
+
+    def before_heading(fragment: _Passage, following: str) -> _Passage:
+        preceding, newline, line = fragment.text.rpartition("\n")
+        if (
+            newline
+            and line == line.lstrip()
+            and preceding.rstrip().endswith(".")
+            and exception_subheading(line.strip(), following)
+        ):
+            return fragment.slice(0, len(preceding))
+        return fragment
+
+    ends = [*(mark.start() for mark in marks[1:]), terminal.start()]
+    blocks = []
+    for mark, end in zip(marks, ends, strict=True):
+        label = passage.slice(*mark.span("label"))
+        block = before_heading(passage.slice(mark.end(), end), passage.text[end:])
+        if not block.text.endswith(".") or len(block.text) > MAX_RULE_CHARACTERS:
+            raise _Unmatched
+        blocks.append((label, block))
+    prefix = before_heading(
+        passage.slice(0, marks[0].start()), passage.text[marks[0].start() :]
+    )
+    return prefix, blocks, passage.slice(terminal.end())
+
+
+def _defamation_exception_rules(
+    graph: _Graph, cases: list[tuple[_Passage, _Passage]]
+) -> tuple[list[Test], list[Test]]:
+    exceptions, clarifications = [], []
+    for index, (label, block) in enumerate(cases):
+        core, explanations = _explanation_blocks(block)
+        if index == 0:
+            words = core.match(
+                r"(?P<effect>It\s+is\s+not\s+defamation)\s+(?P<truth>to\s+impute\s+anything\s+which\s+is\s+true\s+concerning\s+any\s+person),\s*"
+                r"(?P<if>if)\s+(?P<public>it\s+is\s+for\s+the\s+public\s+good\s+that\s+the\s+imputation\s+should\s+be\s+made\s+or\s+published)\.\s*"
+                r"(?P<fact>Whether\s+or\s+not\s+it\s+is\s+for\s+the\s+public\s+good\s+is\s+a\s+question\s+of\s+fact)\."
+            )
+            result = graph.rule(
+                graph.group(
+                    "all", graph.atom(words["truth"]), graph.atom(words["public"])
+                ),
+                graph.effect("state", words["effect"]),
+                wording=label,
+                cue=words["if"],
+            )
+            clarifications.append(
+                graph.mention(
+                    graph.effect("state", words["fact"]), words["fact"], target=result
+                )
+            )
+        elif index >= 8:
+            words = core.match(
+                r"(?P<effect>It\s+is\s+not\s+defamation)\s+(?P<action>to\s+(?:make\s+an\s+imputation|convey\s+a\s+caution)[^.;\r\n]+?),\s*"
+                r"(?P<provided>provided\s+that)\s+(?P<purpose>the\s+(?:imputation\s+is\s+made\s+in\s+good\s+faith\s+for\s+the\s+protection|"
+                r"caution\s+is\s+intended\s+for\s+the\s+good)[^.;\r\n]+)\."
+            )
+            result = graph.rule(
+                graph.group(
+                    "all", graph.atom(words["action"]), graph.atom(words["purpose"])
+                ),
+                graph.effect("state", words["effect"]),
+                wording=label,
+                cue=words["provided"],
+            )
+        else:
+            words = core.match(
+                r"(?P<effect>It\s+is\s+not\s+defamation)\s+(?P<condition>(?:to|in)\s+[^.\r\n]+)\."
+            )
+            condition = graph.atom(words["condition"])
+            if faith := re.search(r"\bgood\s+faith\b", words["condition"].text, re.I):
+                graph.mention(condition, words["condition"].slice(*faith.span()))
+            result = graph.rule(
+                condition, graph.effect("state", words["effect"]), wording=label
+            )
+        if len(explanations) != (1 if index in (3, 5) else 0):
+            raise _Unmatched
+        if explanations:
+            note = explanations[0]
+            if index == 3:
+                words = note.match(
+                    r"(?P<authority>A\s+Magistrate\s+or\s+other\s+officer\s+holding\s+an\s+inquiry\s+in\s+open\s+court\s+preliminary\s+to\s+a\s+trial\s+in\s+a\s+court\s+of\s+justice),\s*"
+                    r"(?P<effect>is\s+a\s+court\s+within\s+the\s+meaning\s+of\s+the\s+(?P<scope>above\s+section))\."
+                )
+                clarification = graph.rule(
+                    graph.atom(words["authority"]),
+                    graph.mention(
+                        graph.effect("state", words["effect"]),
+                        words["scope"],
+                        target=result,
+                    ),
+                )
+            else:
+                words = note.match(
+                    r"(?P<effect>A\s+performance\s+may\s+be\s+submitted\s+to\s+the\s+judgment\s+of\s+the\s+public\s+expressly\s+or\s+by\s+acts\s+on\s+the\s+part\s+of\s+"
+                    r"the\s+author\s+which\s+imply\s+such\s+submission\s+to\s+the\s+judgment\s+of\s+the\s+public)\."
+                )
+                clarification = graph.mention(
+                    graph.effect("state", words["effect"]),
+                    words["effect"],
+                    target=result,
+                )
+            clarifications.append(clarification)
+        exceptions.append(result)
+    return exceptions, clarifications
+
+
+def _reputational_harm_scope(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        r"(?P<statement>No\s+imputation\s+is\s+said\s+to\s+harm\s+a\s+person[’']s\s+reputation),\s*(?P<unless>unless)\s+"
+        r"(?P<view>that\s+imputation\s+directly\s+or\s+indirectly,\s*in\s+the\s+estimation\s+of\s+others),\s*"
+        r"(?P<moral>lowers\s+the\s+moral\s+or\s+intellectual\s+character\s+of\s+that\s+person),\s*or\s+"
+        r"(?P<calling>lowers\s+the\s+character\s+of\s+that\s+person\s+in\s+respect\s+of\s+his\s+calling),\s*or\s+"
+        r"(?P<credit>lowers\s+the\s+credit\s+of\s+that\s+person),\s*or\s+"
+        r"(?P<body>causes\s+it\s+to\s+be\s+believed\s+that\s+the\s+body\s+of\s+that\s+person\s+is\s+in\s+a\s+loathsome\s+state,\s*or\s+"
+        r"in\s+a\s+state\s+generally\s+considered\s+as\s+disgraceful)\."
+    )
+    boundary = graph.group(
+        "all",
+        graph.atom(words["view"]),
+        graph.group(
+            "any",
+            *(graph.atom(words[k]) for k in ("moral", "calling", "credit", "body")),
+        ),
+    )
+    return graph.exception(
+        graph.effect("state", words["statement"]), words["unless"], boundary
+    )
+
+
+def _defamation_explanations(
+    graph: _Graph, notes: tuple[_Passage, ...], classification: Test
+) -> list[Test]:
+    deceased, groups, form, _, medium = notes
+    dead = deceased.match(
+        r"(?P<effect>It\s+may\s+amount\s+to\s+defamation)\s+(?P<imputation>to\s+impute\s+anything\s+to\s+a\s+deceased\s+person),\s*"
+        r"(?P<if>if\s+(?P<would>the\s+imputation\s+would\s+harm\s+the\s+reputation\s+of\s+that\s+person\s+if\s+living)),\s*and\s+"
+        r"(?P<intent>is\s+intended\s+to\s+be\s+hurtful\s+to\s+the\s+feelings\s+of\s+his\s+family\s+or\s+other\s+near\s+relatives)\."
+    )
+    companies = groups.match(
+        r"(?P<effect>It\s+may\s+amount\s+to\s+defamation)\s+(?P<subject>to\s+make\s+an\s+imputation\s+concerning\s+a\s+company,\s*or\s+an\s+association\s+or\s+a\s+collection\s+of\s+persons\s+as\s+such)\."
+    )
+    irony = form.match(
+        r"(?P<subject>An\s+imputation\s+in\s+the\s+form\s+of\s+an\s+alternative,\s*or\s+expressed\s+ironically),?\s+(?P<effect>may\s+amount\s+to\s+defamation)\."
+    )
+    means = medium.match(
+        r"(?P<effect>An\s+imputation\s+may\s+be\s+made\s+or\s+published\s+in\s+written,\s*electronic\s+or\s+other\s+media)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all", *(graph.atom(dead[k]) for k in ("imputation", "would", "intent"))
+            ),
+            graph.mention(
+                graph.effect("state", dead["effect"]),
+                dead["effect"],
+                target=classification,
+            ),
+            cue=dead["if"],
+        ),
+        *(
+            graph.rule(
+                graph.atom(words["subject"]),
+                graph.mention(
+                    graph.effect("state", words["effect"]),
+                    words["effect"],
+                    target=classification,
+                ),
+            )
+            for words in (companies, irony)
+        ),
+        graph.mention(
+            graph.effect("state", means["effect"]),
+            means["effect"],
+            target=classification,
+        ),
+    ]
+
+
+def _defamation_with_named_exceptions(graph: _Graph, passage: _Passage) -> list[Test]:
+    main, blocks, presumptive = _ordinal_exception_blocks(passage)
+    operative, explanations = _explanation_blocks(main)
+    if len(explanations) != 5 or len(operative.text) > MAX_RULE_CHARACTERS:
+        raise _Unmatched
+    words = operative.match(
+        r"Whoever,\s*(?P<words>by\s+words\s+either\s+spoken\s+or\s+intended\s+to\s+be\s+read),\s*or\s+(?P<signs>by\s+signs),\s*or\s+"
+        r"(?P<visible>by\s+visible\s+representations),\s*(?P<make>makes)\s+or\s+(?P<publish>publishes)\s+(?P<imputation>any\s+imputation\s+concerning\s+any\s+person),\s*"
+        r"(?P<intention>intending\s+to\s+harm),\s*or\s+(?P<know>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+"
+        r"(?P<harm>that\s+such\s+imputation\s+will\s+harm),\s*(?P<reputation>the\s+reputation\s+of\s+such\s+person),\s*"
+        r"(?P<said>is\s+said),\s*(?P<except>except\s+in\s+the\s+cases\s+hereinafter\s+excepted),\s*(?P<finding>to\s+defame\s+that\s+person)\."
+    )
+    boundary = _reputational_harm_scope(graph, explanations[3])
+    media = graph.group(
+        "any", *(graph.atom(words[name]) for name in ("words", "signs", "visible"))
+    )
+    imputation = graph.group(
+        "any",
+        *(graph.atom(words[name], words["imputation"]) for name in ("make", "publish")),
+    )
+    mental = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(words["intention"], words["reputation"]),
+            words["reputation"],
+            target=boundary,
+        ),
+        *(
+            graph.mention(
+                graph.atom(words[name], words["harm"], words["reputation"]),
+                words["reputation"],
+                target=boundary,
+            )
+            for name in ("know", "reason")
+        ),
+    )
+    exceptions, notes = _defamation_exception_rules(graph, blocks)
+    classification = graph.exception(
+        graph.rule(
+            graph.group("all", media, imputation, mental),
+            graph.effect("state", words["said"], words["finding"]),
+        ),
+        words["except"],
+        graph.group(
+            "any",
+            *(
+                graph.mention(graph.atom(label), label, target=rule)
+                for (label, _), rule in zip(blocks, exceptions, strict=True)
+            ),
+        ),
+    )
+    return [
+        classification,
+        boundary,
+        *_defamation_explanations(graph, explanations, classification),
+        *exceptions,
+        *notes,
+        _good_faith_presumption(graph, presumptive, exceptions),
+    ]
+
+
+def _good_faith_presumption(
+    graph: _Graph, passage: _Passage, exceptions: list[Test]
+) -> Test:
+    words = passage.match(
+        r"(?P<proof>In\s+proving\s+the\s+existence\s+of\s+circumstances\s+as\s+a\s+defence\s+under\s+the\s+"
+        r"(?P<scope>Second,\s*Third,\s*Fifth,\s*Sixth,\s*Seventh,\s*Eighth,\s*Ninth\s+or\s+Tenth)\s+exception),\s*"
+        r"(?P<effect>good\s+faith\s+shall\s+be\s+presumed)\s+(?P<unless>unless)\s+(?P<contrary>the\s+contrary\s+appears)\."
+    )
+    scope = words["scope"]
+    circumstance = graph.atom(words["proof"])
+    for name in re.finditer(r"\w+", scope.text):
+        label = name[0].casefold()
+        if label in ORDINAL_EXCEPTION_NAMES:
+            graph.mention(
+                circumstance,
+                scope.slice(*name.span()),
+                target=exceptions[ORDINAL_EXCEPTION_NAMES.index(label)],
+            )
+    return graph.exception(
+        graph.rule(circumstance, graph.effect("state", words["effect"])),
+        words["unless"],
+        graph.atom(words["contrary"]),
+    )
 
 
 def _explanation_blocks(passage: _Passage) -> tuple[_Passage, tuple[_Passage, ...]]:
@@ -18399,6 +18677,15 @@ def propose_structured(
 ) -> ExtractionProposal | None:
     raw = selection.source.text if text is None else text
     passage = _provision_body(raw)
+    if ORDINAL_EXCEPTION.search(passage.text):
+        graph = _Graph(selection)
+        try:
+            roots = _defamation_with_named_exceptions(graph, passage)
+        except _Unmatched:
+            pass
+        else:
+            if proposal := _grounded_structured(selection, graph, roots):
+                return proposal
     if NUMBERED_EXCEPTION.search(passage.text):
         graph = _Graph(selection)
         heading = _HEADING.match(raw.lstrip().removeprefix("\ufeff"))

@@ -24,6 +24,7 @@ from .layout import (
     MAX_RULE_CHARACTERS,
     MAX_SCOPE_BLOCKS,
     NUMBERED_EXCEPTION,
+    ORDINAL_EXCEPTION,
     complete_subsections,
     illustration_boundary,
     inline_paragraphs,
@@ -41,7 +42,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_specified_offences, propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v167"
+RULES_VERSION = "yuho.rules-baseline/v168"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2393,8 +2394,10 @@ def _segmented_proposal(
     subsections = complete_subsections(body)
     rule_text = "".join(regions) if illustrations else operative
     within_limit = len(rule_text.strip().removesuffix(".")) <= MAX_RULE_CHARACTERS
-    has_numbered_exceptions = NUMBERED_EXCEPTION.search(body) is not None
-    if not illustrations and not subsections and not has_numbered_exceptions:
+    has_labelled_exceptions = bool(
+        NUMBERED_EXCEPTION.search(body) or ORDINAL_EXCEPTION.search(body)
+    )
+    if not illustrations and not subsections and not has_labelled_exceptions:
         return None
 
     proposal = None
@@ -2403,7 +2406,7 @@ def _segmented_proposal(
             selection, wording, subsection_limit=not within_limit
         )
     if proposal is None and (
-        has_numbered_exceptions
+        has_labelled_exceptions
         or subsections
         or (within_limit and not _SUBSECTION.match(body))
     ):
