@@ -20154,6 +20154,106 @@ _EXTORTION_HARM = (
 )
 
 
+_ALLIED_POWER = (
+    r"any\s+power\s+in\s+alliance\s+or\s+at\s+peace\s+with\s+the\s+Government"
+)
+
+
+def _war_against_allied_power(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<war>wages\s+war)\s+"
+        rf"(?P<target>against\s+the\s+government\s+of\s+{_ALLIED_POWER}),\s*or\s+"
+        r"(?P<attempt>attempts\s+to\s+wage\s+such\s+war),\s*or\s+"
+        r"(?P<abet>abets\s+the\s+waging\s+of\s+such\s+war),\s*"
+        r"(?P<penalty>(?P<life>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+life),\s*or\s+"
+        r"(?P<term>with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d*\s+years,\s*"
+        r"(?P<add>to\s+which\s+fine\s+may\s+be\s+added)),\s*or\s+(?P<fine>with\s+fine))\."
+    )
+    conduct = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[key], words["target"]), words["target"])
+            for key in ("war", "attempt", "abet")
+        ),
+    )
+    term = graph.effect("require", words["term"])
+    choices = graph.sanction_group(
+        "one_of",
+        words["penalty"],
+        graph.effect("require", words["life"]),
+        term,
+        graph.effect("require", words["fine"]),
+    )
+    return [
+        graph.rule(conduct, choices, wording=passage),
+        graph.mention(graph.effect("permit", words["add"]), words["add"], target=term),
+    ]
+
+
+def _forfeiture_with_prison_and_fine(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<conduct>[^.;!?]+?),\s*"
+        r"(?P<combined>(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment[^,.;!?]+),?\s+and\s+"
+        r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+(?:a\s+)?fine)),\s*and\s+"
+        r"(?P<property>[^.;!?]+?),?\s+(?P<forfeit>shall\s+be\s+forfeited)\."
+    )
+    if not is_complete_penalty_effect(words["prison"].text):
+        raise _Unmatched
+    property_scope = words["property"]
+    conduct = words["conduct"]
+    received = re.fullmatch(
+        r"the\s+property\s+so\s+received", property_scope.text, re.I
+    )
+
+    def taking_or_receipt() -> Test:
+        if received:
+            receipt = conduct.match(
+                r"(?P<takes>receives\s+any\s+property)\s+"
+                r"(?P<knowledge>knowing\s+the\s+same\s+to\s+have\s+been\s+taken\s+in\s+the\s+commission\s+of\s+"
+                rf"any\s+of\s+the\s+offences\s+mentioned\s+in\s+(?P<sections>sections\s+{_PROVISION_CITATION}\s+and\s+{_PROVISION_CITATION}))"
+            )
+            return graph.group(
+                "all",
+                graph.atom(receipt["takes"]),
+                graph.mention(graph.atom(receipt["knowledge"]), receipt["sections"]),
+            )
+        acts = conduct.match(
+            r"(?P<act>commits\s+depredation),\s*or\s+"
+            r"(?P<prepare>makes\s+preparations\s+to\s+commit\s+depredation),\s*"
+            rf"(?P<territory>on\s+the\s+territories\s+of\s+{_ALLIED_POWER})"
+        )
+        return graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(acts[key], acts["territory"]), acts["territory"]
+                )
+                for key in ("act", "prepare")
+            ),
+        )
+
+    if not received:
+        property_scope.match(
+            r"any\s+property\s+used,\s*or\s+intended\s+to\s+be\s+used,\s*in\s+committing\s+such\s+depredation,\s*"
+            r"or\s+acquired\s+by\s+such\s+depredation"
+        )
+    penalty = graph.sanction_group(
+        "all_of",
+        words["combined"],
+        graph.effect("require", words["prison"]),
+        graph.effect("state", words["fine"]),
+    )
+    offence = graph.rule(taking_or_receipt(), penalty)
+    property_requirement = graph.mention(
+        graph.atom(property_scope), property_scope, target=offence
+    )
+    forfeiture = graph.rule(
+        graph.group("all", taking_or_receipt(), property_requirement),
+        graph.effect("require", property_scope, words["forfeit"]),
+    )
+    return [offence, forfeiture]
+
+
 def _extortion_finding(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"Whoever\s+(?P<fear>intentionally\s+puts\s+any\s+person\s+in\s+fear)\s+"
@@ -20779,6 +20879,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _property_recovery_gratification,
     _evidentiary_record_interference,
     _personation_in_proceedings,
+    _war_against_allied_power,
+    _forfeiture_with_prison_and_fine,
     _extortion_finding,
     _extortion_fear_sentences,
     _conjoint_robbery_classification,
