@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v39"
+GROUNDING_VERSION = "yuho.source-grounding/v40"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -683,6 +683,11 @@ _EMBEDDED_CUES = tuple(
     )
 )
 _EMBEDDED_TEST_CUES = (
+    re.compile(
+        r"\bwhich\s+(?:he|she|they|the\s+person)\s+would\s+not\s+do\s+or\s+omit\s+to\s+do\s+"
+        r"(?P<cue>if)\s+(?:he|she|they|the\s+person)\s+were\s+not\s+so\s+deceived\b",
+        re.IGNORECASE,
+    ),
     re.compile(
         r"\bby\s+cancellation\s+or\s+(?P<cue>otherwise)(?=[,;.)])",
         re.IGNORECASE,

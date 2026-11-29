@@ -5330,11 +5330,241 @@ def _making_false_records(graph: _Graph, sections: _Sections) -> list[Test]:
     return [main, signature, *_false_document_explanations(graph, notes)]
 
 
+_INFORMATION_OFFENCE = r"(?P<laws>any\s+offence\s+under\s+(?P<code>this\s+Code)\s+or\s+(?P<written>any\s+other\s+written\s+law))"
+_USE_TO_COMMIT_OR_FACILITATE = (
+    r"committing,?\s+or\s+in\s+facilitating\s+the\s+commission\s+of,?\s+"
+)
+
+
+def _personal_information_meaning(
+    graph: _Graph, glossary: _Passage
+) -> tuple[Test, Test, _Passage]:
+    heading, (meaning, expansion), _ = _list_parts(glossary, ("a", "b"))
+    heading.match(r"In\s+this\s+section\s*[—–:]")
+    clauses = _list_wording((meaning, expansion), join="and")
+    definition = clauses[0].match(
+        r"(?P<term>personal\s+information)\s+is\s+(?P<subject>any\s+information,\s*whether\s+true\s+or\s+not,\s*about\s+an\s+individual\s+"
+        r"of\s+a\s+type\s+that\s+is\s+commonly\s+used\s+alone\s+or\s+in\s+combination\s+with\s+other\s+information\s+"
+        r"to\s+identify\s+or\s+purport\s+to\s+identify\s+an\s+individual),\s*"
+        r"(?P<examples>including\s+\(but\s+not\s+limited\s+to\)\s+[^.;!?\r\n]+)"
+    )
+    offences = clauses[1].match(
+        r"a\s+reference\s+to\s+(?P<term>an\s+offence\s+under\s+this\s+Code)\s+includes\s+"
+        r"(?P<meaning>an\s+offence\s+under\s+(?P<scope>subsection\s+\(1\)))"
+    )
+    return (
+        graph.definition(
+            clauses[0],
+            definition["term"],
+            definition["subject"],
+            definition["examples"],
+        ),
+        graph.definition(
+            clauses[1], offences["term"], offences["meaning"], mode="includes"
+        ),
+        offences["scope"],
+    )
+
+
+def _information_purposes(
+    graph: _Graph, wording: _Capture, local_code: Test, *, scope: _Passage | None = None
+) -> Test:
+    return graph.mention(
+        graph.mention(
+            graph.atom(scope or wording.passage), wording["code"], target=local_code
+        ),
+        wording["written"],
+    )
+
+
+def _personal_information_exceptions(
+    graph: _Graph, retention: _Passage, sharing: _Passage, local_code: Test
+) -> tuple[_Capture, Test, _Capture, Test]:
+    lead, options, _ = _list_parts(retention, ("a", "b"))
+    first = lead.match(
+        r"(?P<exception>It\s+is\s+not\s+an\s+offence\s+under\s+subsection\s+\(1\)\(a\))\s+"
+        r"(?P<if>if)\s+the\s+person\s+obtained\s+or\s+retained\s+the\s+personal\s+information\s+"
+        r"(?P<negation>for\s+a\s+purpose\s+other\s+than)\s*[—–:]"
+    )
+    use, pass_on = _list_wording(options, join="or")
+    direct = use.match(
+        rf"for\s+use\s+in\s+{_USE_TO_COMMIT_OR_FACILITATE}{_INFORMATION_OFFENCE}"
+    )
+    facilitating = pass_on.match(
+        rf"for\s+supply,\s*transmission\s+or\s+making\s+available\s+by\s+any\s+means\s+"
+        rf"for\s+the\s+personal\s+information\s+to\s+be\s+used\s+in\s+{_USE_TO_COMMIT_OR_FACILITATE}{_INFORMATION_OFFENCE}"
+    )
+    keeping_ok = graph.negate(
+        first["negation"],
+        graph.group(
+            "any",
+            _information_purposes(graph, direct, local_code),
+            _information_purposes(graph, facilitating, local_code),
+        ),
+    )
+    lead, items, _ = _list_parts(sharing, ("a", "b"))
+    second = lead.match(
+        r"(?P<exception>It\s+is\s+not\s+an\s+offence\s+under\s+subsection\s+\(1\)\(b\))\s+(?P<if>if)\s*[—–:]"
+    )
+    purpose, awareness = _list_wording(items, join="and")
+    exceptions = purpose.match(
+        r"the\s+person\s+did\s+the\s+act\s+(?P<negation>for\s+a\s+purpose\s+other\s+than)\s+"
+        rf"(?P<test>for\s+the\s+personal\s+information\s+to\s+be\s+used\s+in\s+"
+        rf"{_USE_TO_COMMIT_OR_FACILITATE}{_INFORMATION_OFFENCE})"
+    )
+    knowing = awareness.match(
+        r"the\s+person\s+did\s+not\s+know\s+or\s+have\s+reason\s+to\s+believe\s+that\s+the\s+personal\s+information\s+"
+        r"will\s+be\s+or\s+is\s+likely\s+to\s+be\s+used\s+to\s+commit,?\s+or\s+facilitate\s+the\s+commission\s+of,?\s+"
+        + _INFORMATION_OFFENCE
+    )
+    delivery_ok = graph.group(
+        "all",
+        graph.negate(
+            exceptions["negation"],
+            _information_purposes(
+                graph, exceptions, local_code, scope=exceptions["test"]
+            ),
+        ),
+        _information_purposes(graph, knowing, local_code),
+    )
+    return first, keeping_ok, second, delivery_ok
+
+
+def _personal_information_penalty(
+    graph: _Graph, passage: _Passage, offences: tuple[Test, Test]
+) -> Test:
+    words = passage.match(
+        r"(?P<trigger>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>subsection\s+\(1\)))\s+"
+        r"shall\s+(?P<convicted>on\s+conviction)\s+be\s+punished\s+with\s+"
+        r"(?P<sentence>(?P<prison>imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d{0,2}\s+years?),?\s+"
+        r"or\s+with\s+(?P<fine>fine\s+which\s+may\s+extend\s+to\s+\$[1-9]\d{0,2}(?:,\d{3})*),?\s+or\s+with\s+both)\."
+    )
+    spans = words["sentence"]
+    common = graph.atom(words["trigger"])
+    for rule in offences:
+        graph.mention(common, words["scope"], target=rule)
+    return graph.rule(
+        graph.group("all", common, graph.atom(words["convicted"])),
+        graph.sanction_group(
+            "one_or_more",
+            spans,
+            graph.effect("require", words["prison"]),
+            graph.effect("require", words["fine"]),
+        ),
+        wording=passage,
+    )
+
+
+def _personal_information_without_consent(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    conduct, keeping, disclosure, facilities, sentence, proof, glossary = (
+        _require_sections(sections, "1", "2", "3", "4", "5", "6", "7")
+    )
+    lead, actions, _ = _list_parts(conduct, ("a", "b"))
+    words = lead.match(
+        r"(?P<actor>A\s+person\s+\((?P<first>[A-Z])\))\s+(?P<effect>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+"
+        r"who,\s*(?P<knowing>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+"
+        r"(?P<condition>that\s+any\s+(?P<info>personal\s+information)\s+about\s+another\s+person\s+"
+        r"\((?P<second>[A-Z])\)\s*\(being\s+an\s+individual\)\s+was\s+obtained\s+without\s+(?P<owner>[A-Z])[’']s\s+consent)\s*[—–:]"
+    )
+    person = words["second"].text
+    if person != words["owner"].text or person == words["first"].text:
+        raise _Unmatched
+    possession, supply = _list_wording(actions, join="or")
+    held = possession.match(
+        r"(?P<obtain>obtains)\s+or\s+(?P<retain>retains)\s+(?P<information>the\s+personal\s+information)"
+    )
+    supplied = supply.match(
+        r"(?P<supply>supplies),\s*(?P<offer>offers\s+to\s+supply),\s*(?P<transmit>transmits)\s+or\s+(?P<available>makes\s+available),\s*"
+        r"(?P<means>by\s+any\s+means),\s*(?P<information>the\s+personal\s+information)"
+    )
+    definition, included, inclusion_scope = _personal_information_meaning(
+        graph, glossary
+    )
+    a, a_guard, b, b_guard = _personal_information_exceptions(
+        graph, keeping, disclosure, included
+    )
+
+    def fault() -> Test:
+        return graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(words[part], words["condition"]),
+                    words["info"],
+                    target=definition,
+                )
+                for part in ("knowing", "reason")
+            ),
+        )
+
+    def offence(
+        action: Test, knowledge: Test, section: _Capture, exclusion: Test
+    ) -> Test:
+        finding = graph.rule(
+            graph.group("all", graph.atom(words["actor"]), knowledge, action),
+            graph.effect("state", words["effect"]),
+        )
+        condition = exclusion[0], (graph.evidence(section["if"]), *exclusion[1])
+        return graph.exception(finding, section["exception"], condition)
+
+    a_knowledge, b_knowledge = fault(), fault()
+    a_rule = offence(
+        graph.group(
+            "any",
+            *(
+                graph.atom(held[part], held["information"])
+                for part in ("obtain", "retain")
+            ),
+        ),
+        a_knowledge,
+        a,
+        a_guard,
+    )
+    b_acts = {
+        part: graph.atom(supplied[part], supplied["means"], supplied["information"])
+        for part in ("supply", "offer", "transmit", "available")
+    }
+    b_rule = offence(graph.group("any", *b_acts.values()), b_knowledge, b, b_guard)
+    function = facilities.match(
+        r"For\s+the\s+purposes\s+of\s+(?P<reference>subsection\s+\(1\)\(b\)),\s*"
+        r"a\s+person\s+does\s+not\s+(?P<transmit>transmit)\s+or\s+(?P<available>make\s+available)\s+personal\s+information\s+"
+        r"merely\s+because\s+the\s+person\s+provides,?\s+or\s+operates\s+facilities\s+for\s+network\s+access,?\s+or\s+provides\s+"
+        r"services\s+relating\s+to,?\s+or\s+provides\s+connections\s+for,?\s+the\s+transmission\s+or\s+routing\s+of\s+data\."
+    )
+    note = graph.effect("state", facilities)
+    for key in ("transmit", "available"):
+        graph.mention(note, function[key], target=b_acts[key])
+    procedure = proof.match(
+        r"For\s+the\s+purpose\s+of\s+proving\s+under\s+(?P<scope>subsection\s+\(1\))\s+that\s+a\s+person\s+"
+        rf"knows\s+or\s+has\s+reason\s+to\s+believe\s+that\s+any\s+personal\s+information\s+of\s+an\s+individual\s+\({person}\)\s+"
+        rf"was\s+obtained\s+without\s+{person}[’']s\s+consent,\s*it\s+is\s+not\s+necessary\s+for\s+the\s+prosecution\s+"
+        r"to\s+prove\s+the\s+particulars\s+of\s+the\s+obtaining\s+of\s+the\s+personal\s+information,\s*such\s+as\s+"
+        r"who\s+obtained\s+the\s+information\s+and\s+when\s+it\s+took\s+place\."
+    )
+    evidence = graph.effect("state", proof)
+    for knowledge in (a_knowledge, b_knowledge):
+        graph.mention(evidence, procedure["scope"], target=knowledge)
+    for rule in (a_rule, b_rule):
+        graph.mention(included, inclusion_scope, target=rule)
+    return [
+        a_rule,
+        b_rule,
+        note,
+        _personal_information_penalty(graph, sentence, (a_rule, b_rule)),
+        evidence,
+        definition,
+        included,
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
+    _personal_information_without_consent,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -9396,6 +9626,154 @@ def _assembly_force_classification(graph: _Graph, passage: _Passage) -> list[Tes
     ]
 
 
+def _cheating_explanations(
+    graph: _Graph,
+    passages: tuple[_Passage, ...],
+    deception: Test,
+    property_: Test,
+    act_or_omission: Test,
+) -> list[Test]:
+    if len(passages) != 5:
+        raise _Unmatched
+    conceal, contract, agent, entity_deception, entity_inducement = passages
+    concealed = conceal.match(
+        r"(?P<test>A\s+dishonest\s+concealment\s+of\s+facts)\s+"
+        r"(?P<effect>is\s+a\s+deception\s+within\s+the\s+meaning\s+of\s+(?P<scope>this\s+section))\."
+    )
+    breach = contract.match(
+        r"Mere\s+breach\s+of\s+contract\s+is\s+not\s+of\s+itself\s+proof\s+of\s+an\s+original\s+fraudulent\s+intent\."
+    )
+    representation = agent.match(
+        r"(?P<representation>Whoever\s+makes\s+a\s+representation\s+through\s+any\s+agent)\s+"
+        r"(?P<effect>is\s+to\s+be\s+treated\s+as\s+having\s+made\s+the\s+representation\s+(?:himself|herself|themself))\."
+    )
+    entity = r"A\s+person\s+that\s+is\s+a\s+company\s+or\s+association\s+or\s+body\s+of\s+persons,\s*whether\s+incorporated\s+or\s+not,"
+    deemed_deceived = entity_deception.match(
+        entity
+        + r"\s+can\s+be\s+deceived\s+for\s+the\s+purposes\s+of\s+(?P<scope>this\s+section),\s*"
+        r"even\s+though\s+none\s+of\s+its\s+individual\s+officers,\s*employees\s+or\s+agents\s+is\s+personally\s+deceived\."
+    )
+    deemed_induced = entity_inducement.match(
+        entity
+        + r"\s+can\s+be\s+induced\s+to\s+act\s+in\s+a\s+manner\s+mentioned\s+in\s+(?P<scope>this\s+section)\s+"
+        r"even\s+though\s+none\s+of\s+its\s+individual\s+officers,\s*employees\s+or\s+agents\s+is\s+personally\s+induced\s+to\s+act\s+in\s+such\s+manner\."
+    )
+    induced = graph.effect("state", entity_inducement)
+    for target in (property_, act_or_omission):
+        graph.mention(induced, deemed_induced["scope"], target=target)
+    return [
+        graph.rule(
+            graph.atom(concealed["test"]),
+            graph.mention(
+                graph.effect("state", concealed["effect"]),
+                concealed["scope"],
+                target=deception,
+            ),
+            wording=conceal,
+        ),
+        graph.effect("state", breach.passage),
+        graph.rule(
+            graph.atom(representation["representation"]),
+            graph.effect("state", representation["effect"]),
+        ),
+        graph.mention(
+            graph.effect("state", entity_deception),
+            deemed_deceived["scope"],
+            target=deception,
+        ),
+        induced,
+    ]
+
+
+def _cheating_by_deceptive_inducement(graph: _Graph, passage: _Passage) -> list[Test]:
+    primary, explanations = _explanation_blocks(passage)
+    words = primary.match(
+        r"(?P<deception>Whoever,\s*by\s+deceiving\s+any\s+person),\s*"
+        r"(?P<concession>whether\s+or\s+not\s+such\s+deception\s+was\s+the\s+sole\s+or\s+main\s+inducement),\s*"
+        r"(?P<fraud>fraudulently)\s+or\s+(?P<dishonest>dishonestly)\s+"
+        r"(?P<induce>induces\s+the\s+person\s+so\s+deceived)\s+"
+        r"(?P<delivery>to\s+deliver\s+or\s+cause\s+the\s+delivery\s+of\s+any\s+property\s+to\s+any\s+person),?\s+or\s+"
+        r"(?P<retention>to\s+consent\s+that\s+any\s+person\s+shall\s+retain\s+any\s+property),?\s+or\s+"
+        r"(?P<intent>intentionally\s+induces\s+the\s+person\s+so\s+deceived\s+to\s+do\s+or\s+omit\s+to\s+do\s+anything)\s+"
+        rf"(?P<counterfactual>which\s+{_COMPARATIVE_PRONOUN}\s+would\s+not\s+do\s+or\s+omit\s+to\s+do\s+if\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+were\s+not\s+so\s+deceived),?\s+and\s+"
+        r"(?P<harm>which\s+act\s+or\s+omission\s+causes\s+or\s+is\s+likely\s+to\s+cause\s+damage\s+or\s+harm\s+to\s+any\s+"
+        r"person\s+in\s+body,\s*mind,\s*reputation\s+or\s+property),\s*"
+        r'(?P<effect>is\s+said\s+to\s+[“"]cheat[”"])\.'
+    )
+    deception = graph.atom(words["deception"], words["concession"])
+    property_ = graph.group(
+        "all",
+        graph.group(
+            "any",
+            *(
+                graph.mention(graph.atom(words[k]), words[k])
+                for k in ("fraud", "dishonest")
+            ),
+        ),
+        graph.group(
+            "any",
+            *(graph.atom(words["induce"], words[k]) for k in ("delivery", "retention")),
+        ),
+    )
+    conduct = graph.group(
+        "all",
+        graph.atom(words["intent"]),
+        graph.atom(words["counterfactual"]),
+        graph.atom(words["harm"]),
+    )
+    result = graph.rule(
+        graph.group("all", deception, graph.group("any", property_, conduct)),
+        graph.effect("state", words["effect"]),
+        wording=primary,
+    )
+    return [
+        result,
+        *_cheating_explanations(graph, explanations, deception, property_, conduct),
+    ]
+
+
+def _cheating_by_personation(graph: _Graph, passage: _Passage) -> list[Test]:
+    primary, explanations = _explanation_blocks(passage)
+    words = primary.match(
+        r'(?P<effect>A\s+person\s+is\s+said\s+to\s+[“"]cheat\s+by\s+personation[”"]),?\s+'
+        rf"(?P<cue>if)\s+(?P<cheating>{_COMPARATIVE_PRONOUN}\s+(?P<cheats>cheats))\s+"
+        r"(?P<pretence>by\s+pretending\s+to\s+be\s+some\s+other\s+person),?\s+or\s+"
+        r"(?P<substitution>by\s+knowingly\s+substituting\s+one\s+person\s+for\s+another),?\s+or\s+"
+        rf"(?P<representation>representing\s+that\s+{_COMPARATIVE_PRONOUN}\s+or\s+any\s+other\s+person\s+is\s+a\s+person\s+"
+        rf"other\s+than\s+{_COMPARATIVE_PRONOUN}\s+or\s+such\s+other\s+person\s+really\s+is)\."
+    )
+    match explanations:
+        case (note,):
+            clarification = note.match(
+                r"The\s+offence\s+is\s+committed\s+whether\s+the\s+individual\s+personated\s+is\s+a\s+real\s+or\s+an\s+imaginary\s+person\."
+            )
+        case _:
+            raise _Unmatched
+    definition = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(words["cheating"]), words["cheats"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words[k])
+                    for k in ("pretence", "substitution", "representation")
+                ),
+            ),
+        ),
+        graph.effect("state", words["effect"]),
+        wording=primary,
+        cue=words["cue"],
+    )
+    return [
+        definition,
+        graph.mention(
+            graph.effect("state", note), clarification.passage, target=definition
+        ),
+    ]
+
+
 def _intent_to_forge_record(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"(?P<conduct>Whoever\s+makes\s+any\s+(?P<record>false\s+document\s+or\s+electronic\s+record\s+"
@@ -10404,6 +10782,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _linked_confinement_classification,
     _assembly_by_listed_common_object,
     _assembly_force_classification,
+    _cheating_by_deceptive_inducement,
+    _cheating_by_personation,
     _intent_to_forge_record,
     _forgery_for_a_stated_purpose,
     _forgery_of_public_or_authorising_records,
