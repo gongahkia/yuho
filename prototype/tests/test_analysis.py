@@ -440,6 +440,62 @@ def test_false_declaration_keeps_recipient_authority_falsity_and_materiality_sep
     )
 
 
+def test_judicial_authority_has_two_forms_with_a_shared_activity_condition():
+    raw = (
+        "14B. The words “court of justice” denote a judge who is empowered by law to act "
+        "judicially alone, or a body of judges which is empowered by law to act judicially "
+        "as a body, when such judge or body of judges is acting judicially."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    assert source.recover_text(rule.condition.anchors[0]) == (
+        "when such judge or body of judges is acting judicially"
+    )
+    definition = nodes[rule.then.to]
+    assert isinstance(definition, Definition)
+    assert [source.recover_text(anchor) for anchor in definition.meaning] == [
+        "a judge who is empowered by law to act judicially alone",
+        "or a body of judges which is empowered by law to act judicially as a body",
+    ]
+    assert [nodes[link.to].resolution for link in definition.references] == [
+        "outside_selection",
+        "outside_selection",
+    ]
+
+
+def test_definition_of_physical_element_excludes_the_local_fault_element():
+    raw = (
+        "11A.—(1) A fault element of an offence refers to any state of mind, proof of which "
+        "is needed to establish liability under that offence, including but not limited to "
+        "intention, recklessness and negligence.\r\n"
+        "(2) A physical element of an offence refers to any fact, proof of which is needed "
+        "to establish liability under that offence, and that is not a fault element of that offence."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    mental, physical = (nodes[root] for root in artifact.roots)
+    assert isinstance(mental, Definition) and isinstance(physical, Qualified)
+    assert source.recover_text(mental.meaning[1]) == (
+        "including but not limited to intention, recklessness and negligence"
+    )
+    exclusion = nodes[physical.modifiers[0].to]
+    predicate = nodes[exclusion.condition.to]
+    assert (
+        source.recover_text(predicate.anchors[0]) == "a fault element of that offence"
+    )
+    (reference,) = (nodes[link.to] for link in predicate.references)
+    assert isinstance(reference, Reference) and reference.target.to == mental.id
+    assert source.recover_text(physical.anchors[0]) == "and that is not"
+
+
 @pytest.mark.parametrize(
     "citations", ["", " punishable under sections\u00a010A or 11B"]
 )

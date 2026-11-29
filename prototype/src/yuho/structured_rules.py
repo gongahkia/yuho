@@ -2446,6 +2446,42 @@ def _series_of_acts_and_omissions(graph: _Graph, sections: _Sections) -> list[Te
     ]
 
 
+def _fault_and_physical_elements(graph: _Graph, sections: _Sections) -> list[Test]:
+    mental, factual = _require_sections(sections, "1", "2")
+    examples = rf"{_COMPARATIVE_NOUN}(?:,\s*{_COMPARATIVE_NOUN})*,?\s+and\s+{_COMPARATIVE_NOUN}"
+    fault = mental.match(
+        r"(?P<term>A\s+fault\s+element\s+of\s+an\s+offence)\s+refers\s+to\s+"
+        r"(?P<proof>any\s+state\s+of\s+mind,\s*proof\s+of\s+which\s+is\s+needed\s+"
+        r"to\s+establish\s+liability\s+under\s+that\s+offence),\s*"
+        rf"(?P<examples>including\s+but\s+not\s+limited\s+to\s+{examples})\."
+    )
+    physical = factual.match(
+        r"(?P<term>A\s+physical\s+element\s+of\s+an\s+offence)\s+refers\s+to\s+"
+        r"(?P<proof>any\s+fact,\s*proof\s+of\s+which\s+is\s+needed\s+"
+        r"to\s+establish\s+liability\s+under\s+that\s+offence),\s*"
+        r"(?P<cue>and\s+that\s+is\s+not)\s+"
+        r"(?P<exclusion>(?P<other>a\s+fault\s+element)\s+of\s+that\s+offence)\."
+    )
+    fault_element = graph.definition(
+        mental, fault["term"], fault["proof"], fault["examples"]
+    )
+    exclusion = graph.mention(
+        graph.atom(physical["exclusion"]),
+        physical["other"],
+        target=fault_element,
+        target_excerpt=fault["term"],
+    )
+    physical_element = graph.definition(
+        factual.slice(0, physical.match.end("proof")),
+        physical["term"],
+        physical["proof"],
+    )
+    return [
+        fault_element,
+        graph.exception(physical_element, physical["cue"], exclusion),
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -2478,6 +2514,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _contextual_offence_meanings,
     _definition_with_additional_inclusions,
     _series_of_acts_and_omissions,
+    _fault_and_physical_elements,
     *_LONG_RULES,
 )
 
@@ -3216,6 +3253,54 @@ def _codewide_exceptions(graph: _Graph, passage: _Passage) -> list[Test]:
     return [qualified, clarification]
 
 
+def _court_acting_judicially(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r'The\s+words?\s+(?P<term>“court\s+of\s+justice”|"court\s+of\s+justice")\s+denote[s]?\s+'
+        r"(?P<judge>a\s+judge\s+who\s+is\s+(?P<alone>empowered\s+by\s+law\s+to\s+act\s+judicially\s+alone)),\s*"
+        r"(?P<body>or\s+a\s+body\s+of\s+judges\s+which\s+is\s+(?P<collective>empowered\s+by\s+law\s+"
+        r"to\s+act\s+judicially\s+as\s+a\s+body)),\s*"
+        r"(?P<active>when\s+such\s+judge\s+or\s+body\s+of\s+judges\s+is\s+acting\s+judicially)\."
+    )
+    meaning = graph.definition(
+        passage.slice(0, wording.match.end("body")),
+        wording["term"],
+        wording["judge"],
+        wording["body"],
+    )
+    for authority in ("alone", "collective"):
+        graph.mention(meaning, wording[authority])
+    return [graph.rule(graph.atom(wording["active"]), meaning, wording=passage)]
+
+
+def _pronoun_usage(graph: _Graph, passage: _Passage) -> list[Test]:
+    passage.match(
+        r'The\s+pronoun\s+(?:"[^"\r\n]+"|“[^”\r\n]+”)\s+and\s+its\s+derivatives\s+'
+        r"are\s+used\s+of\s+any\s+person,\s*whether\s+male\s+or\s+female\."
+    )
+    return [graph.effect("state", passage)]
+
+
+def _calendar_unit_usage(graph: _Graph, passage: _Passage) -> list[Test]:
+    unit = r"day|week|month|year"
+    wording = passage.match(
+        r"(?P<usage>Wherever\s+the\s+word)\s+"
+        rf'(?P<first>[“"](?P<unit1>{unit})[”"])\s+or\s+(?P<second>[“"](?P<unit2>{unit})[”"])\s+'
+        r"(?P<used>is\s+used),\s*"
+        r"(?P<effect>it\s+is\s+to\s+be\s+understood\s+that\s+the\s+(?P=unit1)\s+or\s+the\s+(?P=unit2)\s+"
+        rf"is\s+to\s+be\s+reckoned\s+according\s+to\s+the\s+{_COMPARATIVE_NOUN}\s+calendar)\."
+    )
+    condition = graph.group(
+        "any",
+        *(
+            graph.atom(wording["usage"], wording[unit], wording["used"])
+            for unit in ("first", "second")
+        ),
+    )
+    return [
+        graph.rule(condition, graph.effect("state", wording["effect"]), wording=passage)
+    ]
+
+
 def _individual_liability_in_joint_act(graph: _Graph, passage: _Passage) -> list[Test]:
     if re.match(r"When\s+", passage.text, re.I):
         wording = passage.match(
@@ -3906,6 +3991,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _deemed_local_act,
     _definitions_with_shared_scope,
     _codewide_exceptions,
+    _court_acting_judicially,
+    _pronoun_usage,
+    _calendar_unit_usage,
     _individual_liability_in_joint_act,
     _combined_act_and_omission,
     _cooperation_in_several_acts,
