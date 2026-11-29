@@ -19386,6 +19386,124 @@ def _personation_in_proceedings(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+_EXTORTION_HARM = (
+    r"of\s+any\s+harm\s+to\s+that\s+person\s+or\s+to\s+any\s+other\s+person,\s*"
+    r"in\s+body,\s*mind,\s*reputation\s+or\s+property,\s*whether\s+such\s+harm\s+is\s+to\s+be\s+caused\s+legally\s+or\s+illegally"
+)
+
+
+def _extortion_finding(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<fear>intentionally\s+puts\s+any\s+person\s+in\s+fear)\s+"
+        rf"(?P<harm>{_EXTORTION_HARM}),\s*and\s+"
+        r"(?P<induce>thereby\s+dishonestly\s+induces\s+the\s+person\s+so\s+put\s+in\s+fear\s+to\s+deliver\s+to\s+any\s+person)\s+"
+        r"(?P<security>any\s+property\s+or\s+valuable\s+security),\s*or\s+"
+        r"(?P<convertible>anything\s+signed\s+or\s+sealed\s+which\s+may\s+be\s+converted\s+into\s+a\s+valuable\s+security),\s*"
+        r'(?P<effect>commits\s+(?:“extortion”|"extortion"))\.'
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["fear"], words["harm"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words["induce"], words[key])
+                        for key in ("security", "convertible")
+                    ),
+                ),
+            ),
+            graph.effect("state", words["effect"]),
+            wording=passage,
+        )
+    ]
+
+
+def _fear_of_qualifying_accusation(graph: _Graph, clause: _Passage) -> Test:
+    words = clause.match(
+        r"(?P<accused>of\s+an\s+accusation\s+against\s+that\s+person\s+or\s+any\s+other),\s*"
+        r"(?P<committed>of\s+having\s+committed),?\s*or\s+(?P<attempted>attempted\s+to\s+commit),?\s*"
+        r"(?P<offence>an\s+offence\s+punishable)\s+(?P<death>with\s+death),\s*or\s+"
+        r"(?P<life>with\s+imprisonment\s+for\s+life),\s*or\s+"
+        r"(?P<term>with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d*\s+years)"
+        r"(?:,\s*or\s+(?P<induce>of\s+having\s+attempted\s+to\s+induce\s+any\s+other\s+person\s+to\s+commit\s+(?P<ref>such\s+offence)))?"
+    )
+    predicate = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words["offence"], words[key]), words["offence"])
+            for key in ("death", "life", "term")
+        ),
+    )
+    allegations = [graph.atom(words["committed"]), graph.atom(words["attempted"])]
+    if words.match["induce"]:
+        allegations.append(
+            graph.mention(graph.atom(words["induce"]), words["ref"], target=predicate)
+        )
+    return graph.group(
+        "all", graph.atom(words["accused"]), graph.group("any", *allegations), predicate
+    )
+
+
+def _statutory_fear_target(graph: _Graph, clause: _Passage) -> Test:
+    if re.fullmatch(_EXTORTION_HARM, clause.text, re.I):
+        return graph.atom(clause)
+    if re.match(r"of\s+an\s+accusation\b", clause.text, re.I):
+        return _fear_of_qualifying_accusation(graph, clause)
+    words = clause.match(
+        r"(?P<death>of\s+death)\s+or\s+(?P<hurt>of\s+grievous\s+hurt)\s+"
+        r"(?P<person>to\s+that\s+person\s+or\s+to\s+any\s+other)"
+    )
+    return graph.group(
+        "any", *(graph.atom(words[key], words["person"]) for key in ("death", "hurt"))
+    )
+
+
+def _extortion_fear_sentences(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever(?:,\s*(?P<purpose>in\s+order\s+to\s+commit\s+(?P<intended>extortion)),\s*"
+        r"(?P<puts>puts)\s+or\s+(?P<attempts>attempts\s+to\s+put)"
+        r"|\s+(?P<commits>commits\s+(?P<actual>extortion))\s+(?P<by>by\s+putting))\s+"
+        r"(?P<fear>any\s+person\s+in\s+fear)\s+(?P<cause>[^.;!?]+?),\s*"
+        r"(?P<combined>(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment[^.;!?]+?),?\s+and\s+"
+        r"(?:(?P<mandatory>with\s+caning)|(?P<extra>shall\s+also\s+be\s+liable\s+to\s+(?:caning|fine\s+or\s+to\s+caning))))\."
+    )
+    if match_imprisonment_range(
+        words["prison"].text
+    ) is None and not is_complete_penalty_effect(words["prison"].text):
+        raise _Unmatched
+    if words.match["purpose"]:
+        offence = graph.mention(graph.atom(words["purpose"]), words["intended"])
+        acts = graph.group(
+            "any",
+            *(graph.atom(words[key], words["fear"]) for key in ("puts", "attempts")),
+        )
+    else:
+        offence = graph.mention(graph.atom(words["commits"]), words["actual"])
+        acts = graph.atom(words["by"], words["fear"])
+    added = (
+        graph.effect("require", words["mandatory"])
+        if words.match["mandatory"]
+        else graph.effect("state", words["extra"])
+    )
+    penalty = graph.sanction_group(
+        "all_of",
+        words["combined"],
+        graph.effect("require", words["prison"]),
+        added,
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all", offence, acts, _statutory_fear_target(graph, words["cause"])
+            ),
+            penalty,
+            wording=passage,
+        )
+    ]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19728,6 +19846,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _property_recovery_gratification,
     _evidentiary_record_interference,
     _personation_in_proceedings,
+    _extortion_finding,
+    _extortion_fear_sentences,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
