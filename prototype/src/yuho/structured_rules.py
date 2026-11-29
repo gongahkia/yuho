@@ -19313,6 +19313,79 @@ def _property_recovery_gratification(graph: _Graph, passage: _Passage) -> list[T
     return [graph.exception(rule, words["unless"], graph.atom(words["effort"]))]
 
 
+def _evidentiary_record_interference(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<earlier>secretes\s+or\s+destroys)\s+"
+        rf"(?P<source>any\s+document\s+or\s+electronic\s+record\s+which\s+{_COMPARATIVE_PRONOUN}\s+may\s+be\s+lawfully\s+compelled\s+to\s+produce\s+as\s+evidence)\s+"
+        r"(?P<court>before\s+a\s+court\s+of\s+justice),\s*or\s+"
+        r"(?P<proceeding>in\s+any\s+proceeding\s+lawfully\s+held\s+before\s+a\s+public\s+(?:servant|officer)\s+as\s+such),\s*or\s+"
+        r"(?P<obliterate>obliterates)\s+or\s+(?P<illegible>renders\s+illegible)\s+"
+        r"(?P<object>the\s+whole\s+or\s+any\s+part\s+of\s+such\s+document\s+or\s+electronic\s+record)\s+"
+        r"(?P<intent>with\s+the\s+intention\s+of\s+preventing\s+the\s+same\s+from\s+being\s+produced\s+or\s+used\s+"
+        r"as\s+evidence\s+before\s+such\s+court\s+or\s+public\s+(?:servant|officer)\s+as\s+aforesaid),\s*or\s+"
+        rf"(?P<order>after\s+{_COMPARATIVE_PRONOUN}\s+has\s+been\s+lawfully\s+summoned\s+or\s+required\s+to\s+produce\s+the\s+same\s+for\s+that\s+purpose),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    eligible_record = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words["source"], words[key]), words[key])
+            for key in ("court", "proceeding")
+        ),
+    )
+    alteration = graph.group(
+        "any",
+        *(
+            graph.atom(words[key], words["object"])
+            for key in ("obliterate", "illegible")
+        ),
+    )
+    trigger = graph.group(
+        "any",
+        graph.atom(words["intent"]),
+        graph.mention(graph.atom(words["order"]), words["order"]),
+    )
+    return [
+        graph.rule(
+            graph.group("all", eligible_record, alteration, trigger),
+            graph.effect("require", words["penalty"]),
+        ),
+        graph.ambiguity(
+            words["earlier"],
+            "The scope of the later intent or lawful-production requirement on secreting or destroying the record is unclear.",
+        ),
+    ]
+
+
+def _personation_in_proceedings(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<identity>falsely\s+personates\s+another),\s*and\s+"
+        r"(?P<character>in\s+such\s+assumed\s+character)\s+"
+        r"(?P<earlier>makes\s+any\s+admission\s+or\s+statement,\s*or\s+confesses\s+judgment,\s*or\s+"
+        r"causes\s+any\s+process\s+to\s+be\s+issued,\s*or\s+becomes\s+bail\s+or\s+security),\s*or\s+"
+        r"(?P<act>does\s+any\s+other\s+act)\s+(?P<forum>in\s+any\s+suit\s+or\s+criminal\s+prosecution),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["identity"]),
+                graph.atom(words["character"], words["act"], words["forum"]),
+            ),
+            graph.effect("require", words["penalty"]),
+        ),
+        graph.ambiguity(
+            words["earlier"],
+            "The selection leaves open whether the preceding acts must also occur in a suit or criminal prosecution.",
+        ),
+    ]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19653,6 +19726,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _fraudulent_court_order,
     _false_charge_sentence_tiers,
     _property_recovery_gratification,
+    _evidentiary_record_interference,
+    _personation_in_proceedings,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
