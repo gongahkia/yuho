@@ -5755,7 +5755,7 @@ _TRUST_OFFENCE_TAIL = (
     r"(?P<offence>commits\s+(?P<breach>criminal\s+breach\s+of\s+trust)\s+"
     r"in\s+respect\s+of\s+(?:that|such)\s+property),\s*"
 )
-_TRUST_SENTENCE = (
+_CAPPED_IMPRISONMENT_WITH_FINE = (
     r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+"
     r"(?P<custody>imprisonment\s+for\s+a\s+term\s+which\s+may\s+"
     r"extend\s+to\s+[1-9]\d{0,2}\s+years?)),?\s+and\s+"
@@ -5776,6 +5776,57 @@ def _entrustment_guard(graph: _Graph, wording: _Capture) -> Test:
 
 def _trust_breach_requirement(graph: _Graph, words: _Capture) -> Test:
     return graph.mention(graph.atom(words["offence"]), words["breach"])
+
+
+def _misappropriation_of_deceased_property(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<fault>dishonestly)\s+(?P<takes>misappropriates)\s+or\s+"
+        r"(?P<converts>converts\s+to\s+(?:his|her|their)\s+own\s+use)\s+(?P<object>property),\s*"
+        r"(?P<knows>knowing\s+that)\s+(?P<deceased>such\s+property\s+was\s+in\s+the\s+possession\s+of\s+a\s+deceased\s+"
+        r"person\s+at\s+the\s+time\s+of\s+that\s+person[’']s\s+decease),?\s+and\s+"
+        r"(?P<since>has\s+not\s+since\s+been\s+in\s+the\s+possession\s+of\s+any\s+person\s+(?P<lawful>legally\s+entitled\s+to\s+such\s+possession)),\s*"
+        r"(?P<ordinary>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+"
+        r"(?P<lower>[1-9]\d{0,2})\s+years?),?\s+and\s+(?P<fine>shall\s+also\s+be\s+liable\s+to\s+fine);\s+"
+        r"and\s+(?P<exception>if\s+the\s+offender\s+at\s+the\s+time\s+of\s+such\s+person[’']s\s+decease\s+was\s+employed\s+"
+        r"by\s+(?:him|her|them)\s+as\s+a\s+clerk\s+or\s+servant),\s*(?P<raised>(?P<reference>the\s+imprisonment)\s+"
+        r"may\s+extend\s+to\s+(?P<upper>[1-9]\d{0,2})\s+years?)\."
+    )
+    if int(words["lower"].text) >= int(words["upper"].text):
+        raise _Unmatched
+
+    def conduct() -> Test:
+        action = graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(words["fault"], words[route], words["object"]),
+                    words["fault"],
+                )
+                for route in ("takes", "converts")
+            ),
+        )
+        knowledge = graph.group(
+            "all",
+            graph.atom(words["knows"], words["deceased"]),
+            graph.mention(graph.atom(words["knows"], words["since"]), words["lawful"]),
+        )
+        return graph.group("all", action, knowledge)
+
+    usual = graph.rule(conduct(), graph.effect("require", words["ordinary"]))
+    employed = graph.atom(words["exception"])
+    adjusted = graph.rule(
+        graph.group("all", conduct(), graph.atom(words["exception"])),
+        graph.mention(
+            graph.effect("state", words["raised"]), words["reference"], target=usual
+        ),
+    )
+    return [
+        graph.exception(usual, words["exception"], employed),
+        adjusted,
+        graph.rule(conduct(), graph.effect("state", words["fine"])),
+    ]
 
 
 def _basic_breach_of_trust(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -5842,7 +5893,7 @@ def _trust_for_transport_or_storage(graph: _Graph, passage: _Passage) -> list[Te
         r"(?P<transport>transportation\s+for\s+hire)\s+or\s+"
         r"(?P<storage>storage\s+for\s+rent\s+or\s+charge),\s*"
         + _TRUST_OFFENCE_TAIL
-        + _TRUST_SENTENCE
+        + _CAPPED_IMPRISONMENT_WITH_FINE
     )
 
     def condition() -> Test:
@@ -5868,7 +5919,7 @@ def _trust_in_employment(graph: _Graph, sections: _Sections) -> list[Test]:
         + _TRUST_ENTRUSTMENT
         + r",\s*"
         + _TRUST_OFFENCE_TAIL
-        + _TRUST_SENTENCE
+        + _CAPPED_IMPRISONMENT_WITH_FINE
     )
     if not words.match["capacity"]:
         raise _Unmatched
@@ -6187,7 +6238,7 @@ def _trust_in_listed_roles(graph: _Graph, sections: _Sections) -> list[Test]:
     _require_dedent(indent, closing[1])
     trigger = lead.match(r"Whoever,\s*" + _TRUST_ENTRUSTMENT + r"\s*[—–:]")
     tail = operative.slice(closing.start())
-    sentence = tail.match(_TRUST_OFFENCE_TAIL + _TRUST_SENTENCE)
+    sentence = tail.match(_TRUST_OFFENCE_TAIL + _CAPPED_IMPRISONMENT_WITH_FINE)
     definitions = _trust_roles_definitions(graph, terms)
     roles = _trust_role_tests(
         graph, _list_wording(items, join="or", final=","), definitions
@@ -6231,6 +6282,283 @@ def _bounded_rule_block(passage: _Passage) -> bool:
     return True
 
 
+def _stolen_property_classification(graph: _Graph, sections: _Sections) -> list[Test]:
+    head, tail = _require_sections(sections, "1", "2")
+    primary = head.match(
+        r"(?P<transfer>Property\s+the\s+possession\s+whereof\s+has\s+been\s+transferred)\s+"
+        r"(?P<theft>by\s+theft),?\s+or\s+(?P<extortion>by\s+extortion),?\s+or\s+(?P<robbery>by\s+robbery),?\s+and\s+"
+        r"(?P<misappropriation>property\s+which\s+has\s+been\s+criminally\s+misappropriated),?\s+or\s+"
+        r"(?P<shared>in\s+respect\s+of\s+which)\s+(?P<breach>criminal\s+breach\s+of\s+trust)\s+or\s+"
+        r"(?P<cheating>cheating)\s+(?P<committed>has\s+been\s+committed),\s*"
+        r'(?P<effect>is\s+designated\s+as\s+[“"]stolen\s+property[”"]),\s*'
+        r"(?P<location>whether\s+the\s+transfer\s+has\s+been\s+made\s+or\s+the\s+misappropriation\s+or\s+"
+        r"breach\s+of\s+trust\s+or\s+cheating\s+has\s+been\s+committed\s+within\s+or\s+without\s+[A-Z][^.;!?\r\n]+)\.\s*"
+        r"(?P<override>But)\s+(?P<restored>if\s+such\s+property\s+subsequently\s+comes\s+into\s+the\s+possession\s+"
+        r"of\s+a\s+person\s+(?P<entitled>legally\s+entitled\s+to\s+the\s+possession\s+thereof)),\s*"
+        r"(?P<ceased>it\s+then\s+ceases\s+to\s+be\s+(?P<stolen>stolen\s+property))\."
+    )
+    expanded, notes = _explanation_blocks(tail)
+    meaning = expanded.match(
+        r'The\s+expression\s+(?P<term>[“"]stolen\s+property[”"])\s+includes\s+'
+        r"(?P<transformed>any\s+property\s+into\s+or\s+for\s+which\s+(?P<source>stolen\s+property\s+has\s+been\s+converted\s+or\s+exchanged))\s+and\s+"
+        r"(?P<gains>anything\s+acquired\s+by\s+such\s+conversion\s+or\s+exchange,\s*whether\s+immediately\s+or\s+otherwise)\."
+    )
+    if len(notes) != 1:
+        raise _Unmatched
+    proof = notes[0].match(
+        r"For\s+the\s+purpose\s+of\s+proving\s+whether\s+the\s+whole\s+or\s+any\s+part\s+of\s+any\s+property\s+constitutes\s+"
+        r'(?P<term>[“"]stolen\s+property[”"]),\s*it\s+is\s+not\s+necessary\s+for\s+the\s+prosecution\s+'
+        r"to\s+prove\s+the\s+elements\s+or\s+particulars\s+of\s+any\s+offence\s+that\s+caused\s+or\s+contributed\s+"
+        r"to\s+the\s+designation\s+of\s+the\s+property\s+as\s+stolen\s+property\."
+    )
+    designation = graph.rule(
+        graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(primary["transfer"], primary[route]), primary[route]
+                )
+                for route in ("theft", "extortion", "robbery")
+            ),
+            graph.mention(
+                graph.atom(primary["misappropriation"]), primary["misappropriation"]
+            ),
+            *(
+                graph.mention(
+                    graph.atom(primary["shared"], primary[route], primary["committed"]),
+                    primary[route],
+                )
+                for route in ("breach", "cheating")
+            ),
+        ),
+        graph.effect("state", primary["effect"], primary["location"]),
+    )
+
+    def returned() -> Test:
+        return graph.mention(graph.atom(primary["restored"]), primary["entitled"])
+
+    scoped = graph.exception(designation, primary["override"], returned())
+    loss = graph.rule(
+        returned(),
+        graph.mention(
+            graph.effect("state", primary["ceased"]), primary["ceased"], target=scoped
+        ),
+    )
+    additional = graph.mention(
+        graph.definition(
+            expanded,
+            meaning["term"],
+            meaning["transformed"],
+            meaning["gains"],
+            mode="includes",
+        ),
+        meaning["source"],
+        target=scoped,
+    )
+    note = graph.effect("state", proof.passage)
+    for target in (scoped, additional):
+        graph.mention(note, proof["term"], target=target)
+    return [scoped, loss, additional, note]
+
+
+_STOLEN_PROPERTY_TYPE = (
+    r"(?P<stolen>stolen\s+property)\s+or\s+"
+    r"(?P<fraud>property\s+obtained\s+in\s+whole\s+or\s+in\s+part\s+through\s+an(?:y)?\s+(?:criminal\s+)?"
+    r"offence\s+involving\s+fraud\s+or\s+dishonesty)"
+)
+
+
+def _handling_sentence(passage: _Passage) -> _Capture:
+    return passage.match(
+        r"Whoever\s+(?:(?P<taking>receives\s+or\s+retains\s+any\s+property),\s*"
+        r"(?P<knowing>knowing)\s+or\s+(?P<reason>having\s+reason\s+to\s+believe)\s+(?P<object>the\s+property\s+to\s+be)|"
+        r"(?P<handling>(?:habitually\s+receives\s+or\s+deals\s+in|voluntarily\s+assists\s+in\s+concealing\s+"
+        r"or\s+disposing\s+of\s+or\s+making\s+away\s+with)\s+property)\s+(?P<which>which\s+(?:he|she|they))\s+"
+        r"(?P<knows>knows)\s+or\s+(?P<has>has\s+reason\s+to\s+believe)\s+(?P<to_be>to\s+be))\s+"
+        + _STOLEN_PROPERTY_TYPE
+        + r",\s*"
+        + _PRISON_WITH_OPTIONAL_ADDITIONAL
+        + r"\."
+    )
+
+
+def _handling_guard(graph: _Graph, words: _Capture) -> tuple[Test, Test]:
+    if words.match["taking"]:
+        conduct = graph.atom(words["taking"])
+        awareness = ("knowing", "reason")
+        actor: tuple[_Passage, ...] = ()
+    else:
+        conduct = graph.atom(words["handling"])
+        awareness = ("knows", "has")
+        actor = (words["which"],)
+
+    mental = graph.group(
+        "any", *(graph.atom(*actor, words[name]) for name in awareness)
+    )
+    property_type = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[property_]), words[property_])
+            for property_ in ("stolen", "fraud")
+        ),
+    )
+    condition = graph.group("all", mental, property_type)
+    return graph.group("all", conduct, condition), condition
+
+
+def _defence_to_receiving_property(
+    graph: _Graph, passage: _Passage, rule: Test, knowledge: tuple[Test, ...]
+) -> Test:
+    words = passage.match(
+        r"(?P<defence>It\s+is\s+a\s+defence\s+for\s+a\s+person\s+charged\s+with\s+an\s+offence\s+under\s+subsection\s+\(1\)\s+to\s+prove)\s+"
+        r"(?P<reason>that\s+(?:he|she|the\s+person)\s+has\s+a\s+reasonable\s+excuse\s+to\s+receive\s+or\s+retain\s+the\s+property)\s+and\s+"
+        r"(?P<care>that\s+(?:he|she|the\s+person)\s+exercised\s+reasonable\s+care\s+as\s+soon\s+as\s+practicable\s+"
+        r"after\s+having\s+the\s+(?P<reference>knowledge\s+or\s+reason\s+to\s+believe\s+mentioned\s+in\s+that\s+subsection))\."
+    )
+    care = graph.atom(words["care"])
+    for test in knowledge:
+        graph.mention(care, words["reference"], target=test)
+    return graph.exception(
+        rule, words["defence"], graph.group("all", graph.atom(words["reason"]), care)
+    )
+
+
+def _vehicle_property_punishment(graph: _Graph, sections: _Sections) -> list[Test]:
+    if tuple(sections) not in (("1", "2"), ("1", "2", "3")):
+        raise _Unmatched
+    general, vehicle = sections["1"], sections["2"]
+    words = _handling_sentence(general)
+    if words.match["additional"] or not is_complete_penalty_effect(
+        words["imprisonment"].text
+    ):
+        raise _Unmatched
+    if ("3" in sections) != bool(words.match["taking"]):
+        raise _Unmatched
+    guard, fault = _handling_guard(graph, words)
+    ordinary = graph.rule(
+        guard, graph.effect("require", words["imprisonment"]), wording=general
+    )
+    if "3" in sections:
+        ordinary = _defence_to_receiving_property(
+            graph, sections["3"], ordinary, (fault,)
+        )
+    entry, options, _ = _list_parts(vehicle, ("a", "b"))
+    vehicle_type = (
+        r"the\s+stolen\s+property"
+        if words.match["taking"]
+        else r"the\s+property\s+mentioned\s+in\s+subsection\s+\(1\)"
+    )
+    criteria = entry.match(
+        rf"(?P<cue>If)\s+(?P<vehicle>(?P<subject>{vehicle_type}\s+is)\s+a\s+motor\s+vehicle)\s+or\s+"
+        rf"(?P<component>any\s+component\s+part\s+of\s+a\s+motor\s+vehicle)\s+as\s+defined\s+in\s+"
+        rf"(?P<citation>section\s+{_PROVISION_CITATION}),\s*"
+        r"(?P<convicted>a\s+person\s+convicted\s+of\s+an\s+offence\s+under\s+(?P<here>this\s+section))\s*[—–:]"
+    )
+    penalty, discretion = _list_wording(options, join="and")
+    sanctions = penalty.match(_PRISON_WITH_OPTIONAL_ADDITIONAL)
+    if not sanctions.match["additional"]:
+        raise _Unmatched
+    licence = discretion.match(
+        r"may\s+be\s+disqualified\s+for\s+such\s+period\s+as\s+the\s+court\s+may\s+order\s+from\s+the\s+date\s+of\s+"
+        r"(?:his|her|their)\s+release\s+from\s+imprisonment\s+from\s+holding\s+or\s+obtaining\s+a\s+driving\s+licence\s+under\s+"
+        r"the\s+(?P<act>[A-Z][^.;!?\r\n]+?\s+Act\s+\d{4})"
+    )
+
+    def condition() -> Test:
+        conv = graph.mention(
+            graph.atom(criteria["convicted"]), criteria["here"], target=ordinary
+        )
+        driving = graph.group(
+            "any",
+            graph.mention(graph.atom(criteria["vehicle"]), criteria["citation"]),
+            graph.mention(
+                graph.atom(criteria["subject"], criteria["component"]),
+                criteria["citation"],
+            ),
+        )
+        return graph.group("all", conv, driving, wording=(criteria["cue"],))
+
+    mandatory = _separate_sanctions(graph, sanctions, condition)
+    disqualification = graph.rule(
+        condition(), graph.mention(graph.effect("permit", discretion), licence["act"])
+    )
+    marker = re.search(r"(?m)^\(2\)[^\S\r\n]*\Z", graph.source.text[: vehicle.start])
+    if marker is None:
+        raise _Unmatched
+    return [
+        ordinary,
+        *mandatory,
+        disqualification,
+        graph.ambiguity(
+            _Passage(marker.start(), "(2)"),
+            "The vehicle clause states its own sentence. The selection does not specify how it interacts with the ordinary punishment.",
+        ),
+    ]
+
+
+def _habitual_handling(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = _handling_sentence(passage)
+    if not wording.match["handling"] or not wording[
+        "handling"
+    ].text.casefold().startswith("habitually"):
+        raise _Unmatched
+    return _separate_sanctions(
+        graph, wording, lambda: _handling_guard(graph, wording)[0]
+    )
+
+
+def _receiving_gang_robbery_property(graph: _Graph, sections: _Sections) -> list[Test]:
+    operative, exemption = _require_sections(sections, "1", "2")
+    words = operative.match(
+        r"(?P<holding>Whoever\s+receives\s+or\s+retains\s+any\s+(?P<stolen>stolen\s+property)),\s*"
+        r"(?P<transfer>the\s+possession\s+whereof\s+(?:he|she|they))\s+"
+        r"(?P<knows>knows)\s+or\s+(?P<reason>has\s+reason\s+to\s+believe)\s+"
+        r"(?P<robbery>to\s+have\s+been\s+transferred\s+by\s+the\s+commission\s+of\s+gang[-‐‑]robbery),?\s+or\s+"
+        r"(?P<from>receives\s+from\s+a\s+person),\s*(?P<subject>whom\s+(?:he|she|they))\s+"
+        r"(?P<known>knows)\s+or\s+(?P<belief>has\s+reason\s+to\s+believe)\s+"
+        r"(?P<channel>to\s+belong\s+or\s+to\s+have\s+belonged\s+to\s+gang[-‐‑]robbers),\s*"
+        r"(?P<property>property\s+which\s+(?:he|she|they))\s+(?P<property_known>knows)\s+or\s+"
+        r"(?P<property_belief>has\s+reason\s+to\s+believe)\s+(?P<property_stolen>to\s+have\s+been\s+stolen),\s*"
+        + _CAPPED_IMPRISONMENT_WITH_FINE
+    )
+
+    def aware(subject: str, knowing: str, reason: str, predicate: str) -> Test:
+        return graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(words[subject], words[mode], words[predicate]),
+                    words[predicate],
+                )
+                for mode in (knowing, reason)
+            ),
+        )
+
+    transferred = aware("transfer", "knows", "reason", "robbery")
+    identity = aware("subject", "known", "belief", "channel")
+    stolen = aware("property", "property_known", "property_belief", "property_stolen")
+    first = graph.group(
+        "all", graph.mention(graph.atom(words["holding"]), words["stolen"]), transferred
+    )
+    second = graph.group("all", graph.atom(words["from"]), identity, stolen)
+    scope = operative.slice(words.match.start("custody"), words.match.end("additional"))
+    ordinary = graph.rule(
+        graph.group("any", first, second),
+        graph.sanction_group(
+            "all_of",
+            scope,
+            graph.effect("require", words["custody"]),
+            graph.effect("state", words["additional"]),
+        ),
+        wording=operative,
+    )
+    return [
+        _defence_to_receiving_property(
+            graph, exemption, ordinary, (transferred, identity, stolen)
+        )
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
@@ -6241,6 +6569,9 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _cheating_services_penalty,
     _trust_in_employment,
     _trust_in_listed_roles,
+    _stolen_property_classification,
+    _vehicle_property_punishment,
+    _receiving_gang_robbery_property,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -11494,8 +11825,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _linked_confinement_classification,
     _assembly_by_listed_common_object,
     _assembly_force_classification,
+    _misappropriation_of_deceased_property,
     _basic_breach_of_trust,
     _trust_for_transport_or_storage,
+    _habitual_handling,
     _cheating_by_deceptive_inducement,
     _cheating_by_personation,
     _cheating_against_protected_interest,
