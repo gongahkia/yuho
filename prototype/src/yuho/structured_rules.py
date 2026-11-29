@@ -18688,6 +18688,128 @@ def _false_report_to_influence_authority(
     ]
 
 
+def _threat_about_public_functions(graph: _Graph, words: _Capture) -> Test:
+    people = words["recipients"].match(
+        r"(?P<officer>any\s+public\s+(?P<role>servant|officer)),\s*or\s+to\s+"
+        rf"(?P<interest>any\s+person\s+in\s+whom\s+{_COMPARATIVE_PRONOUN}\s+believes\s+"
+        r"that\s+public\s+(?P=role)\s+to\s+be\s+interested)"
+    )
+    role = people["role"].text
+    purpose = words["aim"].match(
+        rf"(?P<subject>that\s+public\s+{role})\s+(?P<act>to\s+do\s+any\s+act),\s*or\s+"
+        r"(?P<forbear>to\s+forbear)\s+or\s+(?P<delay>delay)\s+(?P<action>to\s+do\s+any\s+act),\s*"
+        rf"(?P<connection>connected\s+with\s+the\s+exercise\s+of\s+the\s+public\s+functions\s+of\s+such\s+public\s+{role})"
+    )
+    return graph.group(
+        "all",
+        graph.group(
+            "any", graph.atom(people["officer"]), graph.atom(people["interest"])
+        ),
+        graph.group(
+            "any",
+            graph.atom(
+                words["purpose"],
+                purpose["subject"],
+                purpose["act"],
+                purpose["connection"],
+            ),
+            graph.atom(
+                words["purpose"],
+                purpose["subject"],
+                purpose["forbear"],
+                purpose["action"],
+                purpose["connection"],
+            ),
+            graph.atom(
+                words["purpose"],
+                purpose["subject"],
+                purpose["delay"],
+                purpose["action"],
+                purpose["connection"],
+            ),
+        ),
+    )
+
+
+def _threat_about_protection_request(graph: _Graph, words: _Capture) -> Test:
+    purpose = words["aim"].match(
+        r"(?P<request>that\s+person\s+to\s+refrain\s+or\s+desist\s+from\s+making\s+a\s+legal\s+application),\s*"
+        r"(?P<protection>for\s+protection\s+against\s+any\s+injury),\s*"
+        r"(?P<officer>to\s+any\s+public\s+(?:servant|officer))\s+"
+        r"(?P<powers>legally\s+empowered\s+as\s+such\s+to\s+give\s+such\s+protection\s+or\s+to\s+cause\s+such\s+protection\s+to\s+be\s+given)"
+    )
+    return graph.group(
+        "all",
+        graph.atom(words["recipients"]),
+        graph.mention(
+            graph.atom(
+                words["purpose"],
+                purpose["request"],
+                purpose["protection"],
+                purpose["officer"],
+                purpose["powers"],
+            ),
+            purpose["powers"],
+        ),
+    )
+
+
+def _intentional_inducement_by_threat(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Whoever\s+(?P<threat>holds\s+out\s+any\s+threat\s+of\s+injury)\s+to\s+(?P<recipients>[^.;]+?),?\s+"
+        r"(?P<purpose>for\s+the\s+purpose\s+of\s+inducing)\s+(?P<aim>[^.;]+?),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;]+)\."
+    )
+    if not is_complete_penalty_effect(wording["penalty"].text):
+        raise _Unmatched
+    parse = (
+        _threat_about_protection_request
+        if re.fullmatch(r"any\s+person", wording["recipients"].text, re.I)
+        else _threat_about_public_functions
+    )
+    intent = parse(graph, wording)
+    return [
+        graph.rule(
+            graph.group("all", graph.atom(wording["threat"]), intent),
+            graph.effect("require", wording["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
+def _provocation_with_intended_consequence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<insult>intentionally\s+insults),\s*and\s+(?P<provocation>thereby\s+gives\s+provocation\s+to\s+any\s+person),\s*"
+        r"(?P<intent>intending)\s+or\s+(?P<knowledge>knowing\s+it\s+to\s+be\s+likely)\s+"
+        r"(?P<cause>that\s+such\s+provocation\s+will\s+cause\s+(?:him|her|them))\s+"
+        r"(?P<peace>to\s+break\s+the\s+public\s+peace),\s*or\s+(?P<other>to\s+commit\s+any\s+other\s+offence),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["insult"]),
+                graph.atom(words["provocation"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words[fault], words["cause"], words[consequence])
+                        for fault in ("intent", "knowledge")
+                        for consequence in ("peace", "other")
+                    ),
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19018,6 +19140,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _offence_by_listed_methods,
     _false_statement_under_oath,
     _false_report_to_influence_authority,
+    _intentional_inducement_by_threat,
+    _provocation_with_intended_consequence,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
