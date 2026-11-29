@@ -1671,6 +1671,82 @@ def _interference_with_reporting_or_testimony(
     return [rule, definition]
 
 
+_IMMEDIATE_PHYSICAL_FEAR = r"of\s+instant\s+death,\s*(?:or\s+)?of\s+instant\s+hurt,\s*or\s+of\s+instant\s+wrongful\s+restraint"
+
+
+def _robbery_by_theft(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        r'(?P<finding>(?P<theft>Theft)\s+is\s+(?:“robbery”|"robbery"))\s+(?P<if>if),\s*'
+        r"(?P<before>in\s+order\s+to\s+commit\s+theft),\s*or\s+(?P<during>in\s+committing\s+the\s+theft),\s*or\s+"
+        r"(?P<away>in\s+carrying\s+away\s+or\s+attempting\s+to\s+carry\s+away\s+property\s+obtained\s+by\s+the\s+theft),\s*"
+        r"(?P<conduct>the\s+offender,\s*for\s+that\s+end,\s*voluntarily\s+causes\s+or\s+attempts\s+to\s+cause\s+to\s+any\s+person)\s+"
+        r"(?P<physical>death,\s*or\s+hurt,\s*or\s+wrongful\s+restraint),\s*or\s+"
+        rf"(?P<fear>fear\s+{_IMMEDIATE_PHYSICAL_FEAR})\."
+    )
+    stages = graph.group(
+        "any", *(graph.atom(words[key]) for key in ("before", "during", "away"))
+    )
+    harms = graph.group(
+        "any",
+        *(graph.atom(words["conduct"], words[key]) for key in ("physical", "fear")),
+    )
+    return graph.rule(
+        graph.group("all", stages, harms),
+        graph.mention(graph.effect("state", words["finding"]), words["theft"]),
+        cue=words["if"],
+        wording=passage,
+    )
+
+
+def _robbery_by_extortion(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
+    sentence, explanation = _split_unnumbered_tail(passage, r"Explanation\.[—–]")
+    words = sentence.match(
+        r'(?P<finding>(?P<extortion>Extortion)\s+is\s+(?:“robbery”|"robbery"))\s+(?P<if>if)\s+'
+        r"(?P<presence>the\s+offender,\s*at\s+the\s+time\s+of\s+committing\s+the\s+extortion,\s*is\s+in\s+the\s+presence\s+of\s+the\s+person\s+put\s+in\s+fear),\s*and\s+"
+        rf"(?P<fear>commits\s+the\s+extortion\s+by\s+putting\s+that\s+person\s+in\s+fear\s+{_IMMEDIATE_PHYSICAL_FEAR}\s+"
+        r"to\s+that\s+person\s+or\s+to\s+some\s+other\s+person),\s*and,\s*"
+        r"(?P<delivery>by\s+so\s+putting\s+in\s+fear,\s*induces\s+the\s+person\s+so\s+put\s+in\s+fear\s+"
+        r"then\s+and\s+there\s+to\s+deliver\s+up\s+the\s+thing\s+extorted)\."
+    )
+    detail = explanation.match(
+        r"Explanation\.[—–]\s*(?P<effect>The\s+offender\s+is\s+said\s+to\s+be\s+present)\s+"
+        rf"(?P<if>if)\s+(?P<near>{_COMPARATIVE_PRONOUN}\s+is\s+sufficiently\s+near\s+to\s+put\s+the\s+other\s+person\s+"
+        rf"in\s+fear\s+{_IMMEDIATE_PHYSICAL_FEAR})\."
+    )
+    presence = graph.atom(words["presence"])
+    rule = graph.rule(
+        graph.group(
+            "all", presence, graph.atom(words["fear"]), graph.atom(words["delivery"])
+        ),
+        graph.mention(graph.effect("state", words["finding"]), words["extortion"]),
+        cue=words["if"],
+        wording=sentence,
+    )
+    scope = graph.rule(
+        graph.atom(detail["near"]),
+        graph.mention(
+            graph.effect("state", detail["effect"]), detail["effect"], target=presence
+        ),
+        cue=detail["if"],
+        wording=explanation,
+    )
+    return rule, scope
+
+
+def _robbery_classification(graph: _Graph, sections: _Sections) -> list[Test]:
+    scope, taking, demand = _require_sections(sections, "1", "2", "3")
+    words = scope.match(
+        r"(?P<scope>In\s+all\s+robbery)\s+"
+        r"(?P<effect>there\s+is\s+either\s+(?P<theft>theft)\s+or\s+(?P<extortion>extortion))\."
+    )
+    theft = _robbery_by_theft(graph, taking)
+    extortion, presence = _robbery_by_extortion(graph, demand)
+    note = graph.effect("state", words["effect"])
+    graph.mention(note, words["theft"], target=theft)
+    graph.mention(note, words["extortion"], target=extortion)
+    return [graph.rule(graph.atom(words["scope"]), note), theft, extortion, presence]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -11814,6 +11890,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _obstruction_with_scope_clarification,
     _penalty_for_intended_conviction,
     _interference_with_reporting_or_testimony,
+    _robbery_classification,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -19504,6 +19581,26 @@ def _extortion_fear_sentences(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _conjoint_robbery_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"When\s+(?P<direct>(?P<threshold>[1-9]\d*)\s+or\s+more\s+persons\s+conjointly\s+commit\s+or\s+attempt\s+to\s+commit\s+a\s+(?P<robbery>robbery)),\s*or\s+"
+        r"where\s+(?P<whole>the\s+whole\s+number\s+of\s+persons\s+conjointly\s+committing\s+or\s+attempting\s+to\s+commit\s+a\s+robbery,\s*"
+        r"and\s+of\s+persons\s+present\s+and\s+aiding\s+such\s+commission\s+or\s+attempt,\s*amount\s+to\s+(?P=threshold)\s+or\s+more),\s*"
+        r'(?P<effect>every\s+person\s+so\s+committing,\s*attempting,?\s*or\s+aiding,\s*is\s+said\s+to\s+commit\s+(?:“gang[-‐‑]robbery”|"gang[-‐‑]robbery"))\.'
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "any",
+                graph.mention(graph.atom(words["direct"]), words["robbery"]),
+                graph.mention(graph.atom(words["whole"]), words["whole"]),
+            ),
+            graph.effect("state", words["effect"]),
+            wording=passage,
+        )
+    ]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19848,6 +19945,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _personation_in_proceedings,
     _extortion_finding,
     _extortion_fear_sentences,
+    _conjoint_robbery_classification,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
