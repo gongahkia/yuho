@@ -17666,6 +17666,146 @@ def _harbouring_assembly_recruits(graph: _Graph, passage: _Passage) -> list[Test
     ]
 
 
+def _assembly_after_dispersal_command(graph: _Graph, passage: _Passage) -> list[Test]:
+    sentence, explanation = _split_unnumbered_tail(passage, r"Explanation\.[—–]")
+    words = sentence.match(
+        r"Whoever\s+(?P<knowing>knowingly)\s+(?P<joins>joins)\s+or\s+(?P<continues>continues\s+in)\s+"
+        r"(?P<assembly>any\s+assembly\s+of\s+[1-9]\d*\s+or\s+more\s+persons\s+likely\s+to\s+cause\s+a\s+disturbance\s+of\s+the\s+public\s+peace),\s*"
+        r"(?P<command>after\s+such\s+assembly\s+has\s+been\s+lawfully\s+commanded\s+to\s+disperse),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    alternative = explanation.match(
+        rf"(?P<label>Explanation\.)[—–]\s*(?P<if>If)\s+(?P<unlawful>the\s+assembly\s+is\s+an\s+unlawful\s+"
+        rf"assembly\s+within\s+the\s+meaning\s+of\s+(?P<definition>section\s+{_PROVISION_CITATION})),\s*"
+        rf"(?P<alternate>the\s+offender\s+will\s+be\s+punishable\s+under\s+(?P<punishment>section\s+{_PROVISION_CITATION}))\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+
+    def condition() -> Test:
+        return graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words["knowing"], words[key], words["assembly"])
+                    for key in ("joins", "continues")
+                ),
+            ),
+            graph.mention(graph.atom(words["command"]), words["command"]),
+        )
+
+    base = graph.rule(condition(), graph.effect("require", words["penalty"]))
+    referral = graph.rule(
+        graph.group(
+            "all",
+            condition(),
+            graph.mention(
+                graph.atom(alternative["unlawful"]), alternative["definition"]
+            ),
+        ),
+        graph.mention(
+            graph.effect("state", alternative["alternate"]), alternative["punishment"]
+        ),
+        cue=alternative["if"],
+    )
+    return [
+        base,
+        referral,
+        graph.ambiguity(
+            alternative["label"],
+            "The explanation identifies a punishment elsewhere. Its relationship to the penalty stated in this provision remains unresolved.",
+        ),
+    ]
+
+
+def _interference_with_dispersing_officer(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<assault>assaults\s+or\s+threatens\s+to\s+assault),\s*or\s+"
+        r"(?P<obstacle>obstructs\s+or\s+attempts\s+to\s+obstruct),\s*"
+        r"(?P<duty>any\s+public\s+(?P<role>servant|officer)\s+in\s+the\s+discharge\s+of\s+"
+        r"(?:his|her|their)\s+duty\s+as\s+such\s+public\s+(?P=role))\s+"
+        r"(?P<endeavour>in\s+endeavouring)\s+(?P<disperse>to\s+disperse\s+an\s+unlawful\s+assembly)\s+or\s+"
+        r"(?P<suppress>to\s+suppress\s+a\s+riot\s+or\s+an\s+affray),\s*or\s+"
+        r"(?P<force>uses,\s*or\s+threatens\s+or\s+attempts\s+to\s+use,\s*(?P<definition>criminal\s+force)\s+to\s+such\s+public\s+(?P=role)),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    conduct = graph.group(
+        "any",
+        graph.atom(words["assault"]),
+        graph.atom(words["obstacle"]),
+        graph.mention(graph.atom(words["force"]), words["definition"]),
+    )
+    duties = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words["endeavour"], words[key]), words[key])
+            for key in ("disperse", "suppress")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", conduct, graph.atom(words["duty"]), duties),
+            graph.effect("require", words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
+def _assembly_engagement_penalty_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<engaged>is\s+engaged\s+or\s+hired),\s*or\s+"
+        r"(?P<prospective>offers\s+or\s+attempts\s+to\s+be\s+hired\s+or\s+engaged),\s*"
+        r"(?P<acts>to\s+do\s+or\s+assist\s+in\s+doing\s+any\s+of\s+the\s+acts\s+specified\s+in\s+"
+        rf"(?P<reference>section\s+{_PROVISION_CITATION})),\s*(?P<first>shall\s+be\s+punished\s+with\s+[^.;!?]+);\s*"
+        r"(?P<connector>and\s+whoever),\s*(?P<actual>being\s+so\s+engaged\s+or\s+hired\s+as\s+aforesaid),\s*"
+        r"(?P<armed>goes\s+armed,\s*or\s+engages\s+or\s+offers\s+to\s+go\s+armed),\s*"
+        r"(?P<weapon>with\s+any\s+deadly\s+weapon),\s*or\s+"
+        r"(?P<item>with\s+anything\s+which\s+used\s+as\s+a\s+weapon\s+of\s+offence\s+is\s+likely\s+to\s+cause\s+death),\s*"
+        r"(?P<second>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not all(
+        is_complete_penalty_effect(words[key].text) for key in ("first", "second")
+    ):
+        raise _Unmatched
+    actual = graph.mention(
+        graph.atom(words["engaged"], words["acts"]), words["reference"]
+    )
+    prospective = graph.mention(
+        graph.atom(words["prospective"], words["acts"]), words["reference"]
+    )
+    return [
+        graph.rule(
+            graph.group("any", actual, prospective),
+            graph.effect("require", words["first"]),
+        ),
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(
+                    graph.atom(words["actual"]), words["actual"], target=actual
+                ),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words["armed"], words[key])
+                        for key in ("weapon", "item")
+                    ),
+                ),
+            ),
+            graph.effect("require", words["second"]),
+        ),
+        graph.ambiguity(
+            words["connector"],
+            "The armed route depends on actual hiring or engagement. The text leaves the relationship between the two punishments unresolved.",
+        ),
+    ]
+
+
 def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever,\s+(?P<awareness>being\s+aware\s+of\s+facts\s+(?:which|that)\s+"
@@ -20144,6 +20284,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _common_object_offence_liability,
     _assembly_recruiter_liability,
     _harbouring_assembly_recruits,
+    _assembly_after_dispersal_command,
+    _interference_with_dispersing_officer,
+    _assembly_engagement_penalty_tiers,
     _assembly_membership,
     _public_disturbance_classification,
     _classification_with_express_converse,
