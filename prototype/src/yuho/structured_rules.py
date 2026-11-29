@@ -3662,7 +3662,7 @@ def _sustained_abuse_definitions(
     )
 
 
-_EXCEPTION_EXPLANATION = re.compile(
+_EXPLANATION_BLOCK = re.compile(
     r"^[^\S\r\n]*Explanation(?:[^\S\r\n]+(?P<number>[1-9]\d*))?\.[—–][^\S\r\n]*",
     re.I | re.M,
 )
@@ -3698,8 +3698,8 @@ def _numbered_exception_blocks(
     return prefix, blocks
 
 
-def _exception_explanations(passage: _Passage) -> tuple[_Passage, tuple[_Passage, ...]]:
-    marks = list(_EXCEPTION_EXPLANATION.finditer(passage.text))
+def _explanation_blocks(passage: _Passage) -> tuple[_Passage, tuple[_Passage, ...]]:
+    marks = list(_EXPLANATION_BLOCK.finditer(passage.text))
     if not marks:
         return passage, ()
     if [mark["number"] for mark in marks] not in (
@@ -4066,7 +4066,7 @@ def _classification_exception(
     section: str | None,
     routes: dict[str, Test],
 ) -> tuple[list[Test], list[Test]]:
-    body, explanations = _exception_explanations(passage)
+    body, explanations = _explanation_blocks(passage)
     definitions, notes = _exception_definitions(graph, explanations, section, routes)
     if match := re.search(
         r"^[^\S\r\n]*The\s+above\s+exception\s+is\s+subject\s+to\b",
@@ -5128,10 +5128,213 @@ def _residual_attempt_penalties(graph: _Graph, sections: _Sections) -> list[Test
     ]
 
 
+_DOCUMENT_FAULT = r"(?P<dishonest>dishonestly)\s+or\s+(?P<fraudulent>fraudulently)"
+
+
+def _document_fault(graph: _Graph, words: _Capture) -> Test:
+    return graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[name]), words[name])
+            for name in ("dishonest", "fraudulent")
+        ),
+    )
+
+
+def _false_record_attribution(
+    graph: _Graph, passage: _Passage, indent: str, signature: Test
+) -> Test:
+    continuation = re.search(
+        r"^([ \t]*)with\s+the\s+intention\s+of\s+causing\b", passage.text, re.I | re.M
+    )
+    if continuation is None or continuation[1] != indent:
+        raise _Unmatched
+    acts = passage.slice(0, continuation.start())
+    preamble, arms, deeper = _list_parts(acts, ("i", "ii", "iii", "iv"), marker=_ROMAN)
+    _require_dedent(deeper, indent)
+    faults = preamble.match(rf"who\s+{_DOCUMENT_FAULT}\s*[—–:]")
+    paper, digital, signed, authenticator = _list_wording(arms, join="or", final=",")
+    paper.match(
+        r"makes,\s*signs,\s*seals\s+or\s+executes\s+a\s+document\s+or\s+part\s+of\s+a\s+document"
+    )
+    digital.match(
+        r"makes\s+any\s+electronic\s+record\s+or\s+part\s+of\s+any\s+electronic\s+record"
+    )
+    signed.match(
+        r"affixes\s+any\s+electronic\s+signature\s+on\s+any\s+electronic\s+record"
+    )
+    mark = authenticator.match(
+        r"(?P<mark>makes\s+any\s+mark\s+denoting)\s+(?P<paper>the\s+execution\s+of\s+a\s+document)\s+or\s+"
+        r"(?P<digital>the\s+authenticity\s+of\s+the\s+electronic\s+signature)"
+    )
+    operation = r"made,\s*signed,\s*sealed,\s*executed\s+or\s+affixed"
+    words = passage.slice(continuation.start()).match(
+        r"(?P<intended>with\s+the\s+intention\s+of\s+causing\s+it\s+to\s+be\s+believed\s+that\s+"
+        r"such\s+document\s+or\s+electronic\s+record\s+or\s+part\s+of\s+a\s+document\s+or\s+electronic\s+"
+        rf"record\s+or\s+electronic\s+signature\s+was\s+{operation})\s+"
+        rf"(?P<authority>by\s+or\s+by\s+the\s+authority\s+of\s+a\s+person\s+by\s+whom\s+or\s+by\s+whose\s+"
+        rf"authority\s+{_COMPARATIVE_PRONOUN}\s+knows\s+that\s+it\s+was\s+not\s+{operation}),?\s+or\s+"
+        rf"(?P<time>at\s+a\s+time\s+at\s+which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+that\s+it\s+was\s+not\s+{operation});"
+    )
+    alternative_acts = graph.group(
+        "any",
+        graph.atom(paper),
+        graph.atom(digital),
+        graph.mention(graph.atom(signed), signed, target=signature),
+        graph.group(
+            "any",
+            graph.atom(mark["mark"], mark["paper"]),
+            graph.mention(
+                graph.atom(mark["mark"], mark["digital"]),
+                mark["digital"],
+                target=signature,
+            ),
+        ),
+    )
+    belief = graph.group(
+        "any",
+        *(graph.atom(words["intended"], words[name]) for name in ("authority", "time")),
+    )
+    return graph.group("all", _document_fault(graph, faults), alternative_acts, belief)
+
+
+def _false_record_alteration(graph: _Graph, passage: _Passage, signature: Test) -> Test:
+    words = passage.match(
+        rf"who\s+(?P<authority>without\s+lawful\s+authority),\s*{_DOCUMENT_FAULT},\s*"
+        r"(?P<method>by\s+cancellation\s+or\s+otherwise),\s*"
+        r"(?P<alteration>alters\s+a\s+document\s+or\s+an\s+electronic\s+record\s+in\s+any\s+material\s+part\s+thereof),\s*"
+        r"(?P<after>after\s+it\s+has\s+been)\s+(?P<made>made),\s*(?P<executed>executed)\s+or\s+"
+        r"(?P<signed>affixed\s+with\s+an\s+electronic\s+signature),\s*"
+        r"(?P<who>either\s+by\s+(?:himself|herself|themself)\s+or\s+by\s+any\s+other\s+person,\s*"
+        r"whether\s+that\s+person\s+is\s+living\s+or\s+dead\s+at\s+the\s+time\s+of\s+the\s+alteration);\s*or"
+    )
+    after = graph.group(
+        "any",
+        graph.atom(words["after"], words["made"]),
+        graph.atom(words["after"], words["executed"]),
+        graph.mention(
+            graph.atom(words["after"], words["signed"]),
+            words["signed"],
+            target=signature,
+        ),
+    )
+    return graph.group(
+        "all",
+        graph.mention(graph.atom(words["authority"]), words["authority"]),
+        _document_fault(graph, words),
+        graph.atom(words["method"], words["alteration"]),
+        after,
+        graph.atom(words["who"]),
+    )
+
+
+def _false_record_by_another(graph: _Graph, passage: _Passage, signature: Test) -> Test:
+    words = passage.match(
+        rf"who\s+{_DOCUMENT_FAULT}\s+(?P<causes>causes\s+any\s+person)\s+"
+        r"(?P<document>to\s+sign,\s*seal,\s*execute\s+or\s+alter\s+a\s+document\s+or\s+an\s+electronic\s+record)\s+or\s+"
+        r"(?P<signed>to\s+affix\s+(?:his|her|their)\s+electronic\s+signature\s+on\s+an\s+electronic\s+record),\s*"
+        r"(?P<knowing>knowing\s+that\s+such\s+person)\s+"
+        r"(?P<cannot>by\s+reason\s+of\s+unsoundness\s+of\s+mind\s+or\s+intoxication\s+cannot),?\s+or\s+"
+        r"(?P<does_not>that\s+by\s+reason\s+of\s+deception\s+practised\s+upon\s+(?:him|her|them)\s+(?:he|she|they)\s+does\s+not),\s*"
+        r"(?P<contents>know\s+the\s+contents\s+of\s+the\s+document\s+or\s+electronic\s+record\s+or\s+the\s+nature\s+of\s+the\s+alteration)\."
+    )
+    conduct = graph.group(
+        "any",
+        graph.atom(words["causes"], words["document"]),
+        graph.mention(
+            graph.atom(words["causes"], words["signed"]),
+            words["signed"],
+            target=signature,
+        ),
+    )
+    return graph.group(
+        "all",
+        _document_fault(graph, words),
+        conduct,
+        graph.group(
+            "any",
+            *(
+                graph.atom(words["knowing"], words[name], words["contents"])
+                for name in ("cannot", "does_not")
+            ),
+        ),
+    )
+
+
+def _false_document_explanations(
+    graph: _Graph, passages: tuple[_Passage, ...]
+) -> list[Test]:
+    if len(passages) != 2:
+        raise _Unmatched
+    first, second = passages
+    signature = first.match(
+        r"A\s+(?:man|person)[’']s\s+signature\s+of\s+(?:his|her|their)\s+own\s+name\s+may\s+amount\s+to\s+(?P<forgery>forgery)\."
+    )
+    names = second.match(
+        r"(?P<conduct>The\s+making\s+of\s+a\s+false\s+document)\s+"
+        r"(?P<fictitious>in\s+the\s+name\s+of\s+a\s+fictitious\s+person),\s*"
+        r"(?P<real>intending\s+it\s+to\s+be\s+believed\s+that\s+the\s+document\s+was\s+made\s+by\s+a\s+real\s+person),?\s+or\s+"
+        r"(?P<dead>in\s+the\s+name\s+of\s+a\s+deceased\s+person),\s*"
+        r"(?P<lifetime>intending\s+it\s+to\s+be\s+believed\s+that\s+the\s+document\s+was\s+made\s+by\s+"
+        r"the\s+person\s+in\s+(?:his|her|their)\s+lifetime),?\s+"
+        r"(?P<effect>may\s+amount\s+to\s+(?P<forgery>forgery))\."
+    )
+    return [
+        graph.mention(graph.effect("state", first), signature["forgery"]),
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(names["conduct"]),
+                graph.group(
+                    "any",
+                    graph.group(
+                        "all",
+                        graph.atom(names["fictitious"]),
+                        graph.atom(names["real"]),
+                    ),
+                    graph.group(
+                        "all", graph.atom(names["dead"]), graph.atom(names["lifetime"])
+                    ),
+                ),
+            ),
+            graph.mention(graph.effect("state", names["effect"]), names["forgery"]),
+            wording=second,
+        ),
+    ]
+
+
+def _making_false_records(graph: _Graph, sections: _Sections) -> list[Test]:
+    primary, rest = _require_sections(sections, "1", "2")
+    preamble, (attribute, alter, induce), indent = _list_parts(
+        primary, ("a", "b", "c"), nested=True
+    )
+    cover = preamble.match(
+        r"(?P<effect>A\s+person\s+is\s+said\s+to\s+make\s+a\s+false\s+document\s+or\s+false\s+electronic\s+record)\s*[—–:]"
+    )
+    definitions, notes = _explanation_blocks(rest)
+    imported = definitions.match(
+        r'In\s+this\s+section,\s*(?P<term>[“"]electronic\s+signature[”"])\s+'
+        r"has\s+the\s+same\s+meaning\s+as\s+in\s+the\s+(?P<act>[A-Z][^.,;!?\r\n]+?\s+Act\s+\d{4})\."
+    )
+    signature = graph.mention(
+        graph.definition(definitions, imported["term"], imported["act"]),
+        imported["act"],
+    )
+    paths = graph.group(
+        "any",
+        _false_record_attribution(graph, attribute, indent, signature),
+        _false_record_alteration(graph, alter, signature),
+        _false_record_by_another(graph, induce, signature),
+    )
+    main = graph.rule(paths, graph.effect("state", cover["effect"]), wording=primary)
+    return [main, signature, *_false_document_explanations(graph, notes)]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
     _residual_attempt_penalties,
+    _making_false_records,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -9193,6 +9396,38 @@ def _assembly_force_classification(graph: _Graph, passage: _Passage) -> list[Tes
     ]
 
 
+def _intent_to_forge_record(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<conduct>Whoever\s+makes\s+any\s+(?P<record>false\s+document\s+or\s+electronic\s+record\s+"
+        r"or\s+part\s+of\s+a\s+document\s+or\s+an\s+electronic\s+record))\s+"
+        r"(?P<intent>with\s+intent)\s+(?P<damage>to\s+cause\s+damage\s+or\s+injury\s+to\s+the\s+public\s+or\s+to\s+any\s+person),?\s+or\s+"
+        r"(?P<claim>to\s+support\s+any\s+claim\s+or\s+title),?\s+or\s+"
+        r"(?P<property>to\s+cause\s+any\s+person\s+to\s+part\s+with\s+property),?\s+"
+        r"(?P<contract>or\s+to\s+enter\s+into\s+any\s+express\s+or\s+implied\s+contract),?\s+or\s+"
+        r"(?P<fraud_intent>with\s+intent)\s+(?P<commit>to\s+commit\s+fraud)\s+or\s+"
+        r"(?P<fraud>that\s+fraud\s+may\s+be\s+committed),\s*(?P<effect>commits\s+forgery)\."
+    )
+    intent = graph.group(
+        "any",
+        *(
+            graph.atom(words["intent"], words[name])
+            for name in ("damage", "claim", "property")
+        ),
+        graph.atom(words["fraud_intent"], words["commit"]),
+        graph.atom(words["fraud_intent"], words["fraud"]),
+    )
+    conduct = graph.mention(graph.atom(words["conduct"]), words["record"])
+    return [
+        graph.rule(
+            graph.group("all", conduct, intent), graph.effect("state", words["effect"])
+        ),
+        graph.ambiguity(
+            words["contract"],
+            "The contract phrase does not state who enters the contract. It may continue the reference to causing another person to act.",
+        ),
+    ]
+
+
 def _paired_forgery_classifications(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<paper>A\s+false\s+(?P<document>document))\s+or\s+"
@@ -10049,6 +10284,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _linked_confinement_classification,
     _assembly_by_listed_common_object,
     _assembly_force_classification,
+    _intent_to_forge_record,
     _paired_forgery_classifications,
     _trespass_through_entry_or_remaining,
     _trespass_in_qualifying_premises,
@@ -10094,9 +10330,14 @@ def propose_structured(
             if proposal := _grounded_structured(selection, graph, roots):
                 return proposal
     sections = _subsections(passage)
+    # Illustration masking keeps offsets by leaving blank lines in the rule text.
     if bounded_sections and (
         not sections
-        or any(len(part.text) > MAX_RULE_CHARACTERS for part in sections.values())
+        or any(
+            sum(len(line) + 1 for line in part.text.splitlines() if line.strip()) - 1
+            > MAX_RULE_CHARACTERS
+            for part in sections.values()
+        )
     ):
         return None
     graph = _Graph(selection)
