@@ -2967,6 +2967,87 @@ def _definitions_with_shared_scope(graph: _Graph, passage: _Passage) -> list[Tes
     return roots
 
 
+def _codewide_exceptions(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<scope>Throughout\s+(?P<code>this\s+(?:Act|Code)))\s+"
+        r"(?P<objects>every\s+definition\s+of\s+an\s+offence,\s*every\s+penal\s+provision,\s*"
+        r"and\s+every\s+illustration\s+of\s+every\s+such\s+definition\s+or\s+penal\s+provision),\s*"
+        r"(?P<requirement>shall\s+be\s+understood)\s+"
+        r"(?P<qualification>subject\s+to\s+(?P<authority>the\s+exceptions\s+contained\s+in\s+"
+        r'(?P<chapters>the\s+Chapters\s+entitled\s+(?:"[^";.]+"|“[^”;.]+”)\s+and\s+'
+        r'(?:"[^";.]+"|“[^”;.]+”)))),\s*'
+        r"(?P<clarification>though\s+(?P<exceptions>those\s+exceptions)\s+are\s+not\s+"
+        r"repeated\s+in\s+such\s+definition,\s*penal\s+provision\s+or\s+illustration)\."
+    )
+    requirement = graph.mention(
+        graph.effect(
+            "require", wording["scope"], wording["objects"], wording["requirement"]
+        ),
+        wording["code"],
+    )
+    qualified = graph.subject_to(
+        requirement, wording["qualification"], wording["authority"]
+    )
+    clarification = graph.mention(
+        graph.effect("state", wording["clarification"]),
+        wording["exceptions"],
+        target=qualified,
+        target_excerpt=wording["chapters"],
+    )
+    return [qualified, clarification]
+
+
+def _definitions_in_other_laws(graph: _Graph, passage: _Passage) -> list[Test]:
+    section = _SECTION_NUMBER
+    quote = r'(?:"[^";.]+"|“[^”;.]+”)'
+    wording = passage.match(
+        r"(?P<default>Every\s+definition\s+of\s+a\s+word\s+or\s+expression\s+which\s+is\s+explained\s+in\s+"
+        rf"(?P<range>sections\s+{section}\s+to\s+{section}))\s+"
+        r"\((?P<except>except)\s+(?P<excluded>the\s+definitions\s+of)\s+"
+        rf"(?P<first>{quote})\s+and\s+(?P<second>{quote})\s+in\s+"
+        rf"(?P<first_section>sections\s+{section})\s+and\s+(?P<second_section>{section}),\s*respectively\)\s+"
+        r"(?P<code>(?P<apply>applies\s+to\s+any\s+offence\s+in)\s+(?P<statute>this\s+(?:Act|Code)))\s+or\s+in\s+"
+        r"(?P<other>any\s+other\s+written\s+law)\s+(?P<unless>unless)\s+"
+        r"(?P<override>that\s+written\s+law\s+expressly\s+provides\s+for\s+a\s+definition\s+or\s+"
+        r"explanation\s+of\s+that\s+same\s+word\s+or\s+expression)\."
+    )
+
+    def exclude(effect: Test) -> Test:
+        graph.mention(effect, wording["range"])
+        terms = graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(
+                        wording["excluded"], wording[name], wording[f"{name}_section"]
+                    ),
+                    wording[f"{name}_section"],
+                )
+                for name in ("first", "second")
+            ),
+        )
+        return graph.exception(effect, wording["except"], terms)
+
+    code = exclude(
+        graph.mention(
+            graph.effect("state", wording["default"], wording["code"]),
+            wording["statute"],
+        )
+    )
+    other = exclude(
+        graph.mention(
+            graph.effect(
+                "state", wording["default"], wording["apply"], wording["other"]
+            ),
+            wording["other"],
+        )
+    )
+    return [
+        code,
+        graph.exception(other, wording["unless"], graph.atom(wording["override"])),
+    ]
+
+
 def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever,\s+(?P<awareness>being\s+aware\s+of\s+facts\s+(?:which|that)\s+"
@@ -3486,6 +3567,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _trial_for_foreign_offence,
     _deemed_local_act,
     _definitions_with_shared_scope,
+    _codewide_exceptions,
+    _definitions_in_other_laws,
     _assembly_membership,
     _public_disturbance_classification,
     _classified_injury,

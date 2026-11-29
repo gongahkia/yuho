@@ -1036,6 +1036,65 @@ def test_court_service_switches_the_applicable_penalty():
     }
 
 
+def test_codewide_exceptions_apply_even_when_they_are_not_repeated():
+    raw = (
+        "4A. Throughout this Act every definition of an offence, every penal provision, "
+        "and every illustration of every such definition or penal provision, shall be understood "
+        "subject to the exceptions contained in the Chapters entitled “General Defences” and "
+        "“Public Duties”, though those exceptions are not repeated in such definition, "
+        "penal provision or illustration."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, clarification = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Qualified) and isinstance(clarification, Effect)
+    assert source.recover_text(rule.anchors[0]).startswith("subject to the exceptions")
+    modifier = nodes[rule.modifiers[0].to]
+    cited = nodes[modifier.reference.to]
+    assert isinstance(cited, Reference) and cited.resolution == "outside_selection"
+    assert source.recover_text(cited.anchors[0]).endswith(
+        "“General Defences” and “Public Duties”"
+    )
+    (reference,) = (nodes[link.to] for link in clarification.references)
+    assert isinstance(reference, Reference) and reference.target.to == rule.id
+    assert source.recover_text(clarification.anchors[0]).startswith(
+        "though those exceptions are not repeated"
+    )
+
+
+def test_adopted_definitions_keep_the_local_exception_and_the_foreign_override_separate():
+    raw = (
+        "Every definition of a word or expression which is explained in sections\u00a012B to 14 "
+        "(except the definitions of “file” and “write” in sections 13 and 13A, respectively) "
+        "applies to any offence in this Act or in any other written law unless that written law "
+        "expressly provides for a definition or explanation of that same word or expression."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    local, other = (nodes[root] for root in artifact.roots)
+    assert isinstance(local, Qualified) and isinstance(other, Qualified)
+    assert source.recover_text(local.anchors[0]) == "except"
+    assert source.recover_text(other.anchors[0]) == "unless"
+    wrapped = nodes[other.target.to]
+    assert (
+        isinstance(wrapped, Qualified)
+        and source.recover_text(wrapped.anchors[0]) == "except"
+    )
+    for domain in (local, wrapped):
+        exclusion = nodes[domain.modifiers[0].to]
+        test = nodes[exclusion.condition.to]
+        assert isinstance(test, Any)
+        assert [
+            tuple(source.recover_text(anchor) for anchor in option.anchors[1:])
+            for option in test.members
+        ] == [("“file”", "sections 13"), ("“write”", "13A")]
+
+
 def test_penalty_paragraphs_after_conduct_keep_consecutive_category_ownership():
     raw = (
         "12B.—(1) A person who in any manner —\r\n"
