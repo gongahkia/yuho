@@ -18213,32 +18213,67 @@ def _assumed_public_office_conduct(graph: _Graph, passage: _Passage) -> list[Tes
 
 def _apparent_official_class_conduct(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
-        r"Whoever,\s*(?P<outside>not\s+belonging\s+to\s+a\s+certain\s+class\s+of\s+public\s+(?P<role>servants|officers)),\s*"
-        r"(?P<act>wears\s+any\s+garb\s+or\s+carries\s+any\s+token\s+resembling\s+any\s+garb\s+or\s+token\s+used\s+by\s+that\s+class\s+of\s+public\s+(?P=role)),\s*"
-        r"(?P<intent>with\s+the\s+intention\s+that\s+it\s+may\s+be\s+believed),\s*or\s+"
-        r"(?P<knowledge>with\s+the\s+knowledge\s+that\s+it\s+is\s+likely\s+to\s+be\s+believed),\s*"
-        rf"(?P<class>that\s+{_COMPARATIVE_PRONOUN}\s+belongs\s+to\s+that\s+class\s+of\s+public\s+(?P=role)),\s*"
+        r"Whoever,\s*(?P<outside>not\s+(?:belonging\s+to\s+a\s+certain\s+class\s+of\s+public\s+(?P<role>servants|officers)"
+        r"|(?P<military>being\s+a\s+serviceman\s+in\s+the\s+Singapore\s+Armed\s+Forces\s+or\s+any\s+visiting\s+forces\s+lawfully\s+present\s+in\s+Singapore))),\s*"
+        r"(?P<act>wears\s+any\s+garb\s+or\s+carries\s+any\s+token\s+resembling\s+any\s+garb\s+or\s+token\s+used\s+by\s+"
+        r"(?:that\s+class\s+of\s+public\s+(?P=role)|(?P<military_display>such\s+a\s+serviceman))),\s*"
+        r"(?P<intent>with\s+the\s+intention\s+that\s+it\s+may\s+be\s+believed)"
+        r"(?:,?\s*or\s+(?P<knowledge>with\s+the\s+knowledge\s+that\s+it\s+is\s+likely\s+to\s+be\s+believed),?)?\s+"
+        rf"(?P<class>that\s+{_COMPARATIVE_PRONOUN}\s+(?:belongs\s+to\s+that\s+class\s+of\s+public\s+(?P=role)"
+        r"|(?P<military_claim>is\s+such\s+a\s+serviceman))),\s*"
         r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
     )
-    if not is_complete_penalty_effect(words["penalty"].text):
+    military = tuple(
+        words.match[key] for key in ("military", "military_display", "military_claim")
+    )
+    if (any(military) and not all(military)) or not is_complete_penalty_effect(
+        words["penalty"].text
+    ):
         raise _Unmatched
+    outsider = graph.atom(words["outside"])
+    display = graph.atom(words["act"])
+    intended = graph.atom(words["intent"], words["class"])
+    belief = (
+        graph.group("any", intended, graph.atom(words["knowledge"], words["class"]))
+        if words.match["knowledge"]
+        else intended
+    )
     return [
         graph.rule(
-            graph.group(
-                "all",
-                graph.atom(words["outside"]),
-                graph.atom(words["act"]),
-                graph.group(
-                    "any",
-                    *(
-                        graph.atom(words[key], words["class"])
-                        for key in ("intent", "knowledge")
-                    ),
-                ),
-            ),
+            graph.group("all", outsider, display, belief),
             graph.effect("require", words["penalty"]),
             wording=passage,
         )
+    ]
+
+
+def _chapter_applies_to_similar_acts(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<provisions>The\s+provisions\s+of\s+(?P<scope>this\s+Chapter)\s+relating\s+to\s+offences\s+committed\s+in\s+relation\s+to\s+"
+        r"members\s+of\s+the\s+Singapore\s+Armed\s+Forces\s+or\s+any\s+visiting\s+forces\s+lawfully\s+present\s+in\s+Singapore)\s+"
+        r"(?P<apply>shall\s+apply),\s*(?P<modifications>with\s+the\s+necessary\s+modifications),\s*"
+        r"(?P<similar>to\s+similar\s+acts\s+committed\s+in\s+relation\s+to\s+members\s+of)\s+"
+        r"(?P<police>the\s+Singapore\s+Police\s+Force)\s+or\s+"
+        r"(?P<attached>any\s+volunteer,\s*auxiliary\s+or\s+special\s+force\s+attached\s+to,\s*or\s+coming\s+under\s+the\s+jurisdiction\s+of,\s*that\s+Force)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words["similar"], words[key])
+                    for key in ("police", "attached")
+                ),
+            ),
+            graph.mention(
+                graph.effect("state", words["provisions"], words["apply"]),
+                words["scope"],
+            ),
+        ),
+        graph.ambiguity(
+            words["modifications"],
+            "The extension requires modifications whose scope depends on the underlying Chapter provisions and the similar act.",
+        ),
     ]
 
 
@@ -20832,6 +20867,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _official_duty_and_penalty,
     _assumed_public_office_conduct,
     _apparent_official_class_conduct,
+    _chapter_applies_to_similar_acts,
     _assembly_membership,
     _public_disturbance_classification,
     _classification_with_express_converse,
