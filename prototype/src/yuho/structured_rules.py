@@ -1807,6 +1807,143 @@ def _necessary_defence_and_public_authority(
     ]
 
 
+def _intoxication_defences(graph: _Graph, sections: _Sections) -> list[Test]:
+    ordinary, involuntary, wrongfulness, unsound = _require_sections(
+        sections, "1", "2", "2A", "3"
+    )
+    baseline = ordinary.match(
+        r"(?P<except>Except)\s+(?P<local>as\s+provided\s+in\s+this\s+section)\s+and\s+"
+        r"(?P<external>in\s+section\s+[1-9]\d{0,3}[A-Z]*),\s*"
+        r"(?P<effect>intoxication\s+shall\s+not\s+constitute\s+a\s+defence\s+to\s+any\s+criminal\s+charge)\."
+    )
+    intro, (conduct, wrong), indent = _list_parts(involuntary, ("a", "b"))
+    effect = (
+        r"(?P<effect>Intoxication\s+is\s+a\s+defence\s+to\s+any\s+criminal\s+charge)"
+    )
+    head = intro.match(
+        effect
+        + r"\s+(?P<time>if\s+by\s+reason\s+of\s+the\s+intoxication\s+the\s+person\s+charged,\s*"
+        r"at\s+the\s+time\s+of\s+the\s+act\s+or\s+omission\s+complained\s+of)\s*[—–:]"
+    )
+    doing = conduct.match(
+        r"(?P<test>did\s+not\s+know\s+what\s+(?:he|she|they)\s+(?:was|were)\s+doing);\s*or"
+    )
+    wrongness = wrong.match(
+        r"(?P<test>did\s+not\s+know\s+that\s+such\s+act\s+or\s+omission\s+was\s+wrong),\s*\r?\n"
+        r"(?P<indent>[^\S\r\n]*)and\s+(?P<caused>the\s+state\s+of\s+intoxication\s+was\s+caused)\s+"
+        r"(?P<knowledge>without\s+the\s+knowledge)\s+or\s+(?P<will>against\s+the\s+will)\s+"
+        r"(?P<person>of\s+the\s+person\s+charged\s+with\s+the\s+offence)\."
+    )
+    _require_dedent(indent, wrongness.match["indent"])
+    before, (standard, law), _ = _list_parts(wrongfulness, ("a", "b"))
+    only = before.match(
+        r"(?P<restriction>Subsection\s+\(2\)\(b\)\s+only\s+applies\s+if)\s+"
+        r"(?P<test>the\s+person\s+charged,\s*at\s+the\s+time\s+of\s+the\s+act\s+or\s+omission\s+"
+        r"complained\s+of,\s*did\s+not\s+know\s+that\s+the\s+act\s+or\s+omission)\s*[—–:]"
+    )
+    standard.match(
+        r"was\s+wrong\s+by\s+the\s+ordinary\s+standards\s+of\s+reasonable\s+and\s+honest\s+persons;\s*and"
+    )
+    legal = law.match(r"(?P<test>was\s+wrong\s+as\s+contrary\s+to\s+law)\.")
+
+    def defence(test: _Passage) -> Test:
+        return graph.rule(
+            graph.group(
+                "all",
+                graph.atom(head["time"], test),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(
+                            wrongness["caused"], wrongness[cause], wrongness["person"]
+                        )
+                        for cause in ("knowledge", "will")
+                    ),
+                ),
+            ),
+            graph.effect("state", head["effect"]),
+        )
+
+    ignorance = defence(doing["test"])
+    wrong_defence = graph.exception(
+        defence(wrongness["test"]),
+        only["restriction"],
+        graph.negate(
+            only["restriction"], graph.atom(only["test"], standard, legal["test"])
+        ),
+    )
+    incapacity = unsound.match(
+        effect
+        + r"\s+(?P<test>if\s+by\s+reason\s+of\s+the\s+intoxication\s+the\s+person\s+charged\s+was\s+"
+        r"of\s+unsound\s+mind\s+as\s+determined\s+in\s+accordance\s+with\s+(?P<authority>section\s+[1-9]\d{0,3}[A-Z]*))\."
+    )
+    lack_of_capacity = graph.rule(
+        graph.mention(graph.atom(incapacity["test"]), incapacity["authority"]),
+        graph.effect("state", incapacity["effect"]),
+        wording=unsound,
+    )
+    local = graph.atom(baseline["local"])
+    for branch in (ignorance, wrong_defence, lack_of_capacity):
+        graph.mention(local, baseline["local"], target=branch)
+    default = graph.exception(
+        graph.effect("state", baseline["effect"]),
+        baseline["except"],
+        graph.group(
+            "any",
+            local,
+            graph.mention(graph.atom(baseline["external"]), baseline["external"]),
+        ),
+    )
+    return [default, ignorance, wrong_defence, lack_of_capacity]
+
+
+def _effect_of_intoxication(graph: _Graph, sections: _Sections) -> list[Test]:
+    disposition, fault, definition = _require_sections(sections, "1", "2", "3")
+    section = _SECTION_NUMBER
+    wording = disposition.match(
+        rf"(?P<established>Where\s+the\s+defence\s+under\s+(?P<defence>section\s+{section})\s+is\s+established),\s*"
+        r"then\s+(?P<acquit>the\s+accused\s+person\s+must\s+be\s+acquitted),\s*(?P<except>except\s+that)\s+"
+        r"(?P<unsound>if\s+the\s+person\s+was\s+of\s+unsound\s+mind\s+by\s+reason\s+of\s+intoxication),\s*"
+        rf"(?P<alternative>(?P<code>section\s+{section}\s+of\s+this\s+Code)\s+and\s+"
+        rf"(?P<cpc>sections\s+{section}\s+and\s+{section}\s+of\s+the\s+Criminal\s+Procedure\s+Code\s+[12]\d{{3}})"
+        r"\s+will\s+apply)\."
+    )
+    fault.match(
+        r"Intoxication\s+shall\s+be\s+taken\s+into\s+account\s+for\s+the\s+purpose\s+of\s+determining\s+"
+        r"whether\s+the\s+person\s+charged\s+had\s+formed\s+any\s+intention\s+or\s+had\s+any\s+knowledge\s+or\s+belief,\s*"
+        r"specific\s+or\s+otherwise,\s*in\s+the\s+absence\s+of\s+which\s+(?:he|she|the\s+person)\s+would\s+not\s+be\s+guilty\s+of\s+the\s+offence\."
+    )
+    inclusion = definition.match(
+        rf"(?P<scope>For\s+the\s+purposes\s+of\s+this\s+section\s+and\s+(?P<external>section\s+{section}))\s+"
+        r'(?P<term>"intoxication"|“intoxication”)\s+shall\s+be\s+deemed\s+to\s+include\s+'
+        r"(?P<meaning>a\s+state\s+produced\s+by\s+narcotics\s+or\s+drugs)\."
+    )
+
+    def established() -> Test:
+        return graph.mention(graph.atom(wording["established"]), wording["defence"])
+
+    acquit = graph.rule(established(), graph.effect("require", wording["acquit"]))
+    apply = graph.effect("state", wording["alternative"])
+    for citation in ("code", "cpc"):
+        graph.mention(apply, wording[citation])
+    return [
+        graph.exception(acquit, wording["except"], graph.atom(wording["unsound"])),
+        graph.rule(
+            graph.group("all", established(), graph.atom(wording["unsound"])), apply
+        ),
+        graph.effect("require", fault),
+        graph.mention(
+            graph.definition(
+                inclusion["scope"],
+                inclusion["term"],
+                inclusion["meaning"],
+                mode="includes",
+            ),
+            inclusion["external"],
+        ),
+    ]
+
+
 def _defence_belief_duration(graph: _Graph, sections: _Sections) -> list[Test]:
     starts, continues = _require_sections(sections, "1", "2")
     opening = starts.match(
@@ -3037,6 +3174,8 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _fault_definitions_with_substitution,
     _mistake_and_fault,
     _accident_and_fault,
+    _intoxication_defences,
+    _effect_of_intoxication,
     _necessary_defence_and_public_authority,
     _defence_belief_duration,
     _property_defence_duration,

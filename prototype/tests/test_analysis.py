@@ -810,6 +810,59 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_intoxication_wrongfulness_limitation_applies_to_only_one_defence():
+    raw = (
+        "61.—(1) Except as provided in this section and in section 62, intoxication "
+        "shall not constitute a defence to any criminal charge.\r\n"
+        "(2) Intoxication is a defence to any criminal charge if by reason of the "
+        "intoxication the person charged, at the time of the act or omission complained "
+        "of —\r\n"
+        "  (a) did not know what she was doing; or\r\n"
+        "  (b) did not know that such act or omission was wrong,\r\n"
+        "and the state of intoxication was caused without the knowledge or against the "
+        "will of the person charged with the offence.\r\n"
+        "(2A) Subsection (2)(b) only applies if the person charged, at the time of the "
+        "act or omission complained of, did not know that the act or omission —\r\n"
+        "  (a) was wrong by the ordinary standards of reasonable and honest persons; and\r\n"
+        "  (b) was wrong as contrary to law.\r\n"
+        "(3) Intoxication is a defence to any criminal charge if by reason of the "
+        "intoxication the person charged was of unsound mind as determined in accordance "
+        "with section 60."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    default, conduct, wrongfulness, unsound = (nodes[root] for root in artifact.roots)
+    assert isinstance(default, Qualified) and isinstance(wrongfulness, Qualified)
+    assert isinstance(conduct, Conditional) and isinstance(unsound, Conditional)
+    rule = nodes[wrongfulness.target.to]
+    assert isinstance(rule, Conditional)
+    for route in (conduct, rule):
+        guard = nodes[route.condition.to]
+        assert isinstance(guard, All)
+        involuntary = nodes[guard.members[1].to]
+        assert isinstance(involuntary, Any)
+        assert [
+            source.recover_text(nodes[link.to].anchors[1])
+            for link in involuntary.members
+        ] == ["without the knowledge", "against the will"]
+    (restriction,) = (nodes[link.to] for link in wrongfulness.modifiers)
+    assert (
+        source.recover_text(restriction.anchors[0])
+        == "Subsection (2)(b) only applies if"
+    )
+    negative = nodes[restriction.condition.to]
+    assert isinstance(negative, Not)
+    eligibility = nodes[negative.operand.to]
+    assert "was wrong by the ordinary standards" in source.recover_text(
+        eligibility.anchors[1]
+    )
+    assert source.recover_text(eligibility.anchors[2]) == "was wrong as contrary to law"
+    assert "unsound mind" in source.recover_text(unsound.condition.anchors[0])
+    assert "against the will" not in source.recover_text(unsound.condition.anchors[0])
+
+
 def test_property_defence_entry_and_leaving_link_to_the_local_ways():
     raw = (
         "63.—(1) The right of private defence of property extends, under the restrictions "
