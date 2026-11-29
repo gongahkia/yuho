@@ -697,7 +697,7 @@ def test_long_physical_subsections_keep_local_references_and_exact_source(insert
     assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
 
 
-def test_long_subsection_beyond_budget_yields_bounded_issues():
+def test_long_subsection_beyond_budget_keeps_an_independent_duty():
     first = "(1) The clerk must file the café record."
     long = (
         "(2) The registrar must retain "
@@ -706,13 +706,62 @@ def test_long_subsection_beyond_budget_yields_bounded_issues():
     )
     data = f"27.—{first}\n{long}".encode()
     artifact = analyze(data).validated.artifact
-    assert artifact.status == "unsupported"
+    assert artifact.status == "partial"
     (source,) = artifact.sources
     assert source.original_bytes() == data
-    assert [source.recover_text(node.anchors[0]) for node in artifact.nodes] == [
-        first,
-        long,
+    effect, issue = artifact.nodes
+    assert effect.kind == "effect" and issue.kind == "issue"
+    assert (
+        source.recover_text(effect.anchors[0]) == "The clerk must file the café record"
+    )
+    assert source.recover_text(issue.anchors[0]) == long
+
+
+def test_long_partial_propagates_withheld_dependencies_through_inserted_labels():
+    parts = [
+        "(1) The clerk must file the café record.",
+        "(1A) The registrar must retain "
+        + "the ledger " * MAX_RULE_CHARACTERS
+        + "permanently.",
+        "(2) The registrar shall issue a receipt under subsection (1A).",
+        "(3) The inspector shall record the receipt under subsection (2).",
+        "(4) The clerk shall issue a notice under subsection (1).",
     ]
+    raw = ("27.—" + "\r\n".join(parts)).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert [
+        source.recover_text(node.anchors[0])
+        for node in artifact.nodes
+        if node.kind == "issue"
+    ] == parts[1:4]
+    (reference,) = (node for node in artifact.nodes if node.kind == "reference")
+    assert source.recover_text(reference.anchors[0]) == "subsection (1)"
+    assert reference.resolution == "local" and reference.target.to == artifact.roots[0]
+
+
+@pytest.mark.parametrize(
+    "qualifier",
+    [
+        " unless the clerk has recorded the exemption.",
+        " and subsection (1) does not apply.",
+    ],
+)
+def test_long_partial_withholds_earlier_duties_when_qualifier_scope_is_uncertain(
+    qualifier,
+):
+    raw = (
+        "27.—(1) The clerk must file the café record.\n"
+        "(2) The registrar must retain "
+        + "the ledger " * MAX_RULE_CHARACTERS
+        + "permanently"
+        + qualifier
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "unsupported"
+    assert all(node.kind == "issue" for node in artifact.nodes)
 
 
 @pytest.mark.parametrize(

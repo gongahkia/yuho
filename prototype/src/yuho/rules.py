@@ -40,7 +40,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_specified_offences, propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v58"
+RULES_VERSION = "yuho.rules-baseline/v59"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2217,6 +2217,110 @@ def _scoped_sentencing_partial(draft: _Draft, regions: list[str]) -> list[str]:
     ]
 
 
+_INDEPENDENT_DUTY = re.compile(
+    r"(?:the|a|an)\s+[^\W\d_][\w’' -]*\s+must\s+"
+    r"(?:file|retain|record|store|deliver|publish|submit|keep)\s+(?P<obligation>.+)\.",
+    re.IGNORECASE,
+)
+_CROSS_CLAUSE_WORDING = re.compile(
+    r"\b(?:no|instead|subject|notwithstanding|appl(?:y|ies)|exempt\w*|dispense|said|"
+    r"(?:this|that|such|preceding|previous|following)\s+(?:section|subsection|requirement|duty|rule))\b",
+    re.IGNORECASE,
+)
+
+
+def _ordinary_withheld_duty(clause: str) -> bool:
+    # Only bypass the clause budget for scope classification. This wording
+    # supplies an independent positive duty with no apparent override.
+    duty = _INDEPENDENT_DUTY.fullmatch(clause)
+    return bool(
+        duty and _plain(duty["obligation"]) and not _CROSS_CLAUSE_WORDING.search(clause)
+    )
+
+
+def _bounded_local_statement(draft: _Draft, clause: str) -> str | None:
+    if (
+        not clause.endswith(".")
+        or len(clause) - 1 > MAX_RULE_CHARACTERS
+        or re.match(
+            r"(?:subsections?\s+\(|this\s+(?:subsection|section)\b)", clause, re.I
+        )
+    ):
+        return None
+    node_count, link_count = len(draft.nodes), len(draft.links)
+    if root := _statement(draft, clause[:-1]):
+        return root
+    del draft.nodes[node_count:]
+    del draft.links[link_count:]
+    definitions: list[str] = []
+    root = _scoped_statement(draft, clause, [], definitions)
+    return root if not definitions else None
+
+
+def _independent_subsection_partial(
+    selection: Selection, regions: list[str], section: str
+) -> ExtractionProposal | None:
+    clauses = {}
+    withheld: set[str] = set()
+    for region in regions:
+        marker = _SUBSECTION.match(region)
+        if marker is None:
+            return None
+        label = f"({marker[1]})"
+        clause = region[marker.end() :]
+        clauses[label] = (region, clause)
+        trial = _Draft()
+        if _bounded_local_statement(trial, clause):
+            continue
+        if not _ordinary_withheld_duty(clause):
+            return None
+        withheld.add(label)
+    if not withheld:
+        return None
+    unparsed = withheld.copy()
+
+    # Dependencies propagate through explicit local citations. Relative
+    # section-wide wording also depends on the material we could not resolve.
+    while additions := {
+        label
+        for label, (_, clause) in clauses.items()
+        if label not in withheld and _depends_on_withheld(clause, withheld, section)
+    }:
+        withheld.update(additions)
+    if len(withheld) == len(clauses):
+        return None
+
+    draft = _Draft()
+    sections = {}
+    roots = []
+    for label, (region, clause) in clauses.items():
+        if label in withheld:
+            root = draft.node(
+                "issue",
+                region,
+                value="unsupported",
+                reason=(
+                    "The duty exceeds the bounded interpretation pattern."
+                    if label in unparsed
+                    else "A cited or section-wide dependency remains unresolved."
+                ),
+            )
+        else:
+            statement = _bounded_local_statement(draft, clause)
+            assert statement is not None
+            root = statement
+            sections[label[1:-1]] = root
+        roots.append(root)
+    evidence = Selection(
+        selection.source, (*selection.segments, *clause_segments(selection))
+    )
+    _link_numbered_citations(
+        draft, evidence, sections, {label[1:-1] for label in clauses}, section
+    )
+    proposal = draft.proposal(evidence, *roots)
+    return proposal if _unique_evidence(proposal, evidence) else None
+
+
 def _illustrated_punishment_partial(draft: _Draft, regions: list[str]) -> list[str]:
     """Retain the stated consequence and flag how its explanations may affect it."""
     if len(regions) < 2:
@@ -2315,6 +2419,10 @@ def _segmented_proposal(
             candidate = draft.proposal(selection, *partial)
             if _unique_evidence(candidate, selection):
                 proposal = candidate
+        if proposal is None and not illustrations and subsections:
+            proposal = _independent_subsection_partial(
+                selection, regions, heading[1].upper() if heading else ""
+            )
     if proposal is not None:
         try:
             ground_proposal(selection, proposal, excluded=illustrations)
