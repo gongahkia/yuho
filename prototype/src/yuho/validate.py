@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     BRANCHED_ENRICHED_SCHEMA_VERSION,
+    CANING_SENTENCE_SCHEMA_VERSION,
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
@@ -134,6 +135,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         STATUTORY_PENALTY_SCHEMA_VERSION,
         ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
         SHARED_CANING_SCHEMA_VERSION,
+        CANING_SENTENCE_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -526,6 +528,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
                 SANCTION_GROUP_SCHEMA_VERSION,
                 ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
                 SHARED_CANING_SCHEMA_VERSION,
+                CANING_SENTENCE_SCHEMA_VERSION,
             ):
                 issue(
                     "SCHEMA_VERSION",
@@ -542,7 +545,10 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        shared_caning = artifact.schema_version == SHARED_CANING_SCHEMA_VERSION
+        caning_sentence = artifact.schema_version == CANING_SENTENCE_SCHEMA_VERSION
+        shared_caning = (
+            caning_sentence or artifact.schema_version == SHARED_CANING_SCHEMA_VERSION
+        )
         grouped = (
             shared_caning
             or artifact.schema_version == ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
@@ -599,6 +605,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             statutory=statutory,
             grouped=grouped,
             shared_caning=shared_caning,
+            caning_sentence=caning_sentence,
         ):
             raise CompilerError(
                 Diagnostic(

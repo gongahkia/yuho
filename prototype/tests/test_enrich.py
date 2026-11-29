@@ -4,8 +4,10 @@ import pytest
 from yuho.analysis import analyze
 from yuho.ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
+    CANING_SENTENCE_SCHEMA_VERSION,
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
+    ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     SANCTION_GROUP_SCHEMA_VERSION,
@@ -413,6 +415,46 @@ def test_shared_mandatory_caning_gets_its_own_sanction():
     assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
     with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
         validate_artifact(artifact.model_copy(update={"penalties": old.penalties}))
+
+
+def test_standalone_caning_owns_its_stroke_minimum():
+    raw = (
+        "91. If at the time of committing or attempting to commit robbery, "
+        "the offender is armed with or uses any deadly weapon, or causes grievous "
+        "hurt to any person, or attempts to cause death or grievous hurt to any "
+        "person, such offender, and any other person jointly concerned in committing "
+        "or attempting to commit such robbery, shall be punished with caning with "
+        "not less than 13\u00a0strokes, in addition to any other punishment to which he "
+        "may be liable under any other section of this Code."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert artifact.schema_version == CANING_SENTENCE_SCHEMA_VERSION
+    (penalty,) = artifact.penalties
+    (caning,) = penalty.sanctions
+    (minimum,) = artifact.quantities
+    assert caning.kind == "caning" and caning.quantity_anchor == minimum.anchor
+    assert minimum.owner == penalty.owner
+    assert minimum.value == Decimal(13) and minimum.unit == "stroke"
+    assert minimum.comparison == "ge"
+    assert (
+        artifact.sources[0].recover_text(caning.anchor)
+        == "caning with not less than 13\u00a0strokes"
+    )
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    old_anchor = minimum.anchor.model_copy(
+        update={"end": minimum.anchor.start + len(b"not less than 13")}
+    )
+    old = artifact.model_copy(
+        update={
+            "schema_version": ENRICHED_SCHEMA_VERSION,
+            "penalties": (),
+            "quantities": (
+                minimum.model_copy(update={"unit": "number", "anchor": old_anchor}),
+            ),
+        }
+    )
+    assert load_artifact(old.model_dump_json().encode()).artifact == old
 
 
 def test_sentence_condition_belongs_to_the_fine_alternative_only():

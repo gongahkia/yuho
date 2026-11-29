@@ -8,6 +8,7 @@ from typing import Literal, cast
 from .ast import (
     ALTERNATIVE_ENRICHED_SCHEMA_VERSION,
     BRANCHED_ENRICHED_SCHEMA_VERSION,
+    CANING_SENTENCE_SCHEMA_VERSION,
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
@@ -201,15 +202,15 @@ _IMPRISONMENT_RANGE = re.compile(
     rf"not\s+more\s+than\s+(?P<upper>{_NUMBER})\s+(?P<to_unit>{_DURATION}))",
     re.IGNORECASE,
 )
+_CANING = rf"caning(?:\s+with\s+not\s+less\s+than\s+(?P<strokes>{_NUMBER})\s+strokes?)?"
 _ADDITIONAL_SANCTION = re.compile(
     rf"shall\s+also\s+(?P<mode>be\s+liable\s+to|be\s+punished\s+with)\s+"
-    rf"(?P<sanction>caning(?:\s+with\s+not\s+less\s+than\s+(?P<strokes>{_NUMBER})\s+strokes?)?"
-    rf"|(?:a\s+)?fine{_FINE_AMOUNT})",
+    rf"(?P<sanction>{_CANING}|(?:a\s+)?fine{_FINE_AMOUNT})",
     re.IGNORECASE,
 )
-_SHARED_CANING = re.compile(
-    rf"with\s+(?P<sanction>caning(?:\s+with\s+not\s+less\s+than\s+(?P<strokes>{_NUMBER})\s+strokes?)?)",
-    re.IGNORECASE,
+_SHARED_CANING = re.compile(rf"with\s+(?P<sanction>{_CANING})", re.I)
+_CANING_SENTENCE = re.compile(
+    rf"shall\s+be\s+punished\s+with\s+(?P<sanction>{_CANING})", re.I
 )
 _LIFE_OR_TERM_SANCTIONS = (
     r"(?P<life>imprisonment\s+for\s+life),?\s+or\s+(?:with\s+)?"
@@ -491,13 +492,17 @@ def match_imprisonment_range(wording: str) -> re.Match[str] | None:
     return match
 
 
-def match_additional_sanction(wording: str) -> re.Match[str] | None:
-    match = _ADDITIONAL_SANCTION.fullmatch(wording)
+def _match_with_strokes(pattern: re.Pattern[str], wording: str) -> re.Match[str] | None:
+    match = pattern.fullmatch(wording)
     if match is not None and match["strokes"]:
         strokes = _value(match["strokes"])
         if strokes is None or strokes <= 0 or strokes != strokes.to_integral_value():
             return None
     return match
+
+
+def match_additional_sanction(wording: str) -> re.Match[str] | None:
+    return _match_with_strokes(_ADDITIONAL_SANCTION, wording)
 
 
 def match_life_or_term(wording: str) -> re.Match[str] | None:
@@ -1522,15 +1527,7 @@ def _grouped_penalties(
             wording = sources[phrase.source_id][phrase.start : phrase.end].decode()
             match = re.fullmatch(rf"(?P<sanction>{_SANCTION}|caning)", wording, re.I)
             if match is None and shared_modal and index and effect.mode == "require":
-                match = _SHARED_CANING.fullmatch(wording)
-                if match and match["strokes"]:
-                    strokes = _value(match["strokes"])
-                    if (
-                        strokes is None
-                        or strokes <= 0
-                        or strokes != strokes.to_integral_value()
-                    ):
-                        match = None
+                match = _match_with_strokes(_SHARED_CANING, wording)
             if match is not None:
                 results.append(
                     _matched_penalty(
@@ -1556,6 +1553,7 @@ def infer_penalties(
     statutory: bool = False,
     grouped: bool = False,
     shared_caning: bool = False,
+    caning_sentence: bool = False,
 ) -> tuple[Penalty, ...]:
     result = (
         _scoped_penalties(
@@ -1592,6 +1590,11 @@ def infer_penalties(
     effects = [
         node for node in nodes if isinstance(node, Effect) and node.mode != "prohibit"
     ]
+    required = {
+        node.id
+        for node in effects
+        if caning_sentence and node.mode == "require" and len(node.anchors) == 1
+    }
     for source_id, raw in sources.items():
         owned = [
             (node.id, span)
@@ -1653,6 +1656,8 @@ def infer_penalties(
                 extended_match = match_imprisonment_range(
                     wording
                 ) or match_additional_sanction(wording)
+                if extended_match is None and owner in required:
+                    extended_match = _match_with_strokes(_CANING_SENTENCE, wording)
                 if extended_match is None:
                     continue
                 part = Anchor(
@@ -1690,10 +1695,26 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    grouped = any(isinstance(node, SanctionGroup) for node in artifact.nodes)
-    shared_caning = grouped and len(
-        _grouped_penalties(artifact.nodes, sources, (), shared_caning=True)
-    ) > len(_grouped_penalties(artifact.nodes, sources, ()))
+    caning_sentence = any(
+        _match_with_strokes(
+            _CANING_SENTENCE,
+            sources[part.source_id][part.start : part.end].decode().removesuffix("."),
+        )
+        for node in artifact.nodes
+        if isinstance(node, Effect)
+        and node.mode == "require"
+        and len(node.anchors) == 1
+        for part in node.anchors
+    )
+    grouped = caning_sentence or any(
+        isinstance(node, SanctionGroup) for node in artifact.nodes
+    )
+    shared_caning = (
+        caning_sentence
+        or grouped
+        and len(_grouped_penalties(artifact.nodes, sources, (), shared_caning=True))
+        > len(_grouped_penalties(artifact.nodes, sources, ()))
+    )
     statutory = grouped or bool(
         _conditional_list_penalties(artifact.nodes, sources, (), shared_shall=True)
         or _that_term_penalties(artifact.nodes, sources, ())
@@ -1725,7 +1746,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=SHARED_CANING_SCHEMA_VERSION
+        schema_version=CANING_SENTENCE_SCHEMA_VERSION
+        if caning_sentence
+        else SHARED_CANING_SCHEMA_VERSION
         if shared_caning
         else ENRICHED_SANCTION_GROUP_SCHEMA_VERSION
         if grouped
@@ -1768,5 +1791,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             statutory=statutory,
             grouped=grouped,
             shared_caning=shared_caning,
+            caning_sentence=caning_sentence,
         ),
     )
