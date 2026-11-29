@@ -17806,6 +17806,105 @@ def _assembly_engagement_penalty_tiers(graph: _Graph, passage: _Passage) -> list
     ]
 
 
+def _failure_by_riot_beneficiary_or_agent(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"(?P<riot>Whenever\s+a\s+riot\s+is\s+committed\s+for\s+the\s+benefit\s+or\s+on\s+behalf\s+of\s+any\s+person)\s+"
+        r"(?P<property>who\s+is\s+the\s+owner\s+or\s+occupier\s+of\s+any\s+land\s+respecting\s+which\s+such\s+riot\s+takes\s+place),\s*or\s+"
+        r"(?P<claim>who\s+claims\s+any\s+interest\s+in\s+such\s+land,\s*or\s+in\s+the\s+subject\s+of\s+any\s+dispute\s+which\s+gave\s+rise\s+to\s+the\s+riot),\s*or\s+"
+        r"(?P<benefit>who\s+has\s+accepted\s+or\s+derived\s+any\s+benefit\s+therefrom),\s*"
+        r"(?P<recipient>such\s+person|the\s+agent\s+or\s+manager\s+of\s+such\s+person)\s+"
+        r"(?P<fine>shall\s+be\s+punishable\s+with\s+fine),\s*(?P<if>if)\s+"
+        r"(?P<bound>(?:he|she|they|the\s+person)\s+or\s+(?:his|her|their)\s+agent\s+or\s+manager|such\s+agent\s+or\s+manager),\s*"
+        r"(?P<belief>having\s+reason\s+to\s+believe)\s+(?P<likely>that\s+such\s+riot\s+was\s+likely\s+to\s+be\s+committed),\s*or\s+"
+        r"(?P<assembly>that\s+the\s+unlawful\s+assembly\s+by\s+which\s+such\s+riot\s+was\s+committed\s+was\s+likely\s+to\s+be\s+held),\s*"
+        r"(?P<failure>shall\s+not\s+(?P<respectively>respectively\s+)?use\s+all\s+lawful\s+means\s+in\s+"
+        r"(?:his|her|their)(?:\s+or\s+their)?\s+power\s+to\s+prevent\s+such\s+riot\s+or\s+assembly\s+from\s+taking\s+place,\s*"
+        r"and\s+for\s+suppressing\s+and\s+dispersing\s+the\s+same)\."
+    )
+    if words["recipient"].text.casefold().split() == ["such", "person"]:
+        if not words.match["respectively"] or re.match(
+            r"such\s+agent", words["bound"].text, re.I
+        ):
+            raise _Unmatched
+    elif words.match["respectively"] or not re.match(
+        r"such\s+agent", words["bound"].text, re.I
+    ):
+        raise _Unmatched
+    beneficiary = graph.group(
+        "any", *(graph.atom(words[key]) for key in ("property", "claim", "benefit"))
+    )
+    awareness = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words["bound"], words["belief"], words[key]), words[key]
+            )
+            for key in ("likely", "assembly")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["riot"]),
+                beneficiary,
+                awareness,
+                graph.atom(words["failure"]),
+            ),
+            graph.effect("state", words["recipient"], words["fine"]),
+            cue=words["if"],
+            wording=passage,
+        )
+    ]
+
+
+def _land_interest_and_assembly_omissions(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"(?P<event>Whenever\s+any\s+unlawful\s+assembly\s+or\s+riot\s+takes\s+place),\s*"
+        r"(?P<owner>the\s+owner\s+or\s+occupier\s+of\s+the\s+land\s+upon\s+which\s+such\s+unlawful\s+assembly\s+is\s+held\s+or\s+such\s+riot\s+is\s+committed),\s*and\s+"
+        r"(?P<interest>any\s+person\s+having\s+or\s+claiming\s+an\s+interest\s+in\s+such\s+land),\s*"
+        r"(?P<fine>shall\s+be\s+punishable\s+with\s+fine\s+not\s+exceeding\s+\$[1-9]\d{0,2}(?:,\d{3})*),\s*(?P<if>if)\s+"
+        r"(?P<agent>(?:he|she|the\s+person)\s+or\s+(?:his|her|their)\s+agent\s+or\s+manager),\s*"
+        r"(?P<knows>knowing\s+that\s+such\s+offence\s+is\s+being\s+or\s+has\s+been\s+committed),\s*or\s+"
+        r"(?P<belief>having\s+reason\s+to\s+believe\s+it\s+is\s+likely\s+to\s+be\s+committed),\s*"
+        r"(?P<notice>do\s+not\s+give\s+the\s+earliest\s+notice\s+thereof\s+in\s+(?:his|her|their)\s+or\s+their\s+power\s+"
+        r"to\s+the\s+principal\s+officer\s+at\s+the\s+nearest\s+police\s+station),\s*"
+        r"(?P<non_use>and\s+do\s+not),\s*(?P<imminent>in\s+the\s+case\s+of\s+(?:his|her|their)\s+or\s+their\s+having\s+reason\s+to\s+believe\s+that\s+it\s+is\s+about\s+to\s+be\s+committed),\s*"
+        r"(?P<prevent>use\s+all\s+lawful\s+means\s+in\s+(?:his|her|their)\s+or\s+their\s+power\s+to\s+prevent\s+it),\s*"
+        r"(?P<on_event>and\s+in\s+the\s+event\s+of\s+its\s+taking\s+place),\s*"
+        r"(?P<suppress>do\s+not\s+use\s+all\s+lawful\s+means\s+in\s+(?:his|her|their)\s+or\s+their\s+power\s+to\s+disperse\s+or\s+suppress\s+the\s+riot\s+or\s+unlawful\s+assembly)\."
+    )
+    party = graph.group(
+        "any", graph.atom(words["owner"]), graph.atom(words["interest"])
+    )
+    awareness = graph.group(
+        "any", *(graph.atom(words["agent"], words[key]) for key in ("knows", "belief"))
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(words["event"]), words["event"]),
+                party,
+                awareness,
+                graph.atom(words["notice"]),
+                graph.atom(words["non_use"], words["imminent"], words["prevent"]),
+                graph.atom(words["suppress"]),
+            ),
+            graph.effect("state", words["fine"]),
+            cue=words["if"],
+        ),
+        graph.ambiguity(
+            words["on_event"],
+            "The diagram gives the branch where the prevention condition arose. Which omissions are sufficient when it never arose remains unresolved.",
+        ),
+    ]
+
+
 def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever,\s+(?P<awareness>being\s+aware\s+of\s+facts\s+(?:which|that)\s+"
@@ -20287,6 +20386,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _assembly_after_dispersal_command,
     _interference_with_dispersing_officer,
     _assembly_engagement_penalty_tiers,
+    _failure_by_riot_beneficiary_or_agent,
+    _land_interest_and_assembly_omissions,
     _assembly_membership,
     _public_disturbance_classification,
     _classification_with_express_converse,
