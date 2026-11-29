@@ -2231,6 +2231,75 @@ def _definitions_beside_unresolved_offences(
     return roots
 
 
+def _contextual_offence_meanings(graph: _Graph, sections: _Sections) -> list[Test]:
+    base, expanded, threshold = _require_sections(sections, "1", "2", "3")
+    number = _SECTION_NUMBER
+    listing = rf"{number}(?:\s*,\s*{number})*(?:,?\s+and\s+{number})?"
+    default = base.match(
+        r"(?P<except>Except)\s+(?P<domains>in\s+the\s+Chapters\s+and\s+sections\s+mentioned\s+in)\s+"
+        r"(?P<second>subsections\s+\(2\))\s+and\s+(?P<third>\(3\)),\s+"
+        r'(?P<definition>(?P<term>[“"]offence[”"])\s+denotes\s+'
+        r"(?P<meaning>a\s+thing\s+made\s+punishable\s+by\s+(?P<authority>this\s+(?:Act|Code))))\."
+    )
+    term = re.escape(default["term"].text)
+    broader = expanded.match(
+        rf"(?P<scope>In\s+(?P<chapters>Chapters\s+{listing}),\s+and\s+in\s+"
+        rf"(?P<sections>sections\s+{listing})),\s+"
+        rf"(?P<term>{term})\s+denotes\s+(?P<meaning>a\s+thing\s+punishable\s+under\s+"
+        r"this\s+(?:Act|Code)\s+or\s+under\s+(?P<other>any\s+other\s+written\s+law\s+"
+        r"for\s+the\s+time\s+being\s+in\s+force))\."
+    )
+    limit = threshold.match(
+        rf"(?P<scope>In\s+(?P<sections>sections\s+{listing})),\s+"
+        rf"(?P<effect>{term}\s+(?P<same>has\s+the\s+same\s+meaning))\s+"
+        r"(?P<condition>when\s+the\s+thing\s+punishable\s+under\s+(?P<authority>any\s+other\s+law\s+"
+        r"for\s+the\s+time\s+being\s+in\s+force)\s+is\s+punishable\s+under\s+such\s+law\s+"
+        r"with\s+imprisonment\s+for\s+a\s+term\s+of\s+(?:[1-9]\d*|six|twelve)\s+months?\s+"
+        r"or\s+upwards,\s+whether\s+with\s+or\s+without\s+fine)\."
+    )
+    wider_definition = graph.definition(
+        broader["scope"], broader["term"], broader["meaning"]
+    )
+    for citation in ("chapters", "sections", "other"):
+        graph.mention(wider_definition, broader[citation])
+    conditional_definition = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(limit["scope"]), limit["sections"]),
+            graph.mention(graph.atom(limit["condition"]), limit["authority"]),
+        ),
+        graph.mention(
+            graph.effect("state", limit["effect"]),
+            limit["same"],
+            target=wider_definition,
+            target_excerpt=broader["meaning"],
+        ),
+        wording=threshold,
+    )
+    basic_definition = graph.mention(
+        graph.definition(default["definition"], default["term"], default["meaning"]),
+        default["authority"],
+    )
+    exclusions = graph.group(
+        "any",
+        graph.mention(
+            graph.atom(default["domains"], default["second"]),
+            default["second"],
+            target=wider_definition,
+        ),
+        graph.mention(
+            graph.atom(default["domains"], default["third"]),
+            default["third"],
+            target=conditional_definition,
+        ),
+    )
+    return [
+        graph.exception(basic_definition, default["except"], exclusions),
+        wider_definition,
+        conditional_definition,
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -2259,6 +2328,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _fault_definitions_with_substitution,
     _mistake_and_fault,
     _scheduled_offence,
+    _contextual_offence_meanings,
     *_LONG_RULES,
 )
 

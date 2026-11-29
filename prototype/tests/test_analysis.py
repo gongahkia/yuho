@@ -1095,6 +1095,44 @@ def test_adopted_definitions_keep_the_local_exception_and_the_foreign_override_s
         ] == [("“file”", "sections 13"), ("“write”", "13A")]
 
 
+def test_contextual_definition_links_the_two_exceptions_and_the_borrowed_meaning():
+    raw = (
+        "15.—(1) Except in the Chapters and sections mentioned in subsections\u00a0(2) and (3), "
+        "“offence” denotes a thing made punishable by this Act.\r\n"
+        "(2) In Chapters 5, 6A and 7, and in sections 30 and 31, “offence” denotes a thing "
+        "punishable under this Act or under any other written law for the time being in force.\r\n"
+        "(3) In sections 32 and 33, “offence” has the same meaning when the thing punishable "
+        "under any other law for the time being in force is punishable under such law with "
+        "imprisonment for a term of 9 months or upwards, whether with or without fine."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    basic, broader, conditional = (nodes[root] for root in artifact.roots)
+    assert isinstance(basic, Qualified) and isinstance(broader, Definition)
+    assert isinstance(conditional, Conditional)
+    modifier = nodes[basic.modifiers[0].to]
+    domains = nodes[modifier.condition.to]
+    assert isinstance(domains, Any)
+    for option, target in zip(domains.members, (broader, conditional), strict=True):
+        (link,) = nodes[option.to].references
+        reference = nodes[link.to]
+        assert isinstance(reference, Reference) and reference.target.to == target.id
+    condition = nodes[conditional.condition.to]
+    assert isinstance(condition, All)
+    assert "9 months or upwards, whether with or without fine" in source.recover_text(
+        condition.members[-1].anchors[0]
+    )
+    effect = nodes[conditional.then.to]
+    (same,) = (nodes[link.to] for link in effect.references)
+    assert isinstance(same, Reference) and same.target.to == broader.id
+    assert source.recover_text(same.target.anchors[-1]) == (
+        "a thing punishable under this Act or under any other written law for the time being in force"
+    )
+
+
 def test_penalty_paragraphs_after_conduct_keep_consecutive_category_ownership():
     raw = (
         "12B.—(1) A person who in any manner —\r\n"
