@@ -1408,6 +1408,114 @@ def _person_penalty_rules(
     return rules
 
 
+def _lawful_taking_resistance(graph: _Graph, lead: _Passage) -> Test:
+    words = lead.match(
+        r"(?P<conduct>offers\s+any\s+resistance\s+to\s+the\s+taking\s+of\s+any\s+property)\s+"
+        r"(?P<authority>by\s+the\s+lawful\s+authority\s+of\s+any\s+public\s+(?:servant|officer)),\s*"
+        r"(?P<knowledge>knowing)\s+or\s+(?P<belief>having\s+reason\s+to\s+believe)\s+"
+        r"(?P<status>that\s+the\s+person\s+is\s+such\s+public\s+(?:servant|officer))"
+    )
+    return graph.group(
+        "all",
+        graph.atom(words["conduct"], words["authority"]),
+        graph.group(
+            "any",
+            graph.atom(words["knowledge"], words["status"]),
+            graph.atom(words["belief"], words["status"]),
+        ),
+    )
+
+
+def _public_officer_obstruction(graph: _Graph, lead: _Passage) -> Test:
+    words = lead.match(
+        r"(?P<conduct>intentionally\s+obstructs\s+any\s+sale\s+of\s+property)\s+"
+        r"(?P<setting>offered\s+for\s+sale\s+by\s+the\s+lawful\s+authority\s+of\s+any\s+public\s+(?:servant|officer)\s+as\s+such)"
+        r"|(?P<function>voluntarily\s+obstructs\s+any\s+public\s+(?P<role>servant|officer)\s+"
+        r"in\s+the\s+discharge\s+of\s+the\s+public\s+(?P=role)[’']s\s+public\s+functions)"
+    )
+    if words.match["function"]:
+        return graph.atom(words["function"])
+    return graph.atom(words["conduct"], words["setting"])
+
+
+def _authority_penalty_parts(
+    passage: _Passage,
+) -> tuple[_Capture, tuple[_Passage, ...]]:
+    lead, categories, _ = _list_parts(passage, ("a", "b"))
+    words = lead.match(
+        r"A\s+person\s+who\s*(?P<conduct>[^;\r\n]+?),\s*(?P<modal>shall\s*[—–:])"
+    )
+    return words, categories
+
+
+def _authority_sale_or_taking_penalties(graph: _Graph, passage: _Passage) -> list[Test]:
+    words, categories = _authority_penalty_parts(passage)
+    conduct = words["conduct"]
+    build = (
+        _lawful_taking_resistance
+        if conduct.text.casefold().startswith("offers")
+        else _public_officer_obstruction
+    )
+    return _person_penalty_rules(
+        graph,
+        (categories, (build(graph, conduct), build(graph, conduct)), words["modal"]),
+    )
+
+
+def _bid_at_authorised_sale(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, categories = _authority_penalty_parts(passage)
+    words = lead["conduct"].match(
+        r",\s*(?P<sale>at\s+any\s+sale\s+of\s+property\s+held\s+by\s+the\s+lawful\s+authority\s+of\s+"
+        r"a\s+public\s+(?:servant|officer)\s+as\s+such),\s*"
+        r"(?P<incapacity>purchases\s+or\s+bids\s+for\s+any\s+property\s+on\s+account\s+of\s+"
+        r"the\s+person\s+or\s+another\s+person,\s*whom\s+the\s+person\s+knows\s+to\s+be\s+under\s+"
+        r"a\s+legal\s+incapacity\s+to\s+purchase\s+that\s+property\s+at\s+that\s+sale),\s*or\s+"
+        r"(?P<bid>bids\s+for\s+such\s+property)\s+"
+        r"(?P<intent>not\s+intending\s+to\s+perform\s+the\s+obligations\s+under\s+which\s+"
+        r"the\s+person\s+lays\s+(?:himself|herself|themselves)\s+by\s+such\s+bidding)"
+    )
+
+    def condition() -> Test:
+        return graph.group(
+            "all", graph.atom(words["sale"]), graph.atom(words["bid"], words["intent"])
+        )
+
+    return [
+        *_person_penalty_rules(
+            graph, (categories, (condition(), condition()), lead["modal"])
+        ),
+        graph.ambiguity(
+            words["incapacity"],
+            "The purchase or bidding route leaves the attachment of the known incapacity to the two named persons uncertain.",
+        ),
+    ]
+
+
+def _obstruction_with_scope_clarification(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    general, clarification = _require_sections(sections, "1", "2")
+    words, categories = _authority_penalty_parts(general)
+    detail = clarification.match(
+        r"For\s+the\s+purposes\s+of\s+(?P<scope>this\s+section),\s*"
+        r"(?P<effect>an\s+obstruction\s+may\s+be\s+caused\s+other\s+than\s+by\s+the\s+use\s+of\s+"
+        r"physical\s+means\s+or\s+threatening\s+language\s+by\s+a\s+person\s+against\s+a\s+public\s+(?:servant|officer))\."
+    )
+    conduct = words["conduct"]
+    predicates = (
+        _public_officer_obstruction(graph, conduct),
+        _public_officer_obstruction(graph, conduct),
+    )
+    return [
+        *_person_penalty_rules(graph, (categories, predicates, words["modal"])),
+        graph.mention(
+            graph.effect("state", detail["effect"]),
+            detail["scope"],
+            target=predicates[0],
+        ),
+    ]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -11548,6 +11656,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _false_information_penalty_tiers,
     _process_interference_penalty_tiers,
     _disobedience_penalty_tiers,
+    _obstruction_with_scope_clarification,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -18654,6 +18763,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _refusal_on_required_act,
     _refusal_to_answer,
     _omitted_submission,
+    _authority_sale_or_taking_penalties,
+    _bid_at_authorised_sale,
     _absconding_penalty_tiers,
     _life_or_capped_sentence,
     _shared_outcome_fault_with_additional_sanction,
