@@ -5962,7 +5962,8 @@ def _trust_in_employment(graph: _Graph, sections: _Sections) -> list[Test]:
 
 
 _QUOTED_DEFINITION = re.compile(
-    r'^[^\S\r\n]*(?P<term>“[^”\r\n]+”|"[^"\r\n]+")(?=\s+(?:means|includes)\b|,\s*in\s+relation\s+to\b)',
+    r'^[^\S\r\n]*(?P<term>“[^”\r\n]+”|"[^"\r\n]+")'
+    r"(?=\s+(?:means|includes|has\s+the\s+meaning)\b|,\s*in\s+relation\s+to\b)",
     re.I | re.M,
 )
 
@@ -7128,7 +7129,7 @@ _COURT_SENTENCE_POWER = (
 def _enhancement_court_branch(
     graph: _Graph,
     wording: _Passage,
-    eligibility: Test,
+    eligibility: Test | None,
     sentencing: Test,
     *,
     magistrate: bool,
@@ -7163,7 +7164,10 @@ def _enhancement_court_branch(
     )
     power = punishment.match(_COURT_SENTENCE_POWER)
     eligible = graph.mention(
-        graph.atom(trial["citation"]), trial["citation"], target=eligibility
+        graph.atom(trial["citation"]),
+        trial["citation"],
+        target=eligibility,
+        unresolved=eligibility is None,
     )
     requirements = (
         graph.group(
@@ -7193,7 +7197,7 @@ def _enhancement_court_branch(
 
 
 def _enhancement_jurisdiction(
-    graph: _Graph, passage: _Passage, eligibility: Test, sentencing: Test
+    graph: _Graph, passage: _Passage, eligibility: Test | None, sentencing: Test
 ) -> list[Test]:
     head, courts, _ = _list_parts(passage, ("a", "b"), nested=True)
     scope = head.match(
@@ -7214,6 +7218,360 @@ def _enhancement_jurisdiction(
     for order in orders:
         graph.mention(override, scope["override"], target=order)
     return [*orders, override]
+
+
+_ENHANCEMENT_MAXIMUM = (
+    r"punishment\s+not\s+exceeding\s+twice\s+(?P<maximum>the\s+maximum\s+punishment\s+that\s+the\s+court\s+could,\s*"
+    r"but\s+for\s+this\s+section,\s*impose\s+for\s+the\s+offence)"
+)
+_VICTIM_KNOWLEDGE = (
+    r"(?P<cue>if)\s+(?P<timing>at\s+the\s+time\s+of\s+committing\s+the\s+offence)\s+the\s+offender\s+"
+    r"(?P<knows>knew)\s+or\s+(?P<ought>ought\s+reasonably\s+to\s+have\s+known)\s+that\s+the\s+victim\s+was\s+"
+)
+_PROTECTION_PROOF = r"(?P<exception>This\s+section\s+does\s+not\s+apply)\s+(?P<proof>where\s+the\s+offender\s+proves)\s+that\s+"
+_COMPARABLE_PROTECTION = (
+    r"was\s+capable\s+of\s+protecting\s+(?:himself|herself|themselves)\s+from\s+the\s+offender\s+in\s+respect\s+"
+    r"of\s+the\s+harm\s+caused\s+by\s+the\s+offence\s+in\s+the\s+same\s+manner\s+as\s+"
+)
+_CODE_CITATIONS = rf"sections?\s+{_PROVISION_CITATION}(?:,\s*{_PROVISION_CITATION})*\s+or\s+{_PROVISION_CITATION}"
+_DEATH_OR_LIFE = r"punishable\s+with\s+death\s+or\s+imprisonment\s+for\s+life"
+
+
+def _protection_enhancement_power(
+    graph: _Graph,
+    words: _Capture,
+    eligibility: Test,
+    *other_conditions: Test,
+    victim_definition: Test | None = None,
+) -> Test:
+    knowledge = [
+        graph.atom(words[kind], words["timing"], words["victim"])
+        for kind in ("knows", "ought")
+    ]
+    if victim_definition is not None:
+        for branch in knowledge:
+            graph.mention(branch, words["victim"], target=victim_definition)
+    return graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(words["offender"]), words["offender"], target=eligibility
+            ),
+            *other_conditions,
+            graph.group("any", *knowledge),
+        ),
+        graph.mention(graph.effect("permit", words["effect"]), words["maximum"]),
+        cue=words["cue"],
+    )
+
+
+def _imported_definition(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        r'(?P<term>[“"][^”"\r\n]+[”"])\s+(?P<cue>has\s+the\s+meaning\s+given\s+by)\s+'
+        rf"(?P<source>section\s+{_PROVISION_CITATION}\s+of\s+the\s+[^.;\r\n]+)[.;]"
+    )
+    return graph.mention(
+        graph.definition(words["cue"], words["term"], words["source"]), words["source"]
+    )
+
+
+def _aggravated_offence_findings(
+    graph: _Graph, meaning: _Passage, qualification: _Passage, definitions: _Passage
+) -> tuple[Test, ...]:
+    lead, clauses, _ = _list_parts(meaning, ("a", "b"))
+    intro = lead.match(
+        r"For\s+the\s+purposes\s+of\s+this\s+section,\s*(?P<result>an\s+offence\s+is\s+racially\s+or\s+religiously\s+aggravated)\s+"
+        r"(?P<if>if)\s*[—–:]"
+    )
+    display, motive = _list_wording(clauses, join="or")
+    hostile = display.match(
+        r"(?P<during>at\s+the\s+time\s+of\s+committing\s+the\s+offence),\s*or\s+"
+        r"(?P<around>immediately\s+before\s+or\s+after\s+committing\s+such\s+offence),\s*"
+        r"(?P<behaviour>the\s+offender\s+demonstrates\s+towards\s+the\s+victim\s+of\s+the\s+offence\s+hostility\s+based\s+on)\s+"
+        r"(?P<member>the\s+victim[’']s\s+membership)\s+\(or\s+(?P<assumed>presumed\s+membership)\)\s+"
+        r"(?P<group>of\s+a\s+racial\s+or\s+religious\s+group)"
+    )
+    reason = motive.match(
+        r"the\s+offence\s+is\s+motivated\s+\(wholly\s+or\s+partly\)\s+by\s+hostility\s+towards\s+members\s+"
+        r"of\s+a\s+racial\s+or\s+religious\s+group\s+based\s+on\s+(?P<membership>their\s+membership\s+of\s+that\s+group)"
+    )
+    mixed = qualification.match(
+        r"(?P<effect>It\s+is\s+immaterial\s+for\s+the\s+purposes\s+of\s+(?P<refs>paragraph\s+\(a\)\s+or\s+\(b\)\s+of\s+subsection\s+\(4\))\s+"
+        r"whether\s+or\s+not\s+the\s+offender[’']s\s+hostility\s+is\s+also\s+based,\s*to\s+any\s+extent,\s*on\s+any\s+other\s+factor\s+not\s+"
+        r"mentioned\s+in\s+that\s+paragraph)\."
+    )
+    defs = _quoted_definition_blocks(definitions)
+    if tuple(defs) != ("membership", "presumed"):
+        raise _Unmatched
+    included = defs["membership"].match(
+        r'(?P<term>[“"]membership[”"]),\s*(?P<relation>in\s+relation\s+to\s+a\s+racial\s+or\s+religious\s+group),\s*'
+        r"(?P<includes>includes)\s+(?P<meaning>association\s+with\s+members\s+of\s+that\s+group);"
+    )
+    assumption = defs["presumed"].match(
+        r'(?P<term>[“"]presumed[”"])\s+(?P<means>means)\s+(?P<meaning>presumed\s+by\s+the\s+offender)\.'
+    )
+    member = graph.definition(
+        included["includes"],
+        (included["term"], included["relation"]),
+        included["meaning"],
+        mode="includes",
+    )
+    presumed = graph.definition(
+        assumption["means"], assumption["term"], assumption["meaning"]
+    )
+    presumed_membership = graph.atom(hostile["assumed"], hostile["group"])
+    for definition in (member, presumed):
+        graph.mention(presumed_membership, hostile["assumed"], target=definition)
+    displayed = graph.group(
+        "all",
+        graph.group(
+            "any", graph.atom(hostile["during"]), graph.atom(hostile["around"])
+        ),
+        graph.atom(hostile["behaviour"]),
+        graph.group(
+            "any",
+            graph.mention(
+                graph.atom(hostile["member"], hostile["group"]),
+                hostile["member"],
+                target=member,
+            ),
+            presumed_membership,
+        ),
+    )
+    motivated = graph.mention(graph.atom(motive), reason["membership"], target=member)
+    aggravation = graph.rule(
+        graph.group("any", displayed, motivated),
+        graph.effect("state", intro["result"]),
+        cue=intro["if"],
+    )
+    other_motives = graph.effect("state", mixed["effect"])
+    for branch in (displayed, motivated):
+        graph.mention(other_motives, mixed["refs"], target=branch)
+    return aggravation, other_motives, member, presumed
+
+
+def _aggravated_sentence_enhancement(graph: _Graph, sections: _Sections) -> list[Test]:
+    penalty, application, jurisdiction, meaning, qualification, definitions = (
+        _require_sections(sections, "1", "2", "3", "4", "5", "6")
+    )
+    sentence = penalty.match(
+        r"Where\s+(?P<offender>a\s+person\s+is\s+convicted\s+of\s+(?P<offence>an\s+offence\s+specified\s+in\s+subsection\s+\(2\)))\s+"
+        r"(?P<aggravated>which\s+is\s+racially\s+or\s+religiously\s+aggravated),\s*"
+        r"(?P<effect>the\s+court\s+may\s+sentence\s+the\s+person\s+to\s+(?:[1-9]\d*\s+times|twice)\s+"
+        r"(?P<baseline>the\s+amount\s+of\s+punishment\s+to\s+which\s+(?:he|she|they|the\s+person)\s+would\s+otherwise\s+"
+        r"have\s+been\s+liable\s+for\s+that\s+offence))\."
+    )
+    lead, clauses, _ = _list_parts(application, ("a", "b"))
+    category = lead.match(
+        r"(?P<result>The\s+offence\s+referred\s+to\s+in\s+subsection\s+\(1\))\s+is\s+as\s+follows:"
+    )
+    base_offence, involvement = _list_wording(clauses)
+    base_offence.match(
+        r"an\s+offence\s+under\s+this\s+Code,\s*and\s+an\s+offence\s+which\s+is\s+"
+        + _DEATH_OR_LIFE
+    )
+    routes = involvement.match(
+        r"an\s+offence\s+of\s+(?P<attempt>attempting\s+to\s+commit),\s*(?P<abet>abetting\s+the\s+commission\s+of),\s*or\s+"
+        r"(?P<conspire>being\s+a\s+party\s+to\s+a\s+criminal\s+conspiracy\s+to\s+commit),\s*"
+        r"(?P<base>any\s+offence\s+under\s+paragraph\s+\(a\))"
+    )
+    findings = _aggravated_offence_findings(graph, meaning, qualification, definitions)
+    eligible_offence = graph.rule(
+        graph.group(
+            "any",
+            *(
+                graph.atom(routes[field], routes["base"])
+                for field in ("attempt", "abet", "conspire")
+            ),
+        ),
+        graph.mention(
+            graph.effect("state", category["result"]), routes["base"], unresolved=True
+        ),
+    )
+    convicted = graph.mention(
+        graph.atom(sentence["offender"]), sentence["offence"], unresolved=True
+    )
+    graph.mention(convicted, sentence["offence"], target=eligible_offence)
+    power = graph.rule(
+        graph.group(
+            "all",
+            convicted,
+            graph.mention(
+                graph.atom(sentence["aggravated"]),
+                sentence["aggravated"],
+                target=findings[0],
+            ),
+        ),
+        graph.mention(graph.effect("permit", sentence["effect"]), sentence["baseline"]),
+    )
+    issue = graph.ambiguity(
+        base_offence,
+        "Paragraph (2)(a) joins two offence descriptions with ‘and’. The selection leaves open whether they identify "
+        "separate classes or cumulative criteria. That scope affects the direct route and the offences referred to by paragraph (2)(b).",
+    )
+    return [
+        power,
+        eligible_offence,
+        issue,
+        *_enhancement_jurisdiction(graph, jurisdiction, None, power),
+        *findings,
+    ]
+
+
+def _vulnerable_victim_enhancement(graph: _Graph, sections: _Sections) -> list[Test]:
+    scope, penalty, exclusion, class_, jurisdiction, definitions = _require_sections(
+        sections, "1", "2", "2A", "3", "4", "5"
+    )
+    applies = scope.match(
+        r"(?P<result>This\s+section\s+applies)\s+where\s+(?P<conviction>a\s+person\s+is\s+convicted\s+of\s+"
+        r"(?P<offence>an\s+offence\s+specified\s+in\s+subsection\s+\(3\)))\s+\(called\s+in\s+this\s+section\s+the\s+offender\)\s+"
+        r"(?P<against>against\s+(?P<victim>a\s+vulnerable\s+person))\."
+    )
+    sentence = penalty.match(
+        r"(?P<effect>The\s+court\s+may\s+sentence\s+(?P<offender>the\s+offender)\s+to\s+"
+        + _ENHANCEMENT_MAXIMUM
+        + r"),?\s+"
+        + _VICTIM_KNOWLEDGE
+        + r"(?P<victim>a\s+vulnerable\s+person)\."
+    )
+    defence = exclusion.match(
+        _PROTECTION_PROOF
+        + r"(?P<capacity>despite\s+being\s+a\s+vulnerable\s+person\s+the\s+victim\s+"
+        + _COMPARABLE_PROTECTION
+        + r"an\s+ordinary\s+person\s+who\s+is\s+not\s+a\s+vulnerable\s+person)\."
+    )
+    lead, parts, _ = _list_parts(class_, ("a", "b"))
+    category = lead.match(
+        r"(?P<result>The\s+offence\s+to\s+which\s+this\s+section\s+applies)\s+is\s+(?P<offence>any\s+offence\s+under\s+"
+        r"(?P<code>this\s+Code)\s+which\s+may\s+be\s+committed\s+against\s+(?P<victim>a\s+vulnerable\s+person))\s+"
+        r"(?P<except>except)\s+an\s+offence\s*[—–:]"
+    )
+    cited, capital = _list_wording(parts, join="or")
+    cites = cited.match(rf"under\s+(?P<cites>{_CODE_CITATIONS})")["cites"]
+    capital.match(_DEATH_OR_LIFE)
+    defs = _quoted_definition_blocks(definitions)
+    if tuple(defs) != ("abuse", "self-neglect", "vulnerable person"):
+        raise _Unmatched
+    abuse, self_neglect = (
+        _imported_definition(graph, defs[key]) for key in ("abuse", "self-neglect")
+    )
+    meaning = defs["vulnerable person"].match(
+        r'(?P<term>[“"]vulnerable\s+person[”"])\s+(?P<means>means)\s+(?P<body>an\s+individual\s+who\s+is,\s*by\s+reason\s+of\s+'
+        r"mental\s+or\s+physical\s+infirmity,\s*disability\s+or\s+incapacity,\s*substantially\s+unable\s+to\s+protect\s+"
+        r"(?:himself|herself|themselves)\s+from\s+(?P<abuse>abuse),\s*neglect\s+or\s+(?P<neglect>self-neglect))\."
+    )
+    victim = graph.definition(meaning["means"], meaning["term"], meaning["body"])
+    graph.mention(victim, meaning["abuse"], target=abuse)
+    graph.mention(victim, meaning["neglect"], target=self_neglect)
+    offence = graph.exception(
+        graph.rule(
+            graph.mention(
+                graph.mention(graph.atom(category["offence"]), category["code"]),
+                category["victim"],
+                target=victim,
+            ),
+            graph.effect("state", category["result"]),
+        ),
+        category["except"],
+        graph.group(
+            "any", graph.mention(graph.atom(cited), cites), graph.atom(capital)
+        ),
+    )
+    eligibility = graph.exception(
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(
+                    graph.atom(applies["conviction"]),
+                    applies["offence"],
+                    target=offence,
+                ),
+                graph.mention(
+                    graph.atom(applies["against"]), applies["victim"], target=victim
+                ),
+            ),
+            graph.effect("state", applies["result"]),
+        ),
+        defence["exception"],
+        graph.atom(defence["proof"], defence["capacity"]),
+    )
+    power = _protection_enhancement_power(
+        graph, sentence, eligibility, victim_definition=victim
+    )
+    return [
+        offence,
+        eligibility,
+        power,
+        *_enhancement_jurisdiction(graph, jurisdiction, offence, power),
+        victim,
+        abuse,
+        self_neglect,
+    ]
+
+
+def _underage_victim_enhancement(graph: _Graph, sections: _Sections) -> list[Test]:
+    application, penalty, exclusion, jurisdiction = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    lead, parts, _ = _list_parts(application, ("a", "b", "c"))
+    scope = lead.match(
+        r"(?P<result>Subsection\s+\(2\)\s+applies)\s+to\s+(?P<offence>any\s+offence\s+under\s+(?P<code>this\s+Code)\s+"
+        r"which\s+may\s+be\s+committed\s+against\s+a\s+person\s+below\s+(?P<age>[1-9]\d?)\s+years\s+of\s+age)\s+"
+        r"(?P<except>except\s+where)\s*[—–:]"
+    )
+    age = scope["age"].text
+    child = rf"a\s+person\s+below\s+{age}\s+years\s+of\s+age"
+    enhanced, listed, capital = _list_wording(parts, join="or")
+    enhanced.match(
+        r"it\s+is\s+expressly\s+provided\s+that\s+an\s+enhanced\s+or\s+mandatory\s+minimum\s+sentence\s+will\s+apply\s+"
+        rf"to\s+the\s+offence\s+when\s+it\s+is\s+committed\s+against\s+{child}"
+    )
+    cites = listed.match(rf"the\s+offence\s+is\s+under\s+(?P<cites>{_CODE_CITATIONS})")[
+        "cites"
+    ]
+    capital.match(r"the\s+offence\s+is\s+" + _DEATH_OR_LIFE)
+    sentence = penalty.match(
+        r"(?P<commits>Where\s+any\s+person\s+commits\s+an\s+offence\s+under\s+(?P<code>this\s+Code)\s+"
+        rf"against\s+{child}),\s*(?P<effect>the\s+court\s+may\s+sentence\s+"
+        r"(?P<offender>the\s+person\s+convicted\s+of\s+the\s+offence)\s+to\s+"
+        + _ENHANCEMENT_MAXIMUM
+        + r"),?\s+"
+        + _VICTIM_KNOWLEDGE
+        + rf"(?P<victim>{child})\."
+    )
+    defence = exclusion.match(
+        _PROTECTION_PROOF
+        + rf"(?P<capacity>the\s+victim\s+despite\s+being\s+{child},\s*"
+        + _COMPARABLE_PROTECTION
+        + rf"a\s+person\s+of\s+or\s+above\s+{age}\s+years\s+of\s+age)\."
+    )
+    offence = graph.exception(
+        graph.rule(
+            graph.mention(graph.atom(scope["offence"]), scope["code"]),
+            graph.effect("state", scope["result"]),
+        ),
+        scope["except"],
+        graph.group(
+            "any",
+            graph.mention(graph.atom(enhanced), enhanced),
+            graph.mention(graph.atom(listed), cites),
+            graph.atom(capital),
+        ),
+    )
+    eligibility = graph.exception(
+        offence, defence["exception"], graph.atom(defence["proof"], defence["capacity"])
+    )
+    power = _protection_enhancement_power(
+        graph,
+        sentence,
+        eligibility,
+        graph.mention(graph.atom(sentence["commits"]), sentence["code"]),
+    )
+    return [
+        eligibility,
+        power,
+        *_enhancement_jurisdiction(graph, jurisdiction, offence, power),
+    ]
 
 
 def _matched_relationship_subjects(words: _Capture) -> tuple[str, str]:
@@ -7457,6 +7815,9 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _trust_in_employment,
     _trust_in_listed_roles,
     _public_servant_definition,
+    _aggravated_sentence_enhancement,
+    _vulnerable_victim_enhancement,
+    _underage_victim_enhancement,
     _relationship_sentencing_enhancement,
     _limits_on_enhanced_sentences,
     _transferred_fault_elements,
