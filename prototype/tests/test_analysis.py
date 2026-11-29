@@ -135,6 +135,49 @@ def test_introduced_definitions_keep_borrowed_meaning_and_context_exception():
     )
 
 
+def test_relational_definition_keeps_its_own_exclusion():
+    raw = (
+        "The word “holder”, in relation to a café permit, means the named applicant, "
+        "but does not include an agent; “permit” denotes any signed licence."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    qualified, other = (nodes[key] for key in artifact.roots)
+    assert qualified.kind == "qualified" and other.kind == "definition"
+    definition = nodes[qualified.target.to]
+    exception = nodes[qualified.modifiers[0].to]
+    assert definition.kind == "definition"
+    assert exception.kind == "exception" and exception.target.to == definition.id
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert [source.recover_text(anchor) for anchor in definition.meaning] == [
+        "in relation to a café permit",
+        "the named applicant",
+    ]
+    assert source.recover_text(exception.condition.anchors[0]) == "an agent"
+
+
+@pytest.mark.parametrize("join", ["\r\n  ", " "])
+def test_labelled_inclusive_definition_keeps_each_meaning_linked(join):
+    raw = join.join(
+        (
+            "29. The word “record” includes, in addition to a written record\u00a0—",
+            "(a) any café voucher; and",
+            "(b) any photograph.",
+        )
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (node,) = artifact.nodes
+    assert node.kind == "definition" and node.mode == "includes"
+    assert [artifact.sources[0].recover_text(anchor) for anchor in node.meaning] == [
+        "in addition to a written record",
+        "any café voucher",
+        "any photograph.",
+    ]
+
+
 @pytest.mark.parametrize(
     "tail",
     [
@@ -142,6 +185,7 @@ def test_introduced_definitions_keep_borrowed_meaning_and_context_exception():
         "subject to section 4.",
         "; the registrar may approve another operator.",
         "other than the licensee.",
+        "or a holder, other than the licensee.",
     ],
 )
 def test_introduced_definition_does_not_choose_unresolved_scope(tail):

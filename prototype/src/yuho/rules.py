@@ -41,7 +41,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v43"
+RULES_VERSION = "yuho.rules-baseline/v44"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -57,14 +57,31 @@ _EFFECT = re.compile(r"(.+?)\s+(must\s+not|must|may)\s+(.+)", re.I | re.S)
 _DEFINITION = re.compile(
     r'("[^"\r\n]+"|“[^”\r\n]+”)\s+(means|includes|excludes)\s+(.+)', re.I
 )
+_DEFINITION_INTRO = r"The\s+(?:words?|expression|term)\s+"
+_DEFINITION_TERM = r'(?P<term>"[^"\r\n]+"|“[^”\r\n]+”)'
 _INTRODUCED_DEFINITION = re.compile(
-    r'(?P<intro>The\s+(?:words?|expression|term)\s+)?(?P<term>"[^"\r\n]+"|“[^”\r\n]+”)\s+'
+    rf"(?P<intro>{_DEFINITION_INTRO})?{_DEFINITION_TERM}"
+    r"(?:,\s*(?P<relation>in\s+relation\s+to\s+[^,;:\r\n]+),)?\s+"
     r"(?P<mode>means|includes|excludes|denotes?|has\s+the\s+same\s+meaning\s+as\s+in)\s+"
     r"(?P<meaning>[^;:\r\n“”\"]+)",
     re.IGNORECASE,
 )
+_DEFINITION_LIST = re.compile(
+    rf"{_DEFINITION_INTRO}{_DEFINITION_TERM}\s+includes,\s*"
+    r"(?P<base>in\s+addition\s+to\s+[^:;—–\r\n]+?)\s*[—–:]",
+    re.IGNORECASE,
+)
 _CONTEXT_EXCEPTION = re.compile(
     r"(?P<meaning>.+?),\s*(?P<cue>unless\s+the\s+contrary\s+appears\s+from\s+the\s+context)",
+    re.IGNORECASE,
+)
+_DEFINITION_EXCLUSION = re.compile(
+    r"(?P<meaning>.+?),\s*(?P<cue>other\s+than|but\s+does\s+not\s+include)\s+"
+    r"(?P<test>(?:a|an|any|the)\s+[^,;]+)",
+    re.IGNORECASE,
+)
+_EMBEDDED_DEFINITION_WORDING = re.compile(
+    r",\s*if\s+taken\s+as\s+a\s+whole,|\bmade\s+before\s+a\s+public\s+servant\b",
     re.IGNORECASE,
 )
 _DEFINITION_SCOPE_CUE = re.compile(
@@ -557,6 +574,8 @@ def _statement(draft: _Draft, text: str) -> str | None:
 def _introduced_definitions(draft: _Draft, clause: str) -> list[str]:
     if not clause.endswith(".") or _INTERNAL_STOP.search(clause):
         return []
+    if (lead := _DEFINITION_LIST.match(clause)) is not None:
+        return _listed_definition(draft, clause, lead)
     definitions = clause[:-1].split(";")
     if len(definitions) > MAX_SCOPE_BLOCKS:
         return []
@@ -567,10 +586,27 @@ def _introduced_definitions(draft: _Draft, clause: str) -> list[str]:
         if match is None or (index == 0 and not match["intro"]):
             return []
         term, mode, meaning = match["term"], match["mode"].lower(), match["meaning"]
+        relation = match["relation"]
         exception = _CONTEXT_EXCEPTION.fullmatch(meaning)
+        exclusion = None if exception else _DEFINITION_EXCLUSION.fullmatch(meaning)
         if exception:
             meaning = exception["meaning"]
-        if _DEFINITION_SCOPE_CUE.search(meaning) or not _plain(term[1:-1]):
+        elif exclusion:
+            meaning = exclusion["meaning"]
+            if (
+                mode not in {"means", "denotes", "denote", "includes"}
+                or _DEFINITION_SCOPE_CUE.search(exclusion["test"])
+                or _CONNECTOR.search(exclusion["test"])
+                or (
+                    exclusion["cue"].lower().startswith("other") and not _plain(meaning)
+                )
+            ):
+                return []
+        if (
+            _DEFINITION_SCOPE_CUE.search(_EMBEDDED_DEFINITION_WORDING.sub("", meaning))
+            or (relation and _DEFINITION_SCOPE_CUE.search(relation))
+            or not _plain(term[1:-1])
+        ):
             return []
         borrowed = mode.startswith("has")
         authority = _DEFINITION_ACT.fullmatch(meaning) if borrowed else None
@@ -581,7 +617,7 @@ def _introduced_definitions(draft: _Draft, clause: str) -> list[str]:
             wording[: match.start("meaning") + len(meaning)],
             value="means" if mode.startswith("denote") or borrowed else mode,
             term=term,
-            meaning=(meaning,),
+            meaning=(relation, meaning) if relation else (meaning,),
         )
         if authority:
             reference = draft.node(
@@ -592,8 +628,42 @@ def _introduced_definitions(draft: _Draft, clause: str) -> list[str]:
             root = _except_when(
                 draft, root, exception["cue"], _leaf(draft, exception["cue"])
             )
+        elif exclusion:
+            root = _except_when(
+                draft,
+                root,
+                exclusion[0][exclusion.start("cue") :],
+                _leaf(draft, exclusion["test"]),
+            )
         roots.append(root)
     return roots
+
+
+def _listed_definition(draft: _Draft, clause: str, lead: re.Match[str]) -> list[str]:
+    items = _lettered_items(clause) or _lettered_items(clause, inline=True)
+    if not items or clause[lead.end() : items[0].start()].strip():
+        return []
+    last = clause[items[-1].end() :].strip()
+    meanings = _joined_items(clause, items, join="and")
+    if (
+        not meanings
+        or _dedented_tail(last, items[-1][1])
+        or not _plain(lead["term"][1:-1])
+        or any(
+            not part or _DEFINITION_SCOPE_CUE.search(part)
+            for part in [lead["base"], *meanings]
+        )
+    ):
+        return []
+    return [
+        draft.node(
+            "definition",
+            clause,
+            value="includes",
+            term=lead["term"],
+            meaning=(lead["base"], *meanings),
+        )
+    ]
 
 
 def _unique_evidence(proposal: ExtractionProposal, selection: Selection) -> bool:
