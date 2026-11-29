@@ -11368,6 +11368,201 @@ def _erasure_of_revenue_stamp_mark(graph: _Graph, passage: _Passage) -> list[Tes
     return [rule, issue]
 
 
+_HURT_SENTENCE_ALTERNATIVES = (
+    r"shall\s+be\s+punished\s+with\s+(?P<combination>(?P<prison>(?:(?P<life>imprisonment\s+for\s+life),?\s+or\s+)?"
+    r"(?P<term>imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+?)),?\s+and\s+"
+    r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>fine)\s+or\s+to\s+(?P<caning>caning)))"
+)
+
+
+def _injury_prison_and_additional(graph: _Graph, words: _Capture) -> tuple[Test, Test]:
+    if not is_complete_penalty_effect("shall be punished with " + words["term"].text):
+        raise _Unmatched
+    prison = graph.effect("require", words["term"])
+    if words.match["life"]:
+        prison = graph.sanction_group(
+            "one_of", words["prison"], graph.effect("require", words["life"]), prison
+        )
+    additional = graph.sanction_group(
+        "one_of",
+        words["additional"],
+        graph.effect("state", words["fine"]),
+        graph.effect("state", words["caning"]),
+    )
+    return prison, additional
+
+
+def _hurt_for_extortion_or_compulsion(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<hurt>voluntarily\s+causes\s+(?:grievous\s+)?hurt)\s+"
+        r"(?P<extorts>for\s+the\s+purpose\s+of\s+extorting\s+from\s+the\s+sufferer,\s*or\s+from\s+any\s+person\s+interested\s+in\s+the\s+sufferer,\s*"
+        r"(?:any\s+property\s+or\s+valuable\s+security|any\s+confession\s+or\s+any\s+information\s+which\s+may\s+lead\s+to\s+the\s+detection\s+of\s+an\s+offence\s+or\s+misconduct)),\s*or\s+"
+        r"(?P<compels>(?:for\s+the\s+purpose\s+)?of\s+constraining\s+the\s+sufferer,\s*or\s+any\s+person\s+interested\s+in\s+(?:the|such)\s+sufferer,\s*"
+        r"(?:to\s+do\s+anything\s+which\s+is\s+illegal\s+or\s+which\s+may\s+facilitate\s+the\s+commission\s+of\s+an\s+offence|"
+        r"to\s+restore\s+or\s+to\s+cause\s+the\s+restoration\s+of\s+any\s+property\s+or\s+valuable\s+security,\s*or\s+to\s+satisfy\s+any\s+claim\s+or\s+demand,\s*"
+        r"or\s+to\s+give\s+information\s+which\s+may\s+lead\s+to\s+the\s+restoration\s+of\s+any\s+property\s+or\s+valuable\s+security)),\s*"
+        + _HURT_SENTENCE_ALTERNATIVES
+        + r"\."
+    )
+    act = graph.mention(graph.atom(words["hurt"]), words["hurt"])
+    facts = graph.group(
+        "all",
+        act,
+        graph.group("any", graph.atom(words["extorts"]), graph.atom(words["compels"])),
+    )
+    sanctions = graph.sanction_group(
+        "all_of", words["combination"], *_injury_prison_and_additional(graph, words)
+    )
+    return [graph.rule(facts, sanctions)]
+
+
+def _hurt_following_administered_substance(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<administers>administers\s+to),\s*or\s+(?P<taken>causes\s+to\s+be\s+taken\s+by),\s*(?P<actor>any\s+person)\s+"
+        r"(?P<substance>any\s+poison\s+or\s+any\s+stupefying\s+or\s+intoxicating\s+substance,\s*or\s+any\s+substance\s+which\s+is\s+harmful\s+to\s+the\s+human\s+body\s+[^.;\r\n]+?),\s*"
+        r"(?P<harm>with\s+intent\s+to\s+cause\s+hurt\s+to\s+such\s+person),\s*or\s+"
+        r"(?P<offence>with\s+intent\s+to\s+commit\s+or\s+to\s+facilitate\s+the\s+commission\s+of\s+an\s+offence),\s*or\s+"
+        rf"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+{_COMPARATIVE_PRONOUN}\s+will\s+thereby\s+cause\s+hurt),\s*"
+        + _HURT_SENTENCE_ALTERNATIVES
+        + r"\."
+    )
+    facts = graph.group(
+        "all",
+        graph.group(
+            "any",
+            *(
+                graph.atom(words[name], words["actor"], words["substance"])
+                for name in ("administers", "taken")
+            ),
+        ),
+        graph.group(
+            "any",
+            *(graph.atom(words[name]) for name in ("harm", "offence", "knowledge")),
+        ),
+    )
+    return [
+        graph.rule(
+            facts,
+            graph.sanction_group(
+                "all_of",
+                words["combination"],
+                *_injury_prison_and_additional(graph, words),
+            ),
+        )
+    ]
+
+
+def _hurt_related_to_public_duty(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<hurt>voluntarily\s+causes\s+(?:grievous\s+)?hurt\s+to\s+any\s+person\s+being\s+a\s+public\s+servant)\s+"
+        rf"(?P<in>in\s+the\s+discharge\s+of\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*or\s+"
+        rf"(?P<prevent>with\s+intent\s+to\s+prevent\s+or\s+deter\s+that\s+person\s+or\s+any\s+other\s+public\s+servant\s+from\s+discharging\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*or\s+"
+        rf"(?P<after>in\s+consequence\s+of\s+anything\s+done\s+or\s+attempted\s+to\s+be\s+done\s+by\s+that\s+person\s+in\s+the\s+lawful\s+discharge\s+of\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*"
+        + _HURT_SENTENCE_ALTERNATIVES
+        + r"(?:,\s*(?P<except>provided\s+that)\s+(?P<exceptional>in\s+exceptional\s+circumstances)\s+(?P<not>imprisonment\s+need\s+not\s+be\s+imposed))?\."
+    )
+
+    def facts() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(words["hurt"]), words["hurt"]),
+            graph.group(
+                "any", *(graph.atom(words[name]) for name in ("in", "prevent", "after"))
+            ),
+        )
+
+    prison, additional = _injury_prison_and_additional(graph, words)
+    if not words.match["except"]:
+        return [
+            graph.rule(
+                facts(),
+                graph.sanction_group(
+                    "all_of", words["combination"], prison, additional
+                ),
+            )
+        ]
+    required = graph.exception(
+        graph.rule(facts(), prison), words["except"], graph.atom(words["exceptional"])
+    )
+    discretion = graph.rule(
+        graph.group("all", facts(), graph.atom(words["exceptional"])),
+        graph.effect("permit", words["not"]),
+    )
+    return [required, discretion, graph.rule(facts(), additional)]
+
+
+def _hurt_on_provocation(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    operative = passage.slice(0, marker.start()) if marker else passage
+    words = operative.match(
+        r"Whoever\s+(?P<hurt>voluntarily\s+causes\s+(?P<extent>(?:grievous\s+)?hurt))\s+on\s+(?P<provocation>grave\s+and\s+sudden\s+provocation),\s*"
+        rf"(?P<if>if\s+(?P<victim>{_COMPARATIVE_PRONOUN}\s+neither\s+intends\s+nor\s+knows\s+(?:himself|herself|themselves)\s+to\s+be\s+likely\s+to\s+"
+        r"cause\s+(?P=extent)\s+to\s+any\s+person\s+other\s+than\s+the\s+person\s+who\s+gave\s+the\s+provocation))"
+        rf"(?:\s+and\s+(?P<if2>if\s+(?P<intended>the\s+hurt\s+which\s+{_COMPARATIVE_PRONOUN}\s+intends\s+to\s+cause\s+or\s+knows\s+(?:himself|herself|themselves)\s+"
+        r"to\s+be\s+likely\s+to\s+cause\s+is\s+not\s+grievous)),\s*but\s+"
+        rf"(?P<actual>the\s+hurt\s+which\s+{_COMPARATIVE_PRONOUN}\s+actually\s+causes\s+is\s+grievous))?,\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text) or (
+        words.match["if2"] and words["extent"].text.casefold() != "hurt"
+    ):
+        raise _Unmatched
+    conditions = [
+        graph.mention(graph.atom(words["hurt"]), words["hurt"]),
+        graph.mention(graph.atom(words["provocation"]), words["provocation"]),
+        graph.atom(words["victim"]),
+    ]
+    if words.match["if2"]:
+        conditions.extend((graph.atom(words["intended"]), graph.atom(words["actual"])))
+    condition = graph.group("all", *conditions)
+    if words.match["if2"]:
+        condition = condition[0], (*condition[1], graph.evidence(words["if2"]))
+    rule = graph.rule(
+        condition, graph.effect("require", words["penalty"]), cue=words["if"]
+    )
+    if marker is None:
+        return [rule]
+    notes = passage.slice(marker.start()).match(
+        _EXPLANATION_LABEL
+        + rf"(?P<statement>(?P<others>Sections\s+{_SECTION_NUMBER},\s*{_SECTION_NUMBER})\s+and\s+{_SECTION_NUMBER}\s+are\s+"
+        + rf"(?P<modifier>subject\s+to\s+(?P<cite>the\s+same\s+provisos\s+as\s+exception\s+[1-9]\d?\s+of\s+section\s+{_SECTION_NUMBER})))\."
+    )
+    adjusted = graph.subject_to(rule, notes["modifier"], notes["cite"])
+    propagation = graph.mention(
+        graph.effect("state", notes["statement"]), notes["others"]
+    )
+    graph.mention(propagation, notes["statement"], target=adjusted)
+    return [adjusted, propagation]
+
+
+def _endangerment_with_likely_death(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<act>does\s+any\s+act),?\s*that\s+(?P<danger>endangers\s+human\s+life\s+or\s+the\s+personal\s+safety\s+of\s+others),\s*"
+        r"(?P<knows>knowing)\s+or\s+(?P<believes>believing)\s+(?P<death>that\s+such\s+act\s+is\s+likely\s+to\s+cause\s+death),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["act"], words["danger"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words[k], words["death"])
+                        for k in ("knows", "believes")
+                    ),
+                ),
+            ),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<unlawful>unlawfully)\s+"
@@ -15404,6 +15599,11 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _reuse_of_revenue_stamp,
     _erasure_of_revenue_stamp_mark,
     _distribution_to_underage_recipient,
+    _hurt_for_extortion_or_compulsion,
+    _hurt_following_administered_substance,
+    _hurt_related_to_public_duty,
+    _hurt_on_provocation,
+    _endangerment_with_likely_death,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _attempted_culpable_homicide,
