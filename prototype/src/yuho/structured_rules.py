@@ -28,7 +28,7 @@ from .extract import (
     interrupted_verb_segments,
     schedule_number_segments,
 )
-from .layout import MAX_RULE_CHARACTERS, schedule_entries
+from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS, schedule_entries
 from .rule_draft import Draft, Test, except_when, guarded, test_group
 
 _HEADING = re.compile(r"\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
@@ -259,6 +259,54 @@ def _list_parts(
         ),
         indent,
     )
+
+
+def _lettered_list(
+    passage: _Passage, *, nested: bool = False
+) -> tuple[_Passage, tuple[_Passage, ...], str]:
+    first = _LETTER.search(passage.text)
+    if first is None:
+        raise _Unmatched
+    count = sum(mark[1] == first[1] for mark in _LETTER.finditer(passage.text))
+    if not 2 <= count <= MAX_SCOPE_BLOCKS:
+        raise _Unmatched
+    return _list_parts(
+        passage, tuple(chr(ord("a") + index) for index in range(count)), nested=nested
+    )
+
+
+def _list_wording(
+    items: tuple[_Passage, ...],
+    *,
+    join: Literal["and", "or"] | None = None,
+    final: str = r"\.",
+) -> tuple[_Passage, ...]:
+    return tuple(
+        item.match(
+            r"(?P<body>[^.\r\n]+?)"
+            + (
+                final
+                if index == len(items) - 1
+                else rf";\s*{join}"
+                if join and index == len(items) - 2
+                else ";"
+            )
+        )["body"]
+        for index, item in enumerate(items)
+    )
+
+
+_EXTERNAL_CITATION = re.compile(
+    r"\b(?:sections?\s+[1-9]\d{0,3}[A-Z]*(?:\([0-9A-Za-z]+\))*"
+    r"|this\s+(?:Act|Part|Division|Chapter)|Part\s+[1-9]\d*[A-Z]?)\b",
+    re.I,
+)
+
+
+def _external_mentions(graph: _Graph, node: Test, part: _Passage) -> Test:
+    for match in _EXTERNAL_CITATION.finditer(part.text):
+        graph.mention(node, part.slice(*match.span()))
+    return node
 
 
 _LINE_GAP = r"(?:[^\S\r\n]*\r?\n)+"
@@ -1327,6 +1375,99 @@ def _scheduled_offence(
     ]
 
 
+_RULEMAKER = r"(?:The|An?)\s+[A-Za-z][A-Za-z’' -]{0,58}?"
+_INSTRUMENT = r"(?:regulations|rules)"
+
+
+def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test]:
+    (first, opening), *later = sections.items()
+    lead, purposes, _ = _lettered_list(opening)
+    authority = lead.match(
+        rf"(?P<general>(?P<grant>(?P<actor>{_RULEMAKER})\s+may\s+make\s+"
+        rf"(?P<instrument>{_INSTRUMENT}))\s+for\s+(?:the\s+)?carrying\s+out\s+"
+        r"(?:of\s+)?(?:this\s+(?:Act|Part|Division|section))),?\s+"
+        r"and,\s*(?P<scope>without\s+limiting\s+such\s+general\s+power),\s*"
+        r"may\s+make\s+(?P=instrument)\s+for\s+(?:any\s+of\s+)?the\s+following\s+purposes\s*[:—–]"
+    )
+    general = _external_mentions(
+        graph, graph.effect("permit", authority["general"]), authority["general"]
+    )
+    roots = [general]
+    for purpose in _list_wording(purposes):
+        permission = graph.effect("permit", authority["grant"], purpose)
+        graph.mention(permission, authority["scope"], target=general)
+        roots.append(_external_mentions(graph, permission, purpose))
+
+    grants = [general]
+    actor = re.escape(authority["actor"].text)
+    instrument = re.escape(authority["instrument"].text)
+    for _, passage in later:
+        if re.match(r"Without\s+limiting\b", passage.text, re.I):
+            definition, recognition = _supplementary_regulations(
+                graph, passage, first, general, actor, instrument
+            )
+            roots.extend((definition, recognition))
+            grants.append(recognition)
+        else:
+            roots.append(_delegated_offence(graph, passage, grants, instrument))
+    return roots
+
+
+def _supplementary_regulations(
+    graph: _Graph,
+    passage: _Passage,
+    first: str,
+    general: Test,
+    actor: str,
+    instrument: str,
+) -> tuple[Test, Test]:
+    header, items, _ = _lettered_list(passage)
+    scope = header.match(
+        rf"Without\s+limiting\s+(?P<cite>subsection\s+\({first}\)),\s*"
+        rf"(?P<grant>{actor}\s+may\s+make\s+{instrument}\s+to\s+provide\s+for\s+[^()!?.;\r\n]+?)\s+of\s+"
+        r"(?P<definition>(?P<meaning>(?:a|an)\s+[^()!?.;\r\n]+?)\s*\(called\s+in\s+this\s+(?:section|subsection)\s+"
+        r"(?P<term>(?:a|an)\s+(?P<name>[A-Za-z][A-Za-z -]{0,48}?))\))\s+"
+        r"(?P<cue>where\s+the\s+(?P=name))\s*[—–:]"
+    )
+    definition = graph.definition(scope["definition"], scope["term"], scope["meaning"])
+    tests = tuple(
+        _external_mentions(graph, graph.atom(part), part)
+        for part in _list_wording(items, join="and")
+    )
+    subject = graph.mention(
+        graph.atom(scope["meaning"]), scope["cue"], target=definition
+    )
+    effect = graph.mention(
+        graph.effect("permit", scope["grant"], scope["meaning"]),
+        scope["cite"],
+        target=general,
+    )
+    return definition, graph.rule(graph.group("all", subject, *tests), effect)
+
+
+def _delegated_offence(
+    graph: _Graph, passage: _Passage, grants: list[Test], instrument: str
+) -> Test:
+    parts = passage.match(
+        rf"(?P<permission>{instrument}\s+made\s+(?P<citation>under\s+this\s+section)\s+may\s+provide\s+that)\s+"
+        r"(?P<offence>a\s+contravention\s+of\s+a\s+specified\s+provision\s+shall\s+be\s+an\s+offence)\s+"
+        r"(?P<penalty>and\s+shall\s+be\s+punishable\s+with\s+(?P<terms>[^.!?;\r\n]+))\."
+    )
+    if not is_complete_penalty_effect("shall be punished with " + parts["terms"].text):
+        raise _Unmatched
+    effect = graph.effect(
+        "permit", parts["permission"], parts["offence"], parts["penalty"]
+    )
+    for grant in grants:
+        graph.mention(effect, parts["citation"], target=grant)
+    return effect
+
+
+_LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _delegated_regulation_rules,
+)
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _numbered_copular_definitions,
     _award_status,
@@ -1344,6 +1485,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _intention_definition,
     _mistake_and_fault,
     _scheduled_offence,
+    *_LONG_RULES,
 )
 
 
@@ -1827,13 +1969,24 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
 
 
 def propose_structured(
-    selection: Selection, *, text: str | None = None
+    selection: Selection,
+    *,
+    text: str | None = None,
+    bounded_sections: bool = False,
 ) -> ExtractionProposal | None:
     passage = _provision_body(selection.source.text if text is None else text)
     sections = _subsections(passage)
+    if bounded_sections and (
+        not sections
+        or any(len(part.text) > MAX_RULE_CHARACTERS for part in sections.values())
+    ):
+        return None
     graph = _Graph(selection)
     candidates = (
-        (partial(recognise, graph, sections) for recognise in _RULES)
+        (
+            partial(recognise, graph, sections)
+            for recognise in (_LONG_RULES if bounded_sections else _RULES)
+        )
         if sections
         else (partial(recognise, graph, passage) for recognise in _STANDALONE_RULES)
     )

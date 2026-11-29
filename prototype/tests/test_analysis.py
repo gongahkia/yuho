@@ -715,6 +715,51 @@ def test_long_subsection_beyond_budget_yields_bounded_issues():
     ]
 
 
+@pytest.mark.parametrize(
+    "actor,instrument", [("A Board", "rules"), ("The Commissioner", "regulations")]
+)
+def test_delegated_rulemaking_keeps_penalties_inside_permission(actor, instrument):
+    text = (
+        f"71.—(4) {actor} may make {instrument} for carrying out this Act and, without limiting such general power, "
+        f"may make {instrument} for any of the following purposes:\r\n"
+        "  (a) the licensing of café inspectors;\r\n"
+        "  (b) the accreditation of inspection schemes specified in section 9A.\r\n"
+        f"(4A) Without limiting subsection (4), {actor} may make {instrument} to provide for mutual recognition of "
+        "an inspector certified outside the district (called in this section a visiting inspector) "
+        "where the visiting inspector —\r\n"
+        "  (a) holds a current certificate; and\r\n"
+        "  (b) meets the relevant requirements.\r\n"
+        f"(5) {instrument.capitalize()} made under this section may provide that a contravention of a specified provision "
+        "shall be an offence and shall be punishable with a fine not exceeding $3,000 or with imprisonment for a term "
+        "not exceeding 2\u00a0months or with both."
+    )
+    raw = text.encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    general, licensing, schemes, definition, recognition, offence = [
+        nodes[key] for key in artifact.roots
+    ]
+    assert general.mode == licensing.mode == schemes.mode == offence.mode == "permit"
+    assert definition.kind == "definition"
+    assert nodes[nodes[schemes.references[-1].to].id].resolution == "outside_selection"
+    assert nodes[recognition.condition.to].kind == "all"
+    assert len(nodes[recognition.condition.to].members) == 3
+    assert [nodes[link.to].target.to for link in offence.references] == [
+        general.id,
+        recognition.id,
+    ]
+    assert source.recover_text(offence.anchors[-1]).endswith(
+        "2\u00a0months or with both"
+    )
+    wrong = analyze(
+        raw.replace(b"certificate; and", b"certificate; or")
+    ).validated.artifact
+    assert wrong.status != "interpreted"
+
+
 def test_long_sentencing_rule_keeps_section_wide_exclusion_and_unresolved_terms():
     first = "31.—(1) Where the holder is convicted, the court may sentence the holder to a fine."
     second = "(2) This section does not apply where the licence is for a café."
