@@ -1944,6 +1944,89 @@ def _effect_of_intoxication(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+def _private_defence_and_public_authority(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    direct, directions = _require_sections(sections, "1", "2")
+    directed, explanations = _numbered_explanations(directions)
+    if len(explanations) != 2:
+        raise _Unmatched
+    first, second = (part.slice(0) for part in explanations)
+    public = first.match(
+        r"Explanation\s+1\.[—–]\s*A\s+person\s+is\s+not\s+deprived\s+of\s+the\s+right\s+of\s+private\s+"
+        r"defence\s+against\s+an\s+act\s+done,\s*or\s+attempted\s+to\s+be\s+done,\s*by\s+a\s+public\s+servant,\s*as\s+such,\s*"
+        r"(?P<unless>unless\s+(?P<actor>he|she|the\s+person)\s+(?P<knows>knows),?\s+or\s+(?P<reason>has\s+reason\s+to\s+believe),?\s+"
+        r"(?P<status>that\s+the\s+person\s+doing\s+the\s+act\s+is\s+such\s+public\s+servant))\."
+    )
+    direction = second.match(
+        r"Explanation\s+2\.[—–]\s*A\s+person\s+\((?P<A>[A-Z])\)\s+is\s+not\s+deprived\s+of\s+the\s+right\s+of\s+private\s+"
+        r"defence\s+against\s+an\s+act\s+done,\s*or\s+attempted\s+to\s+be\s+done,\s*by\s+the\s+direction\s+of\s+a\s+public\s+servant,\s*"
+        r"(?P<unless>unless\s+(?P<actor>(?P=A))\s+(?P<knows>knows),?\s+or\s+(?P<reason>has\s+reason\s+to\s+believe),?\s+"
+        r"(?P<status>that\s+the\s+person\s+doing\s+the\s+act\s+\((?P<B>[A-Z])\)\s+is\s+acting\s+by\s+such\s+direction);\s*"
+        r"or\s+unless\s+(?P<states>(?P=B)\s+states\s+the\s+authority\s+under\s+which\s+(?P=B)\s+acts),?\s+or,\s*"
+        r"(?P<written>if\s+(?P=B)\s+has\s+authority\s+in\s+writing),\s*unless\s+"
+        r"(?P<production>(?P=B)\s+produces\s+such\s+authority,\s*if\s+demanded))\."
+    )
+    if direction["A"].text.casefold() == direction["B"].text.casefold():
+        raise _Unmatched
+    roots: list[Test] = []
+    for paragraph, explanation, indirect in (
+        (direct, public, False),
+        (directed, direction, True),
+    ):
+        authorization = r"by\s+the\s+direction\s+of" if indirect else r"by"
+        subject = r"direction" if indirect else r"act"
+        wording = paragraph.match(
+            r"(?P<effect>There\s+is\s+no\s+right\s+of\s+private\s+defence)\s+"
+            r"(?P<belief>against\s+an\s+act\s+which\s+does\s+not\s+cause\s+the\s+defender\s+to\s+"
+            r"reasonably\s+believe\s+that\s+death\s+or\s+grievous\s+hurt\s+would\s+result),\s*"
+            rf"(?P<source>if\s+done,\s*or\s+attempted\s+to\s+be\s+done,\s*{authorization}\s+a\s+public\s+servant)\s+"
+            r"(?P<faith>acting\s+(?P<good_faith>in\s+good\s+faith)\s+under\s+the\s+actual\s+or\s+apparent\s+"
+            r"authority\s+of\s+(?:his|her|the\s+public\s+servant['’]s)\s+office),\s*"
+            rf"(?P<concession>though\s+that\s+{subject}\s+may\s+not\s+be\s+strictly\s+justifiable\s+by\s+law)\."
+        )
+        core = graph.rule(
+            graph.group(
+                "all",
+                graph.atom(wording["belief"]),
+                graph.atom(wording["source"]),
+                graph.mention(graph.atom(wording["faith"]), wording["good_faith"]),
+            ),
+            graph.effect("state", wording["effect"]),
+        )
+        criteria = [
+            graph.atom(explanation["actor"], explanation[fault], explanation["status"])
+            for fault in ("knows", "reason")
+        ]
+        if indirect:
+            criteria.extend(
+                (
+                    graph.atom(explanation["states"]),
+                    graph.group(
+                        "all",
+                        graph.atom(explanation["written"]),
+                        graph.atom(explanation["production"]),
+                    ),
+                )
+            )
+        qualified = graph.exception(
+            core,
+            explanation["unless"],
+            graph.negate(explanation["unless"], graph.group("any", *criteria)),
+        )
+        roots.extend(
+            (
+                qualified,
+                graph.mention(
+                    graph.effect("state", wording["concession"]),
+                    wording["concession"],
+                    target=qualified,
+                ),
+            )
+        )
+    return roots
+
+
 def _defence_belief_duration(graph: _Graph, sections: _Sections) -> list[Test]:
     starts, continues = _require_sections(sections, "1", "2")
     opening = starts.match(
@@ -3176,6 +3259,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _accident_and_fault,
     _intoxication_defences,
     _effect_of_intoxication,
+    _private_defence_and_public_authority,
     _necessary_defence_and_public_authority,
     _defence_belief_duration,
     _property_defence_duration,
@@ -3752,6 +3836,29 @@ def _defence_against_act_without_offence(
                 ),
             ),
             graph.mention(graph.effect("state", wording["effect"]), wording["right"]),
+            wording=passage,
+        )
+    ]
+
+
+def _defence_risk_to_innocent_person(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<exercise>If,\s*in\s+the\s+exercise\s+of\s+the\s+(?P<right>right\s+of\s+private\s+defence))\s+"
+        r"(?P<assault>against\s+an\s+assault\s+which\s+causes\s+the\s+defender\s+to\s+reasonably\s+"
+        r"believe\s+that\s+death\s+would\s+be\s+caused\s+to\s+(?:him|her|them)\s+or\s+to\s+any\s+other\s+person)\s+and\s+"
+        r"(?P<necessity>the\s+defender\s+is\s+so\s+situated\s+that\s+(?:he|she|they)\s+cannot\s+effectually\s+"
+        r"exercise\s+that\s+right\s+without\s+risk\s+of\s+harm\s+to\s+an\s+innocent\s+person),\s*"
+        r"(?P<extent>(?:his|her|their)\s+right\s+of\s+private\s+defence\s+extends\s+to\s+the\s+running\s+of\s+that\s+risk)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(wording["exercise"]), wording["right"]),
+                graph.atom(wording["assault"]),
+                graph.atom(wording["necessity"]),
+            ),
+            graph.effect("state", wording["extent"]),
             wording=passage,
         )
     ]
@@ -6106,6 +6213,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _benefit_proviso,
     _defence_of_body_and_property,
     _defence_against_act_without_offence,
+    _defence_risk_to_innocent_person,
     _defence_limited_to_nonfatal_harm,
     _enumerated_bodily_defence,
     _named_offence_sentence,

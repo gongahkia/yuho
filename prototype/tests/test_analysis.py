@@ -810,6 +810,65 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_public_authority_disclosure_routes_qualify_only_the_directed_act():
+    def restriction(actor, authority, concession):
+        return (
+            "There is no right of private defence against an act which does not cause "
+            "the defender to reasonably believe that death or grievous hurt would result, "
+            f"if done, or attempted to be done, {actor} a public servant acting in good faith "
+            f"under the actual or apparent authority of {authority} office, though that "
+            f"{concession} may not be strictly justifiable by law."
+        )
+
+    raw = (
+        "67.—(1) " + restriction("by", "her", "act") + "\r\n"
+        "(2) "
+        + restriction("by the direction of", "the public servant’s", "direction")
+        + "\r\n"
+        "Explanation 1.—A person is not deprived of the right of private defence against "
+        "an act done, or attempted to be done, by a public servant, as such, unless she knows, "
+        "or has reason to believe, that the person doing the act is such public servant.\r\n"
+        "Explanation 2.—A person (X) is not deprived of the right of private defence against "
+        "an act done, or attempted to be done, by the direction of a public servant, unless X "
+        "knows, or has reason to believe, that the person doing the act (Y) is acting by such "
+        "direction; or unless Y states the authority under which Y acts, or, if Y has authority "
+        "in writing, unless Y produces such authority, if demanded."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    direct, direct_concession, directed, directed_concession = (
+        nodes[root] for root in artifact.roots
+    )
+    for qualified, concession, route_count in (
+        (direct, direct_concession, 2),
+        (directed, directed_concession, 4),
+    ):
+        assert isinstance(qualified, Qualified) and isinstance(concession, Effect)
+        rule = nodes[qualified.target.to]
+        assert isinstance(rule, Conditional)
+        assert "reasonably believe that death or grievous hurt would result" in (
+            source.recover_text(rule.condition.anchors[0])
+        )
+        (clause,) = (nodes[link.to] for link in qualified.modifiers)
+        absence = nodes[clause.condition.to]
+        assert isinstance(absence, Not)
+        pathways = nodes[absence.operand.to]
+        assert isinstance(pathways, Any) and len(pathways.members) == route_count
+        (reference,) = (nodes[link.to] for link in concession.references)
+        assert reference.target.to == qualified.id
+        if route_count == 4:
+            writing = nodes[pathways.members[-1].to]
+            assert isinstance(writing, All)
+            assert [
+                source.recover_text(link.anchors[0]) for link in writing.members
+            ] == [
+                "if Y has authority in writing",
+                "Y produces such authority, if demanded",
+            ]
+
+
 def test_intoxication_wrongfulness_limitation_applies_to_only_one_defence():
     raw = (
         "61.—(1) Except as provided in this section and in section 62, intoxication "
