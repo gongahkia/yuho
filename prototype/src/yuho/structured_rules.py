@@ -7614,6 +7614,345 @@ def _relational_definition(graph: _Graph, wording: _Passage) -> tuple[Test, _Cap
     return definition, words
 
 
+def _offence_alternative_branches(
+    graph: _Graph, clauses: tuple[_Passage, ...], object_definition: Test
+) -> dict[str, Test]:
+    def object_test(phrase: _Passage, *details: _Passage) -> Test:
+        mention = re.search(r"\b(?:any|the)\s+obscene\s+object\b", phrase.text, re.I)
+        if mention is None:
+            raise _Unmatched
+        return graph.mention(
+            graph.atom(phrase, *details),
+            phrase.slice(*mention.span()),
+            target=object_definition,
+        )
+
+    branches = {}
+    for label, clause in zip("abcdef", clauses, strict=True):
+        if label in "cd":
+            intro, alternatives, _ = _list_parts(clause, ("i", "ii"), marker=_ROMAN)
+            common = intro.match(r"(?P<body>[^\r\n.;]+?)\s*[—–:]")["body"]
+            routes = _list_wording(alternatives, join="or", final=";")
+            for ordinal, route in zip(("i", "ii"), routes, strict=True):
+                branches[f"({label})({ordinal})"] = object_test(common, route)
+            branches[f"({label})"] = graph.group(
+                "any", *(branches[f"({label})({ordinal})"] for ordinal in ("i", "ii"))
+            )
+        else:
+            ending = {"e": r";\s*or", "f": ","}.get(label, ";")
+            body = clause.match(r"(?P<body>[^.;\r\n]+)" + ending)["body"]
+            branches[f"({label})"] = (
+                graph.atom(body) if label == "f" else object_test(body)
+            )
+    return branches
+
+
+def _enhanced_offence_branches(
+    graph: _Graph, clauses: tuple[_Passage, ...], bases: dict[str, Test]
+) -> Test:
+    alternatives: list[Test] = []
+    cues: list[Evidence] = []
+    for label, clause in zip("abcdefgh", clauses, strict=True):
+        terminal = r"\." if label == "h" else ";"
+        initial = (
+            r"for\s+an\s+offence\s+under\s+(?P<citation>subsection\s+\(1\)(?P<key>\([a-f]\)(?:\(ii?\))?))\s*[—–:]\s*"
+            r"(?P<if>if)\s+"
+        )
+        target: Test
+        if label == "g":
+            preamble, nested, _ = _list_parts(clause, ("i", "ii"), marker=_ROMAN)
+            words = preamble.match(initial + r"(?P<test>[^.;\r\n]+?)\s*[—–:]")
+            tests = _list_wording(nested, join="or", final=terminal)
+            target = graph.group(
+                "any", *(graph.atom(words["test"], test) for test in tests)
+            )
+        else:
+            words = clause.match(initial + r"(?P<test>[^.;\r\n]+)" + terminal)
+            target = graph.atom(words["test"])
+        if words["key"].text not in bases:
+            raise _Unmatched
+        alternatives.append(
+            graph.group(
+                "all",
+                graph.mention(
+                    graph.atom(words["citation"]),
+                    words["citation"],
+                    target=bases[words["key"].text],
+                ),
+                target,
+            )
+        )
+        cues.append(graph.evidence(words["if"]))
+    condition, evidence = graph.group("any", *alternatives)
+    return condition, (*cues, *evidence)
+
+
+def _obscene_object_definitions(
+    graph: _Graph, provision: _Passage, scope: _Passage
+) -> tuple[Test, Test, Test, _Capture]:
+    scopes = r"For\s+the\s+purposes\s+of\s+this\s+section\s+and\s+(?P<citations>sections\s+{number}\s+and\s+{number})".format(
+        number=_SECTION_NUMBER
+    )
+    glossary = provision.match(
+        scopes
+        + r'\s*[—–:]\s*(?P<object>[“"]object[”"])\s+(?P<includes>includes)\s+(?P<object_body>[^.;\r\n]+);\s*'
+        r'(?P<obscene>[“"]obscene\s+object[”"])\s+(?P<means>means)\s+(?P<obscene_body>[^.;\r\n]+)\.'
+    )
+    rule, exception = _split_unnumbered_tail(scope, r"Exception\.[^\S\r\n]*[—–]")
+    authorisation = rule.match(
+        scopes
+        + r",\s*(?P<result>an\s+object\s+shall\s+be\s+deemed\s+not\s+to\s+be\s+obscene)\s+(?P<if>if)\s+"
+        r"(?P<authority>the\s+sale,\s*letting\s+to\s+hire,\s*distribution,\s*exhibition,\s*circulation,\s*import,\s*export\s+or\s+conveyance\s+of,\s*"
+        r"or\s+any\s+other\s+dealing\s+in,\s*the\s+object\s+is\s+authorised\s+by\s+or\s+under\s+(?P<law>any\s+written\s+law))\."
+    )
+    limit = exception.match(
+        rf"(?P<cue>Exception\.[^\S\r\n]*[—–])\s*This\s+section\s+and\s+(?P<related>section\s+{_SECTION_NUMBER})\s+do\s+not\s+extend\s+to\s+"
+        r"(?P<religious>any\s+book,\s*pamphlet,\s*writing,\s*drawing\s+or\s+painting\s+kept\s+or\s+used\s+bona\s+fide\s+for\s+religious\s+purposes),\s*or\s+"
+        r"(?P<representation>any\s+representation\s+sculptured,\s*engraved,\s*painted\s+or\s+otherwise\s+represented\s+on\s+or\s+in\s+any\s+temple,\s*"
+        r"or\s+on\s+any\s+car\s+used\s+for\s+the\s+conveyance\s+of\s+idols,\s*or\s+kept\s+or\s+used\s+for\s+any\s+religious\s+purpose)\."
+    )
+    obj = graph.mention(
+        graph.definition(
+            glossary["includes"],
+            glossary["object"],
+            glossary["object_body"],
+            mode="includes",
+        ),
+        glossary["citations"],
+    )
+    qualified = graph.rule(
+        graph.mention(graph.atom(authorisation["authority"]), authorisation["law"]),
+        graph.mention(
+            graph.effect("state", authorisation["result"]), authorisation["citations"]
+        ),
+        cue=authorisation["if"],
+    )
+    obscene = graph.mention(
+        graph.definition(
+            glossary["means"], glossary["obscene"], glossary["obscene_body"]
+        ),
+        glossary["citations"],
+    )
+    graph.mention(obscene, glossary["obscene"], target=obj)
+    graph.mention(obscene, glossary["obscene"], target=qualified)
+    return obj, obscene, qualified, limit
+
+
+def _split_unnumbered_tail(passage: _Passage, label: str) -> tuple[_Passage, _Passage]:
+    marker = re.search(r"(?m)^[^\S\r\n]*(?=" + label + ")", passage.text)
+    if marker is None:
+        raise _Unmatched
+    return passage.slice(0, marker.start()), passage.slice(marker.end())
+
+
+_OBSCENE_UNDERAGE_IMAGE = (
+    r"the\s+obscene\s+object(?:\s+mentioned\s+in\s+that\s+subsection)?\s+depicts\s+an\s+image\s+of\s+a\s+person\s+"
+    r"who\s+is,\s*or\s+who\s+appears\s+to\s+a\s+reasonable\s+observer\s+to\s+be,\s*or\s+is\s+implied\s+to\s+be,\s*below\s+[1-9]\d?\s+years\s+of\s+age"
+)
+
+
+def _obscene_enhanced_punishment(graph: _Graph, wording: _Passage) -> Test:
+    if is_complete_penalty_effect(wording.text):
+        return graph.effect("require", wording)
+    words = wording.match(
+        r"(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+[^,.;]+),\s*and\s+"
+        r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+a\s+fine)"
+    )
+    if not is_complete_penalty_effect(words["prison"].text):
+        raise _Unmatched
+    return graph.sanction_group(
+        "all_of",
+        wording,
+        graph.effect("require", words["prison"]),
+        graph.effect("state", words["fine"]),
+    )
+
+
+def _obscene_object_offences(graph: _Graph, sections: _Sections) -> list[Test]:
+    ordinary, electronic, underage, repeated, glossary, scope = _require_sections(
+        sections, "1", "1A", "1B", "1C", "2", "3"
+    )
+    obj, obscene, qualified, limits = _obscene_object_definitions(
+        graph, glossary, scope
+    )
+
+    def religious_qualifier(rule: Test) -> Test:
+        return graph.exception(
+            rule,
+            limits["cue"],
+            graph.group(
+                "any",
+                graph.mention(graph.atom(limits["religious"]), limits["related"]),
+                graph.atom(limits["representation"]),
+            ),
+        )
+
+    lead, branches, _ = _list_parts(ordinary, tuple("abcdef"), nested=True)
+    lead.match(r"Whoever\s*[—–:]")
+    finale = branches[-1].match(
+        r"(?P<branch>[^\r\n]+,)\s*\r?\n\s*(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+"
+        r"(?P<penalty>shall\s+(?P<conviction>on\s+conviction)\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+    )
+    bases = _offence_alternative_branches(
+        graph, (*branches[:-1], finale["branch"]), obscene
+    )
+    arms = graph.group("any", *(bases[f"({key})"] for key in "abcdef"))
+    finding = religious_qualifier(
+        graph.rule(arms, graph.effect("state", finale["finding"]))
+    )
+
+    lead, clauses, _ = _list_parts(electronic, tuple("abcdefgh"), nested=True)
+    e = lead.match(
+        r"(?P<subject>Subject\s+to\s+(?P<override>subsection\s+\(1B\)\(a\))),\s*(?P<guilty>a\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+\(1\)))\s+"
+        r"(?P<modal>shall),\s*(?P<cases>in\s+the\s+following\s+cases)\s+(?P<penalty>be\s+punished\s+with\s+[^.;\r\n]+):"
+    )
+    electronic_arms = _enhanced_offence_branches(graph, clauses, bases)
+
+    lead, cases, _ = _list_parts(underage, ("a", "b"))
+    age = lead.match(
+        r"(?P<guilty>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+\(1\)))\s+"
+        r"(?P<case>in\s+the\s+case\s+where)\s+(?P<image>"
+        + _OBSCENE_UNDERAGE_IMAGE
+        + r")\s*[—–:]"
+    )
+    special, ordinary_image = _list_wording(cases, join="or")
+    elevated = special.match(
+        r"(?P<condition>in\s+the\s+case\s+of\s+any\s+offence\s+under\s+subsection\s+\(1\)[^\r\n]+?\s+for\s+any\s+act\s+mentioned\s+in\s+"
+        r"(?P<ref>paragraph\s+\(a\)[^\r\n]+?\s+of\s+subsection\s+\(1A\)))\s*[—–:]\s*(?P<penalty>shall\s+be\s+punished\s+with\s+.+)"
+    )
+    standard = ordinary_image.match(
+        r"(?P<otherwise>in\s+any\s+other\s+case)\s*[—–:]\s*(?P<penalty>shall\s+be\s+punished\s+with\s+.+)"
+    )
+    age_rules = []
+    for words in (elevated, standard):
+        special_case = graph.mention(
+            graph.atom(elevated["condition"]), elevated["ref"], target=electronic_arms
+        )
+        age_rules.append(
+            graph.rule(
+                graph.group(
+                    "all",
+                    graph.mention(
+                        graph.atom(age["guilty"]), age["ref"], target=finding
+                    ),
+                    graph.mention(
+                        graph.atom(age["image"]), age["image"], target=obscene
+                    ),
+                    special_case
+                    if words is elevated
+                    else graph.negate(words["otherwise"], special_case),
+                ),
+                _obscene_enhanced_punishment(graph, words["penalty"]),
+            )
+        )
+    if not is_complete_penalty_effect("shall " + e["penalty"].text):
+        raise _Unmatched
+    electronic_sentence = graph.subject_to(
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(e["guilty"]), e["ref"], target=finding),
+                electronic_arms,
+            ),
+            graph.effect("require", e["modal"], e["penalty"]),
+        ),
+        e["subject"],
+        e["override"],
+        restriction=age_rules[0],
+    )
+    exceptional_image = graph.mention(
+        graph.atom(age["image"]), age["case"], target=age_rules[0]
+    )
+    graph.mention(exceptional_image, age["case"], target=age_rules[1])
+    general_penalty = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(finale["conviction"]), finale["finding"], target=finding
+            ),
+            graph.negate(
+                e["cases"],
+                graph.mention(
+                    graph.atom(e["cases"]), e["cases"], target=electronic_sentence
+                ),
+            ),
+            graph.negate(age["case"], exceptional_image),
+        ),
+        graph.effect("require", finale["penalty"]),
+    )
+
+    lead, cases, _ = _list_parts(repeated, ("a", "b"))
+    repeats = lead.match(
+        r"Whoever,\s*(?P<occasions>on\s+[1-9]\d*\s+or\s+more\s+occasions),\s*"
+        r"(?P<act>sells,\s*lets\s+to\s+hire,\s*distributes,\s*publicly\s+exhibits\s+or\s+puts\s+into\s+circulation,\s*by\s+electronic\s+means,\s*"
+        r"(?P<object>any\s+obscene\s+object)),\s*(?P<people>to\s+a\s+total\s+number\s+of\s+[1-9]\d*\s+or\s+more\s+individuals),\s*"
+        r"(?P<offence>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+(?P<on>on\s+conviction)\s*[—–:]"
+    )
+    first, remainder = _list_wording(cases, join="or")
+    image = first.match(
+        r"(?P<if>if)\s+(?P<image>"
+        + _OBSCENE_UNDERAGE_IMAGE
+        + r")\s*[—–:]\s*(?P<penalty>shall\s+be\s+punished\s+with\s+.+)"
+    )
+    residual = remainder.match(
+        r"(?P<otherwise>in\s+any\s+other\s+case)\s*[—–:]\s*(?P<penalty>shall\s+be\s+punished\s+with\s+.+)"
+    )
+    repeat_finding = religious_qualifier(
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(repeats["occasions"]),
+                graph.mention(
+                    graph.atom(repeats["act"]), repeats["object"], target=obscene
+                ),
+                graph.atom(repeats["people"]),
+            ),
+            graph.effect("state", repeats["offence"]),
+        )
+    )
+    for label, clause in (("e", branches[-2]), ("f", finale["branch"])):
+        citation = re.search(
+            r"\ban\s+offence\s+under\s+this\s+section\b", clause.text, re.I
+        )
+        if citation is None:
+            raise _Unmatched
+        for root in (finding, repeat_finding):
+            graph.mention(
+                bases[f"({label})"], clause.slice(*citation.span()), target=root
+            )
+    repeat_rules = []
+    for words in (image, residual):
+        depicts = graph.mention(
+            graph.atom(image["image"]), image["image"], target=obscene
+        )
+        repeat_rules.append(
+            graph.rule(
+                graph.group(
+                    "all",
+                    graph.mention(
+                        graph.atom(repeats["on"]), repeats["on"], target=repeat_finding
+                    ),
+                    depicts
+                    if words is image
+                    else graph.negate(words["otherwise"], depicts),
+                ),
+                _obscene_enhanced_punishment(graph, words["penalty"]),
+                cue=image["if"] if words is image else None,
+            )
+        )
+    return [
+        finding,
+        general_penalty,
+        electronic_sentence,
+        *age_rules,
+        repeat_finding,
+        *repeat_rules,
+        obj,
+        obscene,
+        qualified,
+    ]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -8290,6 +8629,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _group_offence_causing_death,
     _failure_to_protect_penalty,
+    _obscene_object_offences,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
