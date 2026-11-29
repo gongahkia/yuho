@@ -4832,6 +4832,110 @@ def _criminal_conspiracy(graph: _Graph, sections: _Sections) -> list[Test]:
     ]
 
 
+_WRITTEN_OFFENCE_LAW = (
+    r"(?P<punishable>punishable)\s+by\s+(?P<code>this\s+(?:Code|Act))\s+or\s+by\s+"
+    r"(?P<written>any\s+other\s+written\s+law)"
+)
+
+
+def _substantial_step_example(graph: _Graph, passage: _Passage, attempt: Test) -> Test:
+    materials = (
+        r"(?P<act>possession\s+of\s+materials\s+to\s+be\s+employed\s+in\s+the\s+commission\s+of\s+the\s+offence),\s*"
+        r"(?P<design>that\s+are\s+specially\s+designed\s+for\s+such\s+unlawful\s+use)\s+or\s+"
+        r"(?P<purpose>that\s+can\s+serve\s+no\s+lawful\s+purpose\s+of\s+the\s+person\s+in\s+such\s+possession\s+"
+        r"under\s+the\s+circumstances)"
+    )
+    if match := re.fullmatch(materials, passage.text, re.I):
+        words = _Capture(passage, match)
+        return graph.group(
+            "all",
+            graph.atom(words["act"]),
+            graph.group(
+                "any", graph.atom(words["design"]), graph.atom(words["purpose"])
+            ),
+        )
+    near_location = (
+        r"(?P<act>possession,\s*collection\s+or\s+fabrication\s+of\s+materials\s+to\s+be\s+employed\s+in\s+the\s+commission\s+of\s+the\s+offence),\s*"
+        r"(?P<location>at\s+or\s+near\s+the\s+place\s+contemplated\s+for\s+its\s+commission),\s*"
+        r"(?P<test>if\s+such\s+possession,\s*collection\s+or\s+fabrication\s+serves\s+no\s+lawful\s+purpose\s+of\s+"
+        r"the\s+person\s+mentioned\s+in\s+(?P<reference>subsection\s+\(1\))\s+under\s+the\s+circumstances)"
+    )
+    if match := re.fullmatch(near_location, passage.text, re.I):
+        words = _Capture(passage, match)
+        return graph.group(
+            "all",
+            graph.atom(words["act"]),
+            graph.atom(words["location"]),
+            graph.mention(
+                graph.atom(words["test"]), words["reference"], target=attempt
+            ),
+        )
+    return _external_mentions(graph, graph.atom(passage), passage)
+
+
+def _attempt_definition(graph: _Graph, sections: _Sections) -> list[Test]:
+    base, step, impossibility = _require_sections(sections, "1", "2", "3")
+    wording = base.match(
+        r"(?P<effect>A\s+person\s+attempts\s+to\s+commit\s+an\s+offence)\s+"
+        + _WRITTEN_OFFENCE_LAW
+        + r"\s+who,?\s*(?P<intention>with\s+the\s+intention\s+of\s+committing\s+that\s+offence),?\s*"
+        r"(?P<conduct>takes\s+a\s+(?P<term>substantial\s+step)\s+towards\s+the\s+commission\s+of\s+that\s+offence)\."
+    )
+    head, items, _ = _lettered_list(step)
+    explanation = head.match(
+        r"For\s+the\s+purposes\s+of\s+(?P<scope>subsection\s+\(1\)),\s*"
+        r"(?P<finding>an\s+act\s+is\s+a\s+substantial\s+step\s+towards\s+the\s+commission\s+of\s+an\s+offence)\s+"
+        r"(?P<test>if\s+it\s+is\s+strongly\s+corroborative\s+of\s+an\s+intention\s+to\s+commit\s+the\s+offence)\s+and\s+"
+        r"(?P<examples>the\s+following\s+are\s+examples\s+of\s+acts\s+which\s+in\s+the\s+circumstances\s+of\s+each\s+case\s+may\s+"
+        r"constitute\s+(?P<term>taking\s+a\s+substantial\s+step))\s*[—–:]"
+    )
+    result = impossibility.match(
+        rf"(?P<effect>A\s+person\s+may\s+(?P<attempt>attempt)\s+the\s+doing\s+of\s+a\s+thing)\s+"
+        rf"(?P<facts>despite\s+the\s+existence\s+of\s+facts\s+of\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+"
+        r"unaware\s+which\s+make\s+the\s+doing\s+of\s+the\s+thing\s+impossible)\."
+    )
+    step_finding = graph.effect("state", explanation["finding"])
+    required = graph.rule(graph.atom(explanation["test"]), step_finding)
+    authority = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(wording["punishable"], wording[name]), wording[name]
+            )
+            for name in ("code", "written")
+        ),
+    )
+    conduct = graph.mention(
+        graph.atom(wording["conduct"]), wording["term"], target=required
+    )
+    attempt = graph.rule(
+        graph.group("all", authority, graph.atom(wording["intention"]), conduct),
+        graph.effect("state", wording["effect"]),
+        wording=base,
+    )
+    graph.mention(step_finding, explanation["scope"], target=attempt)
+    examples = graph.rule(
+        graph.group(
+            "any",
+            *(
+                _substantial_step_example(graph, part, attempt)
+                for part in _list_wording(items)
+            ),
+        ),
+        graph.mention(
+            graph.effect("state", explanation["examples"]),
+            explanation["term"],
+            target=required,
+        ),
+    )
+    clarification = graph.mention(
+        graph.effect("state", result["effect"], result["facts"]),
+        result["attempt"],
+        target=attempt,
+    )
+    return [attempt, required, examples, clarification]
+
+
 def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Test]:
     base, special, clarification = _require_sections(sections, "1", "2", "3")
     wording = _residual_abetment_sentence(base)
@@ -4916,6 +5020,7 @@ def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Te
 
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
+    _attempt_definition,
     _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,

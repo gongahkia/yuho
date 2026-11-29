@@ -10,6 +10,7 @@ from yuho.analysis import analyze, render_analysis
 from yuho.ast import (
     All,
     Conditional,
+    Effect,
     ExceptionModifier,
     Issue,
     Qualified,
@@ -88,6 +89,46 @@ def test_interleaved_and_illustration_only_inputs_keep_the_map():
     assert just_example.illustrations is not None
     assert "contains illustrations only" in just_example.diagram
     assert analyze(b"The registrar must publish an illustration.").illustrations is None
+
+
+def test_attempt_examples_stay_distinct_from_the_substantial_step_test():
+    raw = (
+        "8.—(1) A person attempts to commit an offence punishable by this Act or by any "
+        "other written law who, with the intention of committing that offence, takes a "
+        "substantial step towards the commission of that offence.\r\n"
+        "(2) For the purposes of subsection (1), an act is a substantial step towards "
+        "the commission of an offence if it is strongly corroborative of an intention "
+        "to commit the offence and the following are examples of acts which in the "
+        "circumstances of each case may constitute taking a substantial step:\r\n"
+        "  (a) forwarding a marked café notice;\r\n"
+        "  (b) lodging a duplicate return.\r\n"
+        "(3) A person may attempt the doing of a thing despite the existence of facts of "
+        "which she is unaware which make the doing of the thing impossible.\r\n"
+        "Illustration\r\n  The holder files a return the clerk cannot receive."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    source = artifact.sources[0]
+    assert artifact.status == "interpreted" and source.original_bytes() == raw
+    assert result.illustrations is not None
+    nodes = {node.id: node for node in artifact.nodes}
+    attempt, criterion, examples, impossibility = [
+        nodes[root] for root in artifact.roots
+    ]
+    assert isinstance(attempt, Conditional) and isinstance(criterion, Conditional)
+    assert isinstance(examples, Conditional) and isinstance(impossibility, Effect)
+    assert "strongly corroborative" in source.recover_text(
+        criterion.condition.anchors[0]
+    )
+    assert "in the circumstances of each case may" in source.recover_text(
+        examples.then.anchors[0]
+    )
+    assert impossibility.mode == "state"
+    assert all(
+        b"cannot receive" not in raw[a.start : a.end]
+        for node in artifact.nodes
+        for a in node.anchors
+    )
 
 
 @pytest.mark.parametrize("supported_provisos", [True, False])
