@@ -11376,6 +11376,14 @@ _HURT_SENTENCE_ALTERNATIVES = (
     r"(?P<term>imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+?)),?\s+and\s+"
     r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>fine)\s+or\s+to\s+(?P<caning>caning)))"
 )
+_EXTORTED_OUTCOME = (
+    r"(?:any\s+property\s+or\s+valuable\s+security|any\s+confession\s+or\s+any\s+information\s+which\s+may\s+lead\s+to\s+"
+    r"the\s+detection\s+of\s+an\s+offence\s+or\s+misconduct)"
+)
+_COMPELLED_RESTORATION = (
+    r"to\s+restore,?\s+or\s+to\s+cause\s+the\s+restoration\s+of\s+any\s+property\s+or\s+valuable\s+security,\s*or\s+to\s+satisfy\s+any\s+claim\s+or\s+demand,\s*"
+    r"or\s+to\s+give\s+information\s+which\s+may\s+lead\s+to\s+the\s+restoration\s+of\s+any\s+property\s+or\s+valuable\s+security"
+)
 
 
 def _injury_prison_and_additional(graph: _Graph, words: _Capture) -> tuple[Test, Test]:
@@ -11399,13 +11407,10 @@ def _hurt_for_extortion_or_compulsion(graph: _Graph, passage: _Passage) -> list[
     words = passage.match(
         r"Whoever\s+(?P<hurt>voluntarily\s+causes\s+(?:grievous\s+)?hurt)\s+"
         r"(?P<extorts>for\s+the\s+purpose\s+of\s+extorting\s+from\s+the\s+sufferer,\s*or\s+from\s+any\s+person\s+interested\s+in\s+the\s+sufferer,\s*"
-        r"(?:any\s+property\s+or\s+valuable\s+security|any\s+confession\s+or\s+any\s+information\s+which\s+may\s+lead\s+to\s+the\s+detection\s+of\s+an\s+offence\s+or\s+misconduct)),\s*or\s+"
+        rf"{_EXTORTED_OUTCOME}),\s*or\s+"
         r"(?P<compels>(?:for\s+the\s+purpose\s+)?of\s+constraining\s+the\s+sufferer,\s*or\s+any\s+person\s+interested\s+in\s+(?:the|such)\s+sufferer,\s*"
         r"(?:to\s+do\s+anything\s+which\s+is\s+illegal\s+or\s+which\s+may\s+facilitate\s+the\s+commission\s+of\s+an\s+offence|"
-        r"to\s+restore\s+or\s+to\s+cause\s+the\s+restoration\s+of\s+any\s+property\s+or\s+valuable\s+security,\s*or\s+to\s+satisfy\s+any\s+claim\s+or\s+demand,\s*"
-        r"or\s+to\s+give\s+information\s+which\s+may\s+lead\s+to\s+the\s+restoration\s+of\s+any\s+property\s+or\s+valuable\s+security)),\s*"
-        + _HURT_SENTENCE_ALTERNATIVES
-        + r"\."
+        rf"{_COMPELLED_RESTORATION})),\s*" + _HURT_SENTENCE_ALTERNATIVES + r"\."
     )
     act = graph.mention(graph.atom(words["hurt"]), words["hurt"])
     facts = graph.group(
@@ -11417,6 +11422,24 @@ def _hurt_for_extortion_or_compulsion(graph: _Graph, passage: _Passage) -> list[
         "all_of", words["combination"], *_injury_prison_and_additional(graph, words)
     )
     return [graph.rule(facts, sanctions)]
+
+
+def _confinement_for_extortion_or_compulsion(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<confinement>wrongfully\s+confines\s+any\s+person)\s+"
+        rf"(?P<extorts>for\s+the\s+purpose\s+of\s+extorting\s+from\s+the\s+person\s+confined,\s*or\s+from\s+any\s+person\s+interested\s+in\s+the\s+person\s+confined,\s*{_EXTORTED_OUTCOME}),\s*or\s+"
+        r"(?P<compels>(?:for\s+the\s+purpose\s+)?of\s+constraining\s+the\s+person\s+confined,\s*or\s+any\s+person\s+interested\s+in\s+(?:such\s+person|the\s+person\s+confined),\s*"
+        r"(?:to\s+do\s+anything\s+illegal\s+or\s+to\s+give\s+any\s+information\s+which\s+may\s+facilitate\s+the\s+commission\s+of\s+an\s+offence|"
+        rf"{_COMPELLED_RESTORATION})),\s*" + _PRISON_AND_FINE_LIABILITY
+    )
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(words["confinement"]), words["confinement"]),
+        graph.group("any", graph.atom(words["extorts"]), graph.atom(words["compels"])),
+    )
+    return _prison_and_fine_routes(graph, words, condition)
 
 
 def _hurt_following_administered_substance(
@@ -11725,18 +11748,74 @@ def _confinement_after_liberation_writ(graph: _Graph, passage: _Passage) -> list
         r"(?P<addition>in\s+addition\s+to\s+(?P<basis>any\s+term\s+of\s+imprisonment\s+to\s+which\s+"
         rf"{_COMPARATIVE_PRONOUN}\s+may\s+be\s+liable\s+under\s+any\s+other\s+section\s+of\s+this\s+Code))\."
     )
-    if not is_complete_penalty_effect(wording["term"].text):
-        raise _Unmatched
     condition = graph.group(
         "all",
         graph.mention(graph.atom(wording["conduct"]), wording["confinement"]),
         graph.mention(graph.atom(wording["knowledge"]), wording["writ"]),
     )
-    penalty = graph.rule(condition, graph.effect("require", wording["term"]))
-    relation = graph.mention(
-        graph.effect("state", wording["addition"]), wording["basis"]
+    return _cumulative_penalty_with_reference(graph, wording, condition)
+
+
+def _cumulative_penalty_with_reference(
+    graph: _Graph, words: _Capture, condition: Test
+) -> list[Test]:
+    if not is_complete_penalty_effect(words["term"].text):
+        raise _Unmatched
+    penalty = graph.rule(condition, graph.effect("require", words["term"]))
+    relation = graph.mention(graph.effect("state", words["addition"]), words["basis"])
+    return [penalty, graph.mention(relation, words["addition"], target=penalty)]
+
+
+def _concealed_wrongful_confinement(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<conduct>wrongfully\s+confines\s+any\s+person)\s+(?P<manner>in\s+such\s+a\s+manner\s+as\s+to\s+indicate\s+an\s+intention)\s+"
+        r"(?P<existence>that\s+the\s+confinement\s+of\s+that\s+person\s+may\s+not\s+be\s+known\s+to\s+any\s+person\s+interested\s+in\s+the\s+person\s+so\s+confined,\s*or\s+to\s+any\s+public\s+servant),\s*or\s+"
+        r"(?P<location>that\s+the\s+place\s+of\s+such\s+confinement\s+may\s+not\s+be\s+known\s+to\s+or\s+discovered\s+by\s+any\s+such\s+person\s+or\s+public\s+servant\s+as\s+hereinbefore\s+mentioned),\s*"
+        r"(?P<term>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+),\s*"
+        rf"(?P<addition>in\s+addition\s+to\s+(?P<basis>any\s+other\s+punishment\s+to\s+which\s+{_COMPARATIVE_PRONOUN}\s+may\s+be\s+liable\s+for\s+such\s+wrongful\s+confinement))\."
     )
-    return [penalty, graph.mention(relation, wording["addition"], target=penalty)]
+    condition = graph.group(
+        "all",
+        graph.mention(graph.atom(words["conduct"]), words["conduct"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(words["manner"], words[part])
+                for part in ("existence", "location")
+            ),
+        ),
+    )
+    return _cumulative_penalty_with_reference(graph, words, condition)
+
+
+def _wrongful_restraint_finding(graph: _Graph, passage: _Passage) -> list[Test]:
+    operative, exclusion = _split_unnumbered_tail(passage, r"Exception\.[^\S\r\n]*[—–]")
+    words = operative.match(
+        r"Whoever\s+(?P<obstruction>voluntarily\s+obstructs\s+any\s+person),\s*"
+        r"(?P<prevents>so\s+as\s+to\s+prevent\s+that\s+person\s+from\s+proceeding\s+in\s+any\s+direction)\s+"
+        r"(?P<right>in\s+which\s+that\s+person\s+has\s+a\s+right\s+to\s+proceed),\s*"
+        r"(?P<finding>is\s+said\s+wrongfully\s+to\s+restrain\s+that\s+person)\."
+    )
+    exception = exclusion.match(
+        r"(?P<cue>Exception\.[^\S\r\n]*[—–])\s*(?P<way>The\s+obstruction\s+of\s+a\s+private\s+way\s+over\s+land\s+or\s+water)\s+"
+        r"(?P<belief>which\s+a\s+person\s+in\s+(?P<faith>good\s+faith)\s+believes\s+(?:himself|herself|themselves)\s+to\s+have\s+a\s+lawful\s+right\s+to\s+obstruct),\s*"
+        r"is\s+not\s+an\s+offence\s+within\s+the\s+meaning\s+of\s+this\s+section\."
+    )
+    finding = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["obstruction"]),
+            graph.atom(words["prevents"]),
+            graph.mention(graph.atom(words["right"]), words["right"]),
+        ),
+        graph.effect("state", words["finding"]),
+    )
+    privileged = graph.group(
+        "all",
+        graph.atom(exception["way"]),
+        graph.mention(graph.atom(exception["belief"]), exception["faith"]),
+    )
+    return [graph.exception(finding, exception["cue"], privileged)]
 
 
 def _combined_sanctions(graph: _Graph, passage: _Passage) -> Test:
@@ -15733,6 +15812,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _erasure_of_revenue_stamp_mark,
     _distribution_to_underage_recipient,
     _hurt_for_extortion_or_compulsion,
+    _confinement_for_extortion_or_compulsion,
     _hurt_following_administered_substance,
     _hurt_related_to_public_duty,
     _hurt_on_provocation,
@@ -15743,6 +15823,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _unintended_grievous_hurt_sentence,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
+    _concealed_wrongful_confinement,
+    _wrongful_restraint_finding,
     _attempted_culpable_homicide,
     _abduction_sentencing,
     _armed_assembly_or_rioting,
