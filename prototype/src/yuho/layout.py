@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 SECTION_HEADING = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 NUMBERED_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
@@ -18,6 +19,52 @@ _INLINE_SUBSECTION = re.compile(r"(?:\A|(?<=\.)[^\S\r\n]+)\((\d+)\)[^\S\r\n]+")
 _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
 _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
+_SCHEDULE_HEADING = re.compile(
+    r"(?:the|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+schedule",
+    re.IGNORECASE,
+)
+_SCHEDULE_ROW = re.compile(r"(?P<number>[1-9]\d{0,3}\.)[^\S\r\n]+(?P<body>\S.*)")
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduleEntry:
+    number: str
+    start: int
+    number_end: int
+    body_start: int
+    end: int
+
+
+def schedule_entries(text: str) -> tuple[ScheduleEntry, ...]:
+    """Read intact numbered schedule rows and record the number and body bytes."""
+    lines = text.splitlines(keepends=True)
+    first = next((line for line in lines if line.strip()), "")
+    if not _SCHEDULE_HEADING.fullmatch(first.strip().removeprefix("\ufeff").strip()):
+        return ()
+    offset = 0
+    entries: list[ScheduleEntry] = []
+    for line in lines:
+        if match := _SCHEDULE_ROW.fullmatch(line.rstrip()):
+            number = str(len(entries) + 1)
+            if (
+                match["number"] != number + "."
+                or len(entries) >= MAX_SCOPE_BLOCKS
+                or len(match["body"]) > MAX_RULE_CHARACTERS
+            ):
+                return ()
+            entries.append(
+                ScheduleEntry(
+                    number,
+                    offset,
+                    offset + len(match["number"].encode()),
+                    offset + len(line[: match.start("body")].encode()),
+                    offset + len(match[0].encode()),
+                )
+            )
+        elif entries and line.strip():
+            return ()
+        offset += len(line.encode())
+    return tuple(entries)
 
 
 def illustration_boundary(text: str) -> bool:

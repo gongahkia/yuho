@@ -40,7 +40,7 @@ uv run --project prototype --offline --locked --python 3.12 yuho import-sso \
   prototype/out/intake/penal-code.html --output prototype/out/intake/penal-code.zip
 ~~~
 
-The ZIP indexes every numbered section, the schedule, and the front matter in the saved capture. Its manifest records the archived HTML digest, the displayed version, the generation date, and each selection's path and digest. Selections preserve the wording and punctuation in document order. The import converts HTML spacing and indentation to text and omits editorial amendment notes. Table rows and cells retain half-open UTF-8 byte ranges into each text file, including explanations, illustration headings, examples and other table rows.
+The ZIP indexes every numbered section, the schedule, and the front matter in the saved capture. Its manifest records the archived HTML digest, the displayed version, the generation date, and each selection's path and digest. Selections preserve the wording and punctuation in document order. The import converts HTML spacing and indentation to text and omits editorial amendment notes. Table rows and cells retain half-open UTF-8 byte ranges into each text file, including explanations, illustration headings, examples and other table rows. When consecutively numbered schedule entries match their labelled HTML cells, the manifest records the separate byte ranges of each entry's number and text. Analyzing the intact schedule shows each entry with those ranges while flagging that the schedule's legal effect depends on the provision that invokes it.
 
 Paste a selection from the ZIP into the workbench or pipe it into the CLI. Preserve the original ZIP and the HTML when comparing different analyses of the capture.
 

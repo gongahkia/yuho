@@ -28,6 +28,7 @@ from .layout import (
     illustration_boundary,
     inline_paragraphs,
     inline_subsections,
+    schedule_entries,
 )
 from .layout import NUMBERED_SUBSECTION as _SUBSECTION
 from .layout import SECTION_HEADING as _SECTION
@@ -40,7 +41,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v42"
+RULES_VERSION = "yuho.rules-baseline/v43"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2214,10 +2215,50 @@ def _segmented_proposal(
     return proposal if _unique_evidence(proposal, selection) else None
 
 
+def _schedule_proposal(selection: Selection) -> ExtractionProposal | None:
+    text = selection.source.text
+    if not (entries := schedule_entries(text)):
+        return None
+    data = selection.source.original_bytes()
+    lines = {segment.start: segment for segment in selection.segments[1:]}
+    draft = _Draft()
+    roots = [
+        draft.node(
+            "issue",
+            data[: entries[0].start].decode().strip(),
+            value="unsupported",
+            reason="The schedule's legal effect depends on the provision that invokes it.",
+        )
+    ]
+    for entry in entries:
+        segment = lines.get(entry.start)
+        if segment is None:
+            return None
+        number = Evidence(
+            segment=segment.id, excerpt=data[entry.start : entry.number_end].decode()
+        )
+        body = Evidence(
+            segment=segment.id, excerpt=data[entry.body_start : entry.end].decode()
+        )
+        roots.append(
+            draft.node(
+                "issue",
+                body,
+                value="unsupported",
+                excerpts=(number, body),
+                reason=f"Schedule entry {entry.number}. {body.excerpt[:155]}",
+            )
+        )
+    proposal = draft.proposal(selection, *roots)
+    return proposal if _unique_evidence(proposal, selection) else None
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         source = selection.source
         original = source.text
+        if schedule := _schedule_proposal(selection):
+            return schedule
         groups = find_illustrations(source)
         prefix = prefix_before_illustrations(source, groups) if groups else None
         if (

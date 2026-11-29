@@ -3,7 +3,7 @@
 import json
 import re
 from collections.abc import Iterator
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
@@ -11,7 +11,12 @@ from typing import Literal
 
 from .archive import publish_zip
 from .diagnostics import CompilerError, Diagnostic
-from .layout import ILLUSTRATION_HEADING, illustration_boundary
+from .layout import (
+    ILLUSTRATION_HEADING,
+    ScheduleEntry,
+    illustration_boundary,
+    schedule_entries,
+)
 from .source import MAX_SOURCE_BYTES
 
 MAX_HTML_BYTES = 16 * 1024 * 1024
@@ -129,6 +134,7 @@ class SelectionText:
     anchor: str
     data: bytes
     tables: tuple[Table, ...]
+    entries: tuple[ScheduleEntry, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,6 +298,37 @@ def _selection(
     return SelectionText(identifier, heading, anchor, data, tables)
 
 
+def _schedule_index(node: _Element, data: bytes) -> tuple[ScheduleEntry, ...]:
+    entries = schedule_entries(data.decode())
+    rows = []
+    for row in (element for element in node.elements() if element.tag == "tr"):
+        cells = [
+            cell
+            for cell in row.children
+            if isinstance(cell, _Element) and cell.tag in {"td", "th"}
+        ]
+        if not any("sIndentNo" in cell.classes for cell in cells):
+            continue
+        if (
+            len(cells) != 2
+            or "sIndentNo" not in cells[0].classes
+            or "pIndentTxt" not in cells[1].classes
+        ):
+            return ()
+        rows.append(
+            tuple("".join(cell.text(omit_notes=True)).split() for cell in cells)
+        )
+    if len(rows) != len(entries):
+        return ()
+    for entry, (number, body) in zip(entries, rows, strict=True):
+        if (
+            data[entry.start : entry.number_end].decode().split() != number
+            or data[entry.body_start : entry.end].decode().split() != body
+        ):
+            return ()
+    return entries
+
+
 def parse_capture(data: bytes) -> Capture:
     if len(data) > MAX_HTML_BYTES:
         raise _error("Saved HTML exceeds 16 MiB.")
@@ -354,8 +391,9 @@ def parse_capture(data: bytes) -> Capture:
         number = _SCHEDULE_ID.fullmatch(anchor)
         if number is None:
             raise _error(f"Unsupported schedule anchor {anchor!r}.")
+        selection = _selection(schedule, f"schedule{number[1]}", _label(header), anchor)
         schedules.append(
-            _selection(schedule, f"schedule{number[1]}", _label(header), anchor)
+            replace(selection, entries=_schedule_index(schedule, selection.data))
         )
     if len(schedules) != len({schedule.id for schedule in schedules}):
         raise _error("The capture repeats a schedule identifier.")
@@ -374,7 +412,7 @@ def parse_capture(data: bytes) -> Capture:
 def _entry(selection: SelectionText, files: dict[str, bytes]) -> dict[str, object]:
     path = f"selections/{selection.id}.txt"
     files[path] = selection.data
-    return {
+    out = {
         "id": selection.id,
         "heading": selection.heading,
         "anchor": selection.anchor,
@@ -383,6 +421,9 @@ def _entry(selection: SelectionText, files: dict[str, bytes]) -> dict[str, objec
         "bytes": len(selection.data),
         "tables": [asdict(table) for table in selection.tables],
     }
+    if selection.entries:
+        out["entries"] = [asdict(entry) for entry in selection.entries]
+    return out
 
 
 def publish_capture(path: Path, capture: Capture) -> None:

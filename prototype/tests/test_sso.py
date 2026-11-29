@@ -4,6 +4,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from yuho.analysis import analyze
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.sso import parse_capture
@@ -91,6 +92,46 @@ def test_saved_html_preserves_table_roles_ranges_and_schedule(tmp_path):
         assert data[nested["start"] : nested["end"]].strip() == b"Nested"
         blank = outer["rows"][1]["cells"][1]
         assert blank["start"] == blank["end"]
+
+
+def test_labelled_schedule_rows_index_the_same_cell_bytes_as_the_diagram(tmp_path):
+    raw = CAPTURE.replace(
+        b"<td>1.</td><td>Approved permits</td>",
+        (
+            '<td class="sIndentNo">1.</td><td class="pIndentTxt">Café permits.</td>'
+            '</tr><tr><td class="sIndentNo">2.</td><td class="pIndentTxt">Other licences.</td>'
+        ).encode(),
+    )
+    source = tmp_path / "source.html"
+    source.write_bytes(raw)
+    output = tmp_path / "capture.zip"
+    assert main(["import-sso", str(source), "--output", str(output)]) == 0
+    with ZipFile(output) as bundle:
+        (record,) = json.loads(bundle.read("manifest.json"))["schedules"]
+        data = bundle.read(record["path"])
+    assert data == "THE SCHEDULE\n1. Café permits.\n2. Other licences.".encode()
+    result = analyze(data)
+    assert result.validated.artifact.status == "unsupported"
+    assert "Schedule entry 1. Café permits." in result.diagram
+    assert result.validated.artifact.sources[0].original_bytes() == data
+    _, first, second = result.source_map["nodes"]
+    for row, node in zip(record["entries"], (first, second), strict=True):
+        assert [(anchor["start"], anchor["end"]) for anchor in node["anchors"]] == [
+            (row["start"], row["number_end"]),
+            (row["body_start"], row["end"]),
+        ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "THE SCHEDULE\n1. Café permits.\n3. Other licences.",
+        "THE SCHEDULE\n1. Café permits.\n2. Other licences\n mentioned in Part 1.",
+        "First permit\n1. Café permits.\n2. Other licences.",
+    ],
+)
+def test_schedule_layout_abstains_without_complete_consecutive_rows(text):
+    assert "Schedule entry" not in analyze(text.encode()).diagram
 
 
 @pytest.mark.parametrize(
