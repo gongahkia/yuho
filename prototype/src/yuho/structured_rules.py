@@ -7114,6 +7114,338 @@ def _uncertain_offence_sentencing(graph: _Graph, passage: _Passage) -> list[Test
     ]
 
 
+_OFFENCES_TRIABLE = (
+    r"(?P<citation>(?:the|any)\s+offences?\s+(?:(?:specified\s+)?in\s+subsection\s+\(\d+[A-Z]?\)"
+    r"|to\s+which\s+subsection\s+\(\d+[A-Z]?\)\s+applies))"
+)
+_COURT_SENTENCE_POWER = (
+    r"(?P<effect>has\s+power\s+to\s+impose\s+the\s+full\s+punishment\s+provided\s+"
+    r"(?P<reference>under\s+(?:that\s+subsection|subsection\s+\(\d+[A-Z]?\)))\s+in\s+respect\s+of\s+"
+    r"(?:the\s+offence|those\s+offences))"
+)
+
+
+def _enhancement_court_branch(
+    graph: _Graph,
+    wording: _Passage,
+    eligibility: Test,
+    sentencing: Test,
+    *,
+    magistrate: bool,
+) -> tuple[Test, Test]:
+    court_name = r"Magistrate[’']s" if magistrate else "District"
+    title = rf"(?P<title>a\s+{court_name}\s+Court)"
+    if re.match(title + r"\s*[—–:]\s*\r?\n", wording.text, re.I):
+        heading, clauses, _ = _list_parts(wording, ("i", "ii"), marker=_ROMAN)
+        court = heading.match(title + r"\s*[—–:]")["title"]
+        jurisdiction, punishment = _list_wording(clauses, join="and", final="")
+    else:
+        parts = wording.match(
+            title
+            + r"\s+(?P<jurisdiction>has\s+jurisdiction\s+to\s+try\s+.+?),?\s+and\s+(?P<punishment>has\s+power\s+to\s+impose\s+.+)"
+        )
+        court, jurisdiction, punishment = (
+            parts["title"],
+            parts["jurisdiction"],
+            parts["punishment"],
+        )
+    trial = jurisdiction.match(
+        r"(?P<effect>has\s+jurisdiction\s+to\s+try\s+"
+        + _OFFENCES_TRIABLE
+        + r")"
+        + (
+            r",\s*(?P<none>where\s+no\s+imprisonment\s+is\s+prescribed)\s+or\s+"
+            r"(?P<limit>where\s+twice\s+the\s+maximum\s+term\s+of\s+imprisonment\s+prescribed\s+for\s+the\s+"
+            r"offence\s+does\s+not\s+exceed\s+[1-9]\d{0,2}\s+years?)"
+            if magistrate
+            else ""
+        )
+    )
+    power = punishment.match(_COURT_SENTENCE_POWER)
+    eligible = graph.mention(
+        graph.atom(trial["citation"]), trial["citation"], target=eligibility
+    )
+    requirements = (
+        graph.group(
+            "all",
+            eligible,
+            graph.group(
+                "any",
+                *(
+                    graph.mention(graph.atom(trial[k]), trial[k])
+                    for k in ("none", "limit")
+                ),
+            ),
+        )
+        if magistrate
+        else eligible
+    )
+    try_ = graph.rule(requirements, graph.effect("permit", court, trial["effect"]))
+    impose = graph.rule(
+        graph.mention(graph.atom(trial["citation"]), trial["citation"], target=try_),
+        graph.mention(
+            graph.effect("permit", court, power["effect"]),
+            power["reference"],
+            target=sentencing,
+        ),
+    )
+    return try_, impose
+
+
+def _enhancement_jurisdiction(
+    graph: _Graph, passage: _Passage, eligibility: Test, sentencing: Test
+) -> list[Test]:
+    head, courts, _ = _list_parts(passage, ("a", "b"), nested=True)
+    scope = head.match(
+        r"(?P<override>Despite\s+anything\s+to\s+the\s+contrary\s+in\s+the\s+"
+        r"(?P<act>Criminal\s+Procedure\s+Code\s+\d{4}))(?:†)?\s*[—–:]"
+    )
+    magistrate = courts[0].match(r"(?P<body>[\s\S]+);\s*and")["body"]
+    district = courts[1].match(r"(?P<body>[\s\S]+)\.")["body"]
+    orders = [
+        *_enhancement_court_branch(
+            graph, magistrate, eligibility, sentencing, magistrate=True
+        ),
+        *_enhancement_court_branch(
+            graph, district, eligibility, sentencing, magistrate=False
+        ),
+    ]
+    override = graph.mention(graph.effect("state", scope["override"]), scope["act"])
+    for order in orders:
+        graph.mention(override, scope["override"], target=order)
+    return [*orders, override]
+
+
+def _matched_relationship_subjects(words: _Capture) -> tuple[str, str]:
+    offender, victim = words["offender"].text, words["victim"].text
+    if offender == victim:
+        raise _Unmatched
+    return offender, victim
+
+
+def _intimate_relationship_factors(
+    graph: _Graph, provision: _Passage, a: str, b: str, relation: Test
+) -> list[Test]:
+    intro, examples, _ = _list_parts(provision, tuple("abcdef"))
+    court = intro.match(
+        rf"For\s+the\s+purpose\s+of\s+this\s+section,\s*(?P<power>the\s+court\s+may\s+determine\s+whether\s+"
+        rf"the\s+offender\s+\({a}\)\s+was\s+or\s+is\s+in\s+(?P<term>an\s+intimate\s+relationship)\s+with\s+"
+        rf"the\s+victim\s+\({b}\)\s+having\s+regard\s+to\s+(?P<scope>all\s+the\s+circumstances\s+of\s+the\s+case)),\s*"
+        r"(?P<includes>including\s+the\s+following):"
+    )
+    factors = _list_wording(examples)
+    if any(not re.match(r"whether\b", part.text, re.I) for part in factors):
+        raise _Unmatched
+    evidence = graph.definition(
+        court["includes"], court["scope"], *factors, mode="includes"
+    )
+    power = graph.mention(
+        graph.effect("permit", court["power"]), court["scope"], target=evidence
+    )
+    graph.mention(power, court["term"], target=relation)
+    return [power, evidence]
+
+
+def _close_relationship_conditions(
+    graph: _Graph, requirement: _Passage, same_household: _Passage, a: str, b: str
+) -> list[Test]:
+    lead, clauses, _ = _list_parts(requirement, ("a", "b"))
+    words = lead.match(
+        rf"In\s+this\s+section,\s*(?P<finding>the\s+offender\s+\({a}\)\s+was\s+or\s+is\s+in\s+a\s+close\s+relationship\s+"
+        rf"with\s+the\s+victim\s+\({b}\))\s+where\s*[—–:]"
+    )
+    member, contact = _list_wording(clauses, join="and")
+    shared = member.match(
+        rf"{a}\s+is\s+a\s+member\s+of\s+(?P<household>the\s+same\s+household\s+as\s+{b})"
+    )
+    contact.match(rf"{a}\s+and\s+{b}\s+had\s+frequent\s+contact\s+with\s+each\s+other")
+    preamble, cases, _ = _list_parts(same_household, ("a", "b"))
+    residents = preamble.match(
+        rf"For\s+the\s+purposes\s+of\s+(?P<scope>subsection\s+\(5\)),\s*(?P<finding>{a}\s+and\s+{b}\s+are\s+to\s+be\s+treated\s+"
+        r"as\s+members\s+of\s+the\s+same\s+household)\s+(?P<cue>if)\s*[—–:]"
+    )
+    same, visiting = _list_wording(cases, join="or")
+    same.match(r"they\s+live\s+in\s+the\s+same\s+household")
+    regular = visiting.match(
+        rf"(?P<apart>they\s+do\s+not\s+live\s+in\s+the\s+same\s+household),\s*but\s+"
+        rf"(?P<visits>{a}\s+or\s+{b}\s+visits\s+the\s+household\s+to\s+which\s+the\s+other\s+belongs\s+so\s+often\s+and\s+for\s+such\s+"
+        rf"periods\s+of\s+time\s+that\s+it\s+is\s+reasonable\s+to\s+regard\s+{a}\s+and\s+{b}\s+as\s+being\s+members\s+of\s+the\s+same\s+household)"
+    )
+    household = graph.rule(
+        graph.group(
+            "any",
+            graph.atom(same),
+            graph.group(
+                "all", graph.atom(regular["apart"]), graph.atom(regular["visits"])
+            ),
+        ),
+        graph.effect("state", residents["finding"]),
+        cue=residents["cue"],
+    )
+    relationship = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(member), shared["household"], target=household),
+            graph.atom(contact),
+        ),
+        graph.effect("state", words["finding"]),
+    )
+    return [relationship, household]
+
+
+def _relationship_sentencing_enhancement(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    if tuple(sections) not in (
+        ("1", "2", "3", "4", "5"),
+        ("1", "2", "3", "4", "5", "6"),
+    ):
+        raise _Unmatched
+    applicability, penalty, exclusion, jurisdiction, relationship, *last = (
+        sections.values()
+    )
+    words = applicability.match(
+        r"(?P<applies>Subsection\s+\(2\)\s+applies)\s+(?P<conviction>where\s+an\s+offender\s+\((?P<offender>[A-Z])\)\s+is\s+"
+        r"convicted\s+of\s+any\s+offence\s+under\s+(?P<chapter>Chapter\s+\d+[A-Z]*))\s+"
+        r"\((?P<except>except)\s+(?P<capital>an\s+offence\s+punishable\s+with\s+death\s+or\s+imprisonment\s+for\s+life)\)\s+"
+        r"(?P<victim_rule>committed\s+against\s+a\s+person\s+\((?P<victim>[A-Z])\)\s+who\s+was\s+or\s+is\s+in\s+"
+        r"(?P<term>an?\s+(?P<kind>intimate|close)\s+relationship)\s+with\s+(?P=offender))\."
+    )
+    a, b = _matched_relationship_subjects(words)
+    category = words["term"].text
+    if bool(last) != (words["kind"].text.casefold() == "close"):
+        raise _Unmatched
+    category_pattern = r"\s+".join(map(re.escape, category.split()))
+    power = penalty.match(
+        rf"(?P<offence>When\s+the\s+offender\s+\({a}\)\s+commits\s+an\s+offence\s+against\s+{b}),\s*"
+        r"(?P<effect>the\s+court\s+may\s+sentence\s+(?P<person>the\s+person\s+convicted\s+of\s+the\s+offence)\s+to\s+"
+        r"punishment\s+not\s+exceeding\s+twice\s+(?P<maximum>the\s+maximum\s+punishment\s+that\s+the\s+court\s+could,\s*"
+        r"but\s+for\s+this\s+section,\s*impose\s+for\s+the\s+offence))\s+"
+        rf"(?P<cue>if)\s+(?P<timing>at\s+the\s+time\s+of\s+committing\s+the\s+offence\s+{a})\s+"
+        rf"(?P<knows>knew)\s+or\s+(?P<ought>ought\s+reasonably\s+to\s+have\s+known)\s+"
+        rf"(?P<content>that\s+{b}\s+was\s+or\s+is\s+in\s+{category_pattern}\s+with\s+{a})\."
+    )
+    defence = exclusion.match(
+        rf"(?P<exclusion>This\s+section\s+does\s+not\s+apply)\s+(?P<proof>where\s+the\s+offender\s+\({a}\)\s+proves\s+that,\s*"
+        rf"despite\s+{a}\s+having\s+been\s+or\s+being\s+in\s+{category_pattern}\s+with\s+{b}),\s*"
+        rf"(?P<harm>the\s+relationship\s+between\s+{a}\s+and\s+{b}\s+did\s+not\s+adversely\s+affect\s+"
+        rf"{b}[’']s\s+ability\s+to\s+protect\s+{b}\s+from\s+{a}\s+in\s+respect\s+of\s+the\s+harm\s+caused\s+by\s+the\s+offence)\."
+    )
+    relation = graph.atom(words["victim_rule"])
+    details = (
+        _close_relationship_conditions(graph, relationship, last[0], a, b)
+        if last
+        else _intimate_relationship_factors(graph, relationship, a, b, relation)
+    )
+    if last:
+        graph.mention(relation, words["term"], target=details[0])
+    conditional = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(words["conviction"]), words["chapter"]),
+            relation,
+        ),
+        graph.effect("state", words["applies"]),
+    )
+    applicable = graph.exception(
+        graph.exception(
+            conditional,
+            words["except"],
+            graph.mention(graph.atom(words["capital"]), words["capital"]),
+        ),
+        defence["exclusion"],
+        graph.atom(defence["proof"], defence["harm"]),
+    )
+    fault = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(power["timing"], power[stage], power["content"]),
+                power["content"],
+                target=relation,
+            )
+            for stage in ("knows", "ought")
+        ),
+    )
+    sentence = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(power["person"]), power["person"], target=applicable
+            ),
+            graph.atom(power["offence"]),
+            fault,
+        ),
+        graph.mention(graph.effect("permit", power["effect"]), power["maximum"]),
+        cue=power["cue"],
+    )
+    return [
+        applicable,
+        sentence,
+        *_enhancement_jurisdiction(graph, jurisdiction, applicable, sentence),
+        *details,
+    ]
+
+
+def _limits_on_enhanced_sentences(graph: _Graph, sections: _Sections) -> list[Test]:
+    stacking, minimums = _require_sections(sections, "1", "2")
+    lead, arms, _ = _list_parts(stacking, ("a", "b"))
+    scope = lead.match(
+        r"(?P<scope>Where\s+[1-9]\d*\s+or\s+more\s+of\s+the\s+sections\s+from\s+amongst\s+"
+        rf"(?P<reference>sections\s+{_SECTION_NUMBER}\s+to\s+{_SECTION_NUMBER})\s+are\s+applicable\s+to\s+"
+        r"enhance\s+the\s+punishment\s+for\s+an\s+offence\s+from\s+that\s+which\s+the\s+offender\s+would\s+"
+        r"otherwise\s+have\s+been\s+liable\s+for)\s*[—–:]"
+    )
+    prohibition, choice = _list_wording(arms, join="and")
+    prohibition.match(
+        r"the\s+punishment\s+for\s+the\s+same\s+offence\s+shall\s+not\s+be\s+enhanced\s+by\s+the\s+application\s+of\s+"
+        r"more\s+than\s+one\s+of\s+those\s+sections"
+    )
+    choice.match(
+        r"the\s+court\s+may\s+determine\s+which\s+section\s+should\s+apply\s+to\s+enhance\s+the\s+punishment"
+    )
+    preamble, clauses, _ = _list_parts(minimums, ("a", "b"))
+    start = preamble.match(
+        r"(?P<lead>Where\s+any\s+punishment\s+prescribed\s+for\s+an\s+offence\s+is)\s*[—–:]"
+    )
+    minimum, ceiling = _list_wording(clauses, join="and")
+    effects = (
+        rf"(?P<effect>(?P<references>sections?\s+{_SECTION_NUMBER}(?:,\s*{_SECTION_NUMBER})*\s+or\s+{_SECTION_NUMBER})\s+"
+        r"does\s+not\s+apply\s+to\s+enhance\s+"
+    )
+    base = minimum.match(
+        r"(?P<minimum>a\s+specified\s+minimum\s+sentence\s+or\s+a\s+mandatory\s+minimum\s+sentence\s+"
+        r"of\s+imprisonment\s+or\s+caning),\s*" + effects + r"such\s+punishment)"
+    )
+    count = ceiling.match(
+        r"(?P<caning>a\s+sentence\s+of\s+caning),\s*"
+        + effects
+        + r"the\s+maximum\s+number\s+of\s+strokes\s+of\s+the\s+cane\s+that\s+may\s+be\s+imposed)"
+    )
+    limits: tuple[tuple[Literal["prohibit", "permit"], _Passage], ...] = (
+        ("prohibit", prohibition),
+        ("permit", choice),
+    )
+    return [
+        *(
+            graph.rule(
+                graph.mention(graph.atom(scope["scope"]), scope["reference"]),
+                graph.effect(mode, outcome),
+            )
+            for mode, outcome in limits
+        ),
+        *(
+            graph.rule(
+                graph.atom(start["lead"], words[field]),
+                graph.mention(
+                    graph.effect("state", words["effect"]), words["references"]
+                ),
+            )
+            for words, field in ((base, "minimum"), (count, "caning"))
+        ),
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
@@ -7125,6 +7457,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _trust_in_employment,
     _trust_in_listed_roles,
     _public_servant_definition,
+    _relationship_sentencing_enhancement,
+    _limits_on_enhanced_sentences,
     _transferred_fault_elements,
     _strict_liability_at_offence_and_element_levels,
     _stolen_property_classification,
