@@ -25,7 +25,9 @@ from .extract import (
     clause_segments,
     ground_proposal,
     interrupted_verb_segments,
+    schedule_number_segments,
 )
+from .layout import MAX_RULE_CHARACTERS, schedule_entries
 from .rule_draft import Draft, Test, except_when, guarded, test_group
 
 _HEADING = re.compile(r"\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
@@ -149,6 +151,7 @@ class _Graph:
         phrase: _Passage,
         *,
         target: Test | None = None,
+        target_excerpt: _Passage | None = None,
         unresolved: bool = False,
     ) -> Test:
         evidence = self.evidence(phrase)
@@ -158,7 +161,12 @@ class _Graph:
         reference = self.draft.node("reference", evidence, value=resolution)
         self.draft.link(owner[0], "mentions", reference, evidence)
         if target:
-            self.draft.link(reference, "refers_to", target[0], evidence)
+            anchors = (
+                (evidence, self.evidence(target_excerpt))
+                if target_excerpt
+                else (evidence,)
+            )
+            self.draft.link(reference, "refers_to", target[0], *anchors)
         return owner
 
     def exception(self, target: Test, cue: _Passage, test: Test) -> Test:
@@ -1096,6 +1104,110 @@ def _mistake_explanation(
     raise _Unmatched
 
 
+def _scheduled_offence(
+    graph: _Graph,
+    sections: _Sections,
+    schedule: tuple[Test, _Passage] | None = None,
+) -> list[Test]:
+    application, definitions, powers = _require_sections(sections, "1", "2", "3")
+    lead, (separate, split, intended), _ = _list_parts(application, ("a", "b", "c"))
+    threshold = lead.match(
+        r"(?P<offence>A\s+specified\s+offence)\s+(?P<effect>is\s+deemed\s+to\s+have\s+been\s+committed\s+in\s+Singapore)\s+where\s*[—–:]"
+    )
+    separate_acts = separate.match(
+        r"(?P<here>(?P<first>a\s+relevant\s+act)\s+of\s+the\s+specified\s+offence\s+occurs\s+in\s+Singapore)\s+and\s+"
+        r"(?P<abroad>(?P<other>any\s+other\s+relevant\s+act)\s+of\s+that\s+specified\s+offence\s+occurs\s+outside\s+Singapore);"
+    )
+    split_act = split.match(
+        r"(?P<criterion>(?P<act>a\s+relevant\s+act)\s+of\s+the\s+specified\s+offence\s+occurs\s+partly\s+in\s+Singapore\s+and\s+partly\s+outside\s+Singapore,\s*"
+        r"whether\s+or\s+not\s+other\s+relevant\s+acts\s+of\s+that\s+specified\s+offence\s+occur\s+in\s+Singapore);\s*or"
+    )
+    intended_effect = intended.match(
+        r"(?P<intent>the\s+specified\s+offence\s+involved\s+an\s+intention)\s+"
+        r"(?P<gain>to\s+make\s+a\s+gain)\s+or\s+(?P<loss>cause\s+a\s+loss\s+or\s+exposure\s+to\s+a\s+risk\s+of\s+loss)\s+"
+        r"or\s+(?P<harm>to\s+cause\s+harm\s+to\s+any\s+person\s+in\s+body,\s*mind,\s*reputation\s+or\s+property),\s*and\s+"
+        r"(?P<happens>that\s+gain,\s*loss\s+or\s+harm\s+occurs\s+in\s+Singapore)\."
+    )
+    terms = definitions.match(
+        r"In\s+this\s+section\s*[—–:]\s*"
+        r"(?P<act_definition>“(?P<act>relevant\s+act)”,\s*(?P<relation>in\s+relation\s+to\s+a\s+specified\s+offence),\s*means\s+"
+        r"(?P<physical>an\s+act\s+or\s+omission\s+\(whether\s+occurring\s+wholly\s+or\s+partly\s+in\s+or\s+outside\s+Singapore\)"
+        r"\s+which\s+is\s+a\s+physical\s+element\s+of\s+the\s+specified\s+offence));\s*"
+        r"(?P<offence_definition>“(?P<offence>specified\s+offence)”\s+means\s+"
+        r"(?P<listed>an\s+offence\s+specified\s+in\s+(?P<schedule>the\s+Schedule)\s+and\s+includes\s+"
+        r"an\s+attempt\s+to\s+commit\s+the\s+offence,\s*an\s+abetment\s+of\s+the\s+offence\s+and\s+"
+        r"a\s+criminal\s+conspiracy\s+to\s+commit\s+the\s+offence))\."
+    )
+    amend = powers.match(
+        r"(?P<power>The\s+Minister\s+may,\s*by\s+order\s+in\s+the\s+Gazette,\s*amend\s+(?P<schedule>the\s+Schedule))\."
+    )
+    relevant = graph.definition(
+        terms["act_definition"], terms["act"], terms["physical"]
+    )
+    specified = graph.mention(
+        graph.definition(
+            terms["offence_definition"], terms["offence"], terms["listed"]
+        ),
+        terms["schedule"],
+        target=schedule[0] if schedule else None,
+        target_excerpt=schedule[1] if schedule else None,
+    )
+    graph.mention(relevant, terms["relation"], target=specified)
+    power = graph.mention(
+        graph.effect("permit", amend["power"]),
+        amend["schedule"],
+        target=schedule[0] if schedule else None,
+        target_excerpt=schedule[1] if schedule else None,
+    )
+    conditions = graph.group(
+        "any",
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(separate_acts["here"]),
+                separate_acts["first"],
+                target=relevant,
+            ),
+            graph.mention(
+                graph.atom(separate_acts["abroad"]),
+                separate_acts["other"],
+                target=relevant,
+            ),
+        ),
+        graph.mention(
+            graph.atom(split_act["criterion"]), split_act["act"], target=relevant
+        ),
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(intended_effect["intent"], intended_effect[key])
+                    for key in ("gain", "loss", "harm")
+                ),
+            ),
+            graph.atom(intended_effect["happens"]),
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(
+                    graph.atom(threshold["offence"]),
+                    threshold["offence"],
+                    target=specified,
+                ),
+                conditions,
+            ),
+            graph.effect("state", threshold["effect"]),
+        ),
+        relevant,
+        specified,
+        power,
+    ]
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _numbered_copular_definitions,
     _award_status,
@@ -1110,6 +1222,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _incapacity_exception,
     _omission_penalty_tiers,
     _mistake_and_fault,
+    _scheduled_offence,
 )
 
 
@@ -1463,20 +1576,154 @@ def propose_structured(
             roots = recognise()
         except _Unmatched:
             continue
-        proposal = graph.draft.proposal(selection, *(root[0] for root in roots))
-        try:
-            ground_proposal(selection, proposal)
-        except CompilerError as error:
-            if all(
-                d.code
-                in {
-                    "UNACCOUNTED_QUALIFIER",
-                    "WITHHELD_QUALIFIER_SCOPE",
-                    "RESOURCE_LIMIT",
-                }
-                for d in error.diagnostics
-            ):
-                continue
-            raise
-        return proposal
+        if proposal := _grounded_structured(selection, graph, roots):
+            return proposal
     return None
+
+
+_SCHEDULE_START = re.compile(
+    r"^The[^\S\r\n]+Schedule[^\S\r\n]*\r?\n"
+    r"(?=Section[^\S\r\n]+4B\(2\)[^\S\r\n]+and[^\S\r\n]+\(3\)[^\S\r\n]*\r?$)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_SECTION_4B = re.compile(r"^4B\.[^\S\r\n]*[—–]?[^\S\r\n]*\(1\)", re.MULTILINE)
+
+
+def propose_specified_offences(selection: Selection) -> ExtractionProposal | None:
+    text = selection.source.text
+    # A section and a schedule can be pasted together in either order.
+    # Linking requires the explicit section identifier and the matching citation.
+    if not (schedule_start := _SCHEDULE_START.search(text.removeprefix("\ufeff"))):
+        return None
+    passage = _Passage(int(text.startswith("\ufeff")), text.removeprefix("\ufeff"))
+    section_start = _SECTION_4B.search(passage.text)
+    if not section_start:
+        if passage.text[: schedule_start.start()].strip():
+            return None
+        section = None
+        schedule = passage.slice(schedule_start.start())
+    elif section_start.start() < schedule_start.start():
+        if passage.text[: section_start.start()].strip():
+            return None
+        section = passage.slice(section_start.start(), schedule_start.start())
+        schedule = passage.slice(schedule_start.start())
+    else:
+        if passage.text[: schedule_start.start()].strip():
+            return None
+        section = passage.slice(section_start.start())
+        schedule = passage.slice(schedule_start.start(), section_start.start())
+    if section is not None and len(section.text) > MAX_RULE_CHARACTERS:
+        return None
+    graph = _Graph(selection)
+    graph.slices.extend(schedule_number_segments(selection))
+    try:
+        heading, header, entries = _specified_schedule(graph, schedule)
+        rules = []
+        if section is not None:
+            body = section.slice(_provision_body(section.text).start)
+            sections = _subsections(body)
+            rules = _scheduled_offence(graph, sections, (heading, header["heading"]))
+            graph.mention(
+                heading,
+                header["definitions"],
+                target=rules[2],
+                target_excerpt=sections["2"],
+            )
+            # The second citation is exact even when the same label occurs in the section.
+            graph.mention(
+                heading,
+                header["amendment"],
+                target=rules[3],
+                target_excerpt=sections["3"],
+            )
+        else:
+            graph.mention(heading, header["definitions"])
+            graph.mention(heading, header["amendment"])
+            rules = [
+                graph.ambiguity(
+                    header["effect"],
+                    "The deeming conditions are outside the selection in section 4B.",
+                )
+            ]
+        return _grounded_structured(selection, graph, [*rules, heading, *entries])
+    except _Unmatched:
+        return None
+
+
+def _specified_schedule(
+    graph: _Graph, passage: _Passage
+) -> tuple[Test, _Capture, list[Test]]:
+    rows = schedule_entries(passage.text)
+    if not rows:
+        raise _Unmatched
+    raw = passage.text.encode()
+    header_end = len(raw[: rows[0].start].decode())
+    header = passage.slice(0, header_end).match(
+        r"(?P<heading>The[^\S\r\n]+Schedule)[^\S\r\n]*\r?\n"
+        r"(?P<definitions>Section[^\S\r\n]+4B\(2\))[^\S\r\n]+and[^\S\r\n]+(?P<amendment>\(3\))[^\S\r\n]*\r?\n"
+        r"(?P<effect>Specified\s+offences\s+deemed\s+to\s+be\s+committed\s+in\s+Singapore)"
+    )
+    heading = graph.effect("state", header["heading"])
+    entries = []
+    offset = last_end = 0
+    for row in rows:
+        # Convert row byte ranges into the same character coordinates as the other passages.
+        offset += len(raw[last_end : row.start].decode())
+        number_end = offset + len(raw[row.start : row.number_end].decode())
+        end = offset + len(raw[row.start : row.end].decode())
+        body_start = number_end + len(raw[row.number_end : row.body_start].decode())
+        number = passage.slice(offset, number_end)
+        body = passage.slice(body_start, end)
+        entry = _schedule_entry(graph, number, body)
+        graph.mention(heading, number, target=entry, target_excerpt=body)
+        entries.append(entry)
+        offset, last_end = end, row.end
+    return heading, header, entries
+
+
+def _schedule_entry(graph: _Graph, number: _Passage, body: _Passage) -> Test:
+    residual = re.fullmatch(
+        r"(?P<scope>All\s+other\s+offences\s+in\s+this\s+Code\s+or\s+any\s+other\s+written\s+law\s+with\s+fault\s+elements\s+of\s+fraud,\s*dishonesty\s+or\s+deception)"
+        r"\s+(?P<cue>but\s+excluding)\s+(?P<offence>any\s+offence\s+under)\s+"
+        r"(?P<first>the\s+[^,.;\r\n]+?\s+Act\s+\d{4})\s+and\s+(?P<second>the\s+[^,.;\r\n]+?\s+Act\s+\d{4})\.",
+        body.text,
+        re.I,
+    )
+    if residual:
+        parts = _Capture(body, residual)
+        return graph.exception(
+            graph.effect("state", number, parts["scope"]),
+            parts["cue"],
+            graph.group(
+                "any",
+                *(
+                    graph.mention(graph.atom(parts["offence"], parts[key]), parts[key])
+                    for key in ("first", "second")
+                ),
+            ),
+        )
+    entry = graph.effect("state", number, body)
+    if citation := re.search(
+        r"\bunder\s+(sections?\s+\d+[A-Z]*(?:\s+(?:and|to)\s+\d+[A-Z]*)*)\.$",
+        body.text,
+        re.I,
+    ):
+        graph.mention(entry, body.slice(*citation.span(1)))
+    return entry
+
+
+def _grounded_structured(
+    selection: Selection, graph: _Graph, roots: list[Test]
+) -> ExtractionProposal | None:
+    proposal = graph.draft.proposal(selection, *(root[0] for root in roots))
+    try:
+        ground_proposal(selection, proposal)
+    except CompilerError as error:
+        if all(
+            d.code
+            in {"UNACCOUNTED_QUALIFIER", "WITHHELD_QUALIFIER_SCOPE", "RESOURCE_LIMIT"}
+            for d in error.diagnostics
+        ):
+            return None
+        raise
+    return proposal

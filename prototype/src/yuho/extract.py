@@ -43,7 +43,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v26"
+GROUNDING_VERSION = "yuho.source-grounding/v27"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -228,6 +228,15 @@ def inline_scope_segments(selection: Selection) -> tuple[Segment, ...]:
     return tuple(result)
 
 
+def schedule_number_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Cite a physical entry number even when the same number ends its body."""
+    segments: list[Segment] = []
+    for line in selection.segments[1:]:
+        if match := re.match(r"[1-9]\d{0,3}\.(?=[^\S\r\n]+\S)", line.text):
+            segments.append(Segment(f"r{len(segments) + 1}", line.start, match[0]))
+    return tuple(segments)
+
+
 def load_proposal(data: bytes) -> ExtractionProposal:
     if len(data) > MAX_PROPOSAL_BYTES:
         raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Proposal exceeds 256 KiB."))
@@ -393,12 +402,13 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cmn])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cmnr])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
                     "m": interrupted_verb_segments,
                     "n": inline_scope_segments,
+                    "r": schedule_number_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)

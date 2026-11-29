@@ -38,9 +38,9 @@ from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .source import Anchor
-from .structured_rules import propose_structured
+from .structured_rules import propose_specified_offences, propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v51"
+RULES_VERSION = "yuho.rules-baseline/v52"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2387,6 +2387,8 @@ class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         source = selection.source
         original = source.text
+        if specified_offences := propose_specified_offences(selection):
+            return specified_offences
         if schedule := _schedule_proposal(selection):
             return schedule
         groups = find_illustrations(source)

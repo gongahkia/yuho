@@ -113,6 +113,35 @@ def test_mistake_defence_does_not_qualify_prosecutions_burden():
     )
 
 
+def test_schedule_links_available_rows_and_leaves_section_dependencies_open():
+    raw = (
+        "THE SCHEDULE\r\nSection 4B(2) and (3)\r\n"
+        "Specified offences deemed to be\r\ncommitted in Singapore\r\n"
+        "1. A café licence offence under section 1.\r\n"
+        "2. A records offence under sections 2 and 3.\r\n"
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    by_id = {node.id: node for node in artifact.nodes}
+    issue, heading, first, second = (by_id[root] for root in artifact.roots)
+    assert isinstance(issue, Issue)
+    assert isinstance(heading, Effect)
+    refs = [by_id[link.to] for link in heading.references]
+    assert all(isinstance(ref, Reference) for ref in refs)
+    first_ref, second_ref, definitions, amendment = refs
+    for number, entry, ref in (("1.", first, first_ref), ("2.", second, second_ref)):
+        assert ref.resolution == "local" and ref.target and ref.target.to == entry.id
+        assert ref.target.anchors == entry.anchors
+        assert source.recover_text(entry.anchors[0]) == number
+    assert (
+        source.recover_bytes(first.anchors[1])
+        == "A café licence offence under section 1.".encode()
+    )
+    assert definitions.resolution == amendment.resolution == "outside_selection"
+
+
 @pytest.mark.parametrize(
     ("text", "status"),
     [
