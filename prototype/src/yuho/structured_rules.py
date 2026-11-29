@@ -2006,6 +2006,66 @@ def _remote_communication_finding(graph: _Graph, sections: _Sections) -> list[Te
     ]
 
 
+_RANGE_AND_CANING = (
+    r"(?P<sentence>(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+[^.;!?]+?)"
+    r"\s+and\s+(?P<caning>with\s+caning(?:\s+with\s+not\s+less\s+than\s+[1-9]\d*\s+strokes?)?))"
+)
+
+
+def _required_range_and_caning(graph: _Graph, words: _Capture) -> Test:
+    if match_imprisonment_range(words["prison"].text) is None:
+        raise _Unmatched
+    return graph.sanction_group(
+        "all_of",
+        words["sentence"],
+        graph.effect("require", words["prison"]),
+        graph.effect("require", words["caning"]),
+    )
+
+
+def _harm_to_facilitate_offence(graph: _Graph, sections: _Sections) -> list[Test]:
+    provision, enhancement = _require_sections(sections, "1", "2")
+    base = provision.match(
+        r"Whoever,\s*(?P<purpose>in\s+order\s+to\s+commit\s+or\s+to\s+facilitate\s+the\s+commission\s+of\s+an\s+offence\s+against\s+any\s+person\s+"
+        rf"under\s+(?P<reference>section\s+{_PROVISION_CITATION})),\s*"
+        r"(?P<act>voluntarily\s+causes\s+or\s+attempts\s+to\s+cause\s+to\s+that\s+person)\s+"
+        r"(?P<harm>death,\s*or\s+hurt,\s*or\s+wrongful\s+restraint),\s*or\s+"
+        rf"(?P<fear>fear\s+of\s+instant\s+death,\s*instant\s+hurt\s+or\s+instant\s+wrongful\s+restraint),\s*{_RANGE_AND_CANING}\."
+    )
+    lead, (place, age), indent = _list_parts(enhancement, ("a", "b"))
+    words = lead.match(
+        r"Whoever\s+(?P<offence>commits\s+an\s+offence\s+under\s+(?P<citation>subsection\s+\(1\)))\s*[—–:]"
+    )
+    location = place.match(r"(?P<case>in\s+a\s+lift\s+in\s+any\s+building);\s*or")[
+        "case"
+    ]
+    youth = age.match(
+        r"(?P<case>against\s+any\s+person\s+below\s+[1-9]\d*\s+years\s+of\s+age),"
+        rf"{_LINE_GAP}(?P<indent>[ \t]*){_RANGE_AND_CANING}\."
+    )
+    _require_dedent(indent, youth.match["indent"])
+    conduct = graph.group(
+        "all",
+        graph.mention(graph.atom(base["purpose"]), base["reference"]),
+        graph.group(
+            "any", *(graph.atom(base["act"], base[key]) for key in ("harm", "fear"))
+        ),
+    )
+    special = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(words["offence"]), words["citation"], target=conduct
+            ),
+            graph.group("any", graph.atom(location), graph.atom(youth["case"])),
+        ),
+        _required_range_and_caning(graph, youth),
+    )
+    standard = _required_range_and_caning(graph, base)
+    graph.draft.link(special[0], "otherwise", standard[0], *standard[1])
+    return [graph.rule(conduct, special)]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -12248,6 +12308,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _financial_interest_deception,
     _remote_communication_finding,
     _vehicle_theft_with_licence_disqualification,
+    _harm_to_facilitate_offence,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -20778,6 +20839,94 @@ def _repeated_offence_caning(graph: _Graph, passage: _Passage) -> list[Test]:
     return [penalty, graph.mention(basis, words["addition"], target=penalty)]
 
 
+def _housebreaking_with_preparations(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<offence>commits\s+(?P<breaking>house[-‐‑]breaking)),\s*"
+        r"(?P<prepared>having\s+made\s+preparation)\s+"
+        r"(?P<hurt>for\s+causing\s+hurt\s+to\s+any\s+person),\s*or\s+"
+        r"(?P<assault>for\s+assaulting\s+any\s+person),\s*or\s+"
+        r"(?P<restraint>for\s+wrongfully\s+restraining\s+any\s+person),\s*or\s+"
+        r"(?P<fear>for\s+putting\s+any\s+person\s+in\s+fear\s+of\s+hurt\s+or\s+of\s+assault,\s*or\s+of\s+wrongful\s+restraint),\s*"
+        r"(?P<sentence>(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment\s+[^.;!?]+?),?\s+and\s+"
+        r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>fine),?\s+or\s+to\s+(?P<caning>caning)))\."
+    )
+    if not is_complete_penalty_effect(words["prison"].text):
+        raise _Unmatched
+    optional = graph.sanction_group(
+        "one_of",
+        words["additional"],
+        graph.effect("state", words["fine"]),
+        graph.effect("state", words["caning"]),
+    )
+    punishment = graph.sanction_group(
+        "all_of", words["sentence"], graph.effect("require", words["prison"]), optional
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(words["offence"]), words["breaking"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(words["prepared"], words[key])
+                        for key in ("hurt", "assault", "restraint", "fear")
+                    ),
+                ),
+            ),
+            punishment,
+            wording=passage,
+        )
+    ]
+
+
+def _housebreaking_with_harm(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<timing>while\s+committing\s+(?P<offence>house[-‐‑]breaking)),\s*"
+        r"(?P<harm>causes\s+grievous\s+hurt\s+to\s+any\s+person),\s*or\s+"
+        rf"(?P<attempt>attempts\s+to\s+cause\s+death\s+or\s+grievous\s+hurt\s+to\s+any\s+person),\s*{_RANGE_AND_CANING}\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(words["timing"]), words["offence"]),
+                graph.group(
+                    "any", graph.atom(words["harm"]), graph.atom(words["attempt"])
+                ),
+            ),
+            _required_range_and_caning(graph, words),
+            wording=passage,
+        )
+    ]
+
+
+def _joint_housebreaking_with_harm(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<if>If),?\s*(?P<timing>at\s+the\s+time\s+of\s+the\s+committing\s+of\s+(?P<offence>house[-‐‑]breaking)),\s*"
+        r"(?P<guilty>any\s+person\s+guilty\s+of\s+such\s+offence)\s+"
+        r"(?P<harm>voluntarily\s+causes\s+or\s+attempts\s+to\s+cause\s+death\s+or\s+grievous\s+hurt\s+to\s+any\s+person),\s*"
+        r"(?P<recipient>every\s+person\s+jointly\s+concerned\s+in\s+committing\s+such\s+house[-‐‑]breaking),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+imprisonment\s+[^.;!?]+)\."
+    )
+    if match_imprisonment_range(words["penalty"].text) is None:
+        raise _Unmatched
+    timing = graph.mention(graph.atom(words["timing"]), words["offence"])
+    recipient = graph.mention(
+        graph.atom(words["recipient"]), words["recipient"], target=timing
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all", timing, graph.atom(words["guilty"], words["harm"]), recipient
+            ),
+            graph.effect("require", words["penalty"]),
+            cue=words["if"],
+            wording=passage,
+        )
+    ]
+
+
 def _false_charge_sentence_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"Whoever,\s*(?P<intent>with\s+intent\s+to\s+cause\s+injury\s+to\s+any\s+person),\s*"
@@ -21733,6 +21882,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _theft_in_place_or_employment,
     _opening_closed_receptacle,
     _repeated_offence_caning,
+    _housebreaking_with_preparations,
+    _housebreaking_with_harm,
+    _joint_housebreaking_with_harm,
     _false_charge_sentence_tiers,
     _property_recovery_gratification,
     _evidentiary_record_interference,
