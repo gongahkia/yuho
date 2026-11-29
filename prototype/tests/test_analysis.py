@@ -649,6 +649,56 @@ def test_foreign_trial_rule_presupposes_authority_to_try_the_offence():
 
 
 @pytest.mark.parametrize(
+    "scope", ["this Code", "Chapters\u00a02 and 3A", "sections 9, 10 and 11"]
+)
+def test_shared_definition_scope_preserves_each_term_and_a_local_exclusion(scope):
+    raw = (
+        f"8A. In {scope} —\r\n"
+        "“protected record” means a café register;\r\n"
+        "“filing” includes a record delivered by electronic or other means, "
+        "except protected record."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    record, qualified = (nodes[root] for root in artifact.roots)
+    assert isinstance(record, Definition) and isinstance(qualified, Qualified)
+    filing = nodes[qualified.target.to]
+    assert isinstance(filing, Definition)
+    assert [node.mode for node in (record, filing)] == ["means", "includes"]
+    assert source.recover_text(record.term[0]) == "“protected record”"
+    assert source.recover_text(record.meaning[0]) == "a café register"
+    assert source.recover_text(filing.term[0]) == "“filing”"
+    assert (
+        source.recover_text(filing.meaning[0])
+        == "a record delivered by electronic or other means"
+    )
+    for definition in (record, filing):
+        (authority,) = (nodes[link.to] for link in definition.references)
+        assert (
+            isinstance(authority, Reference)
+            and authority.resolution == "outside_selection"
+        )
+        assert source.recover_text(authority.anchors[0]) == scope
+    (local,) = (
+        node
+        for node in nodes.values()
+        if isinstance(node, Reference) and node.resolution == "local"
+    )
+    assert local.target.to == record.id
+    assert [source.recover_text(a) for a in local.target.anchors] == [
+        "protected record",
+        "“protected record”",
+    ]
+    altered = raw.replace(
+        b"except protected record.", b"except protected record or notices."
+    )
+    assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+@pytest.mark.parametrize(
     ("header", "scope", "references"),
     [
         (

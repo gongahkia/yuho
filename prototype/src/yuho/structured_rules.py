@@ -2649,6 +2649,74 @@ def _deemed_local_act(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _definitions_with_shared_scope(graph: _Graph, passage: _Passage) -> list[Test]:
+    number = r"[1-9]\d{0,3}[A-Z]*"
+    container = (
+        rf"(?:sections?|Chapters?)\s+{number}"
+        rf"(?:\s*,\s*{number})*(?:,?\s+and\s+{number})?"
+    )
+    intro = re.match(
+        r"(?P<scope>(?:In|For\s+the\s+purposes\s+of)\s+"
+        rf"(?P<authority>this\s+(?:Act|Code|Part|Chapter)|{container}))\s*[,—–:]\s*",
+        passage.text,
+        re.I,
+    )
+    if intro is None:
+        raise _Unmatched
+    scope = _Capture(passage, intro)
+    body = passage.slice(intro.end())
+    ends = [*(cut.end() for cut in re.finditer(";", body.text)), len(body.text)]
+    if len(ends) > MAX_SCOPE_BLOCKS:
+        raise _Unmatched
+    defined: dict[str, tuple[Test, _Passage]] = {}
+    roots: list[Test] = []
+    start = 0
+    for index, end in enumerate(ends):
+        clause = body.slice(start, end)
+        start = end
+        marker = _QUOTED_DECLARATION.match(clause.text)
+        if marker is None:
+            raise _Unmatched
+        head = _Capture(clause, marker)
+        term = head["term"]
+        key = " ".join(term.text[1:-1].casefold().split())
+        if key in defined:
+            raise _Unmatched
+        mode = cast(Literal["means", "includes", "excludes"], marker["mode"].casefold())
+        final = r"\." if index == len(ends) - 1 else ";"
+        meaning = clause.slice(marker.end()).match(
+            r"(?P<text>[^.;]+?)(?:,\s*(?P<cue>except)\s+"
+            rf"(?P<excluded>{_COMPARATIVE_NOUN}(?:\s+{_COMPARATIVE_NOUN}){{0,3}}))?{final}"
+        )
+        text = meaning["text"]
+        # nominal uses of “means” belong to the definition's wording
+        scope_wording = re.sub(
+            r"\b(?:means\s+of|(?:any|other|such)\s+means)\b", "", text.text, flags=re.I
+        )
+        if _DEFINITION_BACK_REFERENCE.search(scope_wording):
+            raise _Unmatched
+        definition = graph.mention(
+            graph.definition(scope["scope"], term, text, mode=mode), scope["authority"]
+        )
+        if meaning.match["excluded"]:
+            excluded = meaning["excluded"]
+            if (
+                mode == "excludes"
+                or _DEFINITION_BACK_REFERENCE.search(excluded.text)
+                or re.search(r"\b(?:and|or|if|where|when|only)\b", excluded.text, re.I)
+            ):
+                raise _Unmatched
+            test = graph.atom(excluded)
+            if target := defined.get(" ".join(excluded.text.casefold().split())):
+                graph.mention(
+                    test, excluded, target=target[0], target_excerpt=target[1]
+                )
+            definition = graph.exception(definition, meaning["cue"], test)
+        defined[key] = (definition, term)
+        roots.append(definition)
+    return roots
+
+
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     headings = list(_EXPLANATION.finditer(passage.text))
     if [heading[1] for heading in headings] != ["1", "2"]:
@@ -2931,6 +2999,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _false_offence_report,
     _trial_for_foreign_offence,
     _deemed_local_act,
+    _definitions_with_shared_scope,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,
