@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v52"
+GROUNDING_VERSION = "yuho.source-grounding/v53"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -710,6 +710,11 @@ _EMBEDDED_CUES = tuple(
     )
 )
 _EMBEDDED_TEST_CUES = (
+    re.compile(
+        r"\bwarning\s+to\s+a\s+witness\s+that\s+(?:he|she|they|the\s+witness)\s+may\s+be\s+"
+        r"prosecuted\s+for\s+perjury\s+(?P<cue>if)\s+(?:he|she|they|the\s+witness)\s+(?:gives|give)\s+false\s+evidence\b",
+        re.IGNORECASE,
+    ),
     re.compile(
         r"\bwhich\s+such\s+public\s+(?:servant|officer)\s+ought\s+not\s+to,\s*or\s+would\s+not,\s*"
         r"do\s+or\s+omit\s+(?P<cue>if)\s+the\s+true\s+state\s+of\s+facts\s+respecting\s+"

@@ -1576,6 +1576,101 @@ def _penalty_for_intended_conviction(graph: _Graph, sections: _Sections) -> list
     ]
 
 
+_GIVE_GRATIFICATION = (
+    r"gives,\s*confers,\s*or\s+procures,\s*promises\s+or\s+offers\s+to\s+give,\s*confer,\s*"
+    r"or\s+procure\s+or\s+attempts\s+to\s+procure,\s*any\s+gratification\s+to,\s*upon,\s*or\s+for\s+any\s+person"
+)
+_JUDICIAL_APPEARANCE = r"(?P<proceeding>in\s+any\s+judicial\s+proceeding)"
+_WITNESS_RESULT = (
+    r"(?P<false>give\s+false\s+testimony)\s+or\s+(?P<withhold>withhold\s+true\s+testimony)\s+or\s+"
+    r"(?P<abstain>abstain\s+from\s+giving\s+evidence)"
+)
+
+
+def _witness_testimony_choice(graph: _Graph, words: _Capture, definition: Test) -> Test:
+    context = (words["witness"], words["proceeding"])
+    if words.match.groupdict().get("modal"):
+        context = (*context, words["modal"])
+    return graph.group(
+        "all",
+        graph.atom(words["conduct"]),
+        graph.mention(
+            graph.atom(*context),
+            words["proceeding"],
+            target=definition,
+        ),
+        graph.group(
+            "any",
+            *(graph.atom(words[route]) for route in ("false", "withhold", "abstain")),
+        ),
+    )
+
+
+def _interference_with_reporting_or_testimony(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    provision, glossary = _require_sections(sections, "1", "2")
+    lead, (reporting, witness, inducement, receipt), indent = _list_parts(
+        provision, ("a", "b", "c", "d")
+    )
+    lead.match(r"Whoever\s*[—–:]")
+    definition_words = glossary.match(
+        r'In\s+(?P<scope>this\s+section),\s*(?P<term>“judicial\s+proceeding”|"judicial\s+proceeding")\s+'
+        r"(?P<means>means)\s+(?P<meaning>any\s+proceeding\s+in\s+the\s+course\s+of\s+which\s+evidence\s+is\s+or\s+may\s+be\s+legally\s+taken)\."
+    )
+    definition = graph.definition(
+        definition_words["means"], definition_words["term"], definition_words["meaning"]
+    )
+    suppressed = reporting.match(
+        rf"(?P<conduct>{_GIVE_GRATIFICATION}),\s*"
+        r"(?P<agreement>upon\s+any\s+agreement\s+or\s+understanding\s+that\s+any\s+person\s+who\s+is\s+aware\s+of\s+any\s+offence)\s+"
+        r"\((?P<duty>being\s+an\s+offence\s+which\s+any\s+person\s+is\s+legally\s+bound\s+to\s+give\s+information\s+respecting\s+that\s+offence)\)\s+"
+        r"(?P<outcome>will\s+abstain\s+from\s+reporting\s+that\s+offence\s+to\s+the\s+police\s+or\s+any\s+agency\s+charged\s+by\s+law\s+with\s+the\s+duty\s+of\s+investigating\s+offences);"
+    )
+    bribed = witness.match(
+        rf"(?P<conduct>{_GIVE_GRATIFICATION},\s*upon\s+any\s+agreement\s+or\s+understanding)\s+"
+        r"(?P<witness>that\s+any\s+person\s+called\s+or\s+to\s+be\s+called\s+as\s+a\s+witness)\s+"
+        rf"{_JUDICIAL_APPEARANCE}\s+(?P<modal>will)\s+{_WITNESS_RESULT};"
+    )
+    induced = inducement.match(
+        r"(?P<conduct>attempts\s+by\s+any\s+means\s+to\s+induce)\s+"
+        r"(?P<witness>a\s+person\s+called\s+or\s+to\s+be\s+called\s+as\s+a\s+witness)\s+"
+        rf"{_JUDICIAL_APPEARANCE}\s+to\s+{_WITNESS_RESULT};\s*or"
+    )
+    received = receipt.match(
+        r"(?P<conduct>asks,\s*receives,\s*or\s+obtains,\s*or\s+agrees\s+or\s+attempts\s+to\s+receive\s+or\s+obtain,\s*"
+        r"any\s+property\s+or\s+benefit\s+of\s+any\s+kind\s+for\s+(?:himself|herself|themselves),\s*or\s+any\s+other\s+person,\s*"
+        r"upon\s+any\s+agreement\s+or\s+understanding)\s+"
+        r"(?P<witness>that\s+any\s+person\s+will\s+as\s+a\s+witness)\s+"
+        rf"{_JUDICIAL_APPEARANCE}\s+{_WITNESS_RESULT},"
+        rf"{_LINE_GAP}(?P<indent>[ \t]*)(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    _require_dedent(indent, received.match["indent"])
+    if not is_complete_penalty_effect(received["penalty"].text):
+        raise _Unmatched
+    report = graph.group(
+        "all",
+        graph.atom(suppressed["conduct"]),
+        graph.mention(
+            graph.atom(
+                suppressed["agreement"], suppressed["duty"], suppressed["outcome"]
+            ),
+            suppressed["duty"],
+        ),
+    )
+    criteria = graph.group(
+        "any",
+        report,
+        *(
+            _witness_testimony_choice(graph, words, definition)
+            for words in (bribed, induced, received)
+        ),
+    )
+    rule = graph.rule(criteria, graph.effect("require", received["penalty"]))
+    graph.mention(definition, definition_words["scope"], target=rule)
+    return [rule, definition]
+
+
 def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
     basic, court = _require_sections(sections, "1", "2")
     first, basic_cases, _ = _list_parts(basic, ("a", "b"))
@@ -11718,6 +11813,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _disobedience_penalty_tiers,
     _obstruction_with_scope_clarification,
     _penalty_for_intended_conviction,
+    _interference_with_reporting_or_testimony,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -18933,6 +19029,96 @@ def _anonymous_offence_additional_sentence(
     return _cumulative_penalty_with_reference(graph, words, condition)
 
 
+_COURSE_OF_JUSTICE = (
+    r"obstruct,\s*prevent,\s*pervert,?\s+or\s+defeat\s+the\s+course\s+of\s+justice"
+)
+
+
+def _course_of_justice_obstruction(graph: _Graph, passage: _Passage) -> list[Test]:
+    sentence, explanations = _numbered_explanations(passage)
+    if len(explanations) != 2:
+        raise _Unmatched
+    lead, (knowledge, intent), indent = _list_parts(sentence, ("a", "b"))
+    conduct = lead.match(
+        rf"Whoever\s+(?P<act>does\s+an\s+act\s+that\s+has\s+a\s+tendency\s+to\s+{_COURSE_OF_JUSTICE})\s*[—–:]"
+    )
+    knows = knowledge.match(
+        rf"(?P<knowledge>knowing\s+that\s+the\s+act\s+is\s+likely\s+to\s+{_COURSE_OF_JUSTICE});\s*or"
+    )
+    intends = intent.match(
+        rf"(?P<intent>intending\s+to\s+{_COURSE_OF_JUSTICE}),{_LINE_GAP}"
+        r"(?P<indent>[ \t]*)(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+and\s+"
+        r"(?P<sentence>shall\s+(?P<conviction>on\s+conviction)\s+(?P<penalty>be\s+punished\s+with\s+[^.;!?]+))\."
+    )
+    _require_dedent(indent, intends.match["indent"])
+    if not is_complete_penalty_effect("shall " + intends["penalty"].text):
+        raise _Unmatched
+    warning = (
+        explanations[0]
+        .slice(0)
+        .match(
+            r"Explanation\s+1\.[—–]\s*(?P<warning>A\s+mere\s+warning\s+to\s+a\s+witness\s+that\s+"
+            r"(?:he|she|they|the\s+witness)\s+may\s+be\s+prosecuted\s+for\s+perjury\s+if\s+"
+            r"(?:he|she|they|the\s+witness)\s+(?:gives|give)\s+false\s+evidence)\s+"
+            r"(?P<effect>is\s+insufficient\s+to\s+constitute\s+(?P<offence>an\s+offence))\."
+        )
+    )
+    example = (
+        explanations[1]
+        .slice(0)
+        .match(
+            r"Explanation\s+2\.[—–]\s*(?P<person>A\s+person\s+sentenced\s+to\s+imprisonment)\s+"
+            r"who\s+(?P<leaves>leaves)\s+or\s+(?P<attempts>attempts\s+to\s+leave)\s+"
+            rf"(?P<departure>{_TERRITORY}\s+unlawfully\s+to\s+avoid\s+serving\s+that\s+person[’']s\s+sentence)\s+"
+            r"(?P<tendency>has\s+done\s+an\s+act\s+which\s+has\s+a\s+tendency\s+to\s+obstruct\s+and\s+defeat\s+the\s+course\s+of\s+justice)\."
+        )
+    )
+    tendency = graph.atom(conduct["act"])
+    finding = graph.rule(
+        graph.group(
+            "all",
+            tendency,
+            graph.group(
+                "any", graph.atom(knows["knowledge"]), graph.atom(intends["intent"])
+            ),
+        ),
+        graph.effect("state", intends["guilt"]),
+    )
+    conviction = graph.mention(
+        graph.atom(intends["conviction"]), intends["conviction"], target=finding
+    )
+    return [
+        finding,
+        graph.rule(conviction, graph.effect("require", intends["sentence"])),
+        graph.rule(
+            graph.atom(warning["warning"]),
+            graph.mention(
+                graph.effect("state", warning["effect"]),
+                warning["offence"],
+                target=finding,
+            ),
+        ),
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(example["person"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(example[act], example["departure"])
+                        for act in ("leaves", "attempts")
+                    ),
+                ),
+            ),
+            graph.mention(
+                graph.effect("state", example["tendency"]),
+                example["tendency"],
+                target=tendency,
+            ),
+        ),
+    ]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19268,6 +19454,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _threat_to_alarm_or_compel,
     _aggravated_threat_sentence,
     _anonymous_offence_additional_sentence,
+    _course_of_justice_obstruction,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
