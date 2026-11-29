@@ -7,6 +7,11 @@ from itertools import pairwise
 
 SECTION_HEADING = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 NUMBERED_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
+NUMBERED_EXCEPTION = re.compile(
+    r"^[^\S\r\n]*(?P<label>Exception[^\S\r\n]+(?P<number>[1-9][0-9]?)\.)"
+    r"[—–][^\S\r\n]*",
+    re.IGNORECASE | re.MULTILINE,
+)
 ILLUSTRATION_HEADING = re.compile(r"Illustrations?\s*(?:\.[—–]?|[:—–])?", re.IGNORECASE)
 _ILLUSTRATION_BOUNDARY = re.compile(
     r"^(?:\(\d+[A-Z]?\)|Provided that\b"
@@ -80,6 +85,22 @@ def subsection_subheading(line: str, following: str) -> bool:
     """Recognize a documented subheading immediately before a numbered subsection."""
     return bool(
         _SUBSECTION_HEADING.fullmatch(line) and NUMBERED_SUBSECTION.match(following)
+    )
+
+
+def exception_subheading(line: str, following: str) -> bool:
+    """Recognize a heading that repeats the first numbered exception's finding."""
+    if not line.casefold().startswith("when "):
+        return False
+    heading = " ".join(line[5:].casefold().split())
+    if not re.fullmatch(r".+\bis not\b.+", heading):
+        return False
+    marker = NUMBERED_EXCEPTION.match(following)
+    if marker is None or marker["number"] != "1":
+        return False
+    operative = " ".join(following[marker.end() :].casefold().split())
+    return operative.startswith(heading + " if ") or operative.startswith(
+        heading + " when "
     )
 
 

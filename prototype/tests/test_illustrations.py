@@ -7,6 +7,15 @@ from zipfile import ZipFile
 import pytest
 
 from yuho.analysis import analyze, render_analysis
+from yuho.ast import (
+    All,
+    Conditional,
+    ExceptionModifier,
+    Issue,
+    Qualified,
+    Reference,
+    SubjectTo,
+)
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.extract import Evidence, ground_proposal, prepare_selection
@@ -79,6 +88,66 @@ def test_interleaved_and_illustration_only_inputs_keep_the_map():
     assert just_example.illustrations is not None
     assert "contains illustrations only" in just_example.diagram
     assert analyze(b"The registrar must publish an illustration.").illustrations is None
+
+
+@pytest.mark.parametrize("supported_provisos", [True, False])
+def test_numbered_exception_after_illustration_preserves_qualifier_scope(
+    supported_provisos,
+):
+    lead = (
+        "51. Except in the cases hereinafter excepted a permit breach is serious —\r\n"
+        "  (a) if the clerk acts intentionally; or\r\n"
+        "  (b) if the holder knowingly omits a return.\r\n"
+    )
+    illustration = (
+        "Illustrations\r\n   (a) If the café is closed, an inspector waits.\r\n"
+    )
+    heading = "When a permit breach is not serious\r\n"
+    exception = "    Exception 1.—A permit breach is not serious if the holder files a correction.\r\n"
+    tail = (
+        "The above exception is subject to the following provisos:\r\n"
+        "  (a) that the return remains open;\r\n"
+        "  (b) that the holder notifies the clerk."
+        if supported_provisos
+        else "The above exception is subject to the notice requirement."
+    )
+    raw = (lead + illustration + heading + exception + tail).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert (source := artifact.sources[0]).original_bytes() == raw
+    assert result.illustrations is not None
+    assert "inspector waits" in result.illustrations.diagram
+    start, end = len(lead.encode()), len((lead + illustration).encode())
+    assert all(
+        anchor["end"] <= start or anchor["start"] >= end
+        for item in (*result.source_map["nodes"], *result.source_map["edges"])
+        for anchor in item["anchors"]
+    )
+    nodes = {node.id: node for node in artifact.nodes}
+    main, restricted = [nodes[root] for root in artifact.roots]
+    assert isinstance(main, Qualified)
+    exclusion = nodes[main.modifiers[0].to]
+    assert isinstance(exclusion, ExceptionModifier)
+    refs = [node for node in artifact.nodes if isinstance(node, Reference)]
+    if supported_provisos:
+        assert artifact.status == "interpreted" and isinstance(restricted, Qualified)
+        assert any(ref.target and ref.target.to == restricted.id for ref in refs)
+        limit = nodes[restricted.modifiers[0].to]
+        assert isinstance(limit, SubjectTo)
+        requirement = nodes[limit.reference.to]
+        assert isinstance(requirement, Reference) and requirement.target
+        requirements = nodes[requirement.target.to]
+        branch = nodes[restricted.target.to]
+        assert isinstance(requirements, All) and isinstance(branch, Conditional)
+        assert branch.then.to != main.target.to
+        assert [source.recover_text(span) for span in requirements.anchors] == [
+            "that the return remains open",
+            "that the holder notifies the clerk",
+        ]
+    else:
+        assert artifact.status == "partial" and isinstance(restricted, Issue)
+        assert any(ref.resolution == "unresolved" for ref in refs)
+        assert source.recover_text(restricted.anchors[0]) == heading + exception + tail
 
 
 @pytest.mark.parametrize("long", [False, True])

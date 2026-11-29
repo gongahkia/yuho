@@ -7,6 +7,7 @@ from typing import Literal
 from .layout import (
     ILLUSTRATION_HEADING,
     SECTION_HEADING,
+    exception_subheading,
     illustration_boundary,
     subsection_subheading,
 )
@@ -167,8 +168,11 @@ def interleaved_illustration_spans(
         if continuation:
             lines = continuation.splitlines()
             line = lines[0]
-            if len(lines) > 1 and subsection_subheading(line, lines[1]):
-                line = lines[1]
+            if len(lines) > 1 and (
+                subsection_subheading(line, lines[1])
+                or exception_subheading(line, lines[1])
+            ):
+                line = lines[1].lstrip()
             if not illustration_boundary(line) or SECTION_HEADING.match(line):
                 return ()
             interleaved = True

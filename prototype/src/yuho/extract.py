@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v37"
+GROUNDING_VERSION = "yuho.source-grounding/v38"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -248,6 +248,23 @@ def schedule_number_segments(selection: Selection) -> tuple[Segment, ...]:
     return tuple(segments)
 
 
+def shared_citation_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Address the repeated section identifier that leads a shorthand citation."""
+    pattern = re.compile(
+        r"\bsections?[^\S\r\n]+[1-9]\d{0,3}[A-Z]*"
+        r"(?=\([a-z]\)(?:[^\S\r\n]+or[^\S\r\n]+|,[^\S\r\n]*)\([a-z]\))",
+        re.I,
+    )
+    slices: list[Segment] = []
+    for line in selection.segments[1:] or selection.segments[:1]:
+        for match in pattern.finditer(line.text):
+            start = line.start + len(line.text[: match.start()].encode())
+            slices.append(Segment(f"j{len(slices) + 1}", start, match[0]))
+            if len(slices) == MAX_SEGMENTS:
+                return tuple(slices)
+    return tuple(slices)
+
+
 def load_proposal(data: bytes) -> ExtractionProposal:
     if len(data) > MAX_PROPOSAL_BYTES:
         raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Proposal exceeds 256 KiB."))
@@ -416,10 +433,11 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cmnr])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cjmnr])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
+                    "j": shared_citation_segments,
                     "m": interrupted_verb_segments,
                     "n": inline_scope_segments,
                     "r": schedule_number_segments,
@@ -1108,6 +1126,16 @@ def _check_qualifiers(
             (_EMBEDDED_TEST_CUES, "atom"),
             (_ORDER_PROVISION_CUES, "order_provision"),
             ((DEFINITION_SEQUENCE_ALTERNATIVE,), "definition"),
+            (
+                (
+                    re.compile(
+                        r"\bthe\s+exchange\s+of\s+blows\s+even\s+(?P<cue>if)\s+"
+                        r"the\s+blows\s+do\s+not\s+land\s+on\s+their\s+target\b",
+                        re.I,
+                    ),
+                ),
+                "definition",
+            ),
         )
         for pattern in patterns
         for match in pattern.finditer(source.text)

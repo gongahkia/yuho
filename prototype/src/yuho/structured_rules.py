@@ -29,10 +29,13 @@ from .extract import (
     ground_proposal,
     interrupted_verb_segments,
     schedule_number_segments,
+    shared_citation_segments,
 )
 from .layout import (
     MAX_RULE_CHARACTERS,
     MAX_SCOPE_BLOCKS,
+    NUMBERED_EXCEPTION,
+    exception_subheading,
     schedule_entries,
     subsection_body_end,
 )
@@ -42,6 +45,7 @@ _HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _ROMAN = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
+_TWO_PARAGRAPHS = re.compile(r"^([ \t]*)\(([ab])\)[^\S\r\n]+", re.MULTILINE)
 _EXPLANATION = re.compile(
     r"^[^\S\r\n]*Explanation[^\S\r\n]+([1-9]\d*)\.[—–][^\S\r\n]*",
     re.IGNORECASE | re.MULTILINE,
@@ -90,6 +94,7 @@ class _Graph:
             *selection.segments,
             *clause_segments(selection),
             *interrupted_verb_segments(selection),
+            *shared_citation_segments(selection),
         ]
         text = selection.source.text
         self.byte_offsets = [0]
@@ -3655,6 +3660,519 @@ def _sustained_abuse_definitions(
         roles,
         abuse,
     )
+
+
+_EXCEPTION_EXPLANATION = re.compile(
+    r"^[^\S\r\n]*Explanation(?:[^\S\r\n]+(?P<number>[1-9]\d*))?\.[—–][^\S\r\n]*",
+    re.I | re.M,
+)
+_EXCEPTION_ONLY_IF = re.compile(
+    r"^[^\S\r\n]*Paragraph\s+\(a\)\(ii\)\s+of\s+the\s+above\s+exception\b",
+    re.I | re.M,
+)
+
+
+def _numbered_exception_blocks(
+    passage: _Passage,
+) -> tuple[_Passage, tuple[tuple[_Passage, _Passage], ...]]:
+    marks = list(NUMBERED_EXCEPTION.finditer(passage.text))
+    if not 1 <= len(marks) <= MAX_SCOPE_BLOCKS or [m["number"] for m in marks] != [
+        str(index) for index in range(1, len(marks) + 1)
+    ]:
+        raise _Unmatched
+    prefix = passage.slice(0, marks[0].start())
+    line = prefix.text.rsplit("\n", 1)[-1]
+    first_line = passage.text[marks[0].start() :].splitlines()[0]
+    if exception_subheading(line.strip(), first_line):
+        prefix = prefix.slice(0, len(prefix.text) - len(line))
+    ends = [*(mark.start() for mark in marks[1:]), len(passage.text)]
+    blocks = tuple(
+        (passage.slice(*mark.span("label")), passage.slice(mark.end(), end))
+        for mark, end in zip(marks, ends, strict=True)
+    )
+    if any(
+        len(block.text) > MAX_RULE_CHARACTERS or not block.text.endswith(".")
+        for _, block in blocks
+    ):
+        raise _Unmatched
+    return prefix, blocks
+
+
+def _exception_explanations(passage: _Passage) -> tuple[_Passage, tuple[_Passage, ...]]:
+    marks = list(_EXCEPTION_EXPLANATION.finditer(passage.text))
+    if not marks:
+        return passage, ()
+    if [mark["number"] for mark in marks] not in (
+        [None],
+        [str(i) for i in range(1, len(marks) + 1)],
+    ):
+        raise _Unmatched
+    stops = [*(mark.start() for mark in marks[1:]), len(passage.text)]
+    parts = tuple(
+        passage.slice(mark.end(), end) for mark, end in zip(marks, stops, strict=True)
+    )
+    if any(not part.text.endswith(".") for part in parts):
+        raise _Unmatched
+    return passage.slice(0, marks[0].start()), parts
+
+
+def _classified_harm_guard(graph: _Graph, wording: _Passage) -> Test:
+    if match := re.fullmatch(
+        r"(?P<intent>if\s+it\s+is\s+done\s+with\s+the\s+intention\s+of\s+causing\s+bodily\s+injury\s+to\s+any\s+person),\s+"
+        r"and\s+(?P<sufficiency>the\s+bodily\s+injury\s+intended\s+to\s+be\s+inflicted\s+is\s+sufficient\s+"
+        r"in\s+the\s+ordinary\s+course\s+of\s+nature\s+to\s+cause\s+death)",
+        wording.text,
+        re.I,
+    ):
+        pieces = _Capture(wording, match)
+        return graph.group(
+            "all", graph.atom(pieces["intent"]), graph.atom(pieces["sufficiency"])
+        )
+    pattern = (
+        r"(?P<knowledge>if\s+the\s+person\s+committing\s+the\s+act\s+knows\s+that\s+it\s+is\s+so\s+"
+        r"imminently\s+dangerous\s+that\s+it\s+must\s+in\s+all\s+probability\s+cause)\s+"
+        r"(?P<death>death),?\s+or\s+(?P<injury>such\s+bodily\s+injury\s+as\s+is\s+likely\s+to\s+cause\s+death),\s+"
+        r"and\s+(?P<excuse>commits\s+such\s+act\s+without\s+any\s+excuse\s+for\s+incurring\s+the\s+risk\s+"
+        r"of\s+causing\s+death,?\s+or\s+such\s+injury\s+as\s+aforesaid)"
+    )
+    if match := re.fullmatch(pattern, wording.text, re.I):
+        parts = _Capture(wording, match)
+        return graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(parts["knowledge"], parts[k])
+                    for k in ("death", "injury")
+                ),
+            ),
+            graph.atom(parts["excuse"]),
+        )
+    wording.match(r"if\s+[^;.!?\r\n]+")
+    return graph.atom(wording)
+
+
+def _exception_definitions(
+    graph: _Graph,
+    passages: tuple[_Passage, ...],
+    section: str | None,
+    routes: dict[str, Test],
+) -> tuple[dict[str, Test], list[_Passage]]:
+    definitions: dict[str, Test] = {}
+    notes = []
+    for part in passages:
+        if re.match(r"The\s+word\s+[“\"]premeditation[”\"]\s+means\b", part.text, re.I):
+            heading, options, _ = _list_parts(part, ("a", "b"))
+            intro = heading.match(
+                r'The\s+word\s+(?P<term>[“"]premeditation[”"])\s+means\s+'
+                r"(?P<meaning>the\s+offender[’']s\s+intention,\s+which\s+was\s+formed\s+prior\s+to\s+"
+                r"the\s+circumstances\s+[^.;!?]+?)\s*[—–:]"
+            )
+            first, second = _list_wording(options, join="or")
+            variants = first.match(
+                rf"(?P<first>to\s+cause\s+death\s+in\s+(?P<reference>section\s+(?P<number>{_SECTION_NUMBER})\(a\)))\s+or\s+"
+                rf"(?P<injury>to\s+cause\s+such\s+bodily\s+injury\s+as\s+is\s+mentioned\s+in)\s+"
+                rf"(?P<section>section\s+(?P<repeated>{_SECTION_NUMBER}))(?P<b>\(b\))\s+or\s+(?P<c>\(c\))"
+            )
+            danger = second.match(
+                rf"to\s+do\s+an\s+act\s+knowing\s+that\s+the\s+act\s+is\s+so\s+imminently\s+dangerous\s+"
+                rf"in\s+the\s+way\s+mentioned\s+in\s+(?P<reference>section\s+(?P<number>{_SECTION_NUMBER})\(d\))"
+            )
+            same_section = (
+                section is not None
+                and section.casefold()
+                == variants["number"].text.casefold()
+                == variants["repeated"].text.casefold()
+                == danger["number"].text.casefold()
+            )
+            intention = graph.group(
+                "any",
+                graph.mention(
+                    graph.atom(variants["first"]),
+                    variants["reference"],
+                    target=routes.get("a") if same_section else None,
+                ),
+                *(
+                    graph.mention(
+                        graph.atom(
+                            variants["injury"], variants["section"], variants[label]
+                        ),
+                        variants["section"],
+                        variants[label],
+                        target=routes.get(label) if same_section else None,
+                    )
+                    for label in ("b", "c")
+                ),
+                graph.mention(
+                    graph.atom(second),
+                    danger["reference"],
+                    target=routes.get("d") if same_section else None,
+                ),
+            )
+            definitions["premeditation"] = graph.rule(
+                intention, graph.definition(heading, intro["term"], intro["meaning"])
+            )
+        elif match := re.fullmatch(
+            r'The\s+word\s+(?P<term>[“"]fight[”"])\s+includes\s+'
+            r"(?P<exchange>the\s+exchange\s+of\s+blows\s+even\s+if\s+the\s+blows\s+do\s+not\s+land\s+on\s+their\s+target)"
+            r"\s+and\s+includes\s+(?P<single>a\s+single\s+blow\s+or\s+punch)\.",
+            part.text,
+            re.I,
+        ):
+            wording = _Capture(part, match)
+            definitions["fight"] = graph.definition(
+                part,
+                wording["term"],
+                wording["exchange"],
+                wording["single"],
+                mode="includes",
+            )
+        else:
+            notes.append(part)
+    return definitions, notes
+
+
+_PROVOCATION = (
+    r"(?P<actor>the\s+offender)\s+(?P<loss>whilst\s+deprived\s+of\s+the\s+power\s+of\s+self[-‐‑]control\s+"
+    r"by\s+(?P<provocation>grave\s+and\s+sudden\s+provocation)),\s*"
+    r"(?P<provoker>causes\s+the\s+death\s+of\s+the\s+person\s+who\s+gave\s+the\s+provocation),\s+or\s+"
+    r"(?P<other>causes\s+the\s+death\s+of\s+any\s+other\s+person\s+by\s+mistake\s+or\s+accident)"
+)
+
+
+def _classification_exception_guard(
+    graph: _Graph, part: _Passage, definitions: dict[str, Test]
+) -> Test:
+    if match := re.fullmatch(_PROVOCATION, part.text, re.I):
+        words = _Capture(part, match)
+        return graph.group(
+            "all",
+            graph.atom(words["actor"], words["loss"]),
+            graph.group(
+                "any", graph.atom(words["provoker"]), graph.atom(words["other"])
+            ),
+        )
+    pattern = (
+        r"(?P<exercise>the\s+offender,\s+in\s+the\s+exercise\s+of\s+the\s+right\s+of\s+private\s+defence\s+of\s+person\s+or\s+property),\s*"
+        r"(?P<excess>exceeds\s+the\s+power\s+given\s+to\s+him\s+by\s+law),\s+and\s+"
+        r"(?P<death>causes\s+the\s+death\s+of\s+the\s+person\s+against\s+whom\s+he\s+is\s+exercising\s+such\s+right\s+of\s+defence),\s*"
+        r"(?P<planning>without\s+(?P<term>premeditation))\s+and\s+"
+        r"(?P<harm>without\s+any\s+intention\s+of\s+doing\s+more\s+harm\s+than\s+is\s+necessary\s+for\s+the\s+purpose\s+of\s+such\s+defence)"
+    )
+    if match := re.fullmatch(pattern, part.text, re.I):
+        words = _Capture(part, match)
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(words["exercise"]), words["exercise"]),
+            graph.atom(words["excess"]),
+            graph.atom(words["death"]),
+            graph.mention(
+                graph.atom(words["planning"]),
+                words["term"],
+                target=definitions.get("premeditation"),
+            ),
+            graph.atom(words["harm"]),
+        )
+    pattern = (
+        r"(?P<actor>the\s+offender),\s*"
+        r"(?P<servant>being\s+a\s+public\s+servant),?\s+or\s+"
+        r"(?P<aiding>aiding\s+a\s+public\s+servant\s+acting\s+for\s+the\s+advancement\s+of\s+public\s+justice),\s*"
+        r"(?P<excess>exceeds\s+the\s+powers\s+given\s+to\s+him\s+by\s+law),\s+and\s+"
+        r"(?P<death>causes\s+death\s+by\s+doing\s+an\s+act)\s+"
+        r"(?P<belief>which\s+he,\s+in\s+(?P<good>good\s+faith),\s+believes\s+to\s+be\s+lawful\s+and\s+"
+        r"necessary\s+for\s+the\s+due\s+discharge\s+of\s+his\s+duty\s+as\s+such\s+public\s+servant),\s+and\s+"
+        r"(?P<ill>without\s+ill\s+will\s+towards\s+the\s+person\s+whose\s+death\s+is\s+caused)"
+    )
+    if match := re.fullmatch(pattern, part.text, re.I):
+        words = _Capture(part, match)
+        return graph.group(
+            "all",
+            graph.atom(words["actor"]),
+            graph.group(
+                "any",
+                *(
+                    graph.mention(graph.atom(words[k]), words[k])
+                    for k in ("servant", "aiding")
+                ),
+            ),
+            graph.mention(graph.atom(words["excess"]), words["excess"]),
+            graph.atom(words["death"]),
+            graph.mention(graph.atom(words["belief"]), words["good"]),
+            graph.atom(words["ill"]),
+        )
+    pattern = (
+        r"(?P<act>it\s+is\s+committed)\s+(?P<planning>without\s+(?P<term>premeditation))\s+"
+        r"(?P<fight>in\s+a\s+sudden\s+fight)\s+(?P<heat>in\s+the\s+heat\s+of\s+passion\s+upon\s+a\s+sudden\s+quarrel),\s+and\s+"
+        r"(?P<advantage>without\s+the\s+offender\s+having\s+taken\s+undue\s+advantage\s+or\s+acted\s+in\s+a\s+cruel\s+or\s+unusual\s+manner)"
+    )
+    if match := re.fullmatch(pattern, part.text, re.I):
+        words = _Capture(part, match)
+        return graph.group(
+            "all",
+            graph.atom(words["act"]),
+            graph.mention(
+                graph.atom(words["planning"]),
+                words["term"],
+                target=definitions.get("premeditation"),
+            ),
+            graph.mention(
+                graph.atom(words["fight"]),
+                words["fight"],
+                target=definitions.get("fight"),
+            ),
+            graph.atom(words["heat"]),
+            graph.atom(words["advantage"]),
+        )
+    pattern = (
+        r"(?P<person>the\s+person\s+whose\s+death\s+is\s+caused),\s+"
+        r"(?P<age>being\s+above\s+[1-9]\d{0,2}\s+years?\s+of\s+age),\s+"
+        r"(?P<death>suffers\s+death)\s+or\s+(?P<risk>takes\s+the\s+risk\s+of\s+death)\s+"
+        r"(?P<consent>with\s+(?:his|her|their)\s+own\s+consent)"
+    )
+    if match := re.fullmatch(pattern, part.text, re.I):
+        words = _Capture(part, match)
+        return graph.group(
+            "all",
+            graph.atom(words["person"]),
+            graph.atom(words["age"]),
+            graph.group(
+                "any",
+                *(graph.atom(words[k], words["consent"]) for k in ("death", "risk")),
+            ),
+        )
+    pattern = (
+        r"(?P<conduct>the\s+offender\s+being\s+a\s+woman\s+voluntarily\s+causes\s+the\s+death\s+of\s+her\s+child)\s+"
+        r"(?P<age>being\s+a\s+child\s+below\s+[1-9]\d{0,2}\s+months?\s+of\s+age),\s+and\s+"
+        r"(?P<condition>at\s+the\s+time\s+of\s+the\s+offence\s+the\s+balance\s+of\s+her\s+mind\s+was\s+disturbed)\s+"
+        r"(?P<recovery>by\s+reason\s+of\s+her\s+not\s+having\s+fully\s+recovered\s+from\s+the\s+effect\s+of\s+giving\s+birth\s+to\s+the\s+child)\s+or\s+"
+        r"(?P<lactation>by\s+reason\s+of\s+the\s+effect\s+of\s+lactation\s+consequent\s+upon\s+the\s+birth\s+of\s+the\s+child)"
+    )
+    if match := re.fullmatch(pattern, part.text, re.I):
+        words = _Capture(part, match)
+        return graph.group(
+            "all",
+            graph.atom(words["conduct"]),
+            graph.atom(words["age"]),
+            graph.atom(words["condition"]),
+            graph.group(
+                "any", graph.atom(words["recovery"]), graph.atom(words["lactation"])
+            ),
+        )
+    part.match(r"[^.;!?\r\n]+")
+    return graph.atom(part)
+
+
+def _exception_provisos(graph: _Graph, passage: _Passage) -> tuple[_Capture, Test]:
+    statement = r"The\s+above\s+exception\s+is\s+(?P<subject>subject\s+to\s+"
+    if match := re.fullmatch(
+        statement + r"(?P<target>the\s+proviso))\s+(?P<test>that\s+[^.;!?\r\n]+)\.",
+        passage.text,
+        re.I,
+    ):
+        words = _Capture(passage, match)
+        return words, graph.atom(words["test"])
+    lead, items, _ = _lettered_list(passage)
+    words = lead.match(statement + r"(?P<target>the\s+following\s+provisos))\s*:")
+    clauses = _list_wording(items)
+    for clause in clauses:
+        clause.match(r"that\s+[^.;!?\r\n]+")
+    return words, graph.group("all", *(graph.atom(clause) for clause in clauses))
+
+
+def _impairment_exception(graph: _Graph, passage: _Passage, finding: str) -> list[Test]:
+    qualifier = _EXCEPTION_ONLY_IF.search(passage.text)
+    if qualifier is None:
+        raise _Unmatched
+    core, limits = passage.slice(0, qualifier.start()), passage.slice(qualifier.start())
+    header, (capacities, control), _ = _list_parts(
+        core, ("a", "b"), marker=_TWO_PARAGRAPHS
+    )
+    opening = header.match(
+        rf"(?P<effect>{finding})\s+(?P<cue>if)\s+"
+        r"(?P<condition>at\s+the\s+time\s+of\s+the\s+acts\s+or\s+omissions\s+causing\s+the\s+death\s+concerned,\s+"
+        r"the\s+offender\s+was\s+suffering\s+from\s+such\s+abnormality\s+of\s+mind\s+"
+        r"\(whether\s+arising\s+from\s+[^()\r\n]+\))\s+"
+        r"(?P<degree>as\s+substantially)\s*[—–:]"
+    )
+    if note := re.search(
+        r"\r?\n[^\S\r\n]*\[Act\s+\d+\s+of\s+\d{4}\s+wef\s+[^\[\]\r\n]+\]$",
+        capacities.text,
+    ):
+        capacities = capacities.slice(0, note.start())
+    lead, choices, _ = _list_parts(capacities, ("i", "ii"), marker=_ROMAN)
+    impairment = lead.match(
+        r"(?P<capacity>impaired\s+the\s+offender[’']s\s+capacity)\s*[—–:]"
+    )
+    nature, wrongness = _list_wording(choices, join="or", final=r";\s*or")
+    nature.match(
+        r"to\s+know\s+the\s+nature\s+of\s+the\s+acts\s+or\s+omissions\s+in\s+causing\s+the\s+death\s+or\s+in\s+being\s+a\s+party\s+to\s+causing\s+the\s+death"
+    )
+    wrongness.match(r"to\s+know\s+whether\s+such\s+acts\s+or\s+omissions\s+are\s+wrong")
+    other = control.match(
+        r"(?P<control>impaired\s+the\s+offender[’']s\s+power\s+to\s+control\s+(?:his|her|their)\s+acts\s+or\s+omissions"
+        r"\s+in\s+causing\s+the\s+death\s+or\s+being\s+a\s+party\s+to\s+causing\s+the\s+death)\."
+    )
+    lead, criteria, _ = _list_parts(limits, ("a", "b"))
+    details = lead.match(
+        r"(?P<scope>Paragraph\s+\(a\)\(ii\)\s+of\s+the\s+above\s+exception\s+applies\s+only\s+if),?\s+"
+        r"(?P<condition>at\s+the\s+time\s+of\s+the\s+acts\s+or\s+omissions\s+causing\s+the\s+death\s+concerned,\s+"
+        r"there\s+was\s+a\s+substantial\s+impairment\s+of\s+the\s+offender[’']s\s+capacity\s+to\s+know\s+"
+        r"that\s+the\s+acts\s+or\s+omissions)\s*[—–:]"
+    )
+    ordinary, legal = _list_wording(criteria, join="and")
+    ordinary.match(
+        r"are\s+wrong\s+by\s+the\s+ordinary\s+standards\s+of\s+reasonable\s+and\s+honest\s+persons"
+    )
+    legal.match(r"are\s+wrong\s+as\s+contrary\s+to\s+law")
+    ordinary_route = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(opening["condition"]),
+            graph.group(
+                "any",
+                graph.atom(opening["degree"], impairment["capacity"], nature),
+                graph.atom(opening["degree"], other["control"]),
+            ),
+        ),
+        graph.effect("state", opening["effect"]),
+        cue=opening["cue"],
+    )
+    wrongness_route = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(opening["condition"]),
+            graph.atom(opening["degree"], impairment["capacity"], wrongness),
+        ),
+        graph.effect("state", opening["effect"]),
+        cue=opening["cue"],
+    )
+    requirements = graph.group(
+        "all", graph.atom(details["condition"]), graph.atom(ordinary), graph.atom(legal)
+    )
+    return [
+        ordinary_route,
+        graph.exception(
+            wrongness_route,
+            details["scope"],
+            graph.negate(details["scope"], requirements),
+        ),
+    ]
+
+
+def _classification_exception(
+    graph: _Graph,
+    passage: _Passage,
+    finding: str,
+    section: str | None,
+    routes: dict[str, Test],
+) -> tuple[list[Test], list[Test]]:
+    body, explanations = _exception_explanations(passage)
+    definitions, notes = _exception_definitions(graph, explanations, section, routes)
+    if match := re.search(
+        r"^[^\S\r\n]*The\s+above\s+exception\s+is\s+subject\s+to\b",
+        body.text,
+        re.I | re.M,
+    ):
+        core, provisos = body.slice(0, match.start()), body.slice(match.start())
+    else:
+        core, provisos = body, None
+    if _EXCEPTION_ONLY_IF.search(core.text):
+        if definitions or notes or provisos:
+            raise _Unmatched
+        return _impairment_exception(graph, core, finding), []
+    lead = core.match(
+        rf"(?P<effect>{finding})\s+(?P<cue>if|when)\s+(?P<guard>[^.\r\n]+)\."
+    )
+    guard = _classification_exception_guard(graph, lead["guard"], definitions)
+    if provisos:
+        words, tests = _exception_provisos(graph, provisos)
+        guard = graph.group("all", guard, tests)
+    rule = graph.rule(
+        guard, graph.effect("state", lead["effect"]), wording=core, cue=lead["cue"]
+    )
+    if provisos:
+        rule = graph.subject_to(
+            rule, words["subject"], words["target"], restriction=tests
+        )
+    roots = [
+        *definitions.values(),
+        *(
+            graph.mention(graph.effect("state", wording), wording, target=rule)
+            for wording in notes
+        ),
+    ]
+    return [rule], roots
+
+
+def _classification_with_numbered_exceptions(
+    graph: _Graph, passage: _Passage, section: str | None
+) -> list[Test]:
+    lead, blocks = _numbered_exception_blocks(passage)
+    header, items, _ = _lettered_list(lead)
+    opening = header.match(
+        r"(?P<except>Except\s+in\s+the\s+cases\s+hereinafter\s+excepted)\s+"
+        r"(?P<effect>(?P<base>[^.;!?\r\n]+?)\s+is\s+(?P<classification>[^.;!?\r\n]+?))\s*[—–:]"
+    )
+    alternate = _list_wording(items, join="or")
+    routes = {
+        chr(ord("a") + index): _classified_harm_guard(graph, item)
+        for index, item in enumerate(alternate)
+    }
+    premise = graph.mention(graph.atom(opening["base"]), opening["base"])
+    rule = graph.rule(
+        graph.group("all", premise, graph.group("any", *routes.values())),
+        graph.effect("state", opening["effect"]),
+    )
+    finding = (
+        r"\s+".join(map(re.escape, opening["base"].text.split())) + r"\s+is\s+not\s+"
+    )
+    finding += r"\s+".join(map(re.escape, opening["classification"].text.split()))
+    roots = []
+    conditions = []
+    unresolved = False
+    for label, block in blocks:
+        # A different finding under the same heading could qualify an unrelated rule.
+        if not re.match(rf"{finding}\s+(?:if|when)\b", block.text, re.I):
+            raise _Unmatched
+        checkpoint = len(graph.draft.nodes), len(graph.draft.links)
+        try:
+            rules, notes = _classification_exception(
+                graph, block, finding, section, routes
+            )
+        except _Unmatched:
+            n, links = checkpoint
+            del graph.draft.nodes[n:]
+            del graph.draft.links[links:]
+            start = label.start - passage.start
+            preceding = passage.text[:start].rstrip()
+            heading = preceding.rsplit("\n", 1)[-1]
+            if exception_subheading(
+                heading.strip(), passage.text[start:].splitlines()[0]
+            ):
+                start = len(preceding) - len(heading)
+            anchored_block = passage.slice(
+                start, block.start - passage.start + len(block.text)
+            )
+            roots.append(
+                graph.ambiguity(
+                    anchored_block,
+                    "This numbered exception may displace the classification. Its conditions are unresolved.",
+                )
+            )
+            unresolved = True
+            continue
+        roots.extend((*rules, *notes))
+        condition = graph.atom(label)
+        for exception in rules:
+            graph.mention(condition, label, target=exception)
+        conditions.append(condition)
+    if unresolved:
+        cue = opening["except"]
+        conditions.append(graph.mention(graph.atom(cue), cue, unresolved=True))
+    exclusions = (
+        graph.group("any", *conditions) if len(conditions) > 1 else conditions[0]
+    )
+    return [graph.exception(rule, opening["except"], exclusions), *roots]
 
 
 def _death_by_sustained_abuse(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -9018,7 +9536,20 @@ def propose_structured(
     text: str | None = None,
     bounded_sections: bool = False,
 ) -> ExtractionProposal | None:
-    passage = _provision_body(selection.source.text if text is None else text)
+    raw = selection.source.text if text is None else text
+    passage = _provision_body(raw)
+    if NUMBERED_EXCEPTION.search(passage.text):
+        graph = _Graph(selection)
+        heading = _HEADING.match(raw.lstrip().removeprefix("\ufeff"))
+        try:
+            roots = _classification_with_numbered_exceptions(
+                graph, passage, heading["section"] if heading else None
+            )
+        except _Unmatched:
+            pass
+        else:
+            if proposal := _grounded_structured(selection, graph, roots):
+                return proposal
     sections = _subsections(passage)
     if bounded_sections and (
         not sections
