@@ -17905,6 +17905,74 @@ def _land_interest_and_assembly_omissions(
     ]
 
 
+_ACCEPT_OR_OBTAIN = r"accepts\s+or\s+obtains,?\s+or\s+agrees\s+to\s+accept\s+or\s+attempts\s+to\s+obtain"
+_BENEFICIARY = r"for\s+(?:himself|herself|themselves)\s+or\s+for\s+any\s+other\s+person"
+_OFFICIAL_BODIES = (
+    r"with\s+the\s+Government,\s*or\s+with\s+any\s+Member\s+of\s+Parliament\s+or\s+the\s+Cabinet,\s*"
+    r"or\s+with\s+any\s+public\s+(?:servant|officer),\s*as\s+such"
+)
+
+
+def _gratification_for_inducing_officer(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        rf"Whoever\s+(?P<receipt>{_ACCEPT_OR_OBTAIN},\s*from\s+any\s+person,\s*{_BENEFICIARY},\s*any\s+gratification\s+whatever),\s*"
+        r"(?P<motive>as\s+a\s+motive\s+or\s+reward\s+for\s+inducing,\s*"
+        r"(?:by\s+corrupt\s+or\s+illegal\s+means|by\s+the\s+exercise\s+of\s+personal\s+influence),\s*"
+        r"any\s+public\s+(?P<role>servant|officer))\s+"
+        r"(?P<act>to\s+do\s+or\s+to\s+forbear\s+to\s+do\s+any\s+official\s+act),\s*or\s+"
+        r"(?P<favour>in\s+the\s+exercise\s+of\s+the\s+official\s+functions\s+of\s+such\s+public\s+(?P=role)\s+"
+        r"to\s+show\s+favour\s+or\s+disfavour\s+to\s+any\s+person),\s*or\s+"
+        r"(?P<service>to\s+render\s+or\s+attempt\s+to\s+render\s+any\s+service\s+or\s+disservice\s+to\s+any\s+person),?\s+"
+        rf"(?P<bodies>{_OFFICIAL_BODIES}),\s*"
+        r"(?P<sentence>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["sentence"].text):
+        raise _Unmatched
+    purposes = graph.group(
+        "any",
+        graph.atom(words["act"]),
+        graph.atom(words["favour"]),
+        graph.atom(words["service"], words["bodies"]),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["receipt"]),
+                graph.atom(words["motive"]),
+                purposes,
+            ),
+            graph.effect("require", words["sentence"]),
+            wording=passage,
+        )
+    ]
+
+
+def _abetment_by_affected_officer(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<actor>being\s+a\s+public\s+(?:servant|officer)),\s*"
+        r"(?P<related>in\s+respect\s+of\s+whom\s+either\s+of\s+the\s+offences\s+defined\s+in\s+"
+        rf"(?P<references>sections\s+{_PROVISION_CITATION}\s+and\s+{_PROVISION_CITATION})\s+is\s+committed),\s*"
+        r"(?P<abet>abets\s+the\s+offence),\s*"
+        r"(?P<sentence>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(words["sentence"].text):
+        raise _Unmatched
+    outside = graph.mention(graph.atom(words["related"]), words["references"])
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["actor"]),
+                outside,
+                graph.mention(graph.atom(words["abet"]), words["abet"], target=outside),
+            ),
+            graph.effect("require", words["sentence"]),
+            wording=passage,
+        )
+    ]
+
+
 def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever,\s+(?P<awareness>being\s+aware\s+of\s+facts\s+(?:which|that)\s+"
@@ -20388,6 +20456,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _assembly_engagement_penalty_tiers,
     _failure_by_riot_beneficiary_or_agent,
     _land_interest_and_assembly_omissions,
+    _gratification_for_inducing_officer,
+    _abetment_by_affected_officer,
     _assembly_membership,
     _public_disturbance_classification,
     _classification_with_express_converse,
