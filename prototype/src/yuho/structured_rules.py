@@ -3543,6 +3543,149 @@ def _assault_with_combined_sanctions(graph: _Graph, sections: _Sections) -> list
     ]
 
 
+def _sustained_abuse_definitions(
+    graph: _Graph, glossary: _Passage
+) -> tuple[list[Test], dict[str, Test], dict[str, Test], Test]:
+    quoted = r'(?:“[^”\r\n]+”|"[^"\r\n]+")'
+    head = glossary.match(
+        r"(?P<scope>In\s+this\s+section)\s*[—–:]\s*"
+        r'(?P<child>[“"]child[”"])\s+means\s+(?P<age>a\s+person\s+below\s+[1-9]\d{0,2}\s+years\s+of\s+age);\s*'
+        rf'(?P<domestic>[“"]domestic\s+worker[”"]),\s*(?P<related>{quoted},\s*{quoted}\s+and\s+{quoted})\s+'
+        rf"(?P<employment>have\s+the\s+meanings\s+given\s+by\s+(?P<employment_cite>section\s+{_PROVISION_CITATION}));\s*"
+        r'(?P<neglect>[“"]neglect[”"])\s+means\s+(?P<care>the\s+failure\s+by\s+a\s+'
+        r"relevant\s+person\s+to\s+provide\s+any\s+or\s+adequate\s+essential\s+care\s+"
+        r"\(such\s+as\s+but\s+not\s+limited\s+to\s+[^().;\r\n]+\)\s+to\s+the\s+extent\s+of\s+"
+        r"causing\s+personal\s+injury\s+or\s+physical\s+pain\s+to,?\s*or\s+injury\s+to\s+the\s+physical\s+"
+        r"health\s+of\s+any\s+child,\s*domestic\s+worker\s+or\s+vulnerable\s+person);\s*"
+        r'(?P<role>[“"]relevant\s+person[”"])\s+means\s+(?P<roles>[—–:]\s*[^“".]+)'
+        r'(?P<abuse>[“"]sustained\s+abuse[”"])\s+means\s+(?P<course>a\s+course\s+of\s+conduct)\s+which\s+consists\s+of\s+'
+        r"(?P<hurt>voluntarily\s+causing\s+hurt)\s+or\s+(?P<knowing>knowingly\s+causing\s+(?P<neglect_word>neglect)),?\s+"
+        r"(?P<both>or\s+both),?\s+(?P<person>of\s+a\s+child,\s*domestic\s+worker\s+or\s+vulnerable\s+person)\s+"
+        r'on\s*(?P<frequency>[—–:]\s*[^“".]+)'
+        rf'(?P<vulnerable>[“"]vulnerable\s+person[”"])\s+(?P<protection>has\s+the\s+meaning\s+given\s+by\s+'
+        rf"(?P<protection_cite>section\s+{_PROVISION_CITATION}))\."
+    )
+    scope = head["scope"]
+    categories = {
+        "child": graph.definition(scope, head["child"], head["age"]),
+        "domestic": graph.mention(
+            graph.definition(scope, head["domestic"], head["employment"]),
+            head["employment_cite"],
+        ),
+        "vulnerable": graph.mention(
+            graph.definition(scope, head["vulnerable"], head["protection"]),
+            head["protection_cite"],
+        ),
+    }
+    related = [
+        graph.mention(
+            graph.definition(
+                scope, head["related"].slice(*term.span()), head["employment"]
+            ),
+            head["employment_cite"],
+        )
+        for term in re.finditer(quoted, head["related"].text)
+    ]
+    neglect = graph.definition(scope, head["neglect"], head["care"])
+
+    _, items, _ = _list_parts(head["roles"], ("a", "b", "c"))
+    roles = {}
+    for name, title, item in zip(
+        categories,
+        ("child", "domestic worker", "vulnerable person"),
+        _list_wording(items, join="and", final=";"),
+        strict=True,
+    ):
+        role = item.match(
+            rf"(?P<case>in\s+the\s+case\s+of\s+a\s+{title}),\s*(?P<meaning>[^.;!?]+)"
+        )
+        if _DEFINITION_BACK_REFERENCE.search(role["meaning"].text):
+            raise _Unmatched
+        roles[name] = graph.rule(
+            graph.mention(
+                graph.atom(role["case"]), role["case"], target=categories[name]
+            ),
+            graph.definition(scope, head["role"], role["meaning"]),
+        )
+
+    _, items, _ = _list_parts(head["frequency"], ("a", "b"))
+    multiple, single = _list_wording(items, join="or", final=";")
+    times = multiple.match(r"(?P<count>(?:[2-9]\d*|[1-9]\d+)\s+or\s+more\s+occasions)")
+    extended = single.match(
+        r"(?P<single>a\s+single\s+occasion)\s+(?P<qualifier>if\s+the\s+conduct\s+is\s+protracted)"
+    )
+    abuse = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                graph.atom(head["hurt"], head["person"]),
+                graph.mention(
+                    graph.atom(head["knowing"], head["person"]),
+                    head["neglect_word"],
+                    target=neglect,
+                ),
+                wording=(head["both"],),
+            ),
+            graph.group(
+                "any",
+                graph.atom(times["count"]),
+                graph.group(
+                    "all",
+                    graph.atom(extended["single"]),
+                    graph.atom(extended["qualifier"]),
+                ),
+            ),
+        ),
+        graph.definition(scope, head["abuse"], head["course"]),
+    )
+    return (
+        [*categories.values(), *related, neglect, *roles.values(), abuse],
+        categories,
+        roles,
+        abuse,
+    )
+
+
+def _death_by_sustained_abuse(graph: _Graph, sections: _Sections) -> list[Test]:
+    main, glossary = _require_sections(sections, "1", "2")
+    lead, items, _ = _list_parts(main, ("a", "b"))
+    wording = lead.match(
+        r"(?P<actor>A\s+(?P<role>relevant\s+person))\s+(?P<death>who\s+causes\s+the\s+death\s+of\s+any)\s+"
+        r"(?P<child>child),\s*(?P<domestic>domestic\s+worker)\s+or\s+(?P<vulnerable>vulnerable\s+person)\s+"
+        r"(?P<cause>by\s+(?P<abuse>sustained\s+abuse))\s+shall\s+be\s+punished\s+with\s*[—–:]"
+    )
+    definitions, victims, roles, abuse = _sustained_abuse_definitions(graph, glossary)
+    life, term = _list_wording(items, join="or")
+    penalty = main.slice(
+        life.start - main.start, term.start + len(term.text) - main.start
+    )
+    routes = [
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(wording["actor"]), wording["role"], target=roles[category]
+            ),
+            graph.mention(
+                graph.atom(wording["death"], wording[category]),
+                wording[category],
+                target=definition,
+            ),
+        )
+        for category, definition in victims.items()
+    ]
+    requirement = graph.rule(
+        graph.group(
+            "all",
+            graph.group("any", *routes),
+            graph.mention(graph.atom(wording["cause"]), wording["abuse"], target=abuse),
+        ),
+        _alternative_prison_terms(graph, penalty, life, term),
+        wording=main,
+    )
+    return [requirement, *definitions]
+
+
 def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     definition, continued = _require_sections(sections, "1", "2")
     lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
@@ -3855,6 +3998,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _harbouring_with_offence_tiers,
     _homicide_of_a_different_person,
     _assault_with_combined_sanctions,
+    _death_by_sustained_abuse,
     _forms_of_abetment,
     _criminal_conspiracy,
     _residual_abetment_discretion,
