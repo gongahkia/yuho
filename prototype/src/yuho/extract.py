@@ -44,7 +44,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v28"
+GROUNDING_VERSION = "yuho.source-grounding/v29"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -709,6 +709,14 @@ _CONTRASTED_FINDING = re.compile(
     rb";\s+but\s+he\s+is\s+guilty\s+of\s+the\s+offence\s+above\s+defined,\s+if\b",
     re.IGNORECASE,
 )
+_FINDER_IDENTIFICATION = re.compile(
+    rb"It\s+is\s+not\s+necessary\s+that\s+the\s+finder\s+should\s+know\s+[^.;\r\n]+",
+    re.IGNORECASE,
+)
+_SUFFICIENT_FINDER_BELIEF = re.compile(
+    rb";\s*it\s+is\s+sufficient\s+if,\s*at\s+the\s+time\s+of\s+appropriating\s+it,",
+    re.IGNORECASE,
+)
 
 
 def _offence_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
@@ -936,8 +944,7 @@ def _check_qualifiers(
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     partial_boundaries = boundaries
     if result.artifact.status == "partial":
-        # The semicolon separates two expressly opposed findings when the first
-        # finding is retained as a consequence. The second has its own condition.
+        # The second finding has its own condition at these verified boundaries.
         partial_boundaries = sorted(
             {
                 *boundaries,
@@ -951,6 +958,15 @@ def _check_qualifiers(
                     if anchor.source_id == source.id
                     and _PROTECTIVE_FINDING.fullmatch(raw[anchor.start : anchor.end])
                     and _CONTRASTED_FINDING.match(raw, anchor.end)
+                ),
+                *(
+                    anchor.end + 1
+                    for node in nodes.values()
+                    if isinstance(node, Effect) and node.mode == "state"
+                    for anchor in node.anchors
+                    if anchor.source_id == source.id
+                    and _FINDER_IDENTIFICATION.fullmatch(raw[anchor.start : anchor.end])
+                    and _SUFFICIENT_FINDER_BELIEF.match(raw, anchor.end)
                 ),
             }
         )

@@ -199,15 +199,18 @@ def test_finder_explanations_keep_supported_scope_and_narrow_withheld_regions():
     (source,) = artifact.sources
     assert source.original_bytes() == FINDER_EXPLANATION
     nodes = {node.id: node for node in artifact.nodes}
-    rule, inclusion, protected, liability, fact, belief = (
+    rule, inclusion, protected, liability, fact, identification, belief = (
         nodes[key] for key in artifact.roots
     )
     assert rule.kind == inclusion.kind == protected.kind == "conditional"
-    assert fact.kind == "effect"
+    assert fact.kind == identification.kind == "effect"
     assert liability.kind == belief.kind == "issue"
     assert liability.status == belief.status == "ambiguous"
     assert source.recover_text(liability.anchors[0]).startswith("but he is guilty")
-    assert source.recover_text(belief.anchors[0]).startswith("It is not necessary")
+    assert source.recover_text(identification.anchors[0]) == (
+        "It is not necessary that the finder should know the owner’s name"
+    )
+    assert source.recover_text(belief.anchors[0]).startswith("it is sufficient if")
     refs = [node for node in artifact.nodes if node.kind == "reference"]
     assert [source.recover_text(node.anchors[0]) for node in refs] == [
         "this section",

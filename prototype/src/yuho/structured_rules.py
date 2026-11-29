@@ -1040,6 +1040,77 @@ _FAULT_BURDEN = (
 )
 
 
+def _intention_definition(graph: _Graph, sections: _Sections) -> list[Test]:
+    act, effect, consequence, inference = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    doing = act.match(
+        r"(A\s+person\s+is\s+said\s+to\s+do\s+an\s+act\s+intentionally)\s+where\s+"
+        r"(that\s+person\s+does\s+an\s+act\s+deliberately)\."
+    )
+    header, (purpose, knowledge), _ = _list_parts(effect, ("a", "b"))
+    causing = header.match(
+        r"(A\s+person\s+is\s+said\s+to\s+cause\s+an\s+effect\s+intentionally)\s+where\s+"
+        r"(that\s+person\s+does\s+anything\s+that\s+causes\s+an\s+effect)\s*[—–:]"
+    )
+    grounds = (
+        purpose.match(r"(with\s+the\s+purpose\s+of\s+causing\s+that\s+effect);\s*or")[
+            1
+        ],
+        knowledge.match(
+            r"(knowing\s+that\s+that\s+effect\s+would\s+be\s+virtually\s+certain\s+"
+            r"\(barring\s+an\s+unforeseen\s+intervention\)\s+to\s+result)\."
+        )[1],
+    )
+    probability = consequence.match(
+        r"To\s+avoid\s+doubt,\s*(a\s+person\s+does\s+not\s+intend\s+or\s+foresee\s+a\s+result\s+of\s+(?:his|her|their)\s+acts\s+"
+        r"by\s+reason\s+only\s+of\s+it\s+being\s+a\s+natural\s+and\s+probable\s+consequence\s+of\s+those\s+acts)\."
+    )
+    marker = re.search(r"\r?\n[^\S\r\n]*Explanation\.[—–]", inference.text, re.I)
+    clarification = inference.slice(0, marker.start()) if marker else inference
+    court = clarification.match(
+        r"To\s+avoid\s+doubt,\s*(?P<permission>nothing\s+in\s+this\s+section\s+prevents\s+a\s+court\s+from\s+relying\s+on)\s+"
+        r"(?P<foresight>a\s+person[’']s\s+foresight\s+that\s+a\s+certain\s+effect\s+was\s+a\s+probable\s+consequence\s+of\s+(?:his|her|their)\s+act)\s+"
+        r"(?P<infer>as\s+a\s+basis\s+to\s+draw\s+an\s+inference\s+that\s+the\s+person\s+(?P<cite>caused\s+that\s+effect\s+intentionally))\."
+    )
+    intention = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(causing[2]),
+            graph.group("any", *(graph.atom(ground) for ground in grounds)),
+        ),
+        graph.effect("state", causing[1]),
+    )
+    rules = [
+        graph.rule(graph.atom(doing[2]), graph.effect("state", doing[1])),
+        intention,
+        graph.effect("state", probability[1]),
+        graph.rule(
+            graph.atom(court["foresight"]),
+            graph.mention(
+                graph.effect("permit", court["permission"], court["infer"]),
+                court["cite"],
+                target=intention,
+            ),
+        ),
+    ]
+    if marker:
+        explanation = inference.slice(marker.start()).match(
+            r"Explanation\.[—–]\s*(Intention\s+is\s+distinct\s+from\s+motive\s+or\s+desire),\s*and\s+"
+            r"(a\s+person\s+may\s+do\s+an\s+act\s+or\s+cause\s+an\s+effect\s+intentionally)\s+"
+            r"(even\s+if\s+doing\s+so\s+was\s+not\s+(?:his|her|their)\s+motive\s+or\s+(?:he|she|they)\s+had\s+no\s+desire\s+to\s+do\s+so)\."
+        )
+        rules.extend(
+            (
+                graph.effect("state", explanation[1]),
+                graph.rule(
+                    graph.atom(explanation[3]), graph.effect("state", explanation[2])
+                ),
+            )
+        )
+    return rules
+
+
 def _mistake_and_fault(graph: _Graph, sections: _Sections) -> list[Test]:
     defence, proof = _require_sections(sections, "1", "2")
     proof, explanations = _numbered_explanations(proof)
@@ -1270,6 +1341,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _incapacity_exception,
     _omission_penalty_tiers,
     _attendance_penalty_tiers,
+    _intention_definition,
     _mistake_and_fault,
     _scheduled_offence,
 )
@@ -1518,8 +1590,8 @@ def _finder_explanation(graph: _Graph, passage: _Passage, trigger: Test) -> list
         r"(?P<no_offence>does\s+not\s+take\s+or\s+(?P<mention>misappropriate\s+it\s+dishonestly),\s*and\s+is\s+not\s+guilty\s+of\s+an\s+offence));\s*"
         r"(?P<guilt>but\s+he\s+is\s+guilty\s+of\s+the\s+offence\s+above\s+defined,\s*if\s+[^.\r\n]+\.)\s*"
         r"(?P<fact>What\s+are\s+reasonable\s+means,\s*or\s+what\s+is\s+a\s+reasonable\s+time\s+in\s+such\s+a\s+case,\s*is\s+a\s+question\s+of\s+fact\.)\s*"
-        r"(?P<belief>It\s+is\s+not\s+necessary\s+that\s+the\s+finder\s+should\s+know\s+[^.;\r\n]+;\s*"
-        r"it\s+is\s+sufficient\s+if,\s*at\s+the\s+time\s+of\s+appropriating\s+it,\s*[^.\r\n]+\.)"
+        r"(?P<identification>It\s+is\s+not\s+necessary\s+that\s+the\s+finder\s+should\s+know\s+[^.;\r\n]+);\s*"
+        r"(?P<belief>it\s+is\s+sufficient\s+if,\s*at\s+the\s+time\s+of\s+appropriating\s+it,\s*[^.\r\n]+\.)"
     )
     purpose = graph.group(
         "any",
@@ -1542,6 +1614,7 @@ def _finder_explanation(graph: _Graph, passage: _Passage, trigger: Test) -> list
             "The attachment of the knowledge, notice and reasonable-time conditions remains unresolved.",
         ),
         graph.effect("state", wording["fact"]),
+        graph.effect("state", wording["identification"]),
         graph.ambiguity(
             wording["belief"],
             "The scope of the finder’s negated belief and the sufficient condition remains unresolved.",
