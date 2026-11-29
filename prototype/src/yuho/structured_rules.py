@@ -6278,8 +6278,17 @@ def _bounded_rule_block(passage: _Passage) -> bool:
     try:
         _quoted_definition_blocks(passage)
     except _Unmatched:
+        pass
+    else:
+        return True
+    try:
+        body, notes = _explanation_blocks(passage)
+        intro, limbs, _ = _lettered_list(body, nested=True)
+    except _Unmatched:
         return False
-    return True
+    return intro.text.endswith((":", "—", "–")) and all(
+        len(part.text) <= MAX_RULE_CHARACTERS for part in (intro, *limbs, *notes)
+    )
 
 
 def _stolen_property_classification(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -6559,6 +6568,283 @@ def _receiving_gang_robbery_property(graph: _Graph, sections: _Sections) -> list
     ]
 
 
+def _listed_duties(graph: _Graph, wording: _Passage) -> Test:
+    separators = list(re.finditer(r",\s*or\s+(?=to\s+)", wording.text, re.I))
+    starts = (0, *(item.end() for item in separators))
+    ends = (*(item.start() for item in separators), len(wording.text))
+    parts = [wording.slice(start, end) for start, end in zip(starts, ends, strict=True)]
+    if not 2 <= len(parts) <= MAX_SCOPE_BLOCKS:
+        raise _Unmatched
+    for part in parts:
+        part.match(r"to\s+[^.;!?\r\n]+")
+    return graph.group("any", *(graph.atom(part) for part in parts))
+
+
+def _court_duties(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        r"(?P<officer>every\s+officer\s+of\s+a\s+(?P<court>court\s+of\s+justice))\s+"
+        r"(?P<scope>whose\s+duty\s+it\s+is,\s*as\s+such\s+officer),\s*"
+        r"(?P<duties>to\s+[^.;!?\r\n]+?),\s*and\s+"
+        r"(?P<authorised>every\s+person\s+specially\s+authorised\s+(?P<authority>by\s+a\s+court\s+of\s+justice)\s+"
+        r"to\s+perform\s+any\s+of\s+(?P<refer>such\s+duties))"
+    )
+    duties = _listed_duties(graph, words["duties"])
+    officer = graph.mention(
+        graph.atom(words["officer"], words["scope"]), words["court"]
+    )
+    authorised = graph.mention(graph.atom(words["authorised"]), words["authority"])
+    graph.mention(authorised, words["refer"], target=duties)
+    return graph.group("any", graph.group("all", officer, duties), authorised)
+
+
+def _officers_with_public_duties(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
+    header, clauses, _ = _list_parts(
+        passage, ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii"), marker=_ROMAN
+    )
+    words = header.match(
+        r"(?P<government>every\s+officer\s+of\s+the\s+Government)\s+and\s+"
+        r"(?P<corporate>every\s+officer\s+or\s+employee\s+of\s+a\s+body\s+corporate\s+"
+        r"established\s+by\s+a\s+(?P<act>public\s+Act)\s+for\s+the\s+purposes\s+of\s+a\s+public\s+function)\s+"
+        r"(?P<scope>whose\s+duty,\s*as\s+such\s+officer\s+or\s+employee,\s*is\s+any\s+of\s+the\s+following):"
+    )
+    *first_seven, health = _list_wording(clauses, final=";")
+    referred_duties = graph.group("any", *(graph.atom(duty) for duty in first_seven))
+    duties = graph.group(
+        "any", referred_duties, graph.atom(health), wording=(words["scope"],)
+    )
+    staff = graph.group(
+        "any",
+        graph.atom(words["government"]),
+        graph.mention(graph.atom(words["corporate"]), words["act"]),
+    )
+    return graph.group("all", staff, duties), referred_duties
+
+
+def _officers_with_government_functions(graph: _Graph, passage: _Passage) -> Test:
+    words = passage.match(
+        r"(?P<officer>every\s+officer\s+whose\s+duty\s+it\s+is,\s*as\s+such\s+officer),\s*"
+        r"(?P<duties>to\s+[^.;!?\r\n]+?),\s*and\s+"
+        r"(?P<employed>(?P<every>every\s+officer)\s+in\s+the\s+service\s+or\s+pay\s+of\s+Government),?\s+or\s+"
+        r"(?P<remunerated>remunerated\s+by\s+fees\s+or\s+commission\s+for\s+the\s+performance\s+of\s+any\s+public\s+duty)"
+    )
+    return graph.group(
+        "any",
+        graph.group(
+            "all", graph.atom(words["officer"]), _listed_duties(graph, words["duties"])
+        ),
+        graph.atom(words["employed"]),
+        graph.atom(words["every"], words["remunerated"]),
+    )
+
+
+def _public_servant_classes(
+    graph: _Graph, items: tuple[_Passage, ...]
+) -> tuple[Test, Test, _Passage]:
+    (
+        armed,
+        judge,
+        justice,
+        assessment,
+        referral,
+        confinement,
+        gov,
+        finances,
+        commission,
+        delegate,
+    ) = items
+    troops = armed.match(
+        r"(?P<body>every\s+officer\s+in\s+the\s+Singapore\s+Armed\s+Forces);"
+    )
+    judges = judge.match(r"(?P<body>every\s+(?P<judge>judge));")
+    assessor = assessment.match(
+        r"(?P<head>every\s+assessor\s+assisting)\s+(?P<court>a\s+court\s+of\s+justice)\s+or\s+(?P<officer>public\s+servant);"
+    )
+    referee = referral.match(
+        r"(?P<role>every\s+arbitrator\s+or\s+other\s+person)\s+(?P<matters>to\s+whom\s+any\s+cause\s+or\s+matter\s+has\s+been\s+"
+        r"referred\s+for\s+decision\s+or\s+report)\s+(?P<court>by\s+any\s+court\s+of\s+justice),?\s*or\s+"
+        r"(?P<authority>by\s+any\s+other\s+competent\s+public\s+authority);"
+    )
+    gaoler = confinement.match(
+        r"(?P<body>every\s+person\s+who\s+holds\s+any\s+office\s+by\s+virtue\s+of\s+which\s+(?:he|she|they)\s+"
+        r"(?:is|are)\s+empowered\s+to\s+place\s+or\s+keep\s+any\s+person\s+in\s+confinement);"
+    )
+    members = commission.match(
+        r"(?P<member>a\s+member\s+of)\s+(?P<public>the\s+Public\s+Service\s+Commission),\s*"
+        r"(?P<judicial>the\s+Judicial\s+Service\s+Commission)\s+or\s+(?P<legal>the\s+Legal\s+Service\s+Commission);"
+    )
+    outsourced = delegate.match(
+        r"(?P<person>every\s+person)\s+\((?P<exclusion>other\s+than)\s+(?P<excluded>a\s+person\s+mentioned\s+in\s+"
+        r"(?P<staff>paragraph\s+\(g\)))\)\s+(?P<employment>who\s+is\s+employed\s+to\s+carry\s+out\s+any\s+of\s+the\s+duties),\s*"
+        r"mentioned\s+in\s+(?P<duties>paragraph\s+\(g\)\(i\)\s+to\s+\(vii\)),\s*"
+        r"(?P<principal>on\s+behalf\s+of\s+the\s+Government\s+or\s+a\s+body\s+corporate\s+established\s+by\s+a\s+"
+        r"(?P<act>public\s+Act)\s+for\s+the\s+purposes\s+of\s+a\s+public\s+function),\s*"
+        r"(?P<when>when\s+that\s+person\s+is\s+performing\s+such\s+duties)\."
+    )
+    public_staff, duties = _officers_with_public_duties(graph, gov)
+    courts = _court_duties(graph, justice.match(r"(?P<body>[^.;\r\n]+);")["body"])
+    treasury = _officers_with_government_functions(
+        graph, finances.match(r"(?P<body>[^.;\r\n]+);")["body"]
+    )
+    contracted = graph.group(
+        "all",
+        graph.atom(outsourced["person"]),
+        graph.negate(
+            outsourced["exclusion"],
+            graph.mention(
+                graph.atom(outsourced["excluded"]),
+                outsourced["staff"],
+                target=public_staff,
+            ),
+        ),
+        graph.mention(
+            graph.atom(outsourced["employment"]), outsourced["duties"], target=duties
+        ),
+        graph.mention(graph.atom(outsourced["principal"]), outsourced["act"]),
+        graph.atom(outsourced["when"]),
+    )
+    assists_officer = graph.atom(assessor["head"], assessor["officer"])
+    catalogue = graph.group(
+        "any",
+        graph.atom(troops["body"]),
+        graph.mention(graph.atom(judges["body"]), judges["judge"]),
+        courts,
+        graph.group(
+            "any",
+            graph.mention(
+                graph.atom(assessor["head"], assessor["court"]), assessor["court"]
+            ),
+            assists_officer,
+        ),
+        graph.group(
+            "all",
+            graph.atom(referee["role"], referee["matters"]),
+            graph.group(
+                "any",
+                *(
+                    graph.mention(graph.atom(referee[k]), referee[k])
+                    for k in ("court", "authority")
+                ),
+            ),
+        ),
+        graph.atom(gaoler["body"]),
+        public_staff,
+        treasury,
+        graph.group(
+            "any",
+            *(
+                graph.atom(members["member"], members[k])
+                for k in ("public", "judicial", "legal")
+            ),
+        ),
+        contracted,
+    )
+    return catalogue, assists_officer, assessor["officer"]
+
+
+def _public_servant_definition(graph: _Graph, sections: _Sections) -> list[Test]:
+    general, limitation = _require_sections(sections, "1", "2")
+    baseline, explanations = _explanation_blocks(general)
+    if len(explanations) != 2:
+        raise _Unmatched
+    header, roles, _ = _list_parts(baseline, tuple("abcdefghij"), nested=True)
+    wording = header.match(
+        r'(?P<term>The\s+words\s+[“"]public\s+servant[”"])\s+denote\s+a\s+person\s+falling\s+under\s+any\s+of\s+the\s+following\s+descriptions:'
+    )
+    appointments = explanations[0].match(
+        r"(?P<classes>Persons\s+falling\s+under\s+any\s+of\s+the\s+above\s+descriptions)\s+are\s+public\s+servants,\s*"
+        r"whether\s+appointed\s+by\s+the\s+Government\s+or\s+not\."
+    )
+    acting = explanations[1].match(
+        r'Wherever\s+the\s+words\s+[“"]public\s+servant[”"]\s+occur,\s*they\s+shall\s+be\s+understood\s+of\s+'
+        r"(?P<actual>every\s+person\s+who\s+is\s+in\s+actual\s+possession\s+of\s+the\s+situation\s+of\s+a\s+public\s+servant),\s*"
+        r"(?P<defect>whatever\s+legal\s+defect\s+there\s+may\s+be\s+in\s+(?:his|her|their)\s+right\s+to\s+hold\s+that\s+situation)\."
+    )
+    restricted = limitation.match(
+        r"(?P<override>Despite\s+subsection\s+\(1\)),\s*"
+        r'(?P<term>the\s+words\s+[“"]public\s+servant[”"])\s+(?P<scope>in\s+(?P<sections>sections\s+\d+[A-Z]*'
+        r"(?:,\s*\d+[A-Z]*)*\s+and\s+\d+[A-Z]*))\s+(?:does|do)\s+not\s+include\s+"
+        r"(?P<judge>a\s+judge\s+as\s+defined\s+in\s+the\s+(?P<act>[^.;!?\r\n]+?\s+Act\s+\d{4}))\."
+    )
+    qualification = graph.group(
+        "all",
+        graph.mention(graph.atom(restricted["scope"]), restricted["sections"]),
+        graph.mention(graph.atom(restricted["judge"]), restricted["act"]),
+    )
+    catalogue, assisting, reference = _public_servant_classes(graph, roles)
+    holding = graph.atom(acting["actual"], acting["defect"])
+    defined = graph.rule(
+        graph.group("any", catalogue, holding),
+        graph.effect("state", wording["term"]),
+    )
+    qualified = graph.exception(defined, restricted["override"], qualification)
+    graph.mention(assisting, reference, target=qualified)
+    note = graph.mention(
+        graph.effect("state", appointments.passage),
+        appointments["classes"],
+        target=catalogue,
+    )
+    return [qualified, note]
+
+
+def _judicial_status_definition(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r'(?P<term>The\s+word\s+[“"]judge[”"])\s+denotes\s+not\s+only\s+'
+        r"(?P<designated>every\s+person\s+who\s+is\s+officially\s+designated\s+as\s+a\s+judge),\s*but\s+also\s+"
+        r"(?P<empowered>every\s+person\s+who\s+is\s+empowered\s+by\s+law\s+to\s+give,\s*"
+        r"in\s+any\s+legal\s+proceeding,\s*civil\s+or\s+criminal),\s*"
+        r"(?P<final>a\s+definitive\s+judgment),?\s+or\s+"
+        r"(?P<appeal>a\s+judgment\s+which,\s*if\s+not\s+appealed\s+against,\s*would\s+be\s+definitive),?\s+or\s+"
+        r"(?P<confirmed>a\s+judgment\s+which,\s*if\s+confirmed\s+by\s+some\s+other\s+authority,\s*would\s+be\s+definitive),?\s+or\s+"
+        r"(?P<body>who\s+is\s+one\s+of\s+a\s+body\s+of\s+persons,\s*which\s+body\s+of\s+persons\s+is\s+empowered\s+"
+        r"by\s+law\s+to\s+give\s+(?P<reference>such\s+a\s+judgment))\."
+    )
+    judgments = graph.group(
+        "any", *(graph.atom(wording[k]) for k in ("final", "appeal", "confirmed"))
+    )
+    authority = graph.mention(graph.atom(wording["empowered"]), wording["empowered"])
+    board = graph.mention(
+        graph.atom(wording["body"]), wording["reference"], target=judgments
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "any",
+                graph.atom(wording["designated"]),
+                graph.group("all", authority, judgments),
+                board,
+            ),
+            graph.effect("state", wording["term"]),
+            wording=passage,
+        )
+    ]
+
+
+def _discipline_law_corresponding_offence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    wording = passage.match(
+        r"(?P<where>Where\s+provision\s+is\s+made\s+in\s+(?P<law>any\s+law\s+relating\s+to\s+the\s+"
+        r"discipline\s+of\s+the\s+Singapore\s+Armed\s+Forces)\s+for\s+the\s+punishment\s+of\s+an\s+"
+        r"offence\s+corresponding\s+to\s+an\s+offence\s+defined\s+in\s+(?P<chapter>this\s+Chapter)),\s*"
+        r"(?P<negative>no\s+person)\s+(?P<subject>who\s+is\s+subject\s+to\s+(?P<reference>such\s+provision))\s+"
+        r"(?P<effect>shall\s+be\s+subject\s+to\s+punishment\s+under\s+(?P<code>this\s+Code)\s+for\s+"
+        r"the\s+offence\s+defined\s+in\s+this\s+Chapter)\."
+    )
+    prescribed = graph.mention(
+        graph.mention(graph.atom(wording["where"]), wording["law"]), wording["chapter"]
+    )
+    subject = graph.mention(
+        graph.atom(wording["subject"]), wording["reference"], target=prescribed
+    )
+    effect = graph.mention(
+        graph.effect("prohibit", wording["negative"], wording["effect"]),
+        wording["code"],
+    )
+    return [
+        graph.rule(graph.group("all", prescribed, subject), effect, wording=passage)
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _death_in_same_household,
     _attempt_definition,
@@ -6569,6 +6855,7 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _cheating_services_penalty,
     _trust_in_employment,
     _trust_in_listed_roles,
+    _public_servant_definition,
     _stolen_property_classification,
     _vehicle_property_punishment,
     _receiving_gang_robbery_property,
@@ -11804,6 +12091,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _definitions_with_shared_scope,
     _codewide_exceptions,
     _court_acting_judicially,
+    _judicial_status_definition,
+    _discipline_law_corresponding_offence,
     _pronoun_usage,
     _calendar_unit_usage,
     _voluntary_causation,
