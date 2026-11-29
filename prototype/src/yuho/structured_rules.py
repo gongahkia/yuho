@@ -9057,6 +9057,293 @@ def _public_disturbance_classification(graph: _Graph, passage: _Passage) -> list
     ]
 
 
+def _linked_confinement_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<conduct>Whoever\s+(?P<restraint>wrongfully\s+restrains)\s+any\s+person)\s+"
+        r"(?P<result>in\s+such\s+a\s+manner\s+as\s+to\s+prevent\s+that\s+person\s+"
+        r"from\s+proceeding\s+beyond\s+certain\s+circumscribing\s+limits),\s*"
+        r'(?P<effect>is\s+said\s+[“"]wrongfully\s+to\s+confine[”"]\s+that\s+person)\.'
+    )
+    restraint = graph.mention(graph.atom(wording["conduct"]), wording["restraint"])
+    return [
+        graph.rule(
+            graph.group("all", restraint, graph.atom(wording["result"])),
+            graph.effect("state", wording["effect"]),
+            wording=passage,
+        )
+    ]
+
+
+def _assembly_common_object(graph: _Graph, passage: _Passage) -> Test:
+    method = (
+        r"(?P<by>by\s+means\s+of)\s+(?P<force>criminal\s+force),?\s+or\s+"
+        r"(?P<show>show\s+of\s+criminal\s+force),\s*"
+    )
+    property_object = method + (
+        r"(?P<person>to\s+any\s+person),\s*"
+        r"(?P<possession>to\s+take\s+or\s+obtain\s+possession\s+of\s+any\s+property),?\s+or\s+"
+        r"(?P<deprivation>to\s+deprive\s+any\s+person\s+of\s+the\s+enjoyment\s+of\s+a\s+right\s+of\s+way,?\s+"
+        r"or\s+of\s+the\s+use\s+of\s+water\s+or\s+other\s+incorporeal\s+right\s+of\s+which\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+is\s+in\s+possession\s+or\s+enjoyment),?\s+or\s+"
+        r"(?P<enforcement>to\s+enforce\s+any\s+right\s+or\s+supposed\s+right)"
+    )
+    compulsion_object = method + (
+        r"(?P<compel>to\s+compel\s+any\s+person)\s+"
+        rf"(?P<act>to\s+do\s+what\s+{_COMPARATIVE_PRONOUN}\s+is\s+not\s+legally\s+bound\s+to\s+do),?\s+or\s+"
+        rf"(?P<omit>to\s+omit\s+to\s+do\s+what\s+{_COMPARATIVE_PRONOUN}\s+is\s+legally\s+entitled\s+to\s+do)"
+    )
+    if match := re.fullmatch(property_object, passage.text, re.I):
+        words = _Capture(passage, match)
+        purpose = graph.group(
+            "any",
+            *(
+                graph.atom(words[name])
+                for name in ("possession", "deprivation", "enforcement")
+            ),
+        )
+        recipients: tuple[Test, ...] = (graph.atom(words["person"]),)
+    elif match := re.fullmatch(compulsion_object, passage.text, re.I):
+        words = _Capture(passage, match)
+        purpose = graph.group(
+            "any",
+            *(graph.atom(words["compel"], words[name]) for name in ("act", "omit")),
+        )
+        recipients = ()
+    else:
+        return _external_mentions(graph, graph.atom(passage), passage)
+    means = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words["by"], words[name]), words[name])
+            for name in ("force", "show")
+        ),
+    )
+    return graph.group("all", means, *recipients, purpose)
+
+
+def _assembly_by_listed_common_object(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    sentence = passage.slice(0, marker.start()) if marker else passage
+    preamble, clauses, _ = _lettered_list(sentence)
+    words = preamble.match(
+        r"(?P<assembly>An\s+assembly\s+of\s+[1-9]\d{0,2}\s+or\s+more\s+persons)\s+"
+        r'(?P<effect>is\s+designated\s+an\s+[“"]unlawful\s+assembly[”"]),?\s+'
+        r"(?P<if>if)\s+(?P<object>the\s+common\s+object\s+of\s+the\s+persons\s+composing\s+that\s+assembly\s+is)\s*[—–:]"
+    )
+    objects = graph.group(
+        "any",
+        *(
+            _assembly_common_object(graph, clause)
+            for clause in _list_wording(clauses, join="or")
+        ),
+        wording=(words["object"],),
+    )
+    outcome = graph.rule(
+        graph.group("all", graph.atom(words["assembly"]), objects),
+        graph.effect("state", words["effect"]),
+        cue=words["if"],
+    )
+    if not marker:
+        return [outcome]
+    change = passage.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}(?P<effect>An\s+assembly\s+which\s+was\s+not\s+unlawful\s+when\s+it\s+assembled\s+"
+        r"may\s+(?P<subsequent>subsequently\s+become\s+an\s+unlawful\s+assembly))\."
+    )
+    return [
+        outcome,
+        graph.mention(
+            graph.effect("state", change["effect"]),
+            change["subsequent"],
+            target=outcome,
+        ),
+    ]
+
+
+def _assembly_force_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<cue>Whenever)\s+(?P<force>force)\s+or\s+(?P<violence>violence)\s+(?P<usage>is\s+used)\s+"
+        r"(?P<assembly>by\s+an\s+(?P<reference>unlawful\s+assembly))\s+or\s+"
+        r"(?P<member>by\s+any\s+member\s+thereof),\s*"
+        r"(?P<object>in\s+prosecution\s+of\s+the\s+common\s+object\s+of\s+such\s+assembly),\s*"
+        r"(?P<outcome>every\s+member\s+of\s+such\s+assembly\s+is\s+guilty\s+of\s+the\s+offence\s+of\s+[^.;,!?\r\n]+)\."
+    )
+    assembly = graph.mention(graph.atom(wording["assembly"]), wording["reference"])
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(wording[name], wording["usage"])
+                        for name in ("force", "violence")
+                    ),
+                ),
+                graph.group(
+                    "any",
+                    assembly,
+                    graph.atom(wording["member"]),
+                ),
+                graph.atom(wording["object"]),
+            ),
+            graph.effect("state", wording["outcome"]),
+            wording=passage,
+            cue=wording["cue"],
+        )
+    ]
+
+
+def _paired_forgery_classifications(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<paper>A\s+false\s+(?P<document>document))\s+or\s+"
+        r"(?P<digital>false\s+(?P<record>electronic\s+record)),\s*"
+        r"(?P<made>made)\s+(?P<whole>wholly)\s+or\s+(?P<part>in\s+part)\s+(?P<method>by\s+(?P<forgery>forgery)),\s*"
+        r'(?P<effect>is\s+designated)\s+(?P<forged_document>[“"]a\s+forged\s+document[”"])\s+or\s+'
+        r'(?P<forged_record>[“"]a\s+forged\s+electronic\s+record[”"]),\s*respectively\.'
+    )
+
+    def method() -> Test:
+        return graph.group(
+            "any",
+            *(
+                graph.mention(
+                    graph.atom(wording["made"], wording[name], wording["method"]),
+                    wording["forgery"],
+                )
+                for name in ("whole", "part")
+            ),
+        )
+
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(graph.atom(wording[subject]), wording[ref]),
+                method(),
+            ),
+            graph.effect("state", wording["effect"], wording[label]),
+            wording=passage,
+        )
+        for subject, ref, label in (
+            ("paper", "document", "forged_document"),
+            ("digital", "record", "forged_record"),
+        )
+    ]
+
+
+def _offence_classification_sentence(passage: _Passage) -> _Capture:
+    word = r"[^\W\d_]+(?:[-‐‑][^\W\d_]+)*"
+    return passage.match(
+        r"Whoever\s+(?P<conduct>[^.?!;]+?),\s*"
+        rf'(?P<effect>is\s+said\s+to\s+commit\s+(?P<term>[“"]{word}(?:\s+{word}){{0,3}}[”"]))\.'
+    )
+
+
+def _trespass_through_entry_or_remaining(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    clause = _offence_classification_sentence(passage)
+    words = clause["conduct"].match(
+        r"(?P<entry>enters\s+into\s+or\s+upon)\s+(?P<property>property\s+in\s+the\s+possession\s+of\s+another)\s+"
+        r"(?P<intent1>with\s+intent)\s+(?P<offence1>to\s+commit\s+an\s+offence)\s+or\s+"
+        r"(?P<acts1>to\s+intimidate,\s*insult\s+or\s+annoy\s+any\s+person\s+in\s+possession\s+of\s+such\s+property),\s*or\s+"
+        r"(?P<lawful>having\s+lawfully\s+entered\s+into\s+or\s+upon\s+such\s+property),\s*"
+        r"(?P<remain>unlawfully\s+remains\s+there)\s+"
+        r"(?P<intent2>with\s+intent\s+thereby)\s+(?P<acts2>to\s+intimidate,\s*insult\s+or\s+annoy\s+any\s+such\s+person),\s*or\s+"
+        r"(?P<offence2>with\s+intent\s+to\s+commit\s+an\s+offence)"
+    )
+    entry = graph.group(
+        "all",
+        graph.atom(words["entry"]),
+        graph.group(
+            "any",
+            graph.mention(
+                graph.atom(words["intent1"], words["offence1"]), words["offence1"]
+            ),
+            graph.atom(words["intent1"], words["acts1"]),
+        ),
+    )
+    remaining = graph.group(
+        "all",
+        graph.atom(words["lawful"]),
+        graph.atom(words["remain"]),
+        graph.group(
+            "any",
+            graph.atom(words["intent2"], words["acts2"]),
+            graph.mention(graph.atom(words["offence2"]), words["offence2"]),
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["property"]),
+                graph.group("any", entry, remaining),
+            ),
+            graph.effect("state", clause["effect"]),
+            wording=passage,
+        )
+    ]
+
+
+def _trespass_in_qualifying_premises(graph: _Graph, passage: _Passage) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    sentence = passage.slice(0, marker.start()) if marker else passage
+    clause = _offence_classification_sentence(sentence)
+    words = clause["conduct"].match(
+        r"(?P<act>commits\s+(?P<offence>criminal\s+trespass))\s+"
+        r"(?P<by>by)\s+(?P<entry>entering\s+into),?\s+or\s+(?P<remain>remaining\s+in),?\s+"
+        r"(?P<any>any)\s+(?P<building>building),\s*(?P<tent>tent),\s*(?P<container>container)\s+or\s+(?P<vessel>vessel)\s+"
+        r"(?P<dwelling>used\s+as\s+a\s+human\s+dwelling),\s*or\s+"
+        r"(?P<places>any\s+building\s+used)\s+(?P<worship>as\s+a\s+place\s+for\s+worship)\s+or\s+"
+        r"(?P<storage>as\s+a\s+place\s+for\s+the\s+custody\s+of\s+property)"
+    )
+    entering = graph.atom(words["by"], words["entry"])
+    premises = graph.group(
+        "any",
+        *(
+            graph.atom(words["any"], words[structure], words["dwelling"])
+            for structure in ("building", "tent", "container", "vessel")
+        ),
+        graph.atom(words["places"], words["worship"]),
+        graph.atom(words["places"], words["storage"]),
+    )
+    rule = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(words["act"]), words["offence"]),
+            graph.group("any", entering, graph.atom(words["by"], words["remain"])),
+            premises,
+        ),
+        graph.effect("state", clause["effect"]),
+        wording=sentence,
+    )
+    if not marker:
+        return [rule]
+    explanation = passage.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}(?P<act>The\s+introduction\s+of\s+any\s+part\s+of\s+the\s+"
+        r"(?P<offender>criminal\s+trespasser)[’']s\s+body)\s+"
+        r"(?P<effect>is\s+(?P<entry>entering)\s+sufficient\s+to\s+constitute\s+(?P<result>[^.,;!?\r\n]+))\."
+    )
+    if (
+        re.sub(r"[-‐‑]", "-", explanation["result"].text.casefold()).split()
+        != re.sub(r"[-‐‑]", "-", clause["term"].text[1:-1].casefold()).split()
+    ):
+        raise _Unmatched
+    return [
+        rule,
+        graph.rule(
+            graph.mention(graph.atom(explanation["act"]), explanation["offender"]),
+            graph.mention(
+                graph.effect("state", explanation["effect"]),
+                explanation["entry"],
+                target=entering,
+            ),
+            wording=explanation.passage,
+        ),
+    ]
+
+
 def _classification_with_express_converse(
     graph: _Graph, passage: _Passage
 ) -> list[Test]:
@@ -9759,6 +10046,12 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _assembly_membership,
     _public_disturbance_classification,
     _classification_with_express_converse,
+    _linked_confinement_classification,
+    _assembly_by_listed_common_object,
+    _assembly_force_classification,
+    _paired_forgery_classifications,
+    _trespass_through_entry_or_remaining,
+    _trespass_in_qualifying_premises,
     _inclusive_specified_term,
     _classified_injury,
     _classified_movement,
