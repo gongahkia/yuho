@@ -26,6 +26,9 @@ _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
 _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
 _SUBSECTION_LABEL = re.compile(r"([1-9][0-9]{0,3})([A-Z]?)")
+DELETED_SUBSECTION = re.compile(
+    r"\[Deleted by Act [1-9]\d* of \d{4} wef \d{2}/\d{2}/\d{4}\]", re.IGNORECASE
+)
 _SUBSECTION_HEADING = re.compile(
     r"(?:Other offences by convicts|When (?:theft|extortion) is robbery)"
 )
@@ -134,13 +137,10 @@ def complete_subsections(text: str) -> list[re.Match[str]]:
     ):
         return []
     ends = [*(mark.start() for mark in marks[1:]), len(text)]
-    if any(
-        not text[mark.end() : subsection_body_end(text, mark.end(), end)]
-        .rstrip()
-        .endswith(".")
-        for mark, end in zip(marks, ends, strict=True)
-    ):
-        return []
+    for mark, end in zip(marks, ends, strict=True):
+        body = text[mark.end() : subsection_body_end(text, mark.end(), end)].rstrip()
+        if not body.endswith(".") and not DELETED_SUBSECTION.fullmatch(body):
+            return []
     return marks
 
 

@@ -33,6 +33,7 @@ from .extract import (
     shared_citation_segments,
 )
 from .layout import (
+    DELETED_SUBSECTION,
     MAX_RULE_CHARACTERS,
     MAX_SCOPE_BLOCKS,
     NUMBERED_EXCEPTION,
@@ -8670,6 +8671,257 @@ def _distribution_to_underage_recipient(graph: _Graph, passage: _Passage) -> lis
     ]
 
 
+def _link_offence_routes(
+    graph: _Graph, owner: Test, cite: _Passage, routes: list[Test]
+) -> Test:
+    for route in routes:
+        graph.mention(owner, cite, target=route)
+    return owner
+
+
+def _age_or_nonconsent_sentence(
+    graph: _Graph,
+    general: _Passage,
+    enhanced: _Passage,
+    exemption: _Passage,
+    offences: list[Test],
+    *,
+    offence_labels: str,
+    enhanced_label: str,
+    person: str,
+) -> list[Test]:
+    base = general.match(
+        rf"(?P<subject>Subject\s+to\s+(?P<ref>subsection\s+\({enhanced_label}\))),\s*"
+        rf"(?P<guilty>a\s+{person}\s+who\s+is\s+guilty\s+of\s+(?P<offence>an\s+offence\s+under\s+this\s+section))\s+"
+        + _PRISON_AND_FINE_OR_CANING
+        + r"\."
+    )
+    excluded = exemption.match(
+        rf"(?P<prohibit>No\s+{person}\s+shall\s+be\s+punished\s+under\s+(?P<ref>subsection\s+\({enhanced_label}\)\(b\)))\s+(?P<if>if)\s+"
+        rf"(?P<proof>(?:he|the\s+person)\s+proves\s+that\s+by\s+reason\s+of\s+mistake\s+of\s+fact\s+in\s+good\s+faith,\s*"
+        rf"(?:he|the\s+person)\s+believed\s+that\s+the\s+act\s+of\s+penetration\s+against\s+a\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age\s+was\s+done\s+with\s+consent)\."
+    )
+    intro, arms, _ = _list_parts(enhanced, ("a", "b", "c"), nested=True)
+    intro.match(r"Whoever\s*[—–:]")
+    purpose, actions, _ = _list_parts(arms[0], ("i", "ii"), marker=_ROMAN)
+    t = purpose.match(
+        rf"(?P<purpose>in\s+order\s+to\s+commit\s+or\s+to\s+facilitate\s+the\s+commission\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+{offence_labels}))\s*[—–:]"
+    )
+    injury, fear = _list_wording(actions, join="or", final=";")
+    injury.match(r"voluntarily\s+causes\s+hurt\s+to\s+any\s+person")
+    fear.match(
+        r"puts\s+(?:a|any)\s+person\s+in\s+fear\s+of\s+death\s+or\s+hurt\s+to\s+(?:that\s+person|himself)\s+or\s+any\s+other\s+person"
+    )
+    victim = rf"commits\s+an\s+offence\s+under\s+(?P<ref>subsection\s+{offence_labels})\s+against\s+a\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age"
+    lacks_consent = arms[1].match(
+        rf"(?P<route>{victim}\s+without\s+that\s+person[’']s\s+consent);\s*or"
+    )
+    conviction = arms[2].match(
+        rf"(?P<route>{victim}\s+with\s+whom\s+the\s+offender\s+is\s+in\s+a\s+relationship\s+that\s+is\s+exploitative\s+of\s+that\s+person),\s*\r?\n\s*"
+        r"(?P<combined>(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+of\s+not\s+less\s+than\s+[^,.;\r\n]+?)\s+and\s+"
+        r"(?P<caning>shall\s+also\s+be\s+punished\s+with\s+caning\s+(?:of|with)\s+not\s+less\s+than\s+[1-9]\d*\s+strokes))\."
+    )
+    if match_imprisonment_range(conviction["prison"].text) is None:
+        raise _Unmatched
+    preparatory = graph.group(
+        "all",
+        _link_offence_routes(graph, graph.atom(t["purpose"]), t["ref"], offences),
+        graph.group("any", graph.atom(injury), graph.atom(fear)),
+    )
+    consent_route = _link_offence_routes(
+        graph, graph.atom(lacks_consent["route"]), lacks_consent["ref"], offences
+    )
+    testimony = graph.rule(
+        graph.atom(excluded["proof"]),
+        graph.mention(
+            graph.effect("prohibit", excluded["prohibit"]),
+            excluded["ref"],
+            target=consent_route,
+        ),
+        cue=excluded["if"],
+    )
+    no_proven_belief = graph.negate(
+        excluded["prohibit"],
+        graph.mention(graph.atom(excluded["proof"]), excluded["ref"], target=testimony),
+    )
+    aggravated = graph.rule(
+        graph.group(
+            "any",
+            preparatory,
+            graph.group("all", consent_route, no_proven_belief),
+            _link_offence_routes(
+                graph, graph.atom(conviction["route"]), conviction["ref"], offences
+            ),
+        ),
+        graph.sanction_group(
+            "all_of",
+            conviction["combined"],
+            graph.effect("require", conviction["prison"]),
+            graph.effect("require", conviction["caning"]),
+        ),
+    )
+    penalty = graph.rule(
+        _link_offence_routes(
+            graph, graph.atom(base["guilty"]), base["offence"], offences
+        ),
+        graph.sanction_group(
+            "all_of", base["combination"], *_prison_and_fine_or_caning(graph, base)
+        ),
+    )
+    return [
+        graph.subject_to(penalty, base["subject"], base["ref"], restriction=aggravated),
+        aggravated,
+        testimony,
+    ]
+
+
+def _parallel_consent_age_offences(graph: _Graph, sections: _Sections) -> list[Test]:
+    route1, route2, ordinary, aggravated, spouse, belief, punishment_exclusion = (
+        _require_sections(sections, "1", "1A", "2", "3", "4", "5", "6")
+    )
+    exclusion = spouse.match(
+        r"(?P<excluded>No\s+man\s+shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+subsection\s+\(1\)\(b\)\s+or\s+\(1A\)\(b\))\s+"
+        r"(?P<test>for\s+an\s+act\s+of\s+penetration\s+against\s+his\s+wife\s+with\s+her\s+consent)\."
+    )
+    mistake = belief.match(
+        rf"Despite\s+(?P<override>section\s+{_SECTION_NUMBER}),\s*"
+        r"(?P<excluded>No\s+man\s+shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+subsection\s+\(1\)\(a\)\s+or\s+\(1A\)\(a\))\s+(?P<if>if)\s+"
+        r"(?P<proof>he\s+proves\s+that\s+by\s+reason\s+of\s+mistake\s+of\s+fact\s+in\s+good\s+faith,\s*he\s+believed\s+that\s+the\s+act\s+of\s+penetration\s+against\s+a\s+person\s+was\s+done\s+with\s+consent)\."
+    )
+    findings: list[Test] = []
+    for selection in (route1, route2):
+        opening, conditions, _ = _list_parts(selection, ("a", "b"))
+        scope = opening.match(
+            r"(?P<act>Any\s+man(?:\s+\([A-Z]\))?\s+who\s+penetrates\b[^.;\r\n]+?)\s*[—–:]"
+        )
+        nonconsent = conditions[0].match(
+            r"(?P<test>without\s+(?:her|[A-Z][’']s)\s+consent);\s*or"
+        )["test"]
+        age = conditions[1].match(
+            r"(?P<test>with\s+or\s+without\s+(?:her|[A-Z][’']s)\s+consent,\s*when\s+(?:she\s+is|[A-Z]\s+is)\s+below\s+[1-9]\d?\s+years\s+of\s+age),\s*\r?\n\s*"
+            r"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence)\."
+        )
+        a = graph.rule(
+            graph.group("all", graph.atom(scope["act"]), graph.atom(nonconsent)),
+            graph.effect("state", age["finding"]),
+        )
+        b = graph.rule(
+            graph.group("all", graph.atom(scope["act"]), graph.atom(age["test"])),
+            graph.effect("state", age["finding"]),
+        )
+        findings.extend(
+            (
+                graph.exception(
+                    a,
+                    mistake["excluded"],
+                    graph.mention(graph.atom(mistake["proof"]), mistake["override"]),
+                ),
+                graph.exception(
+                    b, exclusion["excluded"], graph.atom(exclusion["test"])
+                ),
+            )
+        )
+    # The two non-consent routes use the same proof of mistake in subsection (5).
+    confirmation = graph.rule(
+        graph.mention(graph.atom(mistake["proof"]), mistake["override"]),
+        _link_offence_routes(
+            graph,
+            graph.effect("prohibit", mistake["excluded"]),
+            mistake["excluded"],
+            findings[::2],
+        ),
+        cue=mistake["if"],
+    )
+    return [
+        *findings,
+        *_age_or_nonconsent_sentence(
+            graph,
+            ordinary,
+            aggravated,
+            punishment_exclusion,
+            findings,
+            offence_labels=r"\(1\)\s+or\s+\(1A\)",
+            enhanced_label="3",
+            person="man",
+        ),
+        confirmation,
+    ]
+
+
+def _multiple_act_consent_age_offence(graph: _Graph, sections: _Sections) -> list[Test]:
+    deletion, operative, ordinary, aggravated, exceptions, punishment_exclusion = (
+        _require_sections(sections, "1", "2", "3", "4", "5", "6")
+    )
+    if not DELETED_SUBSECTION.fullmatch(deletion.text):
+        raise _Unmatched
+    lead, actions, _ = _list_parts(operative, ("a", "b", "c"))
+    lead.match(r"Any\s+person\s+\([A-Z]\)\s+who\s*[—–:]")
+    tail = actions[-1].match(
+        r"(?P<act>causes\s+another\s+person\s+[^.;\r\n]+),\s*\r?\n\s*"
+        r"(?P<effect>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<if1>if\s+(?P<without>[A-Z]\s+did\s+not\s+consent\s+to\s+the\s+penetration))\s+or\s+"
+        r"(?P<if2>if\s+(?P<age>[A-Z]\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age,\s*whether\s+[A-Z]\s+did\s+or\s+did\s+not\s+consent\s+to\s+the\s+penetration))\."
+    )
+    acts = _list_wording(actions[:2], final=r";\s*or")
+    if not re.match(r"sexually\s+penetrates\b", acts[0].text) or not re.match(
+        r"causes\s+a\s+man\b", acts[1].text
+    ):
+        raise _Unmatched
+    guard = graph.group(
+        "all",
+        graph.group("any", *(graph.atom(a) for a in (*acts, tail["act"]))),
+        graph.group("any", graph.atom(tail["without"]), graph.atom(tail["age"])),
+    )
+    premise = guard[0], (*guard[1], graph.evidence(tail["if2"]))
+    finding = graph.rule(
+        premise, graph.effect("state", tail["effect"]), cue=tail["if1"]
+    )
+    lead, options, _ = _list_parts(exceptions, ("a", "b"))
+    scope = lead.match(
+        r"(?P<exception>No\s+person\s+shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+subsection\s+\(2\))\s*[—–:]"
+    )
+    spouse, belief = _list_wording(options, join="or")
+    spouse.match(
+        r"for\s+an\s+act\s+of\s+penetration\s+against\s+his\s+or\s+her\s+spouse\s+with\s+the\s+consent\s+of\s+that\s+spouse"
+    )
+    words = belief.match(
+        rf"(?P<if>if)\s+despite\s+(?P<override>section\s+{_SECTION_NUMBER}),\s*"
+        r"(?P<proof>that\s+person\s+proves\s+that\s+by\s+reason\s+of\s+mistake\s+of\s+fact\s+in\s+good\s+faith,\s*"
+        r"the\s+person\s+believed\s+that\s+[A-Z]\s+mentioned\s+in\s+those\s+subsections\s+did\s+consent\s+to\s+the\s+penetration)\s+and\s+"
+        r"(?P<age>[A-Z]\s+was\s+not\s+below\s+[1-9]\d?\s+years\s+of\s+age)"
+    )
+
+    def proof() -> Test:
+        return graph.group(
+            "all",
+            graph.mention(graph.atom(words["proof"]), words["override"]),
+            graph.atom(words["age"]),
+        )
+
+    qualified = graph.exception(
+        finding, scope["exception"], graph.group("any", graph.atom(spouse), proof())
+    )
+    explanation = graph.rule(
+        proof(),
+        graph.mention(
+            graph.effect("prohibit", scope["exception"]),
+            scope["exception"],
+            target=qualified,
+        ),
+        cue=words["if"],
+    )
+    penalties = _age_or_nonconsent_sentence(
+        graph,
+        ordinary,
+        aggravated,
+        punishment_exclusion,
+        [qualified],
+        offence_labels=r"\(2\)",
+        enhanced_label="4",
+        person="person",
+    )
+    return [graph.effect("state", deletion), qualified, *penalties, explanation]
+
+
 def _domestic_worker_definitions(graph: _Graph, wording: _Passage) -> dict[str, Test]:
     blocks = {
         term.replace("'", "’"): passage
@@ -9355,6 +9607,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _counterfeiting_and_statutory_terms,
     _online_location_offence,
     _dealing_in_defined_article,
+    _parallel_consent_age_offences,
+    _multiple_act_consent_age_offence,
     _attempt_definition,
     _residual_attempt_penalties,
     _making_false_records,
