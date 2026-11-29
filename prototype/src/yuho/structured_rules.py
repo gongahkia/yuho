@@ -3278,18 +3278,33 @@ def _public_or_group_abetment_penalty(graph: _Graph, passage: _Passage) -> list[
 
 def _concealment_guard(graph: _Graph, trigger: _Passage) -> Test:
     wording = trigger.match(
-        r"Whoever,\s*(?P<intent>intending\s+to\s+facilitate),?\s+or\s+"
+        r"Whoever,\s*(?:(?P<actor>being\s+a\s+public\s+servant),\s*)?"
+        r"(?P<intent>intending\s+to\s+facilitate),?\s+or\s+"
         r"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+"
         r"(?:he|she|the\s+person)\s+will\s+thereby\s+facilitate),?\s+"
-        r"(?P<offence>the\s+commission\s+of\s+an\s+offence\s+punishable\s+with\s+"
-        r"(?:death\s+or\s+imprisonment\s+for\s+life|imprisonment)),\s*"
+        r"(?P<offence>the\s+commission\s+of\s+an\s+offence"
+        r"(?:\s+(?P<limit>punishable\s+with\s+(?:death\s+or\s+imprisonment\s+for\s+life|imprisonment)))?),\s*"
+        r"(?:(?P<duty>the\s+commission\s+of\s+which\s+it\s+is\s+(?:his|her|their)\s+duty\s+"
+        r"as\s+such\s+public\s+servant\s+to\s+prevent),\s*)?"
         r"(?P<conceal>voluntarily\s+conceals),\s+(?P<means>by\s+any\s+act\s+or\s+illegal\s+omission),\s*"
         r"(?P<design>the\s+existence\s+of\s+a\s+design\s+to\s+commit\s+such\s+offence),?\s+or\s+"
         r"(?P<falsehood>makes\s+any\s+representation\s+which\s+"
         r"(?:he|she|the\s+person)\s+knows\s+to\s+be\s+false\s+respecting\s+such\s+design)"
     )
+    if wording.match["actor"]:
+        if not wording.match["duty"] or wording.match["limit"]:
+            raise _Unmatched
+        service = (
+            graph.atom(wording["actor"]),
+            graph.mention(graph.atom(wording["duty"]), wording["duty"]),
+        )
+    else:
+        if wording.match["duty"] or not wording.match["limit"]:
+            raise _Unmatched
+        service = ()
     return graph.group(
         "all",
+        *service,
         graph.group(
             "any",
             *(
@@ -3388,6 +3403,75 @@ def _conditional_fractions_and_fine(graph: _Graph, passage: _Passage) -> list[Te
             )
         )
     return rules
+
+
+def _conditional_sentencing_with_intervening_tier(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    fraction = r"one[-‐‑](?:half|third|fourth|fifth|sixth|eighth|tenth)"
+    prison = r"be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+"
+    related = (
+        r"of\s+the\s+longest\s+term\s+provided\s+for\s+that\s+offence"
+        r",\s*or\s+with\s+such\s+fine\s+as\s+is\s+provided\s+for\s+(?:the|that)\s+offence,\s*or\s+with\s+both"
+    )
+    fixed_term = r"[1-9][0-9]{0,2}\s+years?"
+    extra = r"also\s+be\s+liable\s+to\s+fine"
+    capital = r"punishable\s+with\s+death\s+or\s+imprisonment\s+for\s+life"
+    wording = passage.match(
+        _CONCEALMENT_COMMISSION + rf"(?P<ordinary>{prison}{fraction}\s+{related});\s*"
+        rf"(?P<unresolved>or,?\s+if\s+(?:the|that)\s+offence\s+is\s+{capital},\s*"
+        rf"{prison}{fixed_term},\s*and\s+{extra};)\s*"
+        r"or,?\s+(?P<not_committed>if\s+(?:the|that)\s+offence\s+is\s+not\s+committed),\s*"
+        rf"(?P<otherwise>(?P<modal2>shall)\s+{prison}{fraction}(?:\s+part)?\s+{related});\s*"
+        rf"(?P<override>or,?\s+(?P<not_committed_capital>if\s+(?:the|that)\s+offence\s+not\s+committed\s+is\s+{capital})),\s*"
+        rf"(?P<fixed>{prison}{fixed_term}),\s*and\s+(?P<fine>{extra})\."
+    )
+    if not re.match(
+        r"Whoever,\s*being\s+a\s+public\s+servant,", wording["trigger"].text, re.I
+    ):
+        raise _Unmatched
+
+    def schedule(criterion: str, effect: Test) -> Test:
+        return graph.rule(
+            graph.group(
+                "all",
+                _concealment_guard(graph, wording["trigger"]),
+                graph.atom(wording[criterion]),
+            ),
+            effect,
+        )
+
+    def linked_formula(kind: str, *parts: _Passage) -> Test:
+        basis = wording[kind].match(
+            rf"(?:shall\s+)?{prison}{fraction}(?:\s+part)?\s+"
+            r"(?P<term>of\s+the\s+longest\s+term\s+provided\s+for\s+that\s+offence),\s*"
+            r"(?P<choice>or\s+with\s+such\s+fine\s+as\s+is\s+provided\s+for\s+(?:the|that)\s+offence,\s*or\s+with\s+both)"
+        )
+        effect = graph.effect("require", *parts, wording[kind])
+        return graph.mention(graph.mention(effect, basis["term"]), basis["choice"])
+
+    initial = schedule("committed", linked_formula("ordinary", wording["modal"]))
+    non_committed = schedule("not_committed", linked_formula("otherwise"))
+    return [
+        initial,
+        graph.ambiguity(
+            wording["unresolved"],
+            "This alternative gives a fixed term and fine liability. It does not state whether the preceding commission condition also applies, so its relationship to the relative term is unresolved.",
+        ),
+        graph.exception(
+            non_committed,
+            wording["override"],
+            graph.atom(wording["not_committed_capital"]),
+        ),
+        schedule(
+            "not_committed_capital",
+            graph.effect("require", wording["modal2"], wording["fixed"]),
+        ),
+        schedule(
+            "not_committed_capital",
+            graph.effect("state", wording["modal2"], wording["fine"]),
+        ),
+    ]
 
 
 def _comparative_inclusion(
@@ -4802,6 +4886,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _public_or_group_abetment_penalty,
     _conditional_custody_and_common_fine,
     _conditional_fractions_and_fine,
+    _conditional_sentencing_with_intervening_tier,
     _omitted_offence_report,
     _false_offence_report,
     _trial_for_foreign_offence,

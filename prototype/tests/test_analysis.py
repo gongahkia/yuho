@@ -20,6 +20,7 @@ from yuho.enrich import enrich
 from yuho.extract import ground_proposal, prepare_selection
 from yuho.layout import MAX_RULE_CHARACTERS
 from yuho.rule_draft import Draft, guarded, leaf
+from yuho.rules import RulesExtractor
 from yuho.validate import load_artifact
 
 
@@ -715,6 +716,97 @@ def test_listed_methods_share_the_object_and_preserve_a_multiword_method():
     ]
     (penalty,) = artifact.penalties
     assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
+
+
+@pytest.mark.parametrize("separator", [b"; ", b";\r\n"])
+def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
+    separator,
+):
+    raw = (
+        (
+            "41. Whoever, being a public servant, intending to facilitate, or knowing it to "
+            "be likely that she will thereby facilitate, the commission of an offence, the "
+            "commission of which it is her duty as such public servant to prevent, voluntarily "
+            "conceals, by any act or illegal omission, the existence of a design to commit such "
+            "offence, or makes any representation which she knows to be false respecting such "
+            "design, shall, if the offence is committed, be punished with imprisonment for a "
+            "term which may extend to one‑half of the longest term provided for that offence, "
+            "or with such fine as is provided for the offence, or with both; or, if the offence "
+            "is punishable with death or imprisonment for life, be punished with imprisonment "
+            "for a term which may extend to 12 years, and also be liable to fine; or if the "
+            "offence is not committed, shall be punished with imprisonment for a term which may "
+            "extend to one‑fourth part of the longest term provided for that offence, or with "
+            "such fine as is provided for the offence, or with both; or, if the offence not "
+            "committed is punishable with death or imprisonment for life, be punished with "
+            "imprisonment for a term which may extend to 6 years, and also be liable to fine."
+        )
+        .encode()
+        .replace(b"; ", separator)
+    )
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    committed, unresolved, ordinary, fixed, fine = (
+        nodes[root] for root in artifact.roots
+    )
+    assert isinstance(committed, Conditional) and isinstance(unresolved, Issue)
+    assert source.recover_text(unresolved.anchors[0]).startswith(
+        "or, if the offence is punishable"
+    )
+    assert source.recover_text(unresolved.anchors[0]).endswith(
+        "12 years, and also be liable to fine;"
+    )
+    assert isinstance(ordinary, Qualified)
+    non_committed = nodes[ordinary.target.to]
+    assert isinstance(non_committed, Conditional)
+    scopes = []
+    for branch in (committed, non_committed):
+        effect = nodes[branch.then.to]
+        assert isinstance(effect, Effect) and effect.mode == "require"
+        (term, choice) = (nodes[ref.to] for ref in effect.references)
+        assert source.recover_text(choice.anchors[0]).endswith("or with both")
+        assert (
+            source.recover_text(term.anchors[0])
+            == "of the longest term provided for that offence"
+        )
+        assert (
+            effect.anchors[-1].start
+            < term.anchors[0].start
+            < choice.anchors[0].start
+            < effect.anchors[-1].end
+        )
+        scopes.append(term.anchors[0])
+    assert (
+        scopes[0].end
+        < unresolved.anchors[0].start
+        < unresolved.anchors[0].end
+        < scopes[1].start
+    )
+    assert isinstance(fixed, Conditional) and isinstance(fine, Conditional)
+    assert source.recover_text(nodes[fixed.then.to].anchors[-1]).endswith("6 years")
+    assert nodes[fine.then.to].mode == "state"
+    assert (
+        source.recover_text(nodes[fine.then.to].anchors[-1]) == "also be liable to fine"
+    )
+
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    issue = next(node for node in proposal.nodes if node.kind == "issue")
+    (quote,) = issue.evidence
+    narrower = issue.model_copy(
+        update={"evidence": (quote.model_copy(update={"excerpt": quote.excerpt[:-1]}),)}
+    )
+    modified = proposal.model_copy(
+        update={
+            "nodes": tuple(
+                narrower if node.id == issue.id else node for node in proposal.nodes
+            )
+        }
+    )
+    with pytest.raises(CompilerError, match="Withhold the unresolved qualifier"):
+        ground_proposal(selection, modified)
 
 
 def test_relative_custody_fractions_keep_the_shared_basis_and_fine_choice():

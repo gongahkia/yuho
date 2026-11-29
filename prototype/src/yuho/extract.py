@@ -44,7 +44,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v30"
+GROUNDING_VERSION = "yuho.source-grounding/v31"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -178,16 +178,20 @@ def prepare_selection(source: Source) -> Selection:
 def clause_segments(selection: Selection) -> tuple[Segment, ...]:
     """Offer deterministic sub-line slices for disambiguating exact quotes."""
     segments: list[Segment] = []
-    for line in selection.segments[1:]:
-        if not any(punctuation in line.text for punctuation in ",;"):
-            continue
-        for piece in re.finditer(r"[^,;]+", line.text):
-            if not piece[0].strip():
+    lines = selection.segments[1:]
+    if not lines and len(selection.source.text) <= MAX_RULE_CHARACTERS:
+        lines = selection.segments[:1]
+    for pattern, separators in ((r"[^,;]+", ",;"), (r"[^;]+", ";")):
+        for line in lines:
+            if not any(punctuation in line.text for punctuation in separators):
                 continue
-            start = line.start + len(line.text[: piece.start()].encode("utf-8"))
-            segments.append(Segment(f"c{len(segments) + 1}", start, piece[0]))
-            if len(segments) == MAX_SEGMENTS:
-                return tuple(segments)
+            for piece in re.finditer(pattern, line.text):
+                if not piece[0].strip():
+                    continue
+                start = line.start + len(line.text[: piece.start()].encode("utf-8"))
+                segments.append(Segment(f"c{len(segments) + 1}", start, piece[0]))
+                if len(segments) == MAX_SEGMENTS:
+                    return tuple(segments)
     return tuple(segments)
 
 
@@ -725,6 +729,82 @@ _SUFFICIENT_FINDER_BELIEF = re.compile(
     rb";\s*it\s+is\s+sufficient\s+if,\s*at\s+the\s+time\s+of\s+appropriating\s+it,",
     re.IGNORECASE,
 )
+_INTERVENING_SENTENCE_LIMB = re.compile(
+    r";\s*or,?\s+if\s+(?:the|that)\s+offence\s+is\s+punishable\s+with\s+"
+    r"death\s+or\s+imprisonment\s+for\s+life,\s*"
+    r"be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+"
+    r"[1-9][0-9]{0,2}\s+years?,\s*and\s+also\s+be\s+liable\s+to\s+fine"
+    r"(?P<closing>;)(?=\s*or,?\s+(?P<next>if\s+(?:the|that)\s+offence\s+is\s+not\s+committed)"
+    r",\s*(?P<fresh>shall\s+be\s+punished\s+with)\s+)",
+    re.I,
+)
+
+
+def _intervening_sentence_boundaries(
+    source: Source, nodes: dict[str, Node]
+) -> set[int]:
+    matches = list(_INTERVENING_SENTENCE_LIMB.finditer(source.text))
+    if not matches:
+        return set()
+    committed = set()
+    non_committed = set()
+    for node in nodes.values():
+        if (
+            not isinstance(node, Conditional)
+            or not isinstance(effect := nodes[node.then.to], Effect)
+            or effect.mode != "require"
+            or not isinstance(guard := nodes[node.condition.to], All)
+            or guard.anchors != node.condition.anchors
+            or effect.anchors != node.then.anchors
+            or any(anchor.source_id != source.id for anchor in effect.anchors)
+            or not any(
+                re.match(
+                    r"(?:shall\s+)?be\s+punished\s+with\s+",
+                    source.recover_text(anchor),
+                    re.I,
+                )
+                for anchor in effect.anchors
+            )
+        ):
+            continue
+        for link in guard.members:
+            state = nodes[link.to]
+            if (
+                not isinstance(state, Atom)
+                or state.anchors != link.anchors
+                or len(state.anchors) != 1
+                or state.anchors[0].source_id != source.id
+            ):
+                continue
+            (criterion,) = state.anchors
+            if re.fullmatch(
+                r"if\s+(?:the|that)\s+offence\s+is\s+committed",
+                source.recover_text(criterion),
+                re.I,
+            ):
+                committed.add(effect.anchors[-1].end)
+            else:
+                non_committed.add(
+                    (criterion.start, criterion.end, effect.anchors[0].start)
+                )
+    boundaries = set()
+    for limb in matches:
+        left, right, condition_start, condition_end, effect_start = (
+            len(source.text[:position].encode())
+            for position in (
+                limb.start(),
+                limb.end("closing"),
+                limb.start("next"),
+                limb.end("next"),
+                limb.start("fresh"),
+            )
+        )
+        if (
+            left in committed
+            and (condition_start, condition_end, effect_start) in non_committed
+        ):
+            boundaries.update((left + 1, right))
+    return boundaries
 
 
 def _offence_if_offsets(nodes: dict[str, Node], raw: bytes) -> set[int]:
@@ -995,6 +1075,7 @@ def _check_qualifiers(
         partial_boundaries = sorted(
             {
                 *boundaries,
+                *_intervening_sentence_boundaries(source, nodes),
                 *(
                     anchor.end + 1
                     for rule in nodes.values()
