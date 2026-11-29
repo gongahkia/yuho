@@ -1646,6 +1646,39 @@ def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
     assert max_fine.value == 2750 and max_fine.owner == fine.then.to
 
 
+def test_residual_resistance_keeps_separate_targets_and_marks_unclear_fault_scope():
+    raw = (
+        "19D. Whoever, in any case not provided for in section 7 or 9A, or in any other "
+        "law for the time being in force, intentionally offers any resistance or illegal "
+        "obstruction to the lawful apprehension of herself or of any other person, or "
+        "escapes or attempts to escape from any custody in which she is lawfully detained, "
+        "or rescues or attempts to rescue any other person from any custody in which that "
+        "person is lawfully detained, shall be punished with imprisonment for a term "
+        "which may extend to 11\u00a0months, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "partial"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    by_id = {node.id: node for node in artifact.nodes}
+    rule, escape, rescue = [by_id[root] for root in artifact.roots]
+    assert isinstance(rule, Conditional)
+    assert isinstance(escape, Issue) and isinstance(rescue, Issue)
+    assert source.recover_text(escape.anchors[0]).startswith("or escapes")
+    assert source.recover_text(rescue.anchors[0]).startswith("or rescues")
+    guard = by_id[rule.condition.to]
+    assert isinstance(guard, All)
+    scope, routes = [by_id[link.to] for link in guard.members]
+    assert len(scope.references) == 2
+    assert isinstance(routes, Any)
+    assert [
+        {source.recover_text(member.anchors[-1]) for member in by_id[link.to].members}
+        for link in routes.members
+    ] == [{"of herself"}, {"of any other person"}]
+    (penalty,) = artifact.penalties
+    assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
+
+
 def test_negligent_escape_preserves_the_public_servants_duty_for_each_category():
     raw = (
         "23. Whoever, being a public servant, legally bound as such public servant to "
