@@ -4,7 +4,12 @@ import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from .layout import ILLUSTRATION_HEADING, SECTION_HEADING, illustration_boundary
+from .layout import (
+    ILLUSTRATION_HEADING,
+    SECTION_HEADING,
+    illustration_boundary,
+    subsection_subheading,
+)
 from .mermaid import escape_label
 from .source import Anchor, Source
 
@@ -160,7 +165,10 @@ def interleaved_illustration_spans(
             return ()
         continuation = raw[span.end : next_start].decode().strip()
         if continuation:
-            line = continuation.splitlines()[0]
+            lines = continuation.splitlines()
+            line = lines[0]
+            if len(lines) > 1 and subsection_subheading(line, lines[1]):
+                line = lines[1]
             if not illustration_boundary(line) or SECTION_HEADING.match(line):
                 return ()
             interleaved = True

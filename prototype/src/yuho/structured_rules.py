@@ -30,7 +30,12 @@ from .extract import (
     interrupted_verb_segments,
     schedule_number_segments,
 )
-from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS, schedule_entries
+from .layout import (
+    MAX_RULE_CHARACTERS,
+    MAX_SCOPE_BLOCKS,
+    schedule_entries,
+    subsection_body_end,
+)
 from .rule_draft import Draft, Test, except_when, guarded, test_group
 
 _HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
@@ -249,7 +254,9 @@ def _subsections(passage: _Passage) -> dict[str, _Passage]:
         return {}
     ends = [*(marker.start() for marker in markers[1:]), len(passage.text)]
     result = {
-        marker[1]: passage.slice(marker.end(), end)
+        marker[1]: passage.slice(
+            marker.end(), subsection_body_end(passage.text, marker.end(), end)
+        )
         for marker, end in zip(markers, ends, strict=True)
     }
     return result if len(result) == len(markers) else {}
@@ -3686,6 +3693,45 @@ def _death_by_sustained_abuse(graph: _Graph, sections: _Sections) -> list[Test]:
     return [requirement, *definitions]
 
 
+def _attempted_murder_with_life_sentence(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    operative, already_sentenced = _require_sections(sections, "1", "2")
+    head, choices, _ = _list_parts(operative, ("a", "b"))
+    wording = head.match(_ATTEMPTED_HOMICIDE + r"\s*[—–:]")
+    if wording["offence"].text.casefold() != "murder":
+        raise _Unmatched
+    life, term = _list_wording(choices, join="or")
+    span = operative.slice(
+        life.start - operative.start, term.start + len(term.text) - operative.start
+    )
+    rules = _attempted_homicide_rules(
+        graph, wording, _alternative_prison_terms(graph, span, life, term)
+    )
+    raised = already_sentenced.match(
+        r"(?P<actor>When\s+any\s+person\s+offending\s+under\s+(?P<scope>this\s+section))\s+"
+        r"(?P<life>is\s+under\s+sentence\s+of\s+imprisonment\s+for\s+life),\s*"
+        rf"{_COMPARATIVE_PRONOUN}\s+(?P<modal>may),\s*(?P<hurt>if\s+hurt\s+is\s+caused),\s*"
+        r"(?P<death>be\s+punished\s+with\s+death)\."
+    )
+    rules.insert(
+        2,
+        graph.rule(
+            graph.group(
+                "all",
+                graph.mention(
+                    graph.atom(raised["actor"]), raised["scope"], target=rules[0]
+                ),
+                graph.atom(raised["life"]),
+                graph.atom(raised["hurt"]),
+            ),
+            graph.effect("permit", raised["modal"], raised["death"]),
+            wording=already_sentenced,
+        ),
+    )
+    return rules
+
+
 def _forms_of_abetment(graph: _Graph, sections: _Sections) -> list[Test]:
     definition, continued = _require_sections(sections, "1", "2")
     lead, (instigation, conspiracy, aid), _ = _list_parts(definition, ("a", "b", "c"))
@@ -3999,6 +4045,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _homicide_of_a_different_person,
     _assault_with_combined_sanctions,
     _death_by_sustained_abuse,
+    _attempted_murder_with_life_sentence,
     _forms_of_abetment,
     _criminal_conspiracy,
     _residual_abetment_discretion,
@@ -5205,6 +5252,67 @@ def _alternative_prison_terms(
         "all_of", term, graph.effect("require", capped["prison"]), liability
     )
     return graph.sanction_group("one_of", scope, alongside_life, alongside_term)
+
+
+_ATTEMPTED_HOMICIDE = (
+    r"(?P<intent>Whoever\s+does\s+any\s+act\s+with\s+the\s+intention\s+(?:of\s+causing|to\s+cause)\s+death)\s+"
+    r"and\s+(?P<comparison>under\s+such\s+circumstances\s+that\s+"
+    rf"if\s+{_COMPARATIVE_PRONOUN}\s+by\s+that\s+act\s+caused\s+death\s+{_COMPARATIVE_PRONOUN}\s+"
+    r"would\s+be\s+guilty\s+of\s+(?P<offence>(?:culpable\s+homicide\s+not\s+amounting\s+to\s+)?murder)),\s*"
+    r"(?P<ordinary>shall\s+be\s+punished\s+with\s+[^;.!?]+)"
+    r"(?P<connector>;\s*and)\s+(?P<hurt>if\s+hurt\s+is\s+caused\s+to\s+any\s+person\s+by\s+such\s+act),\s*"
+    r"the\s+offender\s+shall\s+be\s+punished\s+with"
+)
+
+
+def _attempted_homicide_rules(
+    graph: _Graph, wording: _Capture, injured: Test
+) -> list[Test]:
+    ordinary = wording["ordinary"]
+    if re.search(r"\band\s+shall\s+also\s+be\s+liable\b", ordinary.text, re.I):
+        sanctions = ordinary.match(
+            r"(?P<term>shall\s+be\s+punished\s+with\s+[^,;.!?]+?),?\s+and\s+"
+            r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+fine)"
+        )
+        if not is_complete_penalty_effect(sanctions["term"].text):
+            raise _Unmatched
+        base = graph.sanction_group(
+            "all_of",
+            ordinary,
+            graph.effect("require", sanctions["term"]),
+            graph.effect("state", sanctions["fine"]),
+        )
+    else:
+        if not is_complete_penalty_effect(ordinary.text):
+            raise _Unmatched
+        base = graph.effect("require", ordinary)
+
+    def attempt() -> tuple[Test, Test]:
+        return (
+            graph.atom(wording["intent"]),
+            graph.mention(graph.atom(wording["comparison"]), wording["offence"]),
+        )
+
+    return [
+        graph.rule(graph.group("all", *attempt()), base),
+        graph.rule(
+            graph.group("all", *attempt(), graph.atom(wording["hurt"])),
+            injured,
+        ),
+        graph.ambiguity(
+            wording["connector"],
+            "The relationship between the ordinary sentence and the hurt-dependent sentence is unresolved in this selection.",
+        ),
+    ]
+
+
+def _attempted_culpable_homicide(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(_ATTEMPTED_HOMICIDE + r"\s+(?P<penalties>[^.;!?]+)\.")
+    if not re.match(r"culpable\s+homicide", wording["offence"].text, re.I):
+        raise _Unmatched
+    return _attempted_homicide_rules(
+        graph, wording, _combined_sanctions(graph, wording["penalties"])
+    )
 
 
 def _abduction_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -8414,6 +8522,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _comparative_punishment,
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
+    _attempted_culpable_homicide,
     _abduction_sentencing,
     _armed_assembly_or_rioting,
     _hurt_by_dangerous_means,

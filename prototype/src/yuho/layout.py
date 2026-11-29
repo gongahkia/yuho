@@ -21,6 +21,9 @@ _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
 _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
 _SUBSECTION_LABEL = re.compile(r"([1-9][0-9]{0,3})([A-Z]?)")
+_SUBSECTION_HEADING = re.compile(
+    r"(?:Other offences by convicts|When (?:theft|extortion) is robbery)"
+)
 _SCHEDULE_HEADING = re.compile(
     r"(?:the|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+schedule",
     re.IGNORECASE,
@@ -73,6 +76,23 @@ def illustration_boundary(text: str) -> bool:
     return bool(SECTION_HEADING.match(text) or _ILLUSTRATION_BOUNDARY.match(text))
 
 
+def subsection_subheading(line: str, following: str) -> bool:
+    """Recognize a documented subheading immediately before a numbered subsection."""
+    return bool(
+        _SUBSECTION_HEADING.fullmatch(line) and NUMBERED_SUBSECTION.match(following)
+    )
+
+
+def subsection_body_end(text: str, start: int, end: int) -> int:
+    """Leave the next subsection's heading outside the preceding sentence."""
+    line = text[start:end].rstrip().rsplit("\n", 1)[-1]
+    if end < len(text) and subsection_subheading(line, text[end:]):
+        previous = start + len(text[start:end].rstrip()) - len(line)
+        if text[start:previous].rstrip().endswith("."):
+            return previous
+    return end
+
+
 def complete_subsections(text: str) -> list[re.Match[str]]:
     """Identify consecutive, complete physical subsections for bounded parsing."""
     marks = list(NUMBERED_SUBSECTION.finditer(text))
@@ -94,7 +114,9 @@ def complete_subsections(text: str) -> list[re.Match[str]]:
         return []
     ends = [*(mark.start() for mark in marks[1:]), len(text)]
     if any(
-        not text[mark.end() : end].rstrip().endswith(".")
+        not text[mark.end() : subsection_body_end(text, mark.end(), end)]
+        .rstrip()
+        .endswith(".")
         for mark, end in zip(marks, ends, strict=True)
     ):
         return []

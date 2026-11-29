@@ -14,6 +14,7 @@ from yuho.ast import (
     Not,
     Qualified,
     Reference,
+    SanctionGroup,
 )
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
@@ -1687,6 +1688,54 @@ def test_public_servant_disobedience_keeps_each_relief_purpose_under_its_fault()
     (maximum,) = artifact.quantities
     assert penalty.choice == "one_or_both" and maximum.value == 8
     assert penalty.owner == maximum.owner == root.then.to
+
+
+def test_attempt_retains_hurt_qualification_across_an_illustration_and_subheading():
+    raw = (
+        "47.—(1) Whoever does any act with the intention of causing death and under such "
+        "circumstances that if she by that act caused death she would be guilty of murder, "
+        "shall be punished with imprisonment for a term which may extend to 13 years, and "
+        "shall also be liable to fine; and if hurt is caused to any person by such act, "
+        "the offender shall be punished with —\r\n"
+        "  (a) imprisonment for life and shall also be liable to caning; or\r\n"
+        "  (b) imprisonment for a term which may extend to 19\u00a0years, and shall also "
+        "be liable to fine, or to caning or to both.\r\n"
+        "  Illustrations\r\n"
+        "      (a) A is liable under this section.\r\n"
+        "Other offences by convicts\r\n"
+        "(2) When any person offending under this section is under sentence of "
+        "imprisonment for life, she may, if hurt is caused, be punished with death."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    assert result.illustrations is not None
+    nodes = {node.id: node for node in artifact.nodes}
+    ordinary, injury, special, unresolved = [nodes[root] for root in artifact.roots]
+    assert isinstance(ordinary, Conditional) and isinstance(injury, Conditional)
+    assert isinstance(special, Conditional) and isinstance(unresolved, Issue)
+    assert source.recover_text(unresolved.anchors[0]) == "; and"
+    injury_guard = nodes[injury.condition.to]
+    assert isinstance(injury_guard, All)
+    assert source.recover_text(injury_guard.members[-1].anchors[0]) == (
+        "if hurt is caused to any person by such act"
+    )
+    outcomes = nodes[injury.then.to]
+    assert isinstance(outcomes, SanctionGroup) and outcomes.mode == "one_of"
+    fixed = nodes[outcomes.members[1].to]
+    assert isinstance(fixed, SanctionGroup) and fixed.mode == "all_of"
+    extra = nodes[fixed.members[-1].to]
+    assert isinstance(extra, SanctionGroup) and extra.mode == "one_or_more"
+    discretionary = nodes[special.then.to]
+    assert isinstance(discretionary, Effect) and discretionary.mode == "permit"
+    assert [source.recover_text(a) for a in discretionary.anchors] == [
+        "may",
+        "be punished with death",
+    ]
+    opaque = raw.replace(b"Other offences by convicts", b"An unresolved condition")
+    assert analyze(opaque).validated.artifact.status == "unsupported"
 
 
 def test_classification_of_an_unintended_death_keeps_the_defence_counterfactual():
