@@ -19601,6 +19601,81 @@ def _conjoint_robbery_classification(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
+def _robbery_participant_trigger(graph: _Graph, conduct: _Passage) -> Test:
+    timing = (
+        r"(?P<timing>committing\s+or\s+(?:in\s+)?attempting\s+to\s+commit\s+robbery)"
+    )
+    simpler = re.fullmatch(
+        rf"any\s+person,\s*in\s+{timing},\s*(?P<hurt>voluntarily\s+causes\s+hurt)",
+        conduct.text,
+        re.I,
+    )
+    if simpler:
+        words = _Capture(conduct, simpler)
+        means = graph.atom(words["hurt"])
+    else:
+        words = conduct.match(
+            rf"at\s+the\s+time\s+of\s+{timing},\s*the\s+offender\s+"
+            r"(?P<weapon>is\s+armed\s+with\s+or\s+uses\s+any\s+deadly\s+weapon),\s*or\s+"
+            r"(?P<hurt>causes\s+grievous\s+hurt\s+to\s+any\s+person),\s*or\s+"
+            r"(?P<attempts>attempts\s+to\s+cause\s+death\s+or\s+grievous\s+hurt\s+to\s+any\s+person)"
+        )
+        means = graph.group(
+            "any", *(graph.atom(words[key]) for key in ("weapon", "hurt", "attempts"))
+        )
+    return graph.group(
+        "all",
+        graph.mention(graph.atom(words["timing"]), words["timing"]),
+        means,
+    )
+
+
+def _joint_robbery_sentences(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<if>If)\s+(?P<actions>[^.;]+?),\s*(?P<actor>such\s+(?:offender|person)),\s*and\s+"
+        r"(?P<other>any\s+other\s+person,?\s+jointly\s+concerned\s+in\s+committing\s+or\s+attempting\s+to\s+commit\s+such\s+robbery),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;]+)\."
+    )
+    trigger = _robbery_participant_trigger(graph, words["actions"])
+    affected = graph.group(
+        "any",
+        graph.mention(graph.atom(words["actor"]), words["actor"], target=trigger),
+        graph.mention(graph.atom(words["other"]), words["other"], target=trigger),
+    )
+    condition = graph.group("all", trigger, affected)
+    sentence = words["penalty"]
+    pair = re.fullmatch(
+        r"(?P<prison>shall\s+be\s+punished\s+with\s+imprisonment[^.;]+?)\s+and\s+"
+        r"(?P<caning>shall\s+also\s+be\s+punished\s+with\s+caning[^.;]*)",
+        sentence.text,
+        re.I,
+    )
+    if pair:
+        parts = _Capture(sentence, pair)
+        if (
+            match_imprisonment_range(parts["prison"].text) is None
+            or match_additional_sanction(parts["caning"].text) is None
+        ):
+            raise _Unmatched
+        penalty = graph.sanction_group(
+            "all_of",
+            sentence,
+            graph.effect("require", parts["prison"]),
+            graph.effect("require", parts["caning"]),
+        )
+        return [graph.rule(condition, penalty, cue=words["if"], wording=passage)]
+    extra = sentence.match(
+        r"(?P<caning>shall\s+be\s+punished\s+with\s+caning\s+with\s+not\s+less\s+than\s+[1-9]\d*\s+strokes),\s*"
+        rf"(?P<addition>in\s+addition\s+to\s+(?P<basis>any\s+other\s+punishment\s+to\s+which\s+{_COMPARATIVE_PRONOUN}\s+"
+        r"may\s+be\s+liable\s+under\s+any\s+other\s+section\s+of\s+this\s+(?:Act|Code)))"
+    )
+    rule = graph.rule(
+        condition, graph.effect("require", extra["caning"]), cue=words["if"]
+    )
+    addition = graph.mention(graph.effect("state", extra["addition"]), extra["basis"])
+    return [rule, graph.mention(addition, extra["addition"], target=rule)]
+
+
 def _false_evidence_by_statement(graph: _Graph, passage: _Passage) -> list[Test]:
     sentence, explanations = _numbered_explanations(passage)
     words = sentence.match(
@@ -19946,6 +20021,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _extortion_finding,
     _extortion_fear_sentences,
     _conjoint_robbery_classification,
+    _joint_robbery_sentences,
     _false_evidence_by_statement,
     _false_evidence_by_fabrication,
     _judicial_evidence_penalties,
