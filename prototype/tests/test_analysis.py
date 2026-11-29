@@ -744,7 +744,7 @@ def test_delegated_rulemaking_keeps_penalties_inside_permission(actor, instrumen
     ]
     assert general.mode == licensing.mode == schemes.mode == offence.mode == "permit"
     assert definition.kind == "definition"
-    assert nodes[nodes[schemes.references[-1].to].id].resolution == "outside_selection"
+    assert nodes[schemes.references[-1].to].resolution == "outside_selection"
     assert nodes[recognition.condition.to].kind == "all"
     assert len(nodes[recognition.condition.to].members) == 3
     assert [nodes[link.to].target.to for link in offence.references] == [
@@ -788,6 +788,96 @@ def test_long_sentencing_rule_keeps_section_wide_exclusion_and_unresolved_terms(
     new_limit = "\r\n(4) Subsection (1) does not apply to a club."
     unresolved = analyze(raw + new_limit.encode()).validated.artifact
     assert unresolved.status == "unsupported"
+
+
+def test_financial_penalty_layers_and_unresolved_ceiling_categories():
+    raw = (
+        "88.—(8) Subject to subsection (8A), the Board may, if it is satisfied that —\r\n"
+        "  (a) a licensee has knowingly or recklessly contravened section 19A; or\r\n"
+        "  (b) an agent has negligently contravened —\r\n"
+        "    (i) section 20; or\r\n"
+        "    (ii) section 24(2),\r\n"
+        "require, by written notice, the licensee or agent to pay a financial penalty.\r\n"
+        "(8A) Subsection (8) does not apply to a breach which is an offence under this Act.\r\n"
+        "(9) A financial penalty imposed on a licensee under subsection (8)(a) must not exceed the maximum "
+        "amount to be prescribed, which in no case may be more than the following:\r\n"
+        "  (a) in the case of a contravention on or after the appointed date by a licensee whose annual "
+        "turnover exceeds $5 million — 8% of that turnover;\r\n"
+        "  (b) in any other case — $700,000.\r\n"
+        "(9A) A financial penalty imposed on an agent under subsection (8)(b)(ii) must not exceed "
+        "the maximum amount to be prescribed, which in no case may be more than the following:\r\n"
+        "  (a) in the case of an individual — $80,000;\r\n"
+        "  (b) in the case of a person whose annual turnover exceeds $2 million — 2% of that turnover;\r\n"
+        "  (c) in any other case — $900,000.\r\n"
+        "(10) For the purposes of subsections (9)(a) and (9A)(b), the annual turnover is the amount "
+        "ascertained from the latest audited accounts when a penalty is imposed.\r\n"
+        "(11) The Board must, in determining the amount of a financial penalty imposed under subsection (8), "
+        "have regard to, and give such weight as the Board considers appropriate to, all of the following matters:\r\n"
+        "  (a) the period of non-compliance at the café;\r\n"
+        "  (b) any direction given under section 28 or 31(4)."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (issue,) = (node for node in artifact.nodes if node.kind == "issue")
+    withheld = source.recover_text(issue.anchors[0])
+    assert (
+        "$80,000" in withheld
+        and "2% of that turnover" in withheld
+        and "$900,000" in withheld
+    )
+    assert "must not exceed" not in withheld
+    (exception,) = (node for node in artifact.nodes if node.kind == "exception")
+    assert source.recover_text(exception.condition.anchors[0]) == (
+        "a breach which is an offence under this Act"
+    )
+    authority = nodes[exception.target.to]
+    assert nodes[authority.then.to].mode == "permit"
+    assert nodes[authority.condition.to].kind == "any"
+    effects = [
+        (node.mode, tuple(source.recover_text(anchor) for anchor in node.anchors))
+        for node in artifact.nodes
+        if node.kind == "effect"
+    ]
+    assert (
+        effects.count(
+            ("require", ("must not exceed the maximum amount to be prescribed",))
+        )
+        == 2
+    )
+    assert (
+        "require",
+        (
+            "the maximum amount to be prescribed",
+            "which in no case may be more than",
+            "8% of that turnover",
+        ),
+    ) in effects
+    assert any(
+        mode == "permit"
+        and "give such weight as the Board considers appropriate to" in evidence
+        for mode, evidence in effects
+    )
+    assert (
+        len(
+            [
+                mode
+                for mode, evidence in effects
+                if mode == "require" and "have regard to" in evidence
+            ]
+        )
+        == 2
+    )
+    refs = [
+        (source.recover_text(n.anchors[0]), n.resolution)
+        for n in artifact.nodes
+        if n.kind == "reference"
+    ]
+    assert ("section 24(2)", "outside_selection") in refs
+    assert ("section 28 or 31(4)", "outside_selection") in refs
+    assert ("(9A)(b)", "unresolved") in refs
 
 
 @pytest.mark.parametrize(

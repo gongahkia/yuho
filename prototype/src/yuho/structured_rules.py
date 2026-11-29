@@ -174,10 +174,21 @@ class _Graph:
         evidence = self.evidence(cue)
         return except_when(self.draft, target[0], evidence, test), (evidence,)
 
-    def subject_to(self, target: Test, cue: _Passage, citation: _Passage) -> Test:
+    def subject_to(
+        self,
+        target: Test,
+        cue: _Passage,
+        citation: _Passage,
+        *,
+        restriction: Test | None = None,
+    ) -> Test:
         evidence = self.evidence(cue)
         cite = self.evidence(citation)
-        reference = self.draft.node("reference", cite, value="outside_selection")
+        reference = self.draft.node(
+            "reference", cite, value="local" if restriction else "outside_selection"
+        )
+        if restriction:
+            self.draft.link(reference, "refers_to", restriction[0], cite)
         modifier = self.draft.node("subject_to", evidence)
         qualified = self.draft.node("qualified", evidence)
         self.draft.link(modifier, "subject_to", reference, cite)
@@ -296,9 +307,11 @@ def _list_wording(
     )
 
 
+_PROVISION_CITATION = r"[1-9]\d{0,3}[A-Z]*(?:\([0-9A-Za-z]+\))*"
 _EXTERNAL_CITATION = re.compile(
-    r"\b(?:sections?\s+[1-9]\d{0,3}[A-Z]*(?:\([0-9A-Za-z]+\))*"
-    r"|this\s+(?:Act|Part|Division|Chapter)|Part\s+[1-9]\d*[A-Z]?)\b",
+    rf"\b(?:(?:sections?|Parts?)\s+{_PROVISION_CITATION}"
+    rf"(?:(?:,\s*|\s+(?:and|or|to)\s+){_PROVISION_CITATION})*"
+    r"|this\s+(?:Act|Part|Division|Chapter))(?![\w(])",
     re.I,
 )
 
@@ -1463,8 +1476,318 @@ def _delegated_offence(
     return effect
 
 
+_LOCAL_LABEL = r"\([1-9]\d{0,3}[A-Z]?\)(?:\([a-z]+\))*"
+_ROMAN_LABELS = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
+_FAULT = r"intentionally|negligently|knowingly|recklessly"
+
+
+def _financial_conduct(
+    graph: _Graph, part: _Passage, *, cited_provision: _Passage | None = None
+) -> Test:
+    conduct = (
+        r"(?P<subject>[^.!?;,\r\n]+?\s+has)\s+"
+        rf"(?P<first>{_FAULT})(?:\s+or\s+(?P<other>{_FAULT}))?\s+"
+        r"(?P<contravention>contravened"
+        + (r")\s*[—–:]" if cited_provision else r"\s+[^.!?;\r\n]+)")
+    )
+    parts = part.match(conduct)
+    act = (
+        graph.atom(parts["subject"], parts["contravention"], cited_provision)
+        if cited_provision
+        else graph.atom(parts["subject"], parts["contravention"])
+    )
+    _external_mentions(graph, act, cited_provision or parts["contravention"])
+    first = graph.atom(parts["first"])
+    fault = (
+        graph.group("any", first, graph.atom(parts["other"]))
+        if parts.match["other"]
+        else first
+    )
+    return graph.group("all", act, fault)
+
+
+def _financial_power(
+    graph: _Graph, section: _Passage, label: str, sections: _Sections
+) -> tuple[Test, dict[str, Test], str, _Passage]:
+    tail = re.search(
+        r"^([ \t]*)(?=require,\s*by\s+written\s+notice,)", section.text, re.I | re.M
+    )
+    if tail is None:
+        raise _Unmatched
+    head, items, indent = _lettered_list(section.slice(0, tail.start()), nested=True)
+    _require_dedent(indent, tail[1])
+    authority = head.match(
+        rf"(?P<subject>Subject\s+to\s+(?P<cite>subsection\s+\((?P<exception>[1-9]\d{{0,3}}[A-Z]?)\))),\s*"
+        rf"(?P<permission>(?P<actor>{_RULEMAKER})\s+may),\s*"
+        r"(?P<cue>if\s+it\s+is\s+satisfied\s+that)\s*[—–:]"
+    )
+    exception_label = authority["exception"].text
+    if exception_label == label or exception_label not in sections:
+        raise _Unmatched
+    exclusion = sections[exception_label].match(
+        rf"(?P<scope>Subsection\s+\({label}\)\s+does\s+not\s+apply)\s+(?:in\s+relation\s+to|to)\s+"
+        r"(?P<condition>[^.!?;\r\n]+)\."
+    )
+    notice = section.slice(tail.start()).match(
+        r"(require,\s*by\s+written\s+notice,\s*[^.!?;\r\n]+?\s+to\s+pay\s+a\s+financial\s+penalty)\."
+    )[1]
+    cases: dict[str, Test] = {}
+    tests = []
+    for index, paragraph in enumerate(items):
+        suffix = (
+            ","
+            if index == len(items) - 1
+            else r";\s*or"
+            if index == len(items) - 2
+            else ";"
+        )
+        test = paragraph.match(r"(?s)(?P<body>.+?)" + suffix)["body"]
+        key = f"({label})({chr(ord('a') + index)})"
+        if _ROMAN.search(test.text):
+            count = len(list(_ROMAN.finditer(test.text)))
+            if not 2 <= count <= len(_ROMAN_LABELS):
+                raise _Unmatched
+            trigger, subitems, nested_indent = _list_parts(
+                test, _ROMAN_LABELS[:count], marker=_ROMAN
+            )
+            _require_dedent(nested_indent, indent)
+            alternatives = []
+            for roman, leaf in zip(
+                _ROMAN_LABELS[:count],
+                _list_wording(subitems, join="or", final=""),
+                strict=True,
+            ):
+                branch = _financial_conduct(graph, trigger, cited_provision=leaf)
+                cases[f"{key}({roman})"] = branch
+                alternatives.append(branch)
+            predicate = graph.group("any", *alternatives)
+        else:
+            predicate = _financial_conduct(graph, test)
+        cases[key] = predicate
+        tests.append(predicate)
+    power = graph.rule(
+        graph.group("any", *tests),
+        graph.effect("permit", authority["permission"], notice),
+        cue=authority["cue"],
+    )
+    condition = _external_mentions(
+        graph, graph.atom(exclusion["condition"]), exclusion["condition"]
+    )
+    limited = graph.exception(power, exclusion["scope"], condition)
+    result = graph.subject_to(
+        limited, authority["subject"], authority["cite"], restriction=condition
+    )
+    cases[f"({label})"] = power
+    return result, cases, exception_label, authority["actor"]
+
+
+_FINANCIAL_LIMIT = (
+    r"(?P<trigger>A\s+financial\s+penalty\s+imposed\s+on\s+[^.;\r\n]+?\s+under\s+"
+    rf"(?P<cite>subsection\s+(?P<label>{_LOCAL_LABEL})))\s+"
+    r"(?P<maximum>must\s+not\s+exceed\s+(?P<object>the\s+maximum\s+amount\s+to\s+be\s+prescribed))"
+    r",\s*(?P<ceiling>which\s+in\s+no\s+case\s+may\s+be\s+more\s+than)\s+the\s+following\s*[:—–]"
+)
+
+
+def _ordinary_ceiling_test(graph: _Graph, condition: _Passage) -> Test:
+    # "by an organisation whose" couples the occurrence date and its turnover.
+    split = re.fullmatch(
+        r"(?P<date>in\s+the\s+case\s+of\s+a\s+contravention\s+on\s+or\s+after\s+[^;]+?)\s+"
+        r"(?P<actor>by\s+(?:a|an)\s+[^;]+?\s+whose\s+annual\s+turnover\s+[^;]+)$",
+        condition.text,
+        re.I,
+    )
+    if split:
+        parts = _Capture(condition, split)
+        return graph.group(
+            "all",
+            _external_mentions(graph, graph.atom(parts["date"]), parts["date"]),
+            graph.atom(parts["actor"]),
+        )
+    return _external_mentions(graph, graph.atom(condition), condition)
+
+
+def _financial_ceilings(
+    graph: _Graph,
+    label: str,
+    section: _Passage,
+    cases: dict[str, Test],
+    targets: dict[str, Test | None],
+) -> list[Test]:
+    head, items, _ = _lettered_list(section)
+    ceiling = head.match(_FINANCIAL_LIMIT)
+    if (branch := cases.get(ceiling["label"].text)) is None:
+        raise _Unmatched
+
+    def scope() -> Test:
+        return graph.mention(
+            graph.atom(ceiling["trigger"]), ceiling["cite"], target=branch
+        )
+
+    maximum = graph.rule(scope(), graph.effect("require", ceiling["maximum"]))
+    targets[f"({label})"] = maximum
+    bands = [
+        item.match(
+            r"(?P<case>in\s+(?:the\s+case\s+of\s+[^.!?;\r\n]+?|any\s+other\s+case))\s+[—–]\s+"
+            r"(?P<amount>\$\d[\d,]*(?:\s+(?:thousand|million|billion))?"
+            r"|\d+(?:\.\d+)?\s*(?:%|per\s+cent)\s+of\s+[^.!?;\r\n]+)"
+        )
+        for item in _list_wording(items)
+    ]
+    if bands[-1]["case"].text.casefold().split() != [
+        "in",
+        "any",
+        "other",
+        "case",
+    ] or any(
+        band["case"].text.casefold().split()[:4] != ["in", "the", "case", "of"]
+        for band in bands[:-1]
+    ):
+        raise _Unmatched
+    keys = [f"({label})({chr(ord('a') + index)})" for index in range(len(bands))]
+    if len(bands) > 2:
+        # Residual scope depends on which preceding bands can apply together.
+        targets.update(dict.fromkeys(keys))
+        marker = _LETTER.search(section.text)
+        assert marker
+        return [
+            maximum,
+            graph.ambiguity(
+                section.slice(marker.start()),
+                "The excerpt does not settle priority if the stated ceiling categories overlap.",
+            ),
+        ]
+    first, other = bands
+    rules = [maximum]
+    for key, test, tier in zip(
+        keys,
+        (
+            _ordinary_ceiling_test(graph, first["case"]),
+            graph.negate(other["case"], _ordinary_ceiling_test(graph, first["case"])),
+        ),
+        bands,
+        strict=True,
+    ):
+        rule = graph.rule(
+            graph.group("all", scope(), test),
+            graph.effect(
+                "require", ceiling["object"], ceiling["ceiling"], tier["amount"]
+            ),
+        )
+        targets[key] = rule
+        rules.append(rule)
+    return rules
+
+
+_LIMIT_CITATIONS = (
+    rf"(?P<cites>subsections?\s+{_LOCAL_LABEL}(?:\s+and\s+{_LOCAL_LABEL})?)"
+)
+
+
+def _financial_limit_references(
+    graph: _Graph, owner: Test, value: _Passage, targets: dict[str, Test | None]
+) -> Test:
+    for match in re.finditer(_LOCAL_LABEL, value.text):
+        label = match[0]
+        graph.mention(
+            owner,
+            value.slice(*match.span()),
+            target=targets.get(label),
+            unresolved=label in targets,
+        )
+    return owner
+
+
+def _financial_determination(
+    graph: _Graph, section: _Passage, actor: _Passage, label: str, power: Test
+) -> list[Test]:
+    opening, items, _ = _lettered_list(section)
+    wording = opening.match(
+        rf"(?P<actor>{re.escape(actor.text)})\s+(?P<must>must),\s*"
+        rf"(?P<timing>in\s+determining\s+the\s+amount\s+of\s+a\s+financial\s+penalty\s+imposed\s+under\s+(?P<cite>subsection\s+\({label}\))),\s*"
+        r"(?P<regard>have\s+regard\s+to),\s*and\s+"
+        rf"(?P<weight>give\s+such\s+weight\s+as\s+{re.escape(actor.text)}\s+considers\s+appropriate\s+to),\s*"
+        r"(?P<matters>all\s+of\s+the\s+following\s+matters)\s*[:—–]"
+    )
+
+    def determination() -> Test:
+        return graph.mention(
+            graph.atom(wording["timing"]), wording["cite"], target=power
+        )
+
+    roots = [
+        graph.rule(
+            determination(),
+            _external_mentions(
+                graph,
+                graph.effect(
+                    "require",
+                    wording["actor"],
+                    wording["must"],
+                    wording["regard"],
+                    factor,
+                ),
+                factor,
+            ),
+        )
+        for factor in _list_wording(items)
+    ]
+    roots.append(
+        graph.rule(
+            determination(),
+            graph.effect(
+                "permit", wording["actor"], wording["weight"], wording["matters"]
+            ),
+        )
+    )
+    return roots
+
+
+def _financial_penalty_rules(graph: _Graph, sections: _Sections) -> list[Test]:
+    (label, first), *later = sections.items()
+    if not re.match(r"Subject\s+to\s+subsection\b", first.text, re.I):
+        raise _Unmatched
+    power, branches, exception_label, actor = _financial_power(
+        graph, first, label, sections
+    )
+    roots = [power]
+    targets: dict[str, Test | None] = {}
+    for key, section in later:
+        if key == exception_label:
+            continue
+        if re.match(r"A\s+financial\s+penalty\s+imposed\s+on\b", section.text, re.I):
+            roots.extend(_financial_ceilings(graph, key, section, branches, targets))
+        elif re.match(r"For\s+the\s+purposes\s+of\b", section.text, re.I):
+            context = section.match(
+                rf"(?P<scope>For\s+the\s+purposes\s+of\s+{_LIMIT_CITATIONS}),\s+(?P<body>[^.!?;\r\n]+)\."
+            )
+            body = context["body"]
+            if re.match(
+                r"different\s+maximum\s+amounts\s+may\s+be\s+prescribed\b",
+                body.text,
+                re.I,
+            ):
+                effect = graph.effect("permit", context["scope"], body)
+            else:
+                meaning = body.match(
+                    r"(?P<term>the\s+[^,.;\r\n]+?)\s+is\s+(?P<meaning>the\s+amount\s+ascertained\s+from\s+[^.;\r\n]+)"
+                )
+                effect = graph.definition(section, meaning["term"], meaning["meaning"])
+            roots.append(
+                _financial_limit_references(graph, effect, context["cites"], targets)
+            )
+        else:
+            roots.extend(
+                _financial_determination(
+                    graph, section, actor, label, branches[f"({label})"]
+                )
+            )
+    return roots
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _delegated_regulation_rules,
+    _financial_penalty_rules,
 )
 
 
