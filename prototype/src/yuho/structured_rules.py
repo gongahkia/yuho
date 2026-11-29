@@ -1807,6 +1807,53 @@ def _necessary_defence_and_public_authority(
     ]
 
 
+def _defence_belief_duration(graph: _Graph, sections: _Sections) -> list[Test]:
+    starts, continues = _require_sections(sections, "1", "2")
+    opening = starts.match(
+        r"(?P<right>The\s+right\s+of\s+private\s+defence\s+of\s+the\s+body\s+starts)\s+"
+        r"(?P<belief>as\s+soon\s+as\s+the\s+defender\s+reasonably\s+believes\s+that\s+there\s+is\s+danger\s+"
+        r"to\s+the\s+body\s+\(either\s+(?:his|her|their)\s+own\s+or\s+that\s+of\s+any\s+other\s+person\))\s+"
+        r"(?P<act>arising\s+from\s+any\s+act\s+which\s+is)\s+"
+        r"(?P<offence>an\s+offence\s+against\s+the\s+human\s+body)\s+or\s+"
+        r"(?P<alternatives>an\s+attempt\s+or\s+a\s+threat\s+to\s+commit\s+the\s+offence),\s*"
+        r"(?P<clarification>though\s+the\s+offence\s+may\s+not\s+have\s+been\s+committed)\."
+    )
+    later = continues.match(
+        r"(?P<effect>The\s+right\s+of\s+private\s+defence\s+continues)\s+"
+        r"(?P<test>as\s+long\s+as\s+the\s+belief\s+of\s+danger\s+mentioned\s+in\s+(?P<ref>subsection\s+\(1\))\s+continues)\."
+    )
+    belief = graph.group(
+        "all",
+        graph.atom(opening["belief"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(opening["act"], opening[basis])
+                for basis in ("offence", "alternatives")
+            ),
+        ),
+    )
+    commencement = graph.rule(belief, graph.effect("state", opening["right"]))
+    return [
+        commencement,
+        graph.mention(
+            graph.effect("state", opening["clarification"]),
+            opening["clarification"],
+            target=commencement,
+        ),
+        graph.rule(
+            graph.mention(
+                graph.atom(later["test"]),
+                later["ref"],
+                target=belief,
+                target_excerpt=opening["belief"],
+            ),
+            graph.effect("state", later["effect"]),
+            wording=continues,
+        ),
+    ]
+
+
 def _scheduled_offence(
     graph: _Graph,
     sections: _Sections,
@@ -2774,6 +2821,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _mistake_and_fault,
     _accident_and_fault,
     _necessary_defence_and_public_authority,
+    _defence_belief_duration,
     _scheduled_offence,
     _contextual_offence_meanings,
     _definition_with_additional_inclusions,
@@ -3280,6 +3328,109 @@ def _benefit_proviso(graph: _Graph, passage: _Passage) -> list[Test]:
         )
         start = match.end()
     return [qualified, benefit]
+
+
+def _defence_of_body_and_property(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, (body, property_), _ = _list_parts(passage, ("a", "b"))
+    sections = rf"sections\s+{_SECTION_NUMBER}\s+and\s+{_SECTION_NUMBER}"
+    wording = lead.match(
+        r"(?P<right>Every\s+person\s+has\s+a\s+right),\s*(?P<qualification>subject\s+to\s+"
+        rf"(?P<restrictions>the\s+restrictions\s+contained\s+in\s+{sections})),\s*(?P<defend>to\s+defend)\s*[—–:]"
+    )
+    human = body.match(
+        r"(?P<scope>(?:his|her|their)\s+own\s+body,?\s+and\s+the\s+body\s+of\s+any\s+other\s+person),\s*"
+        r"(?P<against>against\s+any\s+offence\s+affecting\s+the\s+human\s+body);"
+    )
+    offences = r"theft,\s*robbery,\s*mischief\s+or\s+criminal\s+trespass"
+    possessions = property_.match(
+        r"(?P<scope>the\s+property,\s*whether\s+movable\s+or\s+immovable,\s*of\s+"
+        r"(?:himself|herself|themselves)\s+or\s+of\s+any\s+other\s+person),\s*"
+        r"(?P<against>against\s+any\s+act)\s+"
+        rf"(?P<offence>which\s+is\s+an\s+offence\s+falling\s+under\s+the\s+definition\s+of\s+{offences}),?\s+or\s+"
+        rf"(?P<attempt>which\s+is\s+an\s+attempt\s+to\s+commit\s+{offences})\."
+    )
+    return [
+        graph.subject_to(
+            graph.rule(
+                guard,
+                graph.effect("permit", wording["right"], wording["defend"], scope),
+            ),
+            wording["qualification"],
+            wording["restrictions"],
+        )
+        for scope, guard in (
+            (human["scope"], graph.atom(human["against"])),
+            (
+                possessions["scope"],
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(possessions["against"], possessions[mode])
+                        for mode in ("offence", "attempt")
+                    ),
+                ),
+            ),
+        )
+    ]
+
+
+def _defence_against_act_without_offence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    wording = passage.match(
+        r"(?P<act>When\s+an\s+act,\s*which\s+would\s+otherwise\s+be\s+a\s+certain\s+offence,\s*is\s+not\s+that\s+offence),\s*"
+        r"(?P<person>by\s+reason\s+of\s+the\s+youth,\s*the\s+want\s+of\s+maturity\s+of\s+understanding,\s*"
+        r"the\s+unsoundness\s+of\s+mind,?\s+or\s+the\s+intoxication\s+of\s+the\s+person\s+doing\s+that\s+act),?\s+or\s+"
+        r"(?P<fact>by\s+reason\s+of\s+any\s+misconception\s+on\s+the\s+part\s+of\s+that\s+person),\s*"
+        r"(?P<effect>every\s+person\s+has\s+the\s+same\s+(?P<right>right\s+of\s+private\s+defence)\s+against\s+that\s+act\s+"
+        r"which\s+(?:he|she|they|the\s+person)\s+would\s+have\s+if\s+the\s+act\s+were\s+that\s+offence)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(wording["act"]),
+                graph.group(
+                    "any", graph.atom(wording["person"]), graph.atom(wording["fact"])
+                ),
+            ),
+            graph.mention(graph.effect("state", wording["effect"]), wording["right"]),
+            wording=passage,
+        )
+    ]
+
+
+def _defence_limited_to_nonfatal_harm(graph: _Graph, passage: _Passage) -> list[Test]:
+    number = _SECTION_NUMBER
+    wording = passage.match(
+        r"(?P<criterion>If\s+the\s+offence"
+        r"(?:,\s*the\s+committing\s+or\s+the\s+attempt\s+to\s+commit\s+of\s+which\s+occasions\s+the\s+exercise\s+"
+        r"of\s+the\s+right\s+of\s+private\s+defence,\s+is\s+theft,\s*mischief,?\s+or\s+criminal\s+trespass,\s+not"
+        r"|\s+is\s+not)\s+of\s+any\s+of\s+the\s+descriptions\s+mentioned\s+in\s+"
+        rf"(?P<reference>section\s+{number})),\s*"
+        r"(?P<limit>(?P<right>the\s+right\s+of\s+private\s+defence\s+of\s+the\s+body|that\s+right)\s+"
+        r"does\s+not\s+extend\s+to\s+the\s+voluntary\s+causing\s+of\s+death(?:\s+to\s+the\s+assailant)?),\s*"
+        r"but\s+(?P<allow>does\s+extend),\s*(?P<qualification>(?:under|subject\s+to)\s+"
+        rf"(?P<restrictions>the\s+restrictions\s+mentioned\s+in\s+sections\s+{number}\s+and\s+{number})),\s*"
+        r"(?P<nonfatal>to\s+the\s+voluntary\s+causing\s+to\s+the\s+(?:assailant|wrongdoer)\s+of\s+any\s+harm\s+other\s+than\s+death)\."
+    )
+
+    def criterion() -> Test:
+        return graph.mention(graph.atom(wording["criterion"]), wording["reference"])
+
+    return [
+        graph.rule(criterion(), graph.effect("state", wording["limit"])),
+        graph.subject_to(
+            graph.rule(
+                criterion(),
+                graph.effect(
+                    "state", wording["right"], wording["allow"], wording["nonfatal"]
+                ),
+            ),
+            wording["qualification"],
+            wording["restrictions"],
+        ),
+    ]
 
 
 def _compulsion_exception(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -5560,6 +5711,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _independently_prohibited_act,
     _invalid_consent,
     _benefit_proviso,
+    _defence_of_body_and_property,
+    _defence_against_act_without_offence,
+    _defence_limited_to_nonfatal_harm,
     _named_offence_sentence,
     _comparative_punishment,
     _residual_abetment_penalty,

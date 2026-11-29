@@ -810,6 +810,61 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+@pytest.mark.parametrize(
+    ("opening", "limited", "qualification", "recipient"),
+    [
+        (
+            "If the offence is not of any of the descriptions mentioned in section 42",
+            "the right of private defence of the body does not extend to the voluntary "
+            "causing of death to the assailant",
+            "under",
+            "assailant",
+        ),
+        (
+            "If the offence, the committing or the attempt to commit of which occasions "
+            "the exercise of the right of private defence, is theft, mischief, or criminal "
+            "trespass, not of any of the descriptions mentioned in section 42",
+            "that right does not extend to the voluntary causing of death",
+            "subject to",
+            "wrongdoer",
+        ),
+    ],
+)
+def test_nonfatal_defence_permission_keeps_both_cited_limits(
+    opening, limited, qualification, recipient
+):
+    raw = (
+        f"44. {opening}, {limited}, but does extend, {qualification} the restrictions "
+        f"mentioned in sections 30 and 31A, to the voluntary causing to the {recipient} "
+        "of any harm other than death."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    excluded, permitted = (nodes[root] for root in artifact.roots)
+    assert isinstance(excluded, Conditional) and isinstance(permitted, Qualified)
+    nonfatal = nodes[permitted.target.to]
+    assert isinstance(nonfatal, Conditional)
+    for rule in (excluded, nonfatal):
+        condition = nodes[rule.condition.to]
+        assert source.recover_text(condition.anchors[0]) == opening
+        (dependency,) = (nodes[link.to] for link in condition.references)
+        assert dependency.resolution == "outside_selection"
+        assert source.recover_text(dependency.anchors[0]) == "section 42"
+    (subject_to,) = (nodes[link.to] for link in permitted.modifiers)
+    dependency = nodes[subject_to.reference.to]
+    assert (
+        source.recover_text(dependency.anchors[0])
+        == "the restrictions mentioned in sections 30 and 31A"
+    )
+    assert dependency.resolution == "outside_selection"
+    assert source.recover_text(nodes[excluded.then.to].anchors[0]) == limited
+    assert source.recover_text(nodes[nonfatal.then.to].anchors[-1]).endswith(
+        "of any harm other than death"
+    )
+
+
 @pytest.mark.parametrize("guardian", [True, False])
 def test_benefit_proviso_keeps_each_purpose_inside_its_own_exclusion(guardian):
     if guardian:
