@@ -44,7 +44,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v29"
+GROUNDING_VERSION = "yuho.source-grounding/v30"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -573,6 +573,14 @@ _CUE_ROLES = {
     "otherwise": ("otherwise",),
     "provided that": ("when", "exception_to", "subject_to"),
 }
+SERIES_CAUSATION = re.compile(
+    r"(?P<condition>where\s+a\s+person\s+does\s+(?P<series>a\s+series\s+of\s+"
+    r"(?P<kind>acts|omissions)),\s*one\s+or\s+more\s+of\s+which\s+caused\s+a\s+certain\s+effect),\s*"
+    r"(?P<effect>that\s+person\s+is\s+regarded\s+to\s+have\s+caused\s+that\s+effect\s+by\s+that\s+"
+    r"series\s+of\s+(?P=kind)\s+even\s+(?P<cue>if)\s+it\s+is\s+not\s+known\s+which\s+of\s+"
+    r"the\s+(?P=kind)\s+in\s+that\s+series\s+caused\s+that\s+effect)",
+    re.IGNORECASE,
+)
 _EMBEDDED_CUES = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
@@ -854,6 +862,44 @@ def _sanction_if_offsets(nodes: dict[str, Node], source: Source) -> set[int]:
     return starts
 
 
+def _concessive_if_offsets(
+    nodes: dict[str, Node], raw: bytes, source_id: str
+) -> set[int]:
+    offsets = set()
+    for rule in nodes.values():
+        if (
+            not isinstance(rule, Conditional)
+            or rule.otherwise is not None
+            or not isinstance(premise := nodes[rule.condition.to], Atom)
+            or not isinstance(consequence := nodes[rule.then.to], Effect)
+            or consequence.mode != "state"
+            or rule.condition.anchors != premise.anchors
+            or rule.then.anchors != consequence.anchors
+            or len(premise.anchors) != 1
+            or len(consequence.anchors) != 1
+        ):
+            continue
+        (condition,) = premise.anchors
+        (effect,) = consequence.anchors
+        if (
+            condition.source_id != effect.source_id
+            or effect.source_id != source_id
+            or condition.end > effect.start
+        ):
+            continue
+        wording = raw[condition.start : effect.end].decode()
+        match = SERIES_CAUSATION.fullmatch(wording)
+        if (
+            match is not None
+            and condition.start + len(wording[: match.end("condition")].encode())
+            == condition.end
+            and condition.start + len(wording[: match.start("effect")].encode())
+            == effect.start
+        ):
+            offsets.add(condition.start + len(wording[: match.start("cue")].encode()))
+    return offsets
+
+
 def _check_qualifiers(
     result: ValidatedArtifact,
     evidence: dict[str, list[Anchor]],
@@ -940,6 +986,7 @@ def _check_qualifiers(
         _offence_if_offsets(nodes, raw)
         | _listed_if_offsets(nodes, raw)
         | _sanction_if_offsets(nodes, source)
+        | _concessive_if_offsets(nodes, raw, source.id)
     )
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     partial_boundaries = boundaries

@@ -20,6 +20,7 @@ from .enrich import (
     match_life_or_term,
 )
 from .extract import (
+    SERIES_CAUSATION,
     Evidence,
     ExtractionProposal,
     Selection,
@@ -2386,6 +2387,65 @@ def _contextual_offence_meanings(graph: _Graph, sections: _Sections) -> list[Tes
     ]
 
 
+def _definition_with_additional_inclusions(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    base, examples = _require_sections(sections, "1", "2")
+    core = base.match(
+        r'The\s+(?:words?|term)\s+(?P<term>"[^"\r\n]+"|“[^”\r\n]+”)\s+'
+        r"denotes?\s+(?P<meaning>[^;.!?]+)\."
+    )
+    term = re.escape(core["term"].text)
+    added = examples.match(
+        r"(?P<scope>(?:Notwithstanding|Without\s+limiting)\s+the\s+generality\s+of\s+"
+        r"(?P<cite>subsection\s+\(1\))),\s*"
+        rf"(?P<term>{term})\s+includes\s+(?P<meaning>[^;.!?]+)\."
+    )
+    if any(
+        _DEFINITION_BACK_REFERENCE.search(item["meaning"].text)
+        for item in (core, added)
+    ):
+        raise _Unmatched
+    definition = graph.definition(base, core["term"], core["meaning"])
+    inclusion = graph.mention(
+        graph.definition(
+            added["scope"], added["term"], added["meaning"], mode="includes"
+        ),
+        added["cite"],
+        target=definition,
+        target_excerpt=core["term"],
+    )
+    return [definition, inclusion]
+
+
+def _series_of_acts_and_omissions(graph: _Graph, sections: _Sections) -> list[Test]:
+    base, clarification = _require_sections(sections, "1", "2")
+    first = r'(?P<act>The\s+word\s+(?P<act_term>“act”|"act")\s+denotes\s+(?P<act_meaning>as\s+well\s+(?P<acts>a\s+series\s+of\s+acts)\s+as\s+a\s+single\s+act))'
+    second = r'(?P<omission>the\s+word\s+(?P<omission_term>“omission”|"omission")\s+denotes\s+(?P<omission_meaning>as\s+well\s+(?P<omissions>a\s+series\s+of\s+omissions)\s+as\s+a\s+single\s+omission))'
+    terms = base.match(rf"{first};\s+{second}\.")
+    wording = clarification.match(
+        rf"To\s+avoid\s+doubt,\s*{SERIES_CAUSATION.pattern}\."
+    )
+    act = graph.definition(terms["act"], terms["act_term"], terms["act_meaning"])
+    omission = graph.definition(
+        terms["omission"], terms["omission_term"], terms["omission_meaning"]
+    )
+    target = act if wording["kind"].text.casefold() == "acts" else omission
+    condition = graph.mention(
+        graph.atom(wording["condition"]),
+        wording["series"],
+        target=target,
+        target_excerpt=terms[wording["kind"].text.casefold()],
+    )
+    return [
+        act,
+        omission,
+        graph.rule(
+            condition, graph.effect("state", wording["effect"]), wording=clarification
+        ),
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _delegated_regulation_rules,
     _financial_penalty_rules,
@@ -2416,6 +2476,8 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _mistake_and_fault,
     _scheduled_offence,
     _contextual_offence_meanings,
+    _definition_with_additional_inclusions,
+    _series_of_acts_and_omissions,
     *_LONG_RULES,
 )
 

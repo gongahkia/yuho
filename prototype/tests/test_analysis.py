@@ -17,7 +17,9 @@ from yuho.ast import (
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.enrich import enrich
+from yuho.extract import ground_proposal, prepare_selection
 from yuho.layout import MAX_RULE_CHARACTERS
+from yuho.rule_draft import Draft, guarded, leaf
 from yuho.validate import load_artifact
 
 
@@ -1188,6 +1190,65 @@ def test_contextual_definition_links_the_two_exceptions_and_the_borrowed_meaning
     assert source.recover_text(same.target.anchors[-1]) == (
         "a thing punishable under this Act or under any other written law for the time being in force"
     )
+
+
+def test_inclusion_that_preserves_generality_links_to_the_base_definition():
+    raw = (
+        "5A.—(1) The term “service record” denotes a document that records hours.\r\n"
+        "(2) Without limiting the generality of subsection\u00a0(1), “service record” includes "
+        "an electronic time sheet."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    basic, added = (nodes[root] for root in artifact.roots)
+    assert isinstance(basic, Definition) and basic.mode == "means"
+    assert isinstance(added, Definition) and added.mode == "includes"
+    assert source.recover_text(basic.meaning[0]) == "a document that records hours"
+    assert source.recover_text(added.meaning[0]) == "an electronic time sheet"
+    (reference,) = (nodes[link.to] for link in added.references)
+    assert isinstance(reference, Reference) and reference.target.to == basic.id
+    assert source.recover_text(reference.anchors[0]) == "subsection\u00a0(1)"
+
+
+def test_an_unidentified_act_does_not_become_a_prerequisite_for_series_causation():
+    consequence = (
+        "that person is regarded to have caused that effect by that series of acts "
+        "even if it is not known which of the acts in that series caused that effect"
+    )
+    raw = (
+        "13A.—(1) The word “act” denotes as well a series of acts as a single act; "
+        "the word “omission” denotes as well a series of omissions as a single omission.\r\n"
+        "(2) To avoid doubt, where a person does a series of acts, one or more of which "
+        f"caused a certain effect,\r\n{consequence}."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    act, omission, causation = (nodes[root] for root in artifact.roots)
+    assert isinstance(act, Definition) and isinstance(omission, Definition)
+    assert isinstance(causation, Conditional) and causation.otherwise is None
+    assert source.recover_text(causation.condition.anchors[0]) == (
+        "where a person does a series of acts, one or more of which caused a certain effect"
+    )
+    assert source.recover_text(causation.then.anchors[0]) == consequence
+    premise = nodes[causation.condition.to]
+    (reference,) = (nodes[link.to] for link in premise.references)
+    assert isinstance(reference, Reference) and reference.target.to == act.id
+
+    # Merely quoting the concessive consequence does not ground its premise.
+    draft = Draft()
+    effect = draft.node("effect", consequence, value="state")
+    root = guarded(draft, leaf(draft, "a single act"), effect, (consequence,))
+    selected = prepare_selection(source)
+    with pytest.raises(CompilerError) as invalid:
+        ground_proposal(selected, draft.proposal(selected, root))
+    assert {diagnostic.code for diagnostic in invalid.value.diagnostics} == {
+        "UNACCOUNTED_QUALIFIER"
+    }
 
 
 def test_intervening_condition_applies_to_both_ordinary_penalties():
