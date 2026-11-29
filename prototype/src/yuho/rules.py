@@ -39,7 +39,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v40"
+RULES_VERSION = "yuho.rules-baseline/v41"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -240,6 +240,23 @@ _OFFENCE_PUNISHMENT = re.compile(
     r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
     re.IGNORECASE | re.DOTALL,
 )
+_OFFENCE_CONDUCT = re.compile(
+    rf"(?:is\s+a\s+member\s+of|(?:{_OFFENCE_NAME_WORD}ly\s+)?{_OFFENCE_NAME_WORD}s)\s+"
+    r"(?:(?:a|an|the|any)\s+\w|another\b|(?:grievous\s+)?hurt\b).*$",
+    re.IGNORECASE,
+)
+_CONDUCT_PUNISHMENT = re.compile(
+    r"(?P<subject>whoever)(?:,\s*(?P<exception>except\s+in\s+the\s+cases?\s+"
+    r"provided\s+for\s+by\s+(?P<ids>sections?\s+\d+[A-Z]*(?:\s+or\s+\d+[A-Z]*)?)),)?\s+"
+    r"(?P<conduct>[^,.;\r\n]+?)(?:,\s*(?P<condition>if\s+(?P<test>[^,.;\r\n]+)))?"
+    r",?\s+(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
+    re.IGNORECASE,
+)
+_CONDUCT_SCOPE_CUE = re.compile(
+    r"\b(?:while|during|despite|until|after|before|knowing|intending|commits)\b",
+    re.IGNORECASE,
+)
+_SECTION_ALTERNATIVE_LABEL = re.compile(r"\d+[A-Z]*", re.IGNORECASE)
 _INTERRUPTED_PUNISHMENT = re.compile(
     r"(?P<trigger>whoever\s+\w[^,;:.!?()—–]*?)\s*,?\s+"
     r"(?P<modal>shall),\s*(?P<condition>(?:if|where)\s+(?P<test>\w[^,;:.!?()—–]*?))\s*,\s*"
@@ -963,6 +980,51 @@ def _offence_punishment(draft: _Draft, text: str) -> list[str]:
             )
         )
     return roots
+
+
+def _conduct_punishment(draft: _Draft, text: str, section: str) -> str | None:
+    match = _CONDUCT_PUNISHMENT.fullmatch(text)
+    if match is None:
+        return None
+    conduct, sanctions = match["conduct"], match["sanctions"]
+    if (
+        not _OFFENCE_CONDUCT.fullmatch(conduct)
+        or not _plain(conduct)
+        or _CONDUCT_SCOPE_CUE.search(conduct)
+        or not is_complete_penalty_effect(sanctions)
+    ):
+        return None
+
+    additional_test = _test(draft, match["test"]) if match["test"] else None
+    if match["test"] and additional_test is None:
+        return None
+    if match["exception"]:
+        evidence = (match["subject"], conduct)
+        trigger: Test = (draft.node("atom", conduct, excerpts=evidence), evidence)
+    else:
+        trigger = _leaf(draft, match[0][: match.end("conduct")])
+    if additional_test:
+        trigger = _test_group(
+            draft, "all", [trigger, (additional_test, (match["condition"],))]
+        )
+    effect = draft.node("effect", sanctions, value="require")
+    root = _guarded(draft, trigger, effect, (sanctions,), excerpts=(text,))
+    if match["exception"]:
+        citations = list(_SECTION_ALTERNATIVE_LABEL.finditer(match["ids"]))
+        alternatives = []
+        for index, label in enumerate(citations):
+            citation = match["ids"][: label.end()] if index == 0 else label[0]
+            test = _leaf(draft, citation)
+            reference = _reference(draft, citation, label[0], {}, section)
+            draft.link(test[0], "mentions", reference, citation)
+            alternatives.append(test)
+        exception = (
+            _test_group(draft, "any", alternatives)
+            if len(alternatives) > 1
+            else alternatives[0]
+        )
+        root = _except_when(draft, root, match["exception"], exception)
+    return root
 
 
 def _interrupted_punishment(
@@ -1745,7 +1807,9 @@ def _scoped_proposal(
             draft = _Draft()
             roots = _offence_punishment(draft, text)
         if not roots:
-            punishment = _interrupted_punishment(draft, selection, text)
+            punishment = _interrupted_punishment(
+                draft, selection, text
+            ) or _conduct_punishment(draft, text, section)
             roots = (
                 [punishment]
                 if punishment

@@ -150,6 +150,61 @@ def test_introduced_definition_does_not_choose_unresolved_scope(tail):
     ).validated.artifact.status in {"unsupported", "ambiguous"}
 
 
+def test_punishment_for_conduct_attaches_alternative_exceptions_to_the_rule():
+    raw = (
+        "8. Whoever, except in the case provided for by section\u00a09A or 10, "
+        "wrongfully detains a holder, shall be punished with a fine."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = (nodes[key] for key in artifact.roots)
+    assert root.kind == "qualified"
+    modifier = nodes[root.modifiers[0].to]
+    assert modifier.kind == "exception" and modifier.target.to == root.target.to
+    group = nodes[modifier.condition.to]
+    assert group.kind == "any"
+    (source,) = artifact.sources
+    assert [
+        (node.resolution, source.recover_text(node.anchors[0]))
+        for node in artifact.nodes
+        if node.kind == "reference"
+    ] == [("outside_selection", "section\u00a09A"), ("outside_selection", "10")]
+
+
+def test_punishment_nests_express_alternatives_under_its_additional_condition():
+    artifact = analyze(
+        b"Whoever detains a holder, if the permit is expired or the office is closed, "
+        b"shall be punished with a fine."
+    ).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert rule.kind == "conditional"
+    outer = nodes[rule.condition.to]
+    assert outer.kind == "all"
+    assert [nodes[link.to].kind for link in outer.members] == ["atom", "any"]
+    assert (
+        artifact.sources[0].recover_text(outer.members[1].anchors[0]).startswith("if ")
+    )
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        "detains a holder or seizes a permit",
+        "detains a holder, if the permit is expired and the office is closed or the clerk is absent,",
+        "detains a holder during a restricted period",
+    ],
+)
+def test_conduct_punishment_withholds_unclear_scope(trigger):
+    text = f"Whoever {trigger} shall be punished with a fine."
+    assert analyze(text.encode()).validated.artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 def test_long_physical_subsections_keep_local_references_and_exact_source():
     parts = ["(1) The clerk must file the café record."]
     parts.append("(2) The registrar shall issue a receipt under subsection (1).")
