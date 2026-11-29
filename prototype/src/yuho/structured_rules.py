@@ -7361,6 +7361,77 @@ def _defence_to_receiving_property(
     )
 
 
+_DRIVING_LICENCE_DISQUALIFICATION = (
+    r"be\s+disqualified\s+for\s+such\s+period\s+as\s+the\s+court\s+may\s+order\s+from\s+the\s+date\s+of\s+"
+    r"(?:his|her|their)\s+release\s+from\s+imprisonment\s+from\s+holding\s+or\s+obtaining\s+a\s+driving\s+licence\s+under\s+"
+    r"the\s+(?P<act>[A-Z][^.;!?\r\n]+?\s+Act\s+\d{4})"
+)
+
+
+def _vehicle_theft_with_licence_disqualification(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    provision, licence, glossary = _require_sections(sections, "1", "2", "3")
+    words = provision.match(
+        r"Whoever\s+(?P<vehicle>(?P<theft>commits\s+theft\s+of)\s+a\s+motor\s+vehicle)\s+or\s+"
+        r"(?P<part>any\s+component\s+part\s+of\s+a\s+motor\s+vehicle)\s+"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    terms = glossary.match(
+        r"(?P<scope>In\s+this\s+section)\s*[—–:]\s*"
+        r'(?P<part>[“"]component\s+part[”"]),\s*(?P<relation>in\s+relation\s+to\s+a\s+motor\s+vehicle),\s*'
+        r"means\s+(?P<attached>any\s+component\s+part\s+attached\s+to\s+the\s+motor\s+vehicle),\s*"
+        r"and\s+(?P<including>includes\s+any\s+tyre,\s*accessory\s+or\s+equipment\s+attached\s+to\s+the\s+motor\s+vehicle);\s*"
+        r'(?P<vehicle>[“"]motor\s+vehicle[”"])\s+means\s+'
+        r"(?P<mechanical>a\s+mechanically\s+propelled\s+vehicle\s+intended\s+or\s+adapted\s+for\s+use\s+on\s+roads),\s*"
+        r"and\s+(?P<trailer>includes\s+a\s+trailer\s+drawn\s+by\s+a\s+motor\s+vehicle)\."
+    )
+    restriction = licence.match(
+        r"(?P<condition>A\s+person\s+convicted\s+of\s+an\s+offence\s+under\s+(?P<scope>this\s+section))\s+"
+        r"(?P<modal>shall),\s*(?P<unless>unless\s+(?P<override>the\s+court\s+for\s+special\s+reasons\s+thinks\s+fit\s+to\s+order\s+otherwise)),\s*"
+        rf"(?P<licence>{_DRIVING_LICENCE_DISQUALIFICATION})\."
+    )
+    vehicle = graph.definition(
+        terms["scope"], terms["vehicle"], terms["mechanical"], terms["trailer"]
+    )
+    component = graph.mention(
+        graph.definition(
+            terms["scope"],
+            terms["part"],
+            terms["relation"],
+            terms["attached"],
+            terms["including"],
+        ),
+        terms["relation"],
+        target=vehicle,
+    )
+    trigger = graph.group(
+        "any",
+        graph.mention(graph.atom(words["vehicle"]), words["vehicle"], target=vehicle),
+        graph.mention(
+            graph.atom(words["theft"], words["part"]), words["part"], target=component
+        ),
+    )
+    (offence,) = _prison_and_fine_routes(graph, words, trigger)
+    consequence = graph.rule(
+        graph.mention(
+            graph.atom(restriction["condition"]), restriction["scope"], target=offence
+        ),
+        graph.mention(
+            graph.effect("require", restriction["modal"], restriction["licence"]),
+            restriction["act"],
+        ),
+    )
+    return [
+        offence,
+        graph.exception(
+            consequence, restriction["unless"], graph.atom(restriction["override"])
+        ),
+        component,
+        vehicle,
+    ]
+
+
 def _vehicle_property_punishment(graph: _Graph, sections: _Sections) -> list[Test]:
     if tuple(sections) not in (("1", "2"), ("1", "2", "3")):
         raise _Unmatched
@@ -7396,11 +7467,7 @@ def _vehicle_property_punishment(graph: _Graph, sections: _Sections) -> list[Tes
     sanctions = penalty.match(_PRISON_WITH_OPTIONAL_ADDITIONAL)
     if not sanctions.match["additional"]:
         raise _Unmatched
-    licence = discretion.match(
-        r"may\s+be\s+disqualified\s+for\s+such\s+period\s+as\s+the\s+court\s+may\s+order\s+from\s+the\s+date\s+of\s+"
-        r"(?:his|her|their)\s+release\s+from\s+imprisonment\s+from\s+holding\s+or\s+obtaining\s+a\s+driving\s+licence\s+under\s+"
-        r"the\s+(?P<act>[A-Z][^.;!?\r\n]+?\s+Act\s+\d{4})"
-    )
+    licence = discretion.match(r"may\s+" + _DRIVING_LICENCE_DISQUALIFICATION)
 
     def condition() -> Test:
         conv = graph.mention(
@@ -12180,6 +12247,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _external_piracy_and_sentence,
     _financial_interest_deception,
     _remote_communication_finding,
+    _vehicle_theft_with_licence_disqualification,
     _attendance_penalty_tiers,
     _intention_definition,
     _fault_definitions_with_substitution,
@@ -20590,6 +20658,51 @@ def _property_and_creditor_dishonesty(graph: _Graph, passage: _Passage) -> list[
     ]
 
 
+def _theft_in_place_or_employment(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever(?:,\s*|\s+)(?P<conduct>[^.;!?]+?),\s*" + _PRISON_AND_FINE_LIABILITY
+    )
+    conduct = words["conduct"]
+    if re.match(r"commits\s+theft\b", conduct.text, re.I):
+        place = conduct.match(
+            r"(?P<theft>commits\s+theft)\s+(?P<place>in\s+any\s+building,\s*tent\s+or\s+vessel),\s*"
+            r"which\s+building,\s*tent\s+or\s+vessel\s+(?P<used>is\s+used)\s+"
+            r"(?P<dwelling>as\s+a\s+human\s+dwelling),\s*or\s+(?P<custody>for\s+the\s+custody\s+of\s+property)"
+        )
+        trigger = graph.group(
+            "all",
+            graph.mention(graph.atom(place["theft"]), place["theft"]),
+            graph.atom(place["place"]),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(place["used"], place[key])
+                    for key in ("dwelling", "custody")
+                ),
+            ),
+        )
+    else:
+        employment = conduct.match(
+            r"(?P<actual>being\s+a\s+clerk\s+or\s+servant),\s*or\s+"
+            r"(?P<capacity>being\s+employed\s+in\s+the\s+capacity\s+of\s+a\s+clerk\s+or\s+servant),\s*"
+            r"(?P<theft>commits\s+theft)\s+(?P<property>in\s+respect\s+of\s+any\s+property\s+"
+            r"in\s+the\s+possession\s+of\s+(?:his|her|their)\s+master\s+or\s+employer)"
+        )
+        trigger = graph.group(
+            "all",
+            graph.group(
+                "any",
+                graph.atom(employment["actual"]),
+                graph.atom(employment["capacity"]),
+            ),
+            graph.mention(
+                graph.atom(employment["theft"], employment["property"]),
+                employment["theft"],
+            ),
+        )
+    return _prison_and_fine_routes(graph, words, trigger)
+
+
 def _false_charge_sentence_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
         r"Whoever,\s*(?P<intent>with\s+intent\s+to\s+cause\s+injury\s+to\s+any\s+person),\s*"
@@ -21542,6 +21655,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _preventing_court_taking,
     _fraudulent_court_order,
     _property_and_creditor_dishonesty,
+    _theft_in_place_or_employment,
     _false_charge_sentence_tiers,
     _property_recovery_gratification,
     _evidentiary_record_interference,
