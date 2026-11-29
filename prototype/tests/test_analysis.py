@@ -1646,6 +1646,52 @@ def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
     assert max_fine.value == 2750 and max_fine.owner == fine.then.to
 
 
+def test_harbouring_preserves_awareness_timing_and_alternative_purposes():
+    raw = (
+        "34. Whoever, knowing or having reason to believe that any persons are about to "
+        "commit or have recently committed burglary or aggravated burglary, harbours them "
+        "or any of them with the intention of facilitating the commission of such burglary "
+        "or aggravated burglary or of screening them or any of them from punishment, shall "
+        "be punished with imprisonment for a term which may extend to 6\u00a0years, and shall "
+        "also be liable to fine.\r\n"
+        "Explanation.— For the purpose of this section it is immaterial whether the burglary "
+        "or aggravated burglary is intended to be committed or has been committed within or "
+        "without North Isles."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    custody, fine, territory = [nodes[root] for root in artifact.roots]
+    assert isinstance(territory, Effect)
+    assert {nodes[ref.to].target.to for ref in territory.references} == {
+        custody.id,
+        fine.id,
+    }
+    for rule in (custody, fine):
+        assert isinstance(rule, Conditional)
+        guard = nodes[rule.condition.to]
+        assert isinstance(guard, All)
+        awareness, _, purpose = [nodes[link.to] for link in guard.members]
+        assert isinstance(awareness, Any) and isinstance(purpose, Any)
+        assert {
+            tuple(source.recover_text(a) for a in link.anchors[::2])
+            for link in awareness.members
+        } == {
+            (basis, timing)
+            for basis in ("knowing", "having reason to believe")
+            for timing in ("are about to commit", "have recently committed")
+        }
+        assert [
+            source.recover_text(link.anchors[-1]).split()[1] for link in purpose.members
+        ] == ["facilitating", "screening"]
+    incompatible = raw.replace(
+        b"the burglary or aggravated burglary", b"the theft or aggravated theft"
+    )
+    assert analyze(incompatible).validated.artifact.status != "interpreted"
+
+
 def test_custody_authority_links_offence_and_conviction_to_their_own_clauses():
     raw = (
         "30A.—(1) Whoever, being in an office that gives her legal authority to commit "

@@ -5742,6 +5742,76 @@ def _resulting_mutiny_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _harbouring_with_alternative_purposes(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    marker = _EXPLANATION_SUFFIX.search(passage.text)
+    if marker is None:
+        raise _Unmatched
+    sentence = passage.slice(0, marker.start())
+    word = r"[^\W\d_]+(?:[-‐‑][^\W\d_]+)*"
+    name = rf"{word}(?:\s+{word}){{0,2}}?"
+    offences = rf"{name}\s+or\s+{name}"
+    wording = sentence.match(
+        r"Whoever,\s*(?P<knowing>knowing)\s+or\s+(?P<belief>having\s+reason\s+to\s+believe)\s+"
+        r"(?P<people>that\s+any\s+persons)\s+(?P<future>are\s+about\s+to\s+commit)\s+or\s+"
+        rf"(?P<past>have\s+recently\s+committed)\s+(?P<offence>{offences}),\s*"
+        r"(?P<conduct>(?P<harbour>harbours)\s+them\s+or\s+any\s+of\s+them)\s+"
+        r"(?P<intent>with\s+the\s+intention)\s+"
+        rf"(?P<facilitate>of\s+facilitating\s+the\s+commission\s+of\s+such\s+(?P<target>{offences}))\s+or\s+"
+        r"(?P<screen>of\s+screening\s+them\s+or\s+any\s+of\s+them\s+from\s+punishment),\s*"
+        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment[^.;!?]+?),?\s+and\s+"
+        r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+[^.;!?]+)\."
+    )
+    note = passage.slice(marker.start()).match(
+        rf"{_EXPLANATION_LABEL}(?P<region>For\s+the\s+purpose\s+of\s+(?P<here>this\s+section)\s+"
+        rf"it\s+is\s+immaterial\s+whether\s+the\s+(?P<target>{offences})\s+is\s+intended\s+to\s+be\s+committed\s+"
+        rf"or\s+has\s+been\s+committed\s+within\s+or\s+without\s+{_TERRITORY})\."
+    )
+    names = [
+        re.sub(r"[‐‑]", "-", phrase.text.casefold()).split()
+        for phrase in (wording["offence"], wording["target"], note["target"])
+    ]
+    if (
+        names[0] != names[1]
+        or names[0] != names[2]
+        or names[0].count("or") != 1
+        or any(word in {"and", "if", "where", "unless", "which"} for word in names[0])
+    ):
+        raise _Unmatched
+
+    def condition() -> Test:
+        awareness = graph.group(
+            "any",
+            *(
+                graph.atom(
+                    wording[basis], wording["people"], wording[time], wording["offence"]
+                )
+                for basis in ("knowing", "belief")
+                for time in ("future", "past")
+            ),
+        )
+        purpose = graph.group(
+            "any",
+            *(
+                graph.atom(wording["intent"], wording[reason])
+                for reason in ("facilitate", "screen")
+            ),
+        )
+        return graph.group(
+            "all",
+            awareness,
+            graph.mention(graph.atom(wording["conduct"]), wording["harbour"]),
+            purpose,
+        )
+
+    sanctions = _separate_sanctions(graph, wording, condition)
+    boundary = graph.effect("state", note["region"])
+    for rule in sanctions:
+        graph.mention(boundary, note["here"], target=rule)
+    return [*sanctions, boundary]
+
+
 def _harbouring_deserter_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"Whoever\s+(?P<knowing>knowing)\s+or\s+(?P<suspicion>having\s+reason\s+to\s+believe)\s+"
@@ -7250,6 +7320,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _military_assault_or_desertion_penalty,
     _resulting_mutiny_penalty,
     _harbouring_deserter_penalty,
+    _harbouring_with_alternative_purposes,
     _concealment_despite_ignorance,
     _omitted_offence_report,
     _false_offence_report,
