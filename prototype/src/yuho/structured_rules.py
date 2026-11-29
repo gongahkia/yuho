@@ -2717,6 +2717,99 @@ def _definitions_with_shared_scope(graph: _Graph, passage: _Passage) -> list[Tes
     return roots
 
 
+def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Whoever,\s+(?P<awareness>being\s+aware\s+of\s+facts\s+(?:which|that)\s+"
+        r"(?P<classification>(?:render|make)\s+any\s+(?P<group>assembly|group)\s+an?\s+"
+        r"(?P<designation>(?:unlawful|prohibited)\s+(?P=group)))),\s+"
+        r"(?P<joining>intentionally\s+joins\s+that\s+(?P=group)),?\s+"
+        r"(?P<remaining>or\s+continues\s+in\s+it),\s+"
+        r"(?P<effect>is\s+said\s+to\s+be\s+a\s+member\s+of\s+an?\s+(?P=designation))\."
+    )
+    awareness = graph.mention(
+        graph.atom(wording["awareness"]), wording["classification"]
+    )
+    condition = graph.group("all", awareness, graph.atom(wording["joining"]))
+    return [
+        graph.rule(condition, graph.effect("state", wording["effect"])),
+        graph.ambiguity(
+            wording["remaining"],
+            "It is unclear whether intentionally also qualifies continuing in the group.",
+        ),
+    ]
+
+
+def _public_disturbance_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Where\s+(?P<count>(?:[2-9]|[1-9]\d{1,2}|two|three|four|five)\s+or\s+more\s+(?:persons|people))\s+"
+        r"(?P<disturbance>disturb\s+the\s+public\s+peace\s+by\s+fighting\s+in\s+a\s+public\s+place),\s+"
+        r'(?P<effect>they\s+are\s+said\s+to\s+(?:"[^";.]+"|“[^”;.]+”))\.'
+    )
+    condition = graph.group(
+        "all", graph.atom(wording["count"]), graph.atom(wording["disturbance"])
+    )
+    return [
+        graph.rule(condition, graph.effect("state", wording["effect"]), wording=passage)
+    ]
+
+
+def _classified_injury(graph: _Graph, passage: _Passage) -> list[Test]:
+    explanation = _EXPLANATION_SUFFIX.search(passage.text)
+    sentence = passage.slice(0, explanation.start()) if explanation else passage
+    harm = r"(?:bodily\s+pain|physical\s+pain|disease|infirmity|injury|illness)"
+    wording = sentence.match(
+        r"(?P<actor>Whoever\s+causes)\s+"
+        rf"(?P<first>{harm}),\s+(?P<second>{harm}),?\s+or\s+(?P<third>{harm})\s+"
+        r"(?P<person>to\s+any\s+person)\s+"
+        rf"(?P<effect>is\s+said\s+to\s+cause\s+(?P<kind>{_COMPARATIVE_NOUN}))\."
+    )
+    condition = graph.group(
+        "any",
+        *(
+            graph.atom(wording["actor"], wording[outcome], wording["person"])
+            for outcome in ("first", "second", "third")
+        ),
+    )
+    rule = graph.rule(
+        condition, graph.effect("state", wording["effect"]), wording=sentence
+    )
+    if not explanation:
+        return [rule]
+    kind = re.escape(wording["kind"].text)
+    suffix = passage.slice(explanation.start())
+    inclusion = suffix.match(
+        rf"{_EXPLANATION_LABEL}(?P<effect>A\s+person\s+is\s+said\s+to\s+cause\s+{kind})\s+"
+        rf"(?P<test>if\s+{_COMPARATIVE_PRONOUN}\s+causes\s+another\s+person\s+to\s+be\s+unconscious)\."
+    )
+    return [
+        rule,
+        graph.rule(
+            graph.atom(inclusion["test"]),
+            graph.effect("state", inclusion["effect"]),
+            wording=suffix,
+        ),
+    ]
+
+
+def _classified_movement(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<actor>Whoever)\s+(?P<compels>by\s+force\s+compels),?\s+or\s+"
+        r"(?P<induces>by\s+(?:any\s+)?(?:deceitful|fraudulent)\s+means\s+induces)\s+"
+        r"(?P<movement>any\s+person\s+to\s+go\s+from\s+any\s+place),\s+"
+        r"(?P<effect>is\s+said\s+to\s+abduct\s+that\s+person)\."
+    )
+    condition = graph.group(
+        "any",
+        *(
+            graph.atom(wording["actor"], wording[route], wording["movement"])
+            for route in ("compels", "induces")
+        ),
+    )
+    return [
+        graph.rule(condition, graph.effect("state", wording["effect"]), wording=passage)
+    ]
+
+
 def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     headings = list(_EXPLANATION.finditer(passage.text))
     if [heading[1] for heading in headings] != ["1", "2"]:
@@ -3000,6 +3093,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _trial_for_foreign_offence,
     _deemed_local_act,
     _definitions_with_shared_scope,
+    _assembly_membership,
+    _public_disturbance_classification,
+    _classified_injury,
+    _classified_movement,
     _life_or_capped_sentence,
     _judicial_evidence_penalties,
     _resulting_execution_penalty,

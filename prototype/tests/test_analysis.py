@@ -698,6 +698,100 @@ def test_shared_definition_scope_preserves_each_term_and_a_local_exclusion(scope
     assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
 
 
+def test_membership_retains_joining_and_flags_intent_scope_for_continuing():
+    raw = (
+        "32A. Whoever, being aware of facts that make any group a prohibited group, "
+        "intentionally joins that group, or continues in it, is said to be a member of a prohibited group."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, issue = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Conditional) and isinstance(issue, Issue)
+    assert source.recover_text(issue.anchors[0]) == "or continues in it"
+    assert issue.status == "ambiguous" and "intentionally" in issue.reason
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    assert [source.recover_text(link.anchors[0]) for link in guard.members] == [
+        "being aware of facts that make any group a prohibited group",
+        "intentionally joins that group",
+    ]
+
+
+def test_injury_classification_keeps_the_explanation_an_independent_route():
+    raw = (
+        "Whoever causes physical pain, illness, or infirmity to any person is said to cause injury.\r\n"
+        "Explanation. – A person is said to cause injury if she causes another person to be unconscious."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, explanation = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Conditional) and isinstance(explanation, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, Any)
+    assert [source.recover_text(link.anchors[1]) for link in guard.members] == [
+        "physical pain",
+        "illness",
+        "infirmity",
+    ]
+    assert source.recover_text(explanation.condition.anchors[0]) == (
+        "if she causes another person to be unconscious"
+    )
+    assert source.recover_text(explanation.then.anchors[0]) == (
+        "A person is said to cause injury"
+    )
+
+
+def test_classification_keeps_the_number_and_causal_conduct_cumulative():
+    raw = (
+        "Where 4 or more people disturb the public peace by fighting in a public place, "
+        'they are said to "commit a public disturbance".'
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    assert [source.recover_text(link.anchors[0]) for link in guard.members] == [
+        "4 or more people",
+        "disturb the public peace by fighting in a public place",
+    ]
+    altered = raw.replace(b"in a public place,", b"in a public place except in a park,")
+    assert analyze(altered).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+def test_movement_classification_applies_the_same_result_to_both_routes():
+    raw = (
+        "31C. Whoever by force compels, or by fraudulent means induces any person "
+        "to go from any place, is said to abduct that person."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (root,) = artifact.roots
+    rule = nodes[root]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, Any)
+    assert [
+        tuple(source.recover_text(a) for a in link.anchors) for link in guard.members
+    ] == [
+        ("Whoever", route, "any person to go from any place")
+        for route in ("by force compels", "by fraudulent means induces")
+    ]
+    assert source.recover_text(rule.then.anchors[0]) == "is said to abduct that person"
+
+
 @pytest.mark.parametrize(
     ("header", "scope", "references"),
     [
