@@ -4946,6 +4946,59 @@ def _concealment_guard(graph: _Graph, trigger: _Passage) -> Test:
     )
 
 
+def _negligent_escape_from_custody(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"Whoever,\s*(?P<actor>being\s+a\s+public\s+servant),\s*"
+        r"(?P<custody>[^;.!?]+?),\s*(?P<escape>negligently\s+suffers\s+such\s+"
+        r"(?P<person>prisoner|person)\s+to\s+escape\s+from\s+"
+        r"(?:any\s+place\s+of\s+confinement\s+in\s+which\s+such\s+(?P=person)\s+is\s+confined|confinement)),\s*"
+        r"(?P<imprisonment>shall\s+be\s+punished\s+with\s+imprisonment[^;.!?]+?)"
+        r"(?:,?\s+and\s+(?P<additional>shall\s+also\s+[^;.!?]+))?\."
+    )
+    person = wording["person"].text.casefold()
+    custody = wording["custody"]
+    if person == "prisoner":
+        role = custody.match(
+            r"and\s+(?P<relation>having\s+the\s+custody\s+of\s+any)\s+"
+            r"(?P<first>prisoner\s+of\s+State)\s+or\s+(?P<second>prisoner\s+of\s+war)"
+        )
+    else:
+        role = custody.match(
+            r"(?P<relation>legally\s+bound\s+as\s+such\s+public\s+servant\s+to\s+keep\s+in\s+confinement\s+any\s+person)\s+"
+            r"(?P<charged>charged\s+with)\s+or\s+(?P<convicted>convicted\s+of)\s+"
+            r"(?P<offence>any\s+offence),?\s+or\s+(?P<committed>lawfully\s+committed\s+to\s+custody)"
+        )
+
+    def condition() -> Test:
+        relation = role["relation"]
+        if person == "prisoner":
+            classes = [
+                graph.atom(relation, role[category]) for category in ("first", "second")
+            ]
+        else:
+            classes = [
+                graph.mention(graph.atom(relation, *category), relation)
+                for category in (
+                    (role["charged"], role["offence"]),
+                    (role["convicted"], role["offence"]),
+                    (role["committed"],),
+                )
+            ]
+        return graph.group(
+            "all",
+            graph.atom(wording["actor"]),
+            graph.group("any", *classes),
+            graph.atom(wording["escape"]),
+        )
+
+    if wording.match["additional"]:
+        return _separate_sanctions(graph, wording, condition)
+    sanction = wording["imprisonment"]
+    if not is_complete_penalty_effect(sanction.text):
+        raise _Unmatched
+    return [graph.rule(condition(), graph.effect("require", sanction), wording=passage)]
+
+
 def _concealment_to_facilitate_design(graph: _Graph, passage: _Passage) -> list[Test]:
     word = _COMPARATIVE_NOUN
     wording = passage.match(
@@ -6722,6 +6775,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _abetment_with_presence,
     _punishment_for_cited_abetment,
     _territorial_abetment,
+    _negligent_escape_from_custody,
     _concealment_to_facilitate_design,
     _conditional_custody_and_common_fine,
     _conditional_fractions_and_fine,

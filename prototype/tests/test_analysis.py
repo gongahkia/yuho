@@ -1646,6 +1646,48 @@ def test_merchant_vessel_concession_keeps_ignorance_out_of_the_fine_trigger():
     assert max_fine.value == 2750 and max_fine.owner == fine.then.to
 
 
+def test_negligent_escape_preserves_the_public_servants_duty_for_each_category():
+    raw = (
+        "23. Whoever, being a public servant, legally bound as such public servant to "
+        "keep in confinement any person charged with or convicted of any offence or "
+        "lawfully committed to custody, negligently suffers such person to escape from "
+        "confinement, shall be punished with imprisonment for a term which may extend "
+        "to 6\u00a0months, or with fine, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Conditional)
+    test = nodes[rule.condition.to]
+    assert isinstance(test, All)
+    actor, duty, escape = (nodes[link.to] for link in test.members)
+    assert source.recover_text(actor.anchors[0]) == "being a public servant"
+    assert source.recover_text(escape.anchors[0]).startswith("negligently suffers")
+    assert isinstance(duty, Any)
+    alternatives = [nodes[link.to] for link in duty.members]
+    assert [
+        [source.recover_text(anchor) for anchor in branch.anchors[1:]]
+        for branch in alternatives
+    ] == [
+        ["charged with", "any offence"],
+        ["convicted of", "any offence"],
+        ["lawfully committed to custody"],
+    ]
+    assert all(
+        source.recover_text(branch.anchors[0]).startswith(
+            "legally bound as such public servant"
+        )
+        for branch in alternatives
+    )
+    (penalty,) = artifact.penalties
+    (quantity,) = artifact.quantities
+    assert penalty.owner == quantity.owner == rule.then.to
+    assert penalty.choice == "one_or_both" and quantity.value == 6
+
+
 def test_concealment_keeps_the_alternative_means_and_fault_on_both_sanctions():
     raw = (
         "18. Whoever by any act, or by any illegal omission, conceals the existence of "
