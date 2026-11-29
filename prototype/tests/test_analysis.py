@@ -717,6 +717,49 @@ def test_listed_methods_share_the_object_and_preserve_a_multiword_method():
     assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
 
 
+def test_relative_custody_fractions_keep_the_shared_basis_and_fine_choice():
+    raw = (
+        "19. Whoever, intending to facilitate, or knowing it to be likely that she will "
+        "thereby facilitate, the commission of an offence punishable with imprisonment, "
+        "voluntarily conceals, by any act or illegal omission, the existence of a design "
+        "to commit such offence, or makes any representation which she knows to be false "
+        "respecting such design, shall, if the offence is committed, be punished with "
+        "imprisonment for a term which may extend to one-half, and if the offence is not "
+        "committed, to one-sixth of the longest term provided for that offence; or with "
+        "such fine as is provided for the offence, or with both."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert not artifact.quantities and not artifact.penalties
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    for root, occurrence, fraction in zip(
+        artifact.roots,
+        ("if the offence is committed", "if the offence is not committed"),
+        ("to one-half", "to one-sixth"),
+        strict=True,
+    ):
+        rule = nodes[root]
+        assert isinstance(rule, Conditional)
+        guard = nodes[rule.condition.to]
+        assert isinstance(guard, All)
+        common, branch = (nodes[link.to] for link in guard.members)
+        assert isinstance(common, All)
+        assert all(isinstance(nodes[part.to], Any) for part in common.members)
+        assert source.recover_text(branch.anchors[0]) == occurrence
+        effect = nodes[rule.then.to]
+        assert isinstance(effect, Effect) and effect.mode == "require"
+        assert [source.recover_text(a) for a in effect.anchors][-3:] == [
+            fraction,
+            "of the longest term provided for that offence",
+            "or with such fine as is provided for the offence, or with both",
+        ]
+        assert [nodes[ref.to].resolution for ref in effect.references] == [
+            "outside_selection",
+            "outside_selection",
+        ]
+
+
 def test_residual_abetment_applies_both_conditions_to_additional_liability():
     raw = (
         "24. Whoever abets the commission of an offence punishable with death or "

@@ -3276,6 +3276,120 @@ def _public_or_group_abetment_penalty(graph: _Graph, passage: _Passage) -> list[
     ]
 
 
+def _concealment_guard(graph: _Graph, trigger: _Passage) -> Test:
+    wording = trigger.match(
+        r"Whoever,\s*(?P<intent>intending\s+to\s+facilitate),?\s+or\s+"
+        r"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+"
+        r"(?:he|she|the\s+person)\s+will\s+thereby\s+facilitate),?\s+"
+        r"(?P<offence>the\s+commission\s+of\s+an\s+offence\s+punishable\s+with\s+"
+        r"(?:death\s+or\s+imprisonment\s+for\s+life|imprisonment)),\s*"
+        r"(?P<conceal>voluntarily\s+conceals),\s+(?P<means>by\s+any\s+act\s+or\s+illegal\s+omission),\s*"
+        r"(?P<design>the\s+existence\s+of\s+a\s+design\s+to\s+commit\s+such\s+offence),?\s+or\s+"
+        r"(?P<falsehood>makes\s+any\s+representation\s+which\s+"
+        r"(?:he|she|the\s+person)\s+knows\s+to\s+be\s+false\s+respecting\s+such\s+design)"
+    )
+    return graph.group(
+        "all",
+        graph.group(
+            "any",
+            *(
+                graph.atom(wording[mode], wording["offence"])
+                for mode in ("intent", "knowledge")
+            ),
+        ),
+        graph.group(
+            "any",
+            graph.atom(wording["conceal"], wording["means"], wording["design"]),
+            graph.atom(wording["falsehood"]),
+        ),
+    )
+
+
+_CONCEALMENT_COMMISSION = (
+    r"(?P<trigger>Whoever,\s*[^;.!?\r\n]+?),\s*"
+    r"(?P<modal>shall),\s*(?P<committed>if\s+(?:that|the)\s+offence\s+is\s+committed),\s*"
+)
+
+
+def _conditional_custody_and_common_fine(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    wording = passage.match(
+        _CONCEALMENT_COMMISSION
+        + r"(?P<first>(?P<verb>be\s+punished)\s+with\s+imprisonment[^,;:.!?\r\n]+),?\s+or,\s*"
+        r"(?P<not_committed>if\s+the\s+offence\s+is\s+not\s+committed),\s*"
+        r"(?P<second>with\s+imprisonment[^,;:.!?\r\n]+)\s*:\s*and,\s*"
+        r"(?P<either>in\s+either\s+case),\s*(?P<fine>shall\s+also\s+be\s+liable\s+to\s+[^.;!?\r\n]+)\."
+    )
+    if (
+        not is_complete_penalty_effect("shall " + wording["first"].text)
+        or not is_complete_penalty_effect("shall be punished " + wording["second"].text)
+        or match_additional_sanction(wording["fine"].text) is None
+    ):
+        raise _Unmatched
+
+    def guard(*arms: str) -> Test:
+        criteria = tuple(graph.atom(wording[arm]) for arm in arms)
+        criterion = (
+            criteria[0]
+            if len(criteria) == 1
+            else graph.group("any", *criteria, wording=(wording["either"],))
+        )
+        return graph.group(
+            "all", _concealment_guard(graph, wording["trigger"]), criterion
+        )
+
+    return [
+        graph.rule(
+            guard("committed"),
+            graph.effect("require", wording["modal"], wording["first"]),
+        ),
+        graph.rule(
+            guard("not_committed"),
+            graph.effect(
+                "require", wording["modal"], wording["verb"], wording["second"]
+            ),
+        ),
+        graph.rule(
+            guard("committed", "not_committed"),
+            graph.effect("state", wording["fine"]),
+        ),
+    ]
+
+
+def _conditional_fractions_and_fine(graph: _Graph, passage: _Passage) -> list[Test]:
+    fraction = r"one[-‐‑](?:half|third|fourth|fifth|sixth|eighth|tenth)"
+    wording = passage.match(
+        _CONCEALMENT_COMMISSION
+        + r"(?P<verb>be\s+punished\s+with\s+imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend)\s+"
+        rf"(?P<first>to\s+{fraction}),\s*and\s+"
+        r"(?P<not_committed>if\s+the\s+offence\s+is\s+not\s+committed),\s*"
+        rf"(?P<second>to\s+{fraction})\s+"
+        r"(?P<term>of\s+the\s+longest\s+term\s+provided\s+for\s+that\s+offence);\s*"
+        r"(?P<choice>or\s+with\s+such\s+fine\s+as\s+is\s+provided\s+for\s+the\s+offence,\s*"
+        r"or\s+with\s+both)\."
+    )
+    rules = []
+    for criterion, duration in (("committed", "first"), ("not_committed", "second")):
+        term = graph.effect(
+            "require",
+            *(wording[part] for part in ("modal", "verb", duration, "term", "choice")),
+        )
+        for dependency in ("term", "choice"):
+            graph.mention(term, wording[dependency])
+        rules.append(
+            graph.rule(
+                graph.group(
+                    "all",
+                    _concealment_guard(graph, wording["trigger"]),
+                    graph.atom(wording[criterion]),
+                ),
+                term,
+            )
+        )
+    return rules
+
+
 def _comparative_inclusion(
     graph: _Graph, passage: _Passage, operative: Test, antecedent: _Passage
 ) -> Test:
@@ -4686,6 +4800,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _residual_abetment_penalty,
     _counterfactual_abetment_penalty,
     _public_or_group_abetment_penalty,
+    _conditional_custody_and_common_fine,
+    _conditional_fractions_and_fine,
     _omitted_offence_report,
     _false_offence_report,
     _trial_for_foreign_offence,
