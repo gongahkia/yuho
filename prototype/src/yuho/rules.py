@@ -41,7 +41,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v44"
+RULES_VERSION = "yuho.rules-baseline/v45"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -273,6 +273,28 @@ _CONDUCT_PUNISHMENT = re.compile(
 )
 _CONDUCT_SCOPE_CUE = re.compile(
     r"\b(?:while|during|despite|until|after|before|knowing|intending|commits)\b",
+    re.IGNORECASE,
+)
+_FAULT_PUNISHMENT = re.compile(
+    r"(?P<conduct>whoever\s+[^.;:\r\n]+?),\s*"
+    r"(?P<fault>(?:knowing|intending|having\s+(?:good\s+)?reason\s+to\s+believe)\s+[^,.;:\r\n]+),\s*"
+    r"(?P<sanctions>shall\s+be\s+punished\s+with\s+.+)",
+    re.IGNORECASE,
+)
+_SINGLE_FAULT = re.compile(
+    r"(?:knowing\s+(?:that\s+|it\s+to\s+be\s+)|intending\s+(?:to\s+|that\s+)|"
+    r"having\s+(?:good\s+)?reason\s+to\s+believe\s+that\s+)\S.+",
+    re.IGNORECASE,
+)
+_FAULT_ALTERNATIVES = re.compile(
+    r"(?:(?P<knowledge>knowing)\s+or\s+(?P<belief>having\s+(?:good\s+)?reason\s+to\s+believe)|"
+    r"(?P<intent>intending)\s+or\s+(?P<likelihood>knowing\s+it\s+to\s+be\s+likely))"
+    r"\s+(?P<proposition>that\s+\S.+)",
+    re.IGNORECASE,
+)
+_FAULT_BOUNDARY = re.compile(
+    r"\b(?:knowing|intending|knows|intends|having\s+(?:good\s+)?reason\s+to\s+believe|"
+    r"with\s+(?:the\s+)?inten(?:t|tion))\b",
     re.IGNORECASE,
 )
 _SECTION_ALTERNATIVE_LABEL = re.compile(r"\d+[A-Z]*", re.IGNORECASE)
@@ -1130,6 +1152,43 @@ def _conduct_punishment(draft: _Draft, text: str, section: str) -> str | None:
     return root
 
 
+def _fault_punishment(draft: _Draft, text: str) -> str | None:
+    match = _FAULT_PUNISHMENT.fullmatch(text)
+    if match is None:
+        return None
+    conduct, fault, sanctions = match.groups()
+    if (
+        _FAULT_BOUNDARY.search(conduct)
+        or _AMBIGUOUS.search(conduct)
+        or _INTERRUPTED_PUNISHMENT_SCOPE.search(f"{conduct} {fault}")
+        or not is_complete_penalty_effect(sanctions)
+    ):
+        return None
+    if alternatives := _FAULT_ALTERNATIVES.fullmatch(fault):
+        proposition = alternatives["proposition"]
+        if _FAULT_BOUNDARY.search(proposition) or _AMBIGUOUS.search(proposition):
+            return None
+        first = alternatives["knowledge"] or alternatives["intent"]
+        second = alternatives["belief"] or alternatives["likelihood"]
+        members: list[Test] = [
+            (
+                draft.node("atom", wording, excerpts=(wording, proposition)),
+                (wording, proposition),
+            )
+            for wording in (first, second)
+        ]
+        requirement = _test_group(draft, "any", members, excerpts=(fault,))
+    elif _SINGLE_FAULT.fullmatch(fault) and not _FAULT_BOUNDARY.search(
+        fault.split(maxsplit=1)[1]
+    ):
+        requirement = _leaf(draft, fault)
+    else:
+        return None
+    guard = _test_group(draft, "all", [_leaf(draft, conduct), requirement])
+    effect = draft.node("effect", sanctions, value="require")
+    return _guarded(draft, guard, effect, (sanctions,), excerpts=(text,))
+
+
 def _interrupted_punishment(
     draft: _Draft, selection: Selection, text: str
 ) -> str | None:
@@ -1910,9 +1969,11 @@ def _scoped_proposal(
             draft = _Draft()
             roots = _offence_punishment(draft, text)
         if not roots:
-            punishment = _interrupted_punishment(
-                draft, selection, text
-            ) or _conduct_punishment(draft, text, section)
+            punishment = (
+                _interrupted_punishment(draft, selection, text)
+                or _conduct_punishment(draft, text, section)
+                or _fault_punishment(draft, text)
+            )
             roots = (
                 [punishment]
                 if punishment

@@ -249,6 +249,65 @@ def test_conduct_punishment_withholds_unclear_scope(trigger):
     }
 
 
+@pytest.mark.parametrize(
+    ("wording", "alternatives"),
+    [
+        ("knowing that the café permit will be displayed", ()),
+        (
+            "knowing or having reason to believe that the café permit will be displayed",
+            ("knowing", "having reason to believe"),
+        ),
+        (
+            "intending or knowing it to be likely that the café permit will be displayed",
+            ("intending", "knowing it to be likely"),
+        ),
+    ],
+)
+def test_punishment_requires_conduct_and_the_express_fault_condition(
+    wording, alternatives
+):
+    conduct = "Whoever issues or transfers a permit"
+    raw = f"{conduct}, {wording}, shall be punished with a fine.".encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert rule.kind == "conditional"
+    group = nodes[rule.condition.to]
+    assert group.kind == "all" and len(group.members) == 2
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert source.recover_text(group.members[0].anchors[0]) == conduct
+    assert source.recover_text(group.members[1].anchors[0]) == wording
+    condition = nodes[group.members[1].to]
+    if alternatives:
+        assert condition.kind == "any"
+        assert [
+            tuple(source.recover_text(anchor) for anchor in member.anchors)
+            for member in condition.members
+        ] == [
+            (predicate, "that the café permit will be displayed")
+            for predicate in alternatives
+        ]
+    else:
+        assert condition.kind == "atom"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Whoever knowingly issues a permit with intent to deceive, knowing that it is invalid, shall be punished with a fine.",
+        "Whoever issues a permit, intending to deceive or knowing that it is invalid, shall be punished with a fine.",
+        "Whoever issues a permit, knowing that it is invalid unless renewed, shall be punished with a fine.",
+    ],
+)
+def test_punishment_withholds_fault_when_additional_scope_is_unresolved(text):
+    assert analyze(text.encode()).validated.artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 def test_long_physical_subsections_keep_local_references_and_exact_source():
     parts = ["(1) The clerk must file the café record."]
     parts.append("(2) The registrar shall issue a receipt under subsection (1).")
