@@ -810,6 +810,66 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_property_defence_entry_and_leaving_link_to_the_local_ways():
+    raw = (
+        "63.—(1) The right of private defence of property extends, under the restrictions "
+        "mentioned in sections 15 and 16A, to the voluntary causing of death to the wrongdoer "
+        "when the defender reasonably believes that there was a danger to property (either her "
+        "own or that of any other person) arising from any of the following descriptions:\r\n"
+        "  (a) robbery;\r\n"
+        "  (b) house-breaking committed after 8 p.m. and before 6 a.m. and if the wrongdoer —\r\n"
+        "    (i) effects her entrance into the house or any part of it in any of the six ways "
+        "described in subsection (2); or\r\n"
+        "    (ii) being in the house or any part of it for the purpose of committing an offence, "
+        "or having committed an offence therein, the wrongdoer leaves the house or any part of "
+        "it in any of these six ways;\r\n"
+        "  (c) mischief by fire committed on any building, tent, container or vessel, which "
+        "building, tent, container or vessel is used as a human dwelling, or as a place for "
+        "the custody of property;\r\n"
+        "  (d) theft, mischief or house-breaking, under such circumstances where the defender "
+        "reasonably believes that death or grievous hurt will be the consequence, if such "
+        "right of private defence is not exercised.\r\n"
+        "(2) For the purposes of subsection (1)(b), the six ways of entry or leaving by a "
+        "wrongdoer are as follows:\r\n"
+        "  (a) if the wrongdoer enters or leaves by the first stated route;\r\n"
+        "  (b) if the wrongdoer enters or leaves by the second stated route;\r\n"
+        "  (c) if the wrongdoer enters or leaves by the third stated route;\r\n"
+        "  (d) if the wrongdoer enters or leaves by the fourth stated route;\r\n"
+        "  (e) if the wrongdoer enters or leaves by the fifth stated route;\r\n"
+        "  (f) if the wrongdoer enters or leaves by the sixth stated route."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    right, definition = (nodes[root] for root in artifact.roots)
+    assert isinstance(right, Qualified) and isinstance(definition, Conditional)
+    assert isinstance(nodes[definition.condition.to], Any)
+    ways = nodes[definition.condition.to]
+    assert len(ways.members) == 6
+    rule = nodes[right.target.to]
+    catalogue = nodes[nodes[rule.condition.to].members[1].to]
+    assert isinstance(catalogue, Any) and len(catalogue.members) == 4
+    night = nodes[catalogue.members[1].to]
+    assert isinstance(night, All)
+    assert [source.recover_text(link.anchors[0]) for link in night.members[1:3]] == [
+        "after 8 p.m.",
+        "before 6 a.m.",
+    ]
+    branches = nodes[night.members[-1].to]
+    assert isinstance(branches, Any)
+    entry, leaving = (nodes[link.to] for link in branches.members)
+    assert isinstance(leaving, All)
+    for route in (entry, nodes[leaving.members[1].to]):
+        (ref,) = (nodes[link.to] for link in route.references)
+        assert isinstance(ref, Reference) and ref.target.to == ways.id
+    lexical_condition = nodes[nodes[catalogue.members[-1].to].members[-1].to]
+    assert source.recover_text(lexical_condition.anchors[0]).endswith(
+        "if such right of private defence is not exercised"
+    )
+
+
 def test_property_defence_till_events_end_the_right_instead_of_starting_it():
     raw = (
         "60.—(1) The right of private defence of property starts when the defender "

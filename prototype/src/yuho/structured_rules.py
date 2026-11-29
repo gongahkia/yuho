@@ -1947,6 +1947,129 @@ def _property_defence_duration(graph: _Graph, sections: _Sections) -> list[Test]
     ]
 
 
+def _enumerated_property_defence(graph: _Graph, sections: _Sections) -> list[Test]:
+    rule, details = _require_sections(sections, "1", "2")
+    leader, (robbery, housebreaking, fire, threatened), indent = _list_parts(
+        rule, ("a", "b", "c", "d"), nested=True
+    )
+    wording = leader.match(
+        _DEFENCE_LIMIT
+        + rf"(?P<belief>{_PROPERTY_DANGER})\s+arising\s+from\s+any\s+of\s+the\s+following\s+descriptions:"
+    )
+    first = robbery.match(r"(?P<offence>robbery);")
+    night, (entrance, leaving), deeper = _list_parts(
+        housebreaking, ("i", "ii"), marker=_ROMAN
+    )
+    _require_dedent(deeper, indent)
+    night_time = night.match(
+        r"(?P<offence>house[-‐‑]breaking\s+committed)\s+"
+        r"(?P<after>after\s+(?:1[0-2]|[1-9])\s+p\.m\.)\s+and\s+"
+        r"(?P<before>before\s+(?:1[0-2]|[1-9])\s+a\.m\.)\s+and\s+"
+        r"(?P<wrongdoer>if\s+the\s+wrongdoer)\s*[—–:]"
+    )
+    entry = entrance.match(
+        r"(?P<action>effects\s+(?:his|her|their)\s+entrance\s+into\s+the\s+house\s+or\s+any\s+part\s+of\s+it)\s+"
+        r"(?P<ways>in\s+any\s+of\s+the\s+(?:6|six)\s+ways\s+described\s+in\s+subsection\s+\(2\));\s*or"
+    )
+    departure = leaving.match(
+        r"(?P<purpose>being\s+in\s+the\s+house\s+or\s+any\s+part\s+of\s+it\s+for\s+the\s+purpose\s+of\s+"
+        r"committing\s+an\s+offence),?\s+or\s+(?P<completed>having\s+committed\s+an\s+offence\s+therein),\s*"
+        r"(?P<action>the\s+wrongdoer\s+leaves\s+the\s+house\s+or\s+any\s+part\s+of\s+it)\s+"
+        r"(?P<ways>in\s+any\s+of\s+these\s+(?:6|six)\s+ways);"
+    )
+    structure = r"building,\s*tent,\s*container\s+or\s+vessel"
+    damage = fire.match(
+        rf"(?P<offence>mischief\s+by\s+fire\s+committed\s+on\s+any\s+{structure}),\s*"
+        rf"(?P<scope>which\s+{structure}\s+is\s+used)\s+"
+        r"(?P<dwelling>as\s+a\s+human\s+dwelling),?\s+or\s+"
+        r"(?P<custody>as\s+a\s+place\s+for\s+the\s+custody\s+of\s+property);"
+    )
+    threat = threatened.match(
+        r"(?P<offence>theft,\s*mischief\s+or\s+house[-‐‑]breaking),\s*"
+        r"(?P<belief>under\s+such\s+circumstances\s+where\s+the\s+defender\s+reasonably\s+believes\s+that\s+"
+        r"death\s+or\s+grievous\s+hurt\s+will\s+be\s+the\s+consequence,\s*"
+        r"if\s+such\s+right\s+of\s+private\s+defence\s+is\s+not\s+exercised)\."
+    )
+    term, methods, _ = _list_parts(details, ("a", "b", "c", "d", "e", "f"))
+    definition = term.match(
+        r"For\s+the\s+purposes\s+of\s+(?P<scope>subsection\s+\(1\)\(b\)),\s*"
+        r"(?P<ways>the\s+(?:6|six)\s+ways\s+of\s+entry\s+or\s+leaving\s+by\s+a\s+wrongdoer)\s+"
+        r"are\s+as\s+follows:"
+    )
+    descriptions = _list_wording(methods)
+    for description in descriptions:
+        description.match(
+            r"if\s+the\s+wrongdoer\s+(?:enters\s+or\s+leaves|effects\s+(?:his|her|their)\s+"
+            r"entry\s+or\s+leaving)\s+[^;.!?\r\n]+"
+        )
+    ways = graph.group("any", *(graph.atom(method) for method in descriptions))
+    night_breaking = graph.group(
+        "all",
+        *(graph.atom(night_time[part]) for part in ("offence", "after", "before")),
+        graph.group(
+            "any",
+            graph.mention(
+                graph.atom(entry["action"], entry["ways"]),
+                entry["ways"],
+                target=ways,
+                target_excerpt=definition["ways"],
+            ),
+            graph.group(
+                "all",
+                graph.group(
+                    "any",
+                    graph.atom(departure["purpose"]),
+                    graph.atom(departure["completed"]),
+                ),
+                graph.mention(
+                    graph.atom(departure["action"], departure["ways"]),
+                    departure["ways"],
+                    target=ways,
+                    target_excerpt=definition["ways"],
+                ),
+            ),
+            wording=(night_time["wrongdoer"],),
+        ),
+    )
+    arson = graph.group(
+        "all",
+        graph.atom(damage["offence"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(damage["scope"], damage[use])
+                for use in ("dwelling", "custody")
+            ),
+        ),
+    )
+    catalogued = graph.group(
+        "all",
+        graph.atom(wording["belief"]),
+        graph.group(
+            "any",
+            graph.atom(first["offence"]),
+            night_breaking,
+            arson,
+            graph.group(
+                "all", graph.atom(threat["offence"]), graph.atom(threat["belief"])
+            ),
+        ),
+    )
+    return [
+        _defence_under_restrictions(graph, wording, catalogued),
+        graph.rule(
+            ways,
+            graph.mention(
+                graph.effect("state", definition["ways"]),
+                definition["scope"],
+                target=night_breaking,
+                target_excerpt=night_time["offence"],
+            ),
+            wording=details,
+        ),
+    ]
+
+
 def _scheduled_offence(
     graph: _Graph,
     sections: _Sections,
@@ -2884,6 +3007,7 @@ def _residual_abetment_discretion(graph: _Graph, sections: _Sections) -> list[Te
 
 
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _enumerated_property_defence,
     _delegated_regulation_rules,
     _financial_penalty_rules,
     _offence_with_alternative_outcome_and_definitions,

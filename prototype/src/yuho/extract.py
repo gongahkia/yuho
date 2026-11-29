@@ -44,7 +44,7 @@ ProposalVersion = Literal["yuho.extraction-proposal/v1"]
 PROPOSAL_VERSION: ProposalVersion = "yuho.extraction-proposal/v1"
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v34"
+GROUNDING_VERSION = "yuho.source-grounding/v35"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -644,6 +644,11 @@ _EMBEDDED_CUES = tuple(
     )
 )
 _EMBEDDED_TEST_CUES = (
+    re.compile(
+        r"\bwill\s+be\s+the\s+consequence,\s*(?P<cue>if)\s+"
+        r"such\s+right\s+of\s+private\s+defence\s+is\s+not\s+exercised\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\bwould, (?P<cue>if) done in \w+(?: \w+){0,3}, \w+", re.IGNORECASE),
     re.compile(
         r"\bor (?:which )?provides for (?:certain )?consequences (?P<cue>if) \w+",
