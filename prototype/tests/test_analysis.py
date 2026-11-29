@@ -809,6 +809,44 @@ def test_intervening_penalty_tier_withholds_its_scope_and_keeps_other_branches(
         ground_proposal(selection, modified)
 
 
+def test_harm_and_risk_consent_protect_different_reasons_under_shared_limits():
+    raw = (
+        "61. Nothing, which is not intended to cause death or grievous hurt, and which "
+        "is not known by the doer to be likely to cause death or grievous hurt, is an "
+        "offence by reason of any harm which it may cause, or be intended by the doer "
+        "to cause, to any person above 21\u00a0years of age, who has given consent, whether "
+        "express or implied, to suffer that harm; or by reason of any harm which it may "
+        "be known by the doer to be likely to cause to any such person who has consented "
+        "to take the risk of that harm."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    branches = [nodes[root] for root in artifact.roots]
+    for rule, scope, reason in zip(
+        branches,
+        ("to suffer that harm", "to take the risk of that harm"),
+        (
+            "be intended by the doer to cause",
+            "be known by the doer to be likely to cause",
+        ),
+        strict=True,
+    ):
+        assert isinstance(rule, Conditional)
+        guard = nodes[rule.condition.to]
+        assert isinstance(guard, All)
+        words = [source.recover_text(link.anchors[0]) for link in guard.members]
+        assert words[0].startswith("which is not intended")
+        assert words[1].startswith("which is not known")
+        assert words[2] == "to any person above 21\u00a0years of age"
+        assert words[3].endswith(scope)
+        effect = nodes[rule.then.to]
+        assert isinstance(effect, Effect) and effect.mode == "state"
+        assert source.recover_text(effect.anchors[-1]).endswith(reason)
+
+
 def test_accident_defence_has_a_separate_prosecution_burden_and_shared_definition():
     safeguards = (
         "by accident or misfortune in the doing of a lawful act in a lawful manner, "

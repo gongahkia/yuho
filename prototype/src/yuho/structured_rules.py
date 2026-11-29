@@ -2955,6 +2955,99 @@ def _good_faith_communication(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _consent_to_harm_or_risk(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<subject>Nothing),\s*"
+        r"(?P<intended>which\s+is\s+not\s+intended\s+to\s+cause\s+death\s+or\s+grievous\s+hurt),\s*and\s+"
+        r"(?P<known>which\s+is\s+not\s+known\s+by\s+the\s+doer\s+to\s+be\s+likely\s+to\s+cause\s+death\s+or\s+grievous\s+hurt),\s*"
+        r"(?P<first>(?P<effect>is\s+an\s+offence)\s+by\s+reason\s+of\s+any\s+harm\s+which\s+it\s+may\s+cause,?\s+"
+        r"or\s+be\s+intended\s+by\s+the\s+doer\s+to\s+cause),\s*"
+        r"(?P<age>to\s+any\s+person\s+above\s+[1-9]\d{0,2}\s+years\s+of\s+age),\s*"
+        r"(?P<consent>who\s+has\s+given\s+consent,\s*whether\s+express\s+or\s+implied,\s*to\s+suffer\s+that\s+harm);\s*or\s+"
+        r"(?P<second>by\s+reason\s+of\s+any\s+harm\s+which\s+it\s+may\s+be\s+known\s+by\s+the\s+doer\s+to\s+be\s+likely\s+to\s+cause)\s+"
+        r"(?P<risk>to\s+any\s+such\s+person\s+who\s+has\s+consented\s+to\s+take\s+the\s+risk\s+of\s+that\s+harm)\."
+    )
+
+    def eligible(consent: Test) -> Test:
+        return graph.group(
+            "all",
+            *(graph.atom(wording[part]) for part in ("intended", "known", "age")),
+            consent,
+        )
+
+    return [
+        graph.rule(
+            eligible(graph.atom(wording["consent"])),
+            graph.effect("state", wording["subject"], wording["first"]),
+        ),
+        graph.rule(
+            eligible(graph.atom(wording["risk"])),
+            graph.effect(
+                "state", wording["subject"], wording["effect"], wording["second"]
+            ),
+        ),
+    ]
+
+
+_HARM_FOR_PERSON = (
+    r"is\s+an\s+offence\s+by\s+reason\s+of\s+any\s+harm\s+which\s+it\s+may\s+cause,?\s+"
+    r"or\s+be\s+intended\s+by\s+the\s+doer\s+to\s+cause,?\s+"
+    r"or\s+be\s+known\s+by\s+the\s+doer\s+to\s+be\s+likely\s+to\s+cause"
+)
+
+
+def _good_faith_benefit_with_consent(graph: _Graph, passage: _Passage) -> list[Test]:
+    wording = passage.match(
+        r"(?P<subject>Nothing),\s*(?P<intent>which\s+is\s+not\s+intended\s+to\s+cause\s+death),\s*"
+        rf"(?P<effect>{_HARM_FOR_PERSON}),\s*"
+        r"(?P<benefit>to\s+any\s+person\s+for\s+whose\s+benefit\s+it\s+is\s+done\s+(?P<faith>in\s+good\s+faith)),\s*and\s+"
+        r"(?P<consent>who\s+has\s+given\s+a\s+consent,\s*whether\s+express\s+or\s+implied),\s*"
+        r"(?P<suffer>to\s+suffer\s+that\s+harm),?\s+or\s+(?P<risk>to\s+take\s+the\s+risk\s+of\s+that\s+harm)\."
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(wording["intent"]),
+                graph.mention(graph.atom(wording["benefit"]), wording["faith"]),
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(wording["consent"], wording[route])
+                        for route in ("suffer", "risk")
+                    ),
+                ),
+            ),
+            graph.effect("state", wording["subject"], wording["effect"]),
+            wording=passage,
+        )
+    ]
+
+
+def _independently_prohibited_act(graph: _Graph, passage: _Passage) -> list[Test]:
+    section = _SECTION_NUMBER
+    wording = passage.match(
+        rf"(?P<effect>The\s+exceptions\s+in\s+(?P<sections>sections\s+{section},\s*{section},?\s+and\s+{section})"
+        r"\s+do\s+not\s+extend)\s+to\s+"
+        r"(?P<independent>acts\s+which\s+are\s+offences\s+independently\s+of\s+any\s+harm\s+which\s+they\s+may\s+cause,?\s+"
+        r"or\s+be\s+intended\s+to\s+cause,?\s+or\s+be\s+known\s+to\s+be\s+likely\s+to\s+cause),\s*"
+        r"(?P<consent>to\s+the\s+person\s+giving\s+the\s+consent,?\s+or\s+on\s+whose\s+behalf\s+the\s+consent\s+is\s+given)\."
+    )
+    effect = graph.effect("state", wording["effect"])
+    citations = wording["sections"]
+    start = 0
+    for match in re.finditer(section, citations.text):
+        graph.mention(effect, citations.slice(start, match.end()))
+        start = match.end()
+    return [
+        graph.rule(
+            graph.atom(wording["independent"], wording["consent"]),
+            effect,
+            wording=passage,
+        )
+    ]
+
+
 def _compulsion_exception(graph: _Graph, passage: _Passage) -> list[Test]:
     rule, explanations = _numbered_explanations(passage)
     wording = rule.match(
@@ -5228,6 +5321,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _court_order_protection,
     _good_faith_harm_prevention,
     _good_faith_communication,
+    _consent_to_harm_or_risk,
+    _good_faith_benefit_with_consent,
+    _independently_prohibited_act,
     _named_offence_sentence,
     _comparative_punishment,
     _residual_abetment_penalty,
