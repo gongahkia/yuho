@@ -10,6 +10,7 @@ from .ast import (
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     SCHEMA_VERSION,
+    SCOPED_ENRICHED_SCHEMA_VERSION,
     STATEMENTS,
     TESTS,
     All,
@@ -109,6 +110,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         LEGACY_ENRICHED_SCHEMA_VERSION,
         ENRICHED_SCHEMA_VERSION,
         EXTENDED_ENRICHED_SCHEMA_VERSION,
+        SCOPED_ENRICHED_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -414,7 +416,8 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        extended = artifact.schema_version == EXTENDED_ENRICHED_SCHEMA_VERSION
+        scoped = artifact.schema_version == SCOPED_ENRICHED_SCHEMA_VERSION
+        extended = scoped or artifact.schema_version == EXTENDED_ENRICHED_SCHEMA_VERSION
         if artifact.quantities != infer_quantities(
             artifact.nodes, sources, legacy=legacy, extended=extended
         ):
@@ -426,7 +429,11 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
                 )
             )
         if artifact.penalties != infer_penalties(
-            artifact.nodes, sources, artifact.quantities, extended=extended
+            artifact.nodes,
+            sources,
+            artifact.quantities,
+            extended=extended,
+            scoped=scoped,
         ):
             raise CompilerError(
                 Diagnostic(

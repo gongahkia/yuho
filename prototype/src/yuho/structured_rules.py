@@ -8,9 +8,13 @@ from typing import Literal
 
 from .diagnostics import CompilerError
 from .enrich import (
+    CONDITIONAL_FINE,
+    LIFE_OR_TERM,
+    NON_LIFE_CONDITION,
     is_complete_penalty_effect,
     match_additional_sanction,
     match_imprisonment_range,
+    match_life_or_term,
 )
 from .extract import (
     Evidence,
@@ -18,6 +22,7 @@ from .extract import (
     Selection,
     clause_segments,
     ground_proposal,
+    interrupted_verb_segments,
 )
 from .rule_draft import Draft, Test, except_when, guarded, test_group
 
@@ -68,7 +73,11 @@ class _Capture:
 class _Graph:
     def __init__(self, selection: Selection) -> None:
         self.draft = Draft()
-        self.slices = [*(selection.segments), *clause_segments(selection)]
+        self.slices = [
+            *selection.segments,
+            *clause_segments(selection),
+            *interrupted_verb_segments(selection),
+        ]
         text = selection.source.text
         self.byte_offsets = [0]
         for char in text:
@@ -1189,12 +1198,60 @@ def _finder_explanation(graph: _Graph, passage: _Passage, trigger: Test) -> list
     ]
 
 
+def _life_or_capped_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    split = re.search(r"\r?\n[^\S\r\n]*Explanation\.[—–]", passage.text, re.I)
+    sentence = passage.slice(0, split.start()) if split else passage
+    parts = sentence.match(
+        rf"(?P<trigger>Whoever,?\s+[^;.!?\r\n]+?),?\s+(?P<prison>{LIFE_OR_TERM}),?\s+"
+        rf"and\s+(?P<modal>shall),\s*(?P<test>{NON_LIFE_CONDITION}),\s*"
+        rf"(?P<liability>{CONDITIONAL_FINE})\."
+    )
+    if match_life_or_term(parts["prison"].text) is None:
+        raise _Unmatched
+    trigger = graph.atom(parts["trigger"])
+    rules = [
+        graph.rule(trigger, graph.effect("require", parts["prison"])),
+        graph.rule(
+            graph.group("all", graph.atom(parts["trigger"]), graph.atom(parts["test"])),
+            graph.effect("state", parts["modal"], parts["liability"]),
+        ),
+    ]
+    if split:
+        explanation = passage.slice(split.start()).match(
+            r"Explanation\.[—–]\s*(?P<person>A\s+prisoner\s+of\s+State\s+or\s+prisoner\s+of\s+war\s+"
+            r"who\s+is\s+permitted\s+to\s+be\s+at\s+large\s+on\s+his\s+parole\s+within\s+certain\s+limits\s+in\s+Singapore),\s*"
+            r"(?P<effect>is\s+said\s+to\s+(?P<escape>escape\s+from\s+lawful\s+custody))\s+"
+            r"(?P<if>if)\s+(?P<test>he\s+goes\s+beyond\s+the\s+limits\s+within\s+which\s+he\s+is\s+allowed\s+to\s+be\s+at\s+large)\."
+        )
+        if not re.search(
+            r"\bescaping\s+from\s+lawful\s+custody\b", parts["trigger"].text, re.I
+        ):
+            raise _Unmatched
+        rules.append(
+            graph.rule(
+                graph.group(
+                    "all",
+                    graph.atom(explanation["person"]),
+                    graph.atom(explanation["test"]),
+                ),
+                graph.mention(
+                    graph.effect("state", explanation["effect"]),
+                    explanation["escape"],
+                    target=trigger,
+                ),
+                cue=explanation["if"],
+            )
+        )
+    return rules
+
+
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _dishonesty_routes,
     _taking_by_movement,
     _declaration_of_no_offence,
     _reason_limited_no_offence,
     _named_offence_sentence,
+    _life_or_capped_sentence,
     _compulsion_exception,
     _explained_misappropriation,
 )

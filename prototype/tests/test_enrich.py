@@ -1,7 +1,16 @@
 from decimal import Decimal
 
 import pytest
-from yuho.ast import LEGACY_ENRICHED_SCHEMA_VERSION, SCHEMA_VERSION, Artifact, Effect
+from yuho.analysis import analyze
+from yuho.ast import (
+    LEGACY_ENRICHED_SCHEMA_VERSION,
+    SCHEMA_VERSION,
+    SCOPED_ENRICHED_SCHEMA_VERSION,
+    All,
+    Artifact,
+    Conditional,
+    Effect,
+)
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.enrich import enrich
@@ -27,6 +36,59 @@ def _artifact(text: str) -> Artifact:
             ),
         ),
     )
+
+
+def test_life_or_capped_term_has_separately_guarded_fine():
+    offence = (
+        "Whoever, while exercising the powers of a café inspector, commits the offence"
+    )
+    cap = "not exceeding 15\u00a0years"
+    test = "if she is not sentenced to imprisonment for life"
+    sentence = f"{offence}, shall be punished with imprisonment for life, or with imprisonment for a term {cap}, and shall, {test}, also be liable to a fine of $1,500."
+    raw = f"3A.\u00a0\u00a0{sentence}\r\n".encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status == "interpreted"
+    assert artifact.schema_version == SCOPED_ENRICHED_SCHEMA_VERSION
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    prison, fine = artifact.penalties
+    assert prison.choice == "one_of"
+    life, term = prison.sanctions
+    assert life.kind == term.kind == "imprisonment"
+    assert life.life and life.quantity_anchor is None
+    assert not term.life and term.quantity_anchor is not None
+    assert source.recover_text(term.quantity_anchor) == cap
+    (sanction,) = fine.sanctions
+    assert sanction.kind == "fine" and sanction.quantity_anchor is not None
+    assert source.recover_text(sanction.quantity_anchor) == "$1,500"
+    nodes = {node.id: node for node in artifact.nodes}
+    fine_rule = next(
+        node
+        for node in artifact.nodes
+        if isinstance(node, Conditional) and node.then.to == fine.owner
+    )
+    assert isinstance(nodes[fine_rule.condition.to], All)
+    assert [source.recover_text(a) for a in fine_rule.condition.anchors] == [
+        offence,
+        test,
+    ]
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    shifted = artifact.model_copy(
+        update={"penalties": (prison, fine.model_copy(update={"owner": prison.owner}))}
+    )
+    with pytest.raises(CompilerError, match="PENALTY_EVIDENCE"):
+        validate_artifact(shifted)
+
+
+def test_life_alternative_rule_does_not_ignore_a_following_proviso():
+    raw = (
+        "Whoever commits robbery shall be punished with imprisonment for life or for a term not exceeding 20 years, "
+        "and shall, if he is not sentenced to imprisonment for life, also be liable to fine; "
+        "provided that this punishment does not apply to a person under 18."
+    ).encode()
+    artifact = enrich(analyze(raw).validated.artifact)
+    assert artifact.status in {"ambiguous", "unsupported"}
+    assert not artifact.penalties
 
 
 @pytest.mark.parametrize(

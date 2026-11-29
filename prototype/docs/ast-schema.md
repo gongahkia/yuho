@@ -96,6 +96,12 @@ minimum in `stroke` units. Express liability and an express punishment retain
 their respective `state` and `require` effects. The v2 and v3 recognizers
 continue to validate existing artifacts with their original rules.
 
+Enrichment writes v5 for an express choice between life imprisonment and a
+capped term, or for separately grounded fine liability conditional on the
+absence of a life sentence. `one_of` records the exclusive prison alternatives.
+The finite term owns its cap. The fine belongs to a distinct effect whose owning
+conditional carries the exact sentencing criterion.
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.

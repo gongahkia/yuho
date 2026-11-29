@@ -15,7 +15,6 @@ from .extract import (
     inline_scope_segments,
     interrupted_verb_segments,
 )
-
 from .illustrations import (
     find_illustrations,
     interleaved_illustration_spans,
@@ -41,7 +40,7 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import propose_structured
 
-RULES_VERSION = "yuho.rules-baseline/v49"
+RULES_VERSION = "yuho.rules-baseline/v50"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.

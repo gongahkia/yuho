@@ -8,9 +8,12 @@ from typing import Literal, cast
 from .ast import (
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
+    SCOPED_ENRICHED_SCHEMA_VERSION,
+    All,
     Artifact,
     Atom,
     Comparison,
+    Conditional,
     Definition,
     DurationUnit,
     Effect,
@@ -175,6 +178,14 @@ _ADDITIONAL_SANCTION = re.compile(
     rf"|(?:a\s+)?fine{_FINE_AMOUNT})",
     re.IGNORECASE,
 )
+LIFE_OR_TERM = (
+    r"shall\s+be\s+punished\s+(?:at\s+the\s+discretion\s+of\s+the\s+court\s+)?with\s+"
+    r"(?P<life>imprisonment\s+for\s+life),?\s+or\s+(?:with\s+)?"
+    r"(?P<term>(?:imprisonment\s+)?for\s+a\s+term\s+(?:which\s+may\s+extend\s+to|"
+    rf"not\s+exceeding)\s+(?P<maximum>{_NUMBER})\s+(?:{_DURATION}))"
+)
+NON_LIFE_CONDITION = r"if\s+(?:he|she|the\s+person)\s+is\s+not\s+sentenced\s+to\s+imprisonment\s+for\s+life"
+CONDITIONAL_FINE = rf"also\s+be\s+liable\s+to\s+(?P<fine>(?:a\s+)?fine{_FINE_AMOUNT})"
 _PENALTY_GLUE = re.compile(rb"[,\s]*(?:with[,\s]*)?", re.IGNORECASE)
 _REVIEW_PENALTY_LEAD = re.compile(
     r".+\b(?:is\s+(?:also\s+)?liable(?:\s+on\s+conviction)?\s+to|"
@@ -436,6 +447,14 @@ def match_additional_sanction(wording: str) -> re.Match[str] | None:
     return match
 
 
+def match_life_or_term(wording: str) -> re.Match[str] | None:
+    match = re.fullmatch(LIFE_OR_TERM, wording, re.I)
+    if match is None:
+        return None
+    maximum = _value(match["maximum"])
+    return match if maximum is not None and maximum > 0 else None
+
+
 def _sanction(wording: str, part: Anchor, quantities: tuple[Quantity, ...]) -> Sanction:
     return Sanction(
         kind=_sanction_kind(wording),
@@ -692,14 +711,119 @@ def _review_penalties(
     return penalties
 
 
+def _scoped_penalties(
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    quantities: tuple[Quantity, ...],
+) -> list[Penalty]:
+    by_id = {node.id: node for node in nodes}
+    guards: dict[str, set[Anchor]] = {}
+    for node in nodes:
+        if isinstance(node, Conditional) and isinstance(
+            guard := by_id[node.condition.to], All
+        ):
+            guards[node.then.to] = {
+                anchor
+                for member in guard.members
+                if isinstance(test := by_id[member.to], Atom)
+                and member.anchors == test.anchors
+                for anchor in test.anchors
+                if anchor in node.condition.anchors
+            }
+
+    result = []
+    for node in nodes:
+        if not isinstance(node, Effect):
+            continue
+        if len(node.anchors) == 1 and node.mode == "require":
+            (phrase,) = node.anchors
+            raw = sources[phrase.source_id]
+            wording = raw[phrase.start : phrase.end].decode()
+            if match := match_life_or_term(wording):
+                result.append(
+                    _matched_penalty(
+                        node.id, phrase, match, ("life", "term"), "one_of", quantities
+                    )
+                )
+        elif len(node.anchors) == 2 and node.mode == "state":
+            modal, phrase = node.anchors
+            if modal.source_id != phrase.source_id or modal.end >= phrase.start:
+                continue
+            raw = sources[phrase.source_id]
+            if raw[modal.start : modal.end].lower() != b"shall":
+                continue
+            gap = raw[modal.end : phrase.start].decode()
+            condition = re.fullmatch(rf",\s*({NON_LIFE_CONDITION}),\s*", gap, re.I)
+            if condition is None:
+                continue
+            criterion = Anchor(
+                source_id=phrase.source_id,
+                start=modal.end + len(gap[: condition.start(1)].encode()),
+                end=modal.end + len(gap[: condition.end(1)].encode()),
+            )
+            if criterion not in guards.get(node.id, ()):
+                continue
+            if match := re.fullmatch(
+                CONDITIONAL_FINE, raw[phrase.start : phrase.end].decode(), re.I
+            ):
+                penalty = _matched_penalty(
+                    node.id, phrase, match, ("fine",), "single", quantities
+                )
+                result.append(
+                    penalty.model_copy(
+                        update={
+                            "anchor": Anchor(
+                                source_id=phrase.source_id,
+                                start=modal.start,
+                                end=phrase.end,
+                            )
+                        }
+                    )
+                )
+    return result
+
+
+def _matched_penalty(
+    owner: str,
+    phrase: Anchor,
+    match: re.Match[str],
+    groups: tuple[str, ...],
+    choice: Literal["single", "both_required", "one_or_both", "one_of"],
+    quantities: tuple[Quantity, ...],
+) -> Penalty:
+    offsets = source_offsets(match[0])
+    sanctions = []
+    for name in groups:
+        if match[name] is None:
+            continue
+        part = Anchor(
+            source_id=phrase.source_id,
+            start=phrase.start + offsets[match.start(name)],
+            end=phrase.start + offsets[match.end(name)],
+        )
+        sanctions.append(
+            _sanction(
+                match[name].lower(), part, _quantities_in(owner, part, quantities)
+            )
+        )
+    return Penalty(
+        owner=owner, anchor=phrase, choice=choice, sanctions=tuple(sanctions)
+    )
+
+
 def infer_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
     quantities: tuple[Quantity, ...],
     *,
     extended: bool = False,
+    scoped: bool = False,
 ) -> tuple[Penalty, ...]:
-    result: list[Penalty] = []
+    result = _scoped_penalties(nodes, sources, quantities) if scoped else []
+    if len(result) > MAX_FACTS_PER_KIND:
+        raise CompilerError(
+            Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
+        )
     effects = [
         node for node in nodes if isinstance(node, Effect) and node.mode != "prohibit"
     ]
@@ -801,8 +925,8 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    # Choose v4 only for effects that require the extended recognizer.
-    extended = any(
+    scoped = bool(_scoped_penalties(artifact.nodes, sources, ()))
+    extended = scoped or any(
         match_imprisonment_range(wording) or match_additional_sanction(wording)
         for node in artifact.nodes
         if isinstance(node, Effect) and node.mode != "prohibit"
@@ -812,7 +936,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=EXTENDED_ENRICHED_SCHEMA_VERSION
+        schema_version=SCOPED_ENRICHED_SCHEMA_VERSION
+        if scoped
+        else EXTENDED_ENRICHED_SCHEMA_VERSION
         if extended
         else ENRICHED_SCHEMA_VERSION,
         sources=artifact.sources,
@@ -821,6 +947,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
         nodes=artifact.nodes,
         quantities=quantities,
         penalties=infer_penalties(
-            artifact.nodes, sources, quantities, extended=extended
+            artifact.nodes, sources, quantities, extended=extended, scoped=scoped
         ),
     )
