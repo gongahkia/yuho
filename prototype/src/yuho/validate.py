@@ -10,6 +10,7 @@ from .ast import (
     BRANCHED_ENRICHED_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
+    INLINE_SANCTION_SCHEMA_VERSION,
     INTERRUPTED_ENRICHED_SCHEMA_VERSION,
     LEGACY_ENRICHED_SCHEMA_VERSION,
     LETTERED_ENRICHED_SCHEMA_VERSION,
@@ -119,6 +120,7 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         BRANCHED_ENRICHED_SCHEMA_VERSION,
         LETTERED_ENRICHED_SCHEMA_VERSION,
         INTERRUPTED_ENRICHED_SCHEMA_VERSION,
+        INLINE_SANCTION_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
@@ -424,7 +426,10 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        interrupted = artifact.schema_version == INTERRUPTED_ENRICHED_SCHEMA_VERSION
+        inline = artifact.schema_version == INLINE_SANCTION_SCHEMA_VERSION
+        interrupted = (
+            inline or artifact.schema_version == INTERRUPTED_ENRICHED_SCHEMA_VERSION
+        )
         later_labels = (
             interrupted or artifact.schema_version == LETTERED_ENRICHED_SCHEMA_VERSION
         )
@@ -458,6 +463,7 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
             branched=branched,
             later_labels=later_labels,
             interrupted=interrupted,
+            inline=inline,
         ):
             raise CompilerError(
                 Diagnostic(

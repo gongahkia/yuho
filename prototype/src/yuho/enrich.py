@@ -10,6 +10,7 @@ from .ast import (
     BRANCHED_ENRICHED_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
+    INLINE_SANCTION_SCHEMA_VERSION,
     INTERRUPTED_ENRICHED_SCHEMA_VERSION,
     LETTERED_ENRICHED_SCHEMA_VERSION,
     SCOPED_ENRICHED_SCHEMA_VERSION,
@@ -164,6 +165,10 @@ _SANCTIONS = (
     rf"(?P<first>{_SANCTION})\b"
     rf"(?:(?:\s*,\s*|\s+)(?P<join>or|and)\s+(?:with\s+)?(?P<second>{_SANCTION})\b"
     r"(?P<both>(?:\s*,\s*|\s+)or\s+(?:with\s+)?both\b)?)?"
+)
+_INLINE_THAT_TERM = (
+    r"(?P<first>imprisonment\s+for\s+a\s+term\s+that\s+may\s+extend\s+to\s+"
+    rf"(?:{_NUMBER})\s+(?:{_DURATION}))"
 )
 _PENALTY_WORDING = (
     r"\b(?:shall\s+be\s+punished\s+with|is\s+liable\s+on\s+conviction\s+to)\s+"
@@ -1125,6 +1130,158 @@ def _qualified_penalty_switches(
     return result
 
 
+def _inline_condition_spans(rule: Conditional, by_id: dict[str, Node]) -> set[Anchor]:
+    if (
+        not isinstance(guard := by_id[rule.condition.to], All)
+        or rule.condition.anchors != guard.anchors
+    ):
+        return set()
+    anchors = set()
+    pending = list(guard.members)
+    while pending:
+        link = pending.pop()
+        test = by_id[link.to]
+        if link.anchors != test.anchors:
+            continue
+        if isinstance(test, Atom) and len(test.anchors) == 1:
+            anchors.add(test.anchors[0])
+        elif isinstance(test, All):
+            pending.extend(test.members)
+    return anchors & set(rule.condition.anchors)
+
+
+def _interposed_condition_text(
+    modal: Anchor, wording: Anchor, raw: bytes, criteria: set[Anchor]
+) -> bool:
+    inside = sorted(
+        (
+            part
+            for part in criteria
+            if part.source_id == modal.source_id
+            and modal.end <= part.start < part.end <= wording.start
+        ),
+        key=lambda part: part.start,
+    )
+    if not inside:
+        return False
+    first, *rest = inside
+    if not re.fullmatch(r",\s*", raw[modal.end : first.start].decode()) or not re.match(
+        r"(?:if|where)[^\S\r\n]+\S", raw[first.start : first.end].decode(), re.I
+    ):
+        return False
+    end = first.end
+    for part in rest:
+        if not re.fullmatch(r",\s*and\s+", raw[end : part.start].decode(), re.I):
+            return False
+        end = part.end
+    return re.fullmatch(r",\s*", raw[end : wording.start].decode()) is not None
+
+
+def _alternate_inline_criterion(
+    modal: Anchor, verb: Anchor, phrase: Anchor, raw: bytes, criteria: set[Anchor]
+) -> bool:
+    if not re.fullmatch(r"be\s+punished", raw[verb.start : verb.end].decode(), re.I):
+        return False
+    event = r"(?:that|the)\s+offence(?P<name>[^,;\r\n]*?)"
+    positive = re.fullmatch(
+        rf",\s*(?P<positive>if\s+{event}\s+is\s+committed"
+        r"(?:\s+in\s+consequence\s+of\s+[^,;\r\n]+)?),\s*",
+        raw[modal.end : verb.start].decode(),
+        re.I,
+    )
+    separator = raw[verb.end : phrase.start].decode()
+    alternate = re.fullmatch(
+        rf"\s+with\s+(?P<primary>{_SANCTIONS})(?:,\s*or,\s*|;\s*and\s+)"
+        rf"(?P<negative>if\s+{event}\s+is\s+not\s+committed),\s*",
+        separator,
+        re.I,
+    )
+    if (
+        positive is None
+        or alternate is None
+        or positive["name"].casefold().split() != alternate["name"].casefold().split()
+        or _penalty_choice(alternate) is None
+        or (
+            alternate["second"]
+            and _sanction_kind(alternate["first"].lower())
+            == _sanction_kind(alternate["second"].lower())
+        )
+    ):
+        return False
+    offsets = source_offsets(separator)
+    negative = Anchor(
+        source_id=phrase.source_id,
+        start=verb.end + offsets[alternate.start("negative")],
+        end=verb.end + offsets[alternate.end("negative")],
+    )
+    first = Anchor(
+        source_id=phrase.source_id,
+        start=modal.end + len(positive[0][: positive.start("positive")].encode()),
+        end=modal.end + len(positive[0][: positive.end("positive")].encode()),
+    )
+    return negative in criteria and first not in criteria
+
+
+def _inline_penalties(
+    nodes: tuple[Node, ...],
+    sources: dict[str, bytes],
+    quantities: tuple[Quantity, ...],
+) -> list[Penalty]:
+    by_id = {node.id: node for node in nodes}
+    results = []
+    for rule in nodes:
+        if (
+            not isinstance(rule, Conditional)
+            or rule.otherwise is not None
+            or not isinstance(effect := by_id[rule.then.to], Effect)
+            or effect.mode != "require"
+            or effect.anchors != rule.then.anchors
+            or len(effect.anchors) not in (2, 3)
+        ):
+            continue
+        modal, *middle, phrase = effect.anchors
+        raw = sources[modal.source_id]
+        if not all(anchor.source_id == modal.source_id for anchor in effect.anchors):
+            continue
+        if any(
+            left.end >= right.start
+            for left, right in zip(effect.anchors, effect.anchors[1:])
+        ):
+            continue
+        if raw[modal.start : modal.end].lower() != b"shall":
+            continue
+        criteria = _inline_condition_spans(rule, by_id)
+        if middle:
+            if not _alternate_inline_criterion(modal, middle[0], phrase, raw, criteria):
+                continue
+            prefix = r"with\s+"
+        else:
+            if not _interposed_condition_text(modal, phrase, raw, criteria):
+                continue
+            prefix = r"be\s+punished\s+with\s+"
+        wording = raw[phrase.start : phrase.end].decode()
+        if wording.endswith("."):
+            wording = wording[:-1]
+            phrase = phrase.model_copy(update={"end": phrase.end - 1})
+        groups: tuple[str, ...]
+        if match := re.fullmatch(prefix + _SANCTIONS, wording, re.I):
+            if (choice := _penalty_choice(match)) is None or (
+                match["second"]
+                and _sanction_kind(match["first"].lower())
+                == _sanction_kind(match["second"].lower())
+            ):
+                continue
+            groups = ("first", "second")
+        elif match := re.fullmatch(prefix + _INLINE_THAT_TERM, wording, re.I):
+            choice, groups = "single", ("first",)
+        else:
+            continue
+        results.append(
+            _matched_penalty(effect.id, phrase, match, groups, choice, quantities)
+        )
+    return results
+
+
 def infer_penalties(
     nodes: tuple[Node, ...],
     sources: dict[str, bytes],
@@ -1136,6 +1293,7 @@ def infer_penalties(
     branched: bool = False,
     later_labels: bool = False,
     interrupted: bool = False,
+    inline: bool = False,
 ) -> tuple[Penalty, ...]:
     result = (
         _scoped_penalties(
@@ -1152,6 +1310,8 @@ def infer_penalties(
         result.extend(_alternative_penalties(nodes, sources, quantities))
     if branched:
         result.extend(_qualified_penalty_switches(nodes, sources, quantities))
+    if inline:
+        result.extend(_inline_penalties(nodes, sources, quantities))
     if len(result) > MAX_FACTS_PER_KIND:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Too many penalty annotations.")
@@ -1257,9 +1417,10 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
+    inline = bool(_inline_penalties(artifact.nodes, sources, ()))
     initial_labels = _scoped_penalties(artifact.nodes, sources, ())
     all_labels = _scoped_penalties(artifact.nodes, sources, (), later_labels=True)
-    interrupted = len(
+    interrupted = inline or len(
         _scoped_penalties(
             artifact.nodes, sources, (), later_labels=True, interrupted=True
         )
@@ -1280,7 +1441,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=INTERRUPTED_ENRICHED_SCHEMA_VERSION
+        schema_version=INLINE_SANCTION_SCHEMA_VERSION
+        if inline
+        else INTERRUPTED_ENRICHED_SCHEMA_VERSION
         if interrupted
         else LETTERED_ENRICHED_SCHEMA_VERSION
         if later_labels
@@ -1308,5 +1471,6 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
             branched=branched,
             later_labels=later_labels,
             interrupted=interrupted,
+            inline=inline,
         ),
     )

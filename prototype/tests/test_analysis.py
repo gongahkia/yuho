@@ -789,9 +789,32 @@ def test_residual_abetment_applies_both_conditions_to_additional_liability():
             "any other written law",
         ]
     assert source.recover_text(nodes[custody.then.to].anchors[-1]).endswith("18 years")
-    (choice,) = artifact.penalties
+    assert artifact.schema_version == "yuho.semantic-ast/v10"
+    choice, imprisonment = artifact.penalties
     assert choice.owner == additional.then.to and choice.choice == "one_of"
     assert [value.kind for value in choice.sanctions] == ["fine", "caning"]
+    assert imprisonment.owner == custody.then.to and imprisonment.choice == "single"
+    (term,) = imprisonment.sanctions
+    assert term.kind == "imprisonment"
+    assert source.recover_text(term.quantity_anchor) == "may extend to 18 years"
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    older = artifact.model_copy(
+        update={"schema_version": "yuho.semantic-ast/v6", "penalties": (choice,)}
+    )
+    assert load_artifact(older.model_dump_json().encode()).artifact == older
+
+    guard = nodes[custody.condition.to]
+    alternative = Any.model_validate({**guard.model_dump(), "kind": "any"})
+    changed = artifact.model_copy(
+        update={
+            "nodes": tuple(
+                alternative if node.id == guard.id else node for node in artifact.nodes
+            )
+        }
+    )
+    assert enrich(changed).penalties == (choice,)
+    with pytest.raises(CompilerError, match="Penalty annotations"):
+        load_artifact(changed.model_dump_json().encode())
 
 
 def test_reciprocal_number_readings_share_the_express_context_exception():

@@ -25,6 +25,9 @@ LETTERED_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v8"] = (
 INTERRUPTED_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v9"] = (
     "yuho.semantic-ast/v9"
 )
+INLINE_SANCTION_SCHEMA_VERSION: Literal["yuho.semantic-ast/v10"] = (
+    "yuho.semantic-ast/v10"
+)
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
 
@@ -200,6 +203,7 @@ class EnrichedArtifact(Record):
         "yuho.semantic-ast/v7",
         "yuho.semantic-ast/v8",
         "yuho.semantic-ast/v9",
+        "yuho.semantic-ast/v10",
     ]
     sources: tuple[Source, ...]
     status: Interpretation

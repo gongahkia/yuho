@@ -130,6 +130,14 @@ require both the exact intervening condition and the exact category.
 Condition evidence can come from a nested conjunction. Earlier schema
 versions retain their original inference rules.
 
+Enrichment writes v10 for an inline condition that interrupts the sentencing
+verb. The effect owns the sanction only when its rule carries the exact
+interposed conditions as conjuncts. A later branch can share the verb when
+the source expressly switches from commission to non-commission of the
+same offence and the rule cites that later condition. Each penalty cites
+its own sanction range. Earlier schema versions retain their original
+inference rules.
+
 The validator recomputes both annotation arrays from existing clause evidence.
 Changing a value, bound, scope, sanction choice or source span fails validation
 when it disagrees with that evidence. Each array is limited to 2,048 records.
