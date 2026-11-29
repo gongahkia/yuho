@@ -11371,7 +11371,7 @@ def _erasure_of_revenue_stamp_mark(graph: _Graph, passage: _Passage) -> list[Tes
     return [rule, issue]
 
 
-_HURT_SENTENCE_ALTERNATIVES = (
+_PRISON_AND_FINE_OR_CANING = (
     r"shall\s+be\s+punished\s+with\s+(?P<combination>(?P<prison>(?:(?P<life>imprisonment\s+for\s+life),?\s+or\s+)?"
     r"(?P<term>imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+?)),?\s+and\s+"
     r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>fine)\s+or\s+to\s+(?P<caning>caning)))"
@@ -11386,7 +11386,7 @@ _COMPELLED_RESTORATION = (
 )
 
 
-def _injury_prison_and_additional(graph: _Graph, words: _Capture) -> tuple[Test, Test]:
+def _prison_and_fine_or_caning(graph: _Graph, words: _Capture) -> tuple[Test, Test]:
     if not is_complete_penalty_effect("shall be punished with " + words["term"].text):
         raise _Unmatched
     prison = graph.effect("require", words["term"])
@@ -11410,7 +11410,7 @@ def _hurt_for_extortion_or_compulsion(graph: _Graph, passage: _Passage) -> list[
         rf"{_EXTORTED_OUTCOME}),\s*or\s+"
         r"(?P<compels>(?:for\s+the\s+purpose\s+)?of\s+constraining\s+the\s+sufferer,\s*or\s+any\s+person\s+interested\s+in\s+(?:the|such)\s+sufferer,\s*"
         r"(?:to\s+do\s+anything\s+which\s+is\s+illegal\s+or\s+which\s+may\s+facilitate\s+the\s+commission\s+of\s+an\s+offence|"
-        rf"{_COMPELLED_RESTORATION})),\s*" + _HURT_SENTENCE_ALTERNATIVES + r"\."
+        rf"{_COMPELLED_RESTORATION})),\s*" + _PRISON_AND_FINE_OR_CANING + r"\."
     )
     act = graph.mention(graph.atom(words["hurt"]), words["hurt"])
     facts = graph.group(
@@ -11419,7 +11419,7 @@ def _hurt_for_extortion_or_compulsion(graph: _Graph, passage: _Passage) -> list[
         graph.group("any", graph.atom(words["extorts"]), graph.atom(words["compels"])),
     )
     sanctions = graph.sanction_group(
-        "all_of", words["combination"], *_injury_prison_and_additional(graph, words)
+        "all_of", words["combination"], *_prison_and_fine_or_caning(graph, words)
     )
     return [graph.rule(facts, sanctions)]
 
@@ -11451,7 +11451,7 @@ def _hurt_following_administered_substance(
         r"(?P<harm>with\s+intent\s+to\s+cause\s+hurt\s+to\s+such\s+person),\s*or\s+"
         r"(?P<offence>with\s+intent\s+to\s+commit\s+or\s+to\s+facilitate\s+the\s+commission\s+of\s+an\s+offence),\s*or\s+"
         rf"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+{_COMPARATIVE_PRONOUN}\s+will\s+thereby\s+cause\s+hurt),\s*"
-        + _HURT_SENTENCE_ALTERNATIVES
+        + _PRISON_AND_FINE_OR_CANING
         + r"\."
     )
     facts = graph.group(
@@ -11474,7 +11474,7 @@ def _hurt_following_administered_substance(
             graph.sanction_group(
                 "all_of",
                 words["combination"],
-                *_injury_prison_and_additional(graph, words),
+                *_prison_and_fine_or_caning(graph, words),
             ),
         )
     ]
@@ -11486,7 +11486,7 @@ def _hurt_related_to_public_duty(graph: _Graph, passage: _Passage) -> list[Test]
         rf"(?P<in>in\s+the\s+discharge\s+of\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*or\s+"
         rf"(?P<prevent>with\s+intent\s+to\s+prevent\s+or\s+deter\s+that\s+person\s+or\s+any\s+other\s+public\s+servant\s+from\s+discharging\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*or\s+"
         rf"(?P<after>in\s+consequence\s+of\s+anything\s+done\s+or\s+attempted\s+to\s+be\s+done\s+by\s+that\s+person\s+in\s+the\s+lawful\s+discharge\s+of\s+{_POSSESSIVE}\s+duty\s+as\s+such\s+public\s+servant),\s*"
-        + _HURT_SENTENCE_ALTERNATIVES
+        + _PRISON_AND_FINE_OR_CANING
         + r"(?:,\s*(?P<except>provided\s+that)\s+(?P<exceptional>in\s+exceptional\s+circumstances)\s+(?P<not>imprisonment\s+need\s+not\s+be\s+imposed))?\."
     )
 
@@ -11499,7 +11499,7 @@ def _hurt_related_to_public_duty(graph: _Graph, passage: _Passage) -> list[Test]
             ),
         )
 
-    prison, additional = _injury_prison_and_additional(graph, words)
+    prison, additional = _prison_and_fine_or_caning(graph, words)
     if not words.match["except"]:
         return [
             graph.rule(
@@ -11963,6 +11963,220 @@ def _assault_with_provocation_scope(graph: _Graph, passage: _Passage) -> list[Te
         + rf"This\s+section\s+is\s+(?P<cue>subject\s+to\s+(?P<ref>the\s+same\s+explanation\s+as\s+section\s+{_SECTION_NUMBER}))\."
     )
     return [graph.subject_to(penalty, dependency["cue"], dependency["ref"])]
+
+
+def _kidnap_from_territory(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        rf"Whoever\s+(?P<conveys>conveys\s+any\s+person\s+beyond\s+the\s+limits\s+of\s+(?P<place>{_TERRITORY}))\s+"
+        r"(?P<without>without)\s+(?P<direct>the\s+consent\s+of\s+that\s+person),\s*or\s+"
+        r"(?P<appointed>of\s+some\s+person\s+(?P<authority>legally\s+authorised\s+to\s+consent\s+on\s+behalf\s+of\s+that\s+person)),\s*"
+        r"(?P<finding>is\s+said\s+to\s+kidnap\s+that\s+person\s+from\s+(?P=place))\."
+    )
+    rule = graph.rule(
+        graph.atom(words["conveys"]), graph.effect("state", words["finding"])
+    )
+    consent = graph.group(
+        "any",
+        graph.atom(words["direct"]),
+        graph.mention(graph.atom(words["appointed"]), words["authority"]),
+    )
+    return [graph.exception(rule, words["without"], consent)]
+
+
+def _kidnap_from_guardianship(graph: _Graph, passage: _Passage) -> list[Test]:
+    main, tail = _split_unnumbered_tail(passage, r"Explanation\.[^\S\r\n]*[—–]")
+    note, exclusion = _split_unnumbered_tail(tail, r"Exception\.[^\S\r\n]*[—–]")
+    words = main.match(
+        r"Whoever\s+(?P<takes>takes)\s+or\s+(?P<entices>entices)\s+(?P<minor>any\s+minor\s+below\s+[1-9]\d?\s+years\s+of\s+age),\s*or\s+"
+        r"(?P<other>any\s+person\s+of\s+unsound\s+mind),\s*(?P<from>out\s+of\s+the\s+keeping\s+of\s+the\s+(?P<guardian>lawful\s+guardian)\s+"
+        r"of\s+such\s+minor\s+or\s+person\s+of\s+unsound\s+mind),\s*(?P<without>without)\s+(?P<consent>the\s+consent\s+of\s+such\s+guardian),\s*"
+        r"(?P<finding>is\s+said\s+to\s+kidnap\s+such\s+minor\s+or\s+person\s+from\s+lawful\s+guardianship)\."
+    )
+    notes = note.match(
+        _EXPLANATION_LABEL
+        + r'The\s+words\s+(?P<term>[“"]lawful\s+guardian[”"])\s+in\s+this\s+section\s+(?P<include>include)\s+'
+        r"(?P<definition>any\s+person\s+lawfully\s+entrusted\s+with\s+the\s+care\s+or\s+custody\s+of\s+such\s+minor\s+or\s+other\s+person)\."
+    )
+    guardian = graph.definition(
+        notes["include"], notes["term"], notes["definition"], mode="includes"
+    )
+    stage = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any", graph.atom(words["takes"]), graph.atom(words["entices"])
+            ),
+            graph.group("any", graph.atom(words["minor"]), graph.atom(words["other"])),
+            graph.mention(
+                graph.atom(words["from"]), words["guardian"], target=guardian
+            ),
+        ),
+        graph.effect("state", words["finding"]),
+    )
+    stage = graph.exception(stage, words["without"], graph.atom(words["consent"]))
+    words = exclusion.match(
+        r"(?P<cue>Exception\.[^\S\r\n]*[—–])\s*(?P<scope>This\s+section\s+does\s+not\s+extend\s+to\s+the\s+act\s+of\s+any\s+person)\s+"
+        r"who\s+(?P<father>in\s+good\s+faith\s+believes\s+(?:himself|herself|themselves)\s+to\s+be\s+the\s+father\s+of\s+an\s+illegitimate\s+child)\s+or\s+"
+        r"who\s+(?P<custody>in\s+good\s+faith\s+believes\s+(?:himself|herself|themselves)\s+to\s+be\s+entitled\s+to\s+the\s+lawful\s+custody\s+of\s+such\s+child),\s*"
+        r"(?P<unless>unless)\s+(?P<abuse>such\s+act\s+is\s+committed\s+for\s+an\s+immoral\s+or\s+unlawful\s+purpose)\."
+    )
+
+    def belief() -> Test:
+        return graph.group(
+            "any", *(graph.atom(words[k]) for k in ("father", "custody"))
+        )
+
+    exclusion_rule = graph.exception(
+        graph.rule(belief(), graph.effect("state", words["scope"])),
+        words["unless"],
+        graph.atom(words["abuse"]),
+    )
+    scope = graph.mention(
+        graph.atom(words["scope"]), words["scope"], target=exclusion_rule
+    )
+    exception = graph.group(
+        "all",
+        belief(),
+        graph.negate(words["unless"], graph.atom(words["abuse"])),
+        scope,
+    )
+    return [graph.exception(stage, words["cue"], exception), guardian, exclusion_rule]
+
+
+_KIDNAPS_OR_ABDUCTS = r"Whoever\s+(?P<kidnaps>kidnaps)\s+or\s+(?P<abducts>abducts)\s+(?P<person>any\s+(?:person|woman))\s+"
+
+
+def _kidnap_or_abduction(graph: _Graph, words: _Capture) -> Test:
+    return graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words[k], words["person"]), words[k])
+            for k in ("kidnaps", "abducts")
+        ),
+    )
+
+
+def _ordinary_kidnap_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        rf"Whoever\s+(?P<kidnaps>kidnaps\s+any\s+person)\s+(?P<territory>from\s+{_TERRITORY})\s+or\s+"
+        r"(?P<guardian>from\s+lawful\s+guardianship),\s*"
+        + _PRISON_AND_FINE_OR_CANING
+        + r"\."
+    )
+    scope = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words["kidnaps"], words[k]), words[k])
+            for k in ("territory", "guardian")
+        ),
+    )
+    return [
+        graph.rule(
+            scope,
+            graph.sanction_group(
+                "all_of",
+                words["combination"],
+                *_prison_and_fine_or_caning(graph, words),
+            ),
+        )
+    ]
+
+
+def _kidnapping_for_murder(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        _KIDNAPS_OR_ABDUCTS
+        + r"(?P<purpose>in\s+order\s+that\s+such\s+person)\s+(?P<murder>may\s+be\s+murdered),\s*or\s+"
+        + r"(?P<risk>may\s+be\s+so\s+disposed\s+of\s+as\s+to\s+be\s+put\s+in\s+danger\s+of\s+being\s+murdered),\s*"
+        + _DEATH_OR_LIFE_WITH_ADDITIONAL
+    )
+
+    def condition() -> Test:
+        return graph.group(
+            "all",
+            _kidnap_or_abduction(graph, words),
+            graph.group(
+                "any",
+                *(graph.atom(words["purpose"], words[k]) for k in ("murder", "risk")),
+            ),
+        )
+
+    return _death_or_life_with_additional(graph, words, condition, passage)
+
+
+def _kidnapping_for_confinement_or_coercion(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    prefix = passage.match(_KIDNAPS_OR_ABDUCTS + r"(?P<rest>[^.;\r\n]+\.)")
+    if re.match(r"with\s+intent\s+to\s+cause\b", prefix["rest"].text, re.I):
+        words = prefix["rest"].match(
+            r"(?P<confinement>with\s+intent\s+to\s+cause\s+that\s+person\s+to\s+be\s+secretly\s+and\s+wrongfully\s+confined),\s*"
+            + _PRISON_AND_FINE_OR_CANING
+            + r"\."
+        )
+        purpose = graph.mention(graph.atom(words["confinement"]), words["confinement"])
+    elif prefix["person"].text.casefold().endswith("woman"):
+        words = prefix["rest"].match(
+            r"(?P<marriage>with\s+intent\s+that\s+she\s+may\s+be\s+compelled),\s*or\s+"
+            r"(?P<knows>knowing\s+it\s+to\s+be\s+likely\s+that\s+she\s+will\s+be\s+compelled)\s+(?P<against>to\s+marry\s+any\s+person\s+against\s+her\s+will),\s*or\s+"
+            r"(?P<sexual>in\s+order\s+that\s+she\s+may\s+be\s+forced\s+or\s+seduced\s+to\s+illicit\s+intercourse,\s*or\s+to\s+a\s+life\s+of\s+prostitution),\s*or\s+"
+            r"(?P<known_sexual>knowing\s+it\s+to\s+be\s+likely\s+that\s+she\s+will\s+be\s+forced\s+or\s+seduced\s+to\s+illicit\s+intercourse,\s*or\s+to\s+a\s+life\s+of\s+prostitution),\s*"
+            + _PRISON_AND_FINE_OR_CANING
+            + r"\."
+        )
+        purpose = graph.group(
+            "any",
+            *(graph.atom(words[k], words["against"]) for k in ("marriage", "knows")),
+            graph.atom(words["sexual"]),
+            graph.atom(words["known_sexual"]),
+        )
+    else:
+        words = prefix["rest"].match(
+            r"(?P<intent>in\s+order\s+that\s+such\s+person\s+may\s+be\s+subjected,\s*or\s+may\s+be\s+so\s+disposed\s+of\s+as\s+to\s+be\s+put\s+in\s+danger\s+of\s+being\s+subjected\s+"
+            r"to\s+grievous\s+hurt\s+or\s+slavery,\s*or\s+to\s+non[-‐‑]consensual\s+penile\s+penetration\s+of\s+the\s+anus\s+or\s+mouth),\s*or\s+"
+            r"(?P<knowledge>knowing\s+it\s+to\s+be\s+likely\s+that\s+such\s+person\s+will\s+be\s+so\s+subjected\s+or\s+disposed\s+of),\s*"
+            + _PRISON_AND_FINE_OR_CANING
+            + r"\."
+        )
+        purpose = graph.group(
+            "any", graph.atom(words["intent"]), graph.atom(words["knowledge"])
+        )
+    condition = graph.group("all", _kidnap_or_abduction(graph, prefix), purpose)
+    return [
+        graph.rule(
+            condition,
+            graph.sanction_group(
+                "all_of",
+                words["combination"],
+                *_prison_and_fine_or_caning(graph, words),
+            ),
+        )
+    ]
+
+
+def _confinement_of_kidnapped_person(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<knowing>knowing\s+that\s+any\s+person)\s+(?P<kidnap>has\s+been\s+kidnapped)\s+or\s+(?P<abduct>has\s+been\s+abducted),\s*"
+        r"(?P<wrong>wrongfully)\s+(?P<conceals>conceals)\s+or\s+(?P<keeps>keeps\s+such\s+person\s+in\s+confinement),\s*"
+        r"(?P<punished>shall\s+be\s+punished\s+in\s+the\s+same\s+manner\s+as\s+if\s+"
+        rf"(?P<basis>{_COMPARATIVE_PRONOUN}\s+had\s+kidnapped\s+or\s+abducted\s+such\s+person\s+with\s+the\s+same\s+intention\s+or\s+knowledge\s+or\s+for\s+the\s+same\s+purpose\s+as\s+"
+        rf"that\s+with\s+or\s+for\s+which\s+{_COMPARATIVE_PRONOUN}\s+conceals\s+or\s+detains\s+such\s+person\s+in\s+confinement))\."
+    )
+    crime = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(words["knowing"], words[k]), words[k])
+            for k in ("kidnap", "abduct")
+        ),
+    )
+    conceal = graph.group(
+        "any", *(graph.atom(words["wrong"], words[k]) for k in ("conceals", "keeps"))
+    )
+    return [
+        graph.rule(
+            graph.group("all", crime, conceal),
+            graph.mention(graph.effect("require", words["punished"]), words["basis"]),
+        )
+    ]
 
 
 def _unlawful_compulsion_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -16073,6 +16287,12 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _assault_connected_to_public_duty,
     _assault_during_other_offence,
     _assault_with_provocation_scope,
+    _kidnap_from_territory,
+    _kidnap_from_guardianship,
+    _ordinary_kidnap_sentence,
+    _kidnapping_for_murder,
+    _kidnapping_for_confinement_or_coercion,
+    _confinement_of_kidnapped_person,
     _unlawful_compulsion_sentence,
     _confinement_after_liberation_writ,
     _concealed_wrongful_confinement,
