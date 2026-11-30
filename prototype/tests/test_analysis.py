@@ -1441,8 +1441,8 @@ def test_benefit_proviso_keeps_each_purpose_inside_its_own_exclusion(guardian):
         assert analyze(unproven).validated.artifact.status == "unsupported"
 
 
-def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():
-    raw = (
+def _general_consent_text() -> bytes:
+    return (
         "44. A consent is not such a consent as is intended by any section of this Act —\n"
         "  (a) if the consent is given by a person —\n"
         "    (i) under fear of injury or wrongful restraint to the person or to some other person; or\n"
@@ -1455,6 +1455,10 @@ def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():
         "  (c) unless the contrary appears from the context, if the consent is given by "
         "a person who is below 11 years of age."
     ).encode()
+
+
+def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():
+    raw = _general_consent_text()
     artifact = analyze(raw).validated.artifact
     assert artifact.status == "interpreted"
     (source,) = artifact.sources
@@ -1492,6 +1496,81 @@ def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():
 
     ambiguous_indent = raw.replace(b"\n  and the person", b"\n    and the person")
     assert analyze(ambiguous_indent).validated.artifact.status != "interpreted"
+
+
+def test_consent_limit_requires_matching_citation_and_corroborating_examples():
+    focused = (
+        "61B.—(1) Despite section 44(a)(ii), a consent for the purposes of an act which is "
+        "the physical element of a sexual offence is not a consent given by a person under "
+        "a misconception of fact only if it is directly related to —\r\n"
+        "  (a) the nature of the act, namely that it is not of a sexual nature;\r\n"
+        "  (b) the purpose of the act, namely that it is not for a sexual purpose; or\r\n"
+        "  (c) the identity of the person doing the act,\r\n"
+        "and the person doing the act knows or has reason to believe that the consent "
+        "was given in consequence of such misconception.\r\n"
+        "(2) In subsection (1) —\r\n"
+        "“sexual” has the meaning given by section 17(3);\r\n"
+        "“sexual offence” means any offence where the physical element of the offence "
+        "under this Code or any other written law involves an act of a sexual nature "
+        "and includes but is not limited to any offence under sections 34 to 39."
+    ).encode()
+    examples = (
+        "\r\nIllustrations\r\n"
+        "  (a) C has a misconception about the identity of D. C’s consent is not a valid consent.\r\n"
+        "  (b) C has a misconception as to the nature of the act. C’s consent is not a valid consent.\r\n"
+        "  (c) C has a misconception about the purpose of the act. C’s consent is not a valid consent.\r\n"
+        "  (d) C is mistaken about D’s attributes and not D’s identity. C’s consent is a valid consent."
+    ).encode()
+    general = _general_consent_text() + b"\r\n\r\n"
+    raw = general + focused + examples
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw and artifact.status == "interpreted"
+    assert result.illustrations is not None
+    assert (
+        sum(
+            node["kind"] == "example"
+            for node in result.illustrations.source_map["nodes"]
+        )
+        == 4
+    )
+    nodes = {node.id: node for node in artifact.nodes}
+    citation = next(
+        node
+        for node in artifact.nodes
+        if isinstance(node, Reference)
+        and source.recover_text(node.anchors[0]).startswith("Despite")
+    )
+    assert citation.resolution == "local" and citation.target is not None
+    assert (
+        source.recover_text(citation.target.anchors[-1])
+        == "under a misconception of fact"
+    )
+    general_rule = nodes[citation.target.to]
+    assert isinstance(general_rule, Conditional)
+    qualified = [
+        nodes[root] for root in artifact.roots if isinstance(nodes[root], Qualified)
+    ]
+    narrow, general_limit, _ = qualified
+    assert general_limit.target.to == general_rule.id
+    assert source.recover_text(general_limit.anchors[0]).startswith(
+        "Despite section 44"
+    )
+    assert source.recover_text(narrow.anchors[0]) == "only if"
+    narrowed_rule = nodes[narrow.target.to]
+    assert isinstance(narrowed_rule, Conditional)
+    assert source.recover_text(narrowed_rule.then.anchors[0]).startswith(
+        "A consent is not such a consent"
+    )
+    for unresolved in (
+        focused + examples,
+        general + focused,
+        raw.replace(b"not a valid consent", b"a valid consent", 1),
+        raw.replace(b"44(a)(ii)", b"45(a)(ii)"),
+        raw.replace(b"44(a)(ii)", b"44(a)(i)"),
+    ):
+        assert analyze(unresolved).validated.artifact.status != "interpreted"
 
 
 def test_harm_and_risk_consent_protect_different_reasons_under_shared_limits():

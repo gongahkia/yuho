@@ -34,6 +34,7 @@ from .extract import (
     schedule_number_segments,
     shared_citation_segments,
 )
+from .illustrations import IllustrationGroup
 from .layout import (
     DELETED_SUBSECTION,
     MAX_RULE_CHARACTERS,
@@ -48,6 +49,7 @@ from .layout import (
     subsection_body_end,
 )
 from .rule_draft import Draft, Test, except_when, guarded, test_group
+from .source import Source
 
 _HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 _SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
@@ -12929,16 +12931,26 @@ def _exploitative_relationship_assessment(
     return [minor, ruling, *required_factors, limited, disregard]
 
 
-def _consent_and_fact_misconception(graph: _Graph, sections: _Sections) -> list[Test]:
-    operative, glossary = _require_sections(sections, "1", "2")
-    head, arms, indent = _list_parts(operative, ("a", "b", "c"))
-    words = head.match(
+def _misconception_opening(head: _Passage) -> _Capture:
+    return head.match(
         rf"(?P<despite>Despite\s+section\s+{_PROVISION_CITATION}),\s*"
         r"(?P<scope>a\s+consent\s+for\s+the\s+purposes\s+of\s+an\s+act\s+which\s+is\s+the\s+physical\s+element\s+of\s+a\s+"
         r"(?P<offence>sexual\s+offence))\s+"
         r"(?P<effect>is\s+not\s+a\s+consent\s+given\s+by\s+a\s+person\s+under\s+a\s+misconception\s+of\s+fact)\s+"
         r"(?P<only>only\s+if)\s+(?P<relation>it\s+is\s+directly\s+related\s+to)\s*[—–:]"
     )
+
+
+def _consent_and_fact_misconception(
+    graph: _Graph,
+    sections: _Sections,
+    *,
+    general: tuple[_Passage, Test, _Passage] | None = None,
+    corroborated: bool = False,
+) -> list[Test]:
+    operative, glossary = _require_sections(sections, "1", "2")
+    head, arms, indent = _list_parts(operative, ("a", "b", "c"))
+    words = _misconception_opening(head)
     knowledge = arms[-1].match(
         rf"(?P<identity>the\s+identity\s+of\s+the\s+person\s+doing\s+the\s+act),{_LINE_GAP}(?P<indent>[ \t]*)"
         r"and\s+(?P<person>the\s+person\s+doing\s+the\s+act)\s+(?P<knows>knows),?\s+or\s+"
@@ -12980,11 +12992,6 @@ def _consent_and_fact_misconception(graph: _Graph, sections: _Sections) -> list[
         ),
         offence_words["cited"],
     )
-    proposition = graph.mention(
-        graph.effect("state", words["scope"]),
-        words["despite"],
-    )
-    graph.mention(proposition, words["offence"], target=term)
     subjects = graph.group(
         "any",
         *(graph.atom(words["relation"], part) for part in (nature, purpose, identity)),
@@ -12996,6 +13003,24 @@ def _consent_and_fact_misconception(graph: _Graph, sections: _Sections) -> list[
             for key in ("knows", "reason")
         ),
     )
+    if corroborated and general:
+        finding, general_rule, cited = general
+        scope = graph.mention(graph.atom(words["scope"]), words["offence"], target=term)
+        graph.mention(
+            scope, words["despite"], target=general_rule, target_excerpt=cited
+        )
+        proposition = graph.rule(scope, graph.effect("state", finding))
+    else:
+        # Keep the original words on the limited claim until the effect can be read in context.
+        proposition = graph.mention(
+            graph.effect("state", words["scope"]), words["offence"], target=term
+        )
+        graph.mention(
+            proposition,
+            words["despite"],
+            target=general[1] if general else None,
+            target_excerpt=general[2] if general else None,
+        )
     necessary = graph.exception(
         proposition,
         words["only"],
@@ -13004,16 +13029,15 @@ def _consent_and_fact_misconception(graph: _Graph, sections: _Sections) -> list[
             graph.group("all", subjects, mental, wording=(words["relation"],)),
         ),
     )
-    return [
-        necessary,
-        imported,
-        term,
-        inclusion,
-        graph.ambiguity(
-            words["effect"],
-            "The phrase joining “not a consent” and “given by a person under a misconception of fact” leaves the operative effect grammatically unclear.",
-        ),
-    ]
+    roots = [necessary, imported, term, inclusion]
+    if not (corroborated and general):
+        roots.append(
+            graph.ambiguity(
+                words["effect"],
+                "The wording limits when misconception can invalidate consent. Read the cited rule and the illustrations together to settle the effect.",
+            )
+        )
+    return roots
 
 
 def _mistaken_age_defence(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -15193,7 +15217,13 @@ def _independently_prohibited_act(graph: _Graph, passage: _Passage) -> list[Test
     ]
 
 
-def _invalid_consent(graph: _Graph, passage: _Passage) -> list[Test]:
+def _invalid_consent(
+    graph: _Graph,
+    passage: _Passage,
+    *,
+    focused: _Sections | None = None,
+    corroborated: bool = False,
+) -> list[Test]:
     lead, (coercion, incapacity, age), indent = _list_parts(
         passage, ("a", "b", "c"), nested=True
     )
@@ -15235,26 +15265,44 @@ def _invalid_consent(graph: _Graph, passage: _Passage) -> list[Test]:
             graph.effect("state", wording["finding"]), wording["scope"]
         )
 
-    inducement = graph.rule(
-        graph.group(
-            "all",
+    def inducement(causes: Test) -> Test:
+        return graph.rule(
             graph.group(
-                "any",
-                *(
-                    graph.atom(introduction, part["grounds"])
-                    for part in (intimidation, mistake)
+                "all",
+                causes,
+                graph.group(
+                    "any",
+                    *(
+                        graph.atom(mistake["actor"], mistake[mental], mistake["cause"])
+                        for mental in ("knows", "believes")
+                    ),
                 ),
             ),
-            graph.group(
-                "any",
-                *(
-                    graph.atom(mistake["actor"], mistake[mental], mistake["cause"])
-                    for mental in ("knows", "believes")
-                ),
+            finding(),
+        )
+
+    fear_test = graph.atom(introduction, intimidation["grounds"])
+    mistake_test = graph.atom(introduction, mistake["grounds"])
+    if focused is None:
+        inducements = [inducement(graph.group("any", fear_test, mistake_test))]
+    else:
+        operative, _ = _require_sections(focused, "1", "2")
+        head, _, _ = _list_parts(operative, ("a", "b", "c"))
+        limit = _misconception_opening(head)
+        general_misconception = inducement(mistake_test)
+        narrow = _consent_and_fact_misconception(
+            graph,
+            focused,
+            general=(wording["finding"], general_misconception, mistake["grounds"]),
+            corroborated=corroborated,
+        )
+        inducements = [
+            *narrow,
+            inducement(fear_test),
+            graph.exception(
+                general_misconception, limit["despite"], graph.atom(limit["scope"])
             ),
-        ),
-        finding(),
-    )
+        ]
     cannot_understand = graph.rule(
         graph.group(
             "any",
@@ -15272,7 +15320,7 @@ def _invalid_consent(graph: _Graph, passage: _Passage) -> list[Test]:
     )
     below_age = graph.rule(graph.atom(minor["age"]), finding())
     return [
-        inducement,
+        *inducements,
         cannot_understand,
         graph.exception(
             below_age,
@@ -25709,6 +25757,93 @@ def propose_structured(
         if proposal := _grounded_structured(selection, graph, roots):
             return proposal
     return None
+
+
+_CONSENT_GENERAL_START = re.compile(
+    _HEADING.pattern + r"A\s+consent\s+is\s+not\s+such\s+a\s+consent\b", re.I
+)
+_CONSENT_FOCUSED_START = re.compile(
+    r"^[^\S\r\n]*\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?\(1\)[^\S\r\n]+"
+    r"Despite\s+section\s+(?P<cited>\d+[A-Z]*)\(a\)\(ii\),",
+    re.I | re.M,
+)
+
+
+def consent_context_sections(text: str) -> tuple[_Passage, _Passage] | None:
+    selection = _Passage(0, text).slice(0)
+    if selection.text.startswith("\ufeff"):
+        selection = selection.slice(1)
+    if (
+        (general := _CONSENT_GENERAL_START.match(selection.text))
+        and (focus := _CONSENT_FOCUSED_START.search(selection.text, general.end()))
+        and focus["cited"].upper() == general["section"].upper()
+    ):
+        return selection.slice(0, focus.start()), selection.slice(focus.start())
+    return None
+
+
+def _consent_examples_agree(
+    source: Source, groups: tuple[IllustrationGroup, ...]
+) -> bool:
+    positive = set()
+    attributes = False
+    for group in groups:
+        for example in group.examples:
+            if example.kind != "example":
+                continue
+            text = source.recover_text(example.anchor)
+            invalid = re.search(
+                r"\bis\s+(?:therefore\s+)?not\s+a\s+valid\s+consent\.$", text, re.I
+            )
+            if invalid:
+                explanation = text[: invalid.start()]
+                grounds = {
+                    ground.lower()
+                    for ground in re.findall(
+                        r"\bmisconception\s+(?:as\s+to|of|about)\s+(?:the\s+)?(?:sexual\s+)?(nature|purpose|identity)\b",
+                        explanation,
+                        re.I,
+                    )
+                }
+                if re.search(
+                    r"\bmisconception\s+that\b[^.;]*\bnot\s+for\s+a\s+sexual\s+purpose\b",
+                    explanation,
+                    re.I,
+                ):
+                    grounds.add("purpose")
+                if len(grounds) != 1:
+                    return False
+                positive.update(grounds)
+            elif re.search(
+                r"\bis\s+(?:therefore\s+)?a\s+valid\s+consent\.$", text, re.I
+            ) and re.search(
+                r"\battributes\s+and\s+not\s+(?:of\s+)?[^.;]*\bidentity\b", text, re.I
+            ):
+                attributes = True
+            else:
+                return False
+    return positive == {"nature", "purpose", "identity"} and attributes
+
+
+def propose_contextual_consent(
+    selection: Selection, operative: str, groups: tuple[IllustrationGroup, ...]
+) -> ExtractionProposal | None:
+    if not (pair := consent_context_sections(operative)):
+        return None
+    general, specific = pair
+    if any(len(part.text) > MAX_RULE_CHARACTERS for part in pair):
+        return None
+    graph = _Graph(selection)
+    try:
+        roots = _invalid_consent(
+            graph,
+            general.slice(_provision_body(general.text).start),
+            focused=_subsections(specific.slice(_provision_body(specific.text).start)),
+            corroborated=_consent_examples_agree(selection.source, groups),
+        )
+        return _grounded_structured(selection, graph, roots)
+    except _Unmatched:
+        return None
 
 
 _SCHEDULE_START = re.compile(

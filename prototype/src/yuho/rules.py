@@ -41,9 +41,13 @@ from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .source import Anchor
-from .structured_rules import propose_specified_offences, propose_structured
+from .structured_rules import (
+    propose_contextual_consent,
+    propose_specified_offences,
+    propose_structured,
+)
 
-RULES_VERSION = "yuho.rules-baseline/v224"
+RULES_VERSION = "yuho.rules-baseline/v225"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2540,6 +2544,8 @@ class RulesExtractor:
             if prefix is not None and prefix.decode().strip()
             else original
         )
+        if context := propose_contextual_consent(selection, operative, groups):
+            return context
         wording = operative.removeprefix("\ufeff").strip()
         text = wording.removesuffix(".")
         draft = _Draft()
