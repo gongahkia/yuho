@@ -252,7 +252,9 @@ def _sanction_group_matches_source(
         return not tail
     return bool(
         re.fullmatch(
-            r",?\s+or\s+with\s+any\s+combination\s+of\s+such\s+punishments", tail, re.I
+            r",?\s+or\s+(?:with\s+)?any\s+combination\s+of\s+such\s+punishments",
+            tail,
+            re.I,
         )
         or (
             len(members) == 2

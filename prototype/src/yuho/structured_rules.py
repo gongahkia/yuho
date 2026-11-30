@@ -11512,6 +11512,323 @@ def _sexual_observation_by_age(graph: _Graph, sections: _Sections) -> list[Test]
     )
 
 
+_TOUCHING_OFFENCE = r"Any\s+person\s+\(A\)\s+(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<if>if)\s*[—–:]"
+_TOUCHES_OR_INCITES = (
+    r"(?P<touches>A\s+intentionally\s+touches\s+another\s+person\s+\(B\))\s+or\s+"
+    r"(?P<incites>intentionally\s+incites\s+B\s+to)"
+)
+_PENETRATION_TYPES = (
+    r"penetration\s+of\s+the\s+vagina\s+or\s+anus,?\s+\(?as\s+the\s+case\s+may\s+be\)?,?\s+with\s+a\s+part\s+of\s+the\s+body\s+or\s+anything\s+else",
+    r"penetration\s+of\s+the\s+mouth\s+with\s+the\s+penis",
+)
+
+
+def _consented_sexual_touching(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
+    words = passage.match(
+        r"(?P<touching>the\s+touching\s+is\s+sexual)\s+and\s+(?P<consent>B\s+consents\s+to\s+the\s+touching);"
+    )
+    return graph.atom(words["touching"]), graph.atom(words["consent"])
+
+
+def _touching_of_person_with_mental_disability(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    conduct, ordinary, enhanced, deleted, interpretation = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    if not DELETED_SUBSECTION.fullmatch(deleted.text):
+        raise _Unmatched
+    head, (touch, consent, obtaining, status, awareness), _ = _list_parts(
+        conduct, ("a", "b", "c", "ca", "d"), marker=_LETTER_WITH_INSERTIONS, nested=True
+    )
+    lead = head.match(_TOUCHING_OFFENCE)
+    actions = touch.match(
+        _TOUCHES_OR_INCITES
+        + r"\s+(?P<recipient>touch\s+A\s+or\s+B\s+or\s+another\s+person);"
+    )
+    opening, ways, _ = _list_parts(obtaining, ("i", "ii"), marker=_ROMAN)
+    consent_given = opening.match(
+        r"(?P<obtains>A\s+obtains\s+B[’']s\s+consent)\s*[—–:]"
+    )["obtains"]
+    other, spouse = _list_wording(ways, join="or", final=";")
+    methods = r"(?P<methods>a\s+threat\s+made\s+or\s+a\s+deception\s+practised\s+by\s+A\s+for\s+that\s+purpose)"
+    nonspousal = other.match(
+        r"(?P<status>where\s+B\s+is\s+not\s+A[’']s\s+spouse),\s*by\s+means\s+of\s+(?P<inducement>an\s+inducement\s+offered\s+or\s+given),\s*"
+        + methods
+    )
+    spousal = spouse.match(
+        r"(?P<status>where\s+B\s+is\s+A[’']s\s+spouse),\s*by\s+means\s+of\s+" + methods
+    )
+    disability = status.match(r"(?P<actual>B\s+has\s+a\s+mental\s+disability);\s*and")[
+        "actual"
+    ]
+    knowledge = awareness.match(
+        r"A\s+(?P<knows>knows)\s+or\s+(?P<expected>could\s+reasonably\s+be\s+expected\s+to\s+know)\s+"
+        r"(?P<status>that\s+B\s+has\s+a\s+mental\s+disability)\."
+    )
+    meaning = interpretation.match(
+        r'For\s+the\s+purposes\s+of\s+this\s+section,\s*(?P<definition>[“"]mental\s+disability[”"]\s+means\s+[^.\r\n]+\.)'
+    )
+    definition, _ = _relational_definition(graph, meaning["definition"])
+    procuring = graph.group(
+        "any",
+        graph.group(
+            "all",
+            graph.atom(nonspousal["status"]),
+            graph.group(
+                "any",
+                graph.atom(nonspousal["inducement"]),
+                graph.atom(nonspousal["methods"]),
+            ),
+        ),
+        graph.group(
+            "all", graph.atom(spousal["status"]), graph.atom(spousal["methods"])
+        ),
+    )
+    verdict = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                graph.atom(actions["touches"]),
+                graph.atom(actions["incites"], actions["recipient"]),
+            ),
+            *_consented_sexual_touching(graph, consent),
+            graph.group("all", graph.atom(consent_given), procuring),
+            graph.mention(graph.atom(disability), disability, target=definition),
+            graph.group(
+                "any",
+                *(
+                    graph.mention(
+                        graph.atom(knowledge[key], knowledge["status"]),
+                        knowledge["status"],
+                        target=definition,
+                    )
+                    for key in ("knows", "expected")
+                ),
+            ),
+        ),
+        graph.effect("state", lead["guilt"]),
+        cue=lead["if"],
+    )
+    condition = r"(?P<guilty>a\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>this\s+section))\s+"
+    base = ordinary.match(
+        r"(?P<subject>Subject\s+to\s+(?P<reference>subsection\s+\(3\))),\s*"
+        + condition
+        + r"shall\s+be\s+punished\s+with\s+(?P<terms>[^.\r\n]+)\."
+    )
+    intro, (first, second), indent = _list_parts(enhanced, ("a", "b"))
+    higher = intro.match(r"(?P<if>If)\s+(?P<kind>the\s+touching\s+involved)\s*[—–:]")
+    first_test = first.match(rf"(?P<act>{_PENETRATION_TYPES[0]});\s*or")["act"]
+    second_route = second.match(
+        rf"(?P<act>{_PENETRATION_TYPES[1]}),{_LINE_GAP}(?P<indent>[ \t]*)"
+        + condition
+        + _PRISON_AND_FINE_OR_CANING
+        + r"\."
+    )
+    _require_dedent(indent, second_route.match["indent"])
+    upgraded = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(second_route["guilty"]),
+                second_route["scope"],
+                target=verdict,
+            ),
+            graph.group(
+                "any",
+                *(
+                    graph.atom(higher["kind"], part)
+                    for part in (first_test, second_route["act"])
+                ),
+            ),
+        ),
+        graph.sanction_group(
+            "all_of",
+            second_route["combination"],
+            *_prison_and_fine_or_caning(graph, second_route),
+        ),
+        cue=higher["if"],
+    )
+    primary = graph.rule(
+        graph.mention(graph.atom(base["guilty"]), base["scope"], target=verdict),
+        _combined_sanctions(graph, base["terms"]),
+    )
+    return [
+        verdict,
+        graph.subject_to(
+            primary, base["subject"], base["reference"], restriction=upgraded
+        ),
+        upgraded,
+        definition,
+    ]
+
+
+def _fraudulent_touching_definitions(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, (statement, method, measures), _ = _list_parts(
+        passage, ("a", "b", "c"), nested=True
+    )
+    lead.match(r"For\s+the\s+purposes\s+of\s+subsection\s+\(1\)\s*[—–:]")
+    wording = statement.match(
+        r"(?P<effect>a\s+person\s+makes\s+a\s+false\s+representation)\s+(?P<if>if)\s+"
+        r"(?P<untrue>it\s+is\s+untrue\s+or\s+misleading),\s*and\s+"
+        r"(?P<knows>that\s+person\s+knows\s+that\s+it\s+is,\s*or\s+might\s+be,\s*untrue\s+or\s+misleading);"
+    )
+    representation = graph.rule(
+        graph.group("all", graph.atom(wording["untrue"]), graph.atom(wording["knows"])),
+        graph.effect("state", wording["effect"]),
+        cue=wording["if"],
+    )
+    types = method.match(
+        r"(?P<ways>a\s+representation\s+may\s+be\s+express\s+or\s+implied);\s*and"
+    )
+    classification = graph.mention(
+        graph.effect("state", types["ways"]), types["ways"], target=representation
+    )
+    opening, branches, _ = _list_parts(measures, ("i", "ii"), marker=_ROMAN)
+    words = opening.match(
+        r'a\s+(?P<term>[“"]sexually\s+protective\s+measure[”"])\s+(?P<means>means)\s*[—–:]'
+    )
+    definitions = []
+    for arm, sex in zip(
+        _list_wording(branches, join="or"), ("female", "male"), strict=True
+    ):
+        entry = arm.match(
+            rf"(?P<condition>where\s+B\s+is\s+{sex}),\s*"
+            r"(?P<meaning>a\s+device,\s*drug\s+or\s+medical\s+procedure\s+to\s+prevent\s+[^.;\r\n]+)"
+        )
+        definitions.append(
+            graph.rule(
+                graph.atom(entry["condition"]),
+                graph.definition(words["means"], words["term"], entry["meaning"]),
+            )
+        )
+    return [representation, classification, *definitions]
+
+
+def _fraudulent_consent_to_touching(graph: _Graph, sections: _Sections) -> list[Test]:
+    liability, sanctions, interpretations = _require_sections(sections, "1", "2", "3")
+    lead, (touch, consent, deception, concern, awareness), _ = _list_parts(
+        liability, ("a", "b", "c", "d", "e"), nested=True
+    )
+    opening = lead.match(_TOUCHING_OFFENCE)
+    action, modes, _ = _list_parts(touch, ("i", "ii", "iii", "iv"), marker=_ROMAN)
+    words = action.match(_TOUCHES_OR_INCITES + r"\s*[—–:]")
+    incited = _list_wording(modes, join="or", final=";")
+    if any(
+        not re.match(r"(?:touch|be\s+touched)\s+", arm.text, re.I) for arm in incited
+    ):
+        raise _Unmatched
+    definition, *related = _fraudulent_touching_definitions(graph, interpretations)
+    inducing = deception.match(
+        r"(?P<procures>A\s+fraudulently\s+obtains\s+B[’']s\s+consent\s+by\s+means\s+of\s+deception\s+or\s+"
+        r"(?P<representation>false\s+representation)\s+practised\s+or\s+made\s+by\s+A\s+for\s+that\s+purpose);"
+    )
+    header, issues, _ = _list_parts(concern, ("i", "ii"), marker=_ROMAN)
+    relation = header.match(
+        r"(?P<predicate>the\s+deception\s+or\s+false\s+representation\s+mentioned\s+in\s+(?P<reference>paragraph\s+\(c\))\s+relates\s+to)\s*[—–:]"
+    )
+    protective, risk = _list_wording(issues, join="or", final=r";\s*and")
+    protective.match(
+        r"the\s+use\s+or\s+manner\s+of\s+use\s+of\s+any\s+sexually\s+protective\s+measure"
+    )
+    risk.match(
+        r"the\s+risk\s+of\s+B\s+contracting\s+a\s+sexually\s+transmitted\s+disease\s+from\s+the\s+touching"
+    )
+    knowledge = awareness.match(
+        r"A\s+(?P<knows>knows)\s+or\s+(?P<reason>has\s+reason\s+to\s+believe)\s+"
+        r"(?P<causation>that\s+the\s+consent\s+was\s+given\s+in\s+consequence\s+of\s+(?P<reference>such\s+deception\s+or\s+false\s+representation))\."
+    )
+    procurement = graph.mention(
+        graph.atom(inducing["procures"]), inducing["representation"], target=definition
+    )
+    protected = graph.atom(relation["predicate"], protective)
+    graph.mention(protected, protective, target=related[1])
+    graph.mention(protected, protective, target=related[2])
+    graph.mention(protected, relation["reference"], target=procurement)
+    given = graph.group(
+        "any",
+        protected,
+        graph.mention(
+            graph.atom(relation["predicate"], risk),
+            relation["reference"],
+            target=procurement,
+        ),
+    )
+    action_group = graph.group(
+        "any",
+        graph.atom(words["touches"]),
+        graph.group("any", *(graph.atom(words["incites"], arm) for arm in incited)),
+    )
+    verdict = graph.rule(
+        graph.group(
+            "all",
+            action_group,
+            *_consented_sexual_touching(graph, consent),
+            procurement,
+            given,
+            graph.group(
+                "any",
+                *(
+                    graph.mention(
+                        graph.atom(knowledge[key], knowledge["causation"]),
+                        knowledge["reference"],
+                        target=procurement,
+                    )
+                    for key in ("knows", "reason")
+                ),
+            ),
+        ),
+        graph.effect("state", opening["guilt"]),
+        cue=opening["if"],
+    )
+    lead, (higher, lower), _ = _list_parts(sanctions, ("a", "b"), nested=True)
+    result = lead.match(
+        r"(?P<guilty>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<reference>subsection\s+\(1\)))\s+"
+        r"(?P<shall>shall)\s*[—–:]"
+    )
+    detail, (first, second), indent = _list_parts(higher, ("i", "ii"), marker=_ROMAN)
+    threshold = detail.match(
+        r"(?P<criteria>in\s+the\s+case\s+where\s+the\s+sexual\s+touching\s+mentioned\s+in\s+that\s+subsection\s+involved)\s*[—–:]"
+    )
+    first_act = first.match(rf"(?P<act>{_PENETRATION_TYPES[0]});\s*or")["act"]
+    last = second.match(
+        rf"(?P<act>{_PENETRATION_TYPES[1]}),{_LINE_GAP}(?P<indent>[ \t]*)"
+        r"be\s+punished\s+(?P<conviction>on\s+conviction)\s+with\s+(?P<terms>[^;.\r\n]+);\s*and"
+    )
+    _require_dedent(indent, last.match["indent"])
+    ordinary = lower.match(
+        r"in\s+any\s+other\s+case,\s*(?P<penalty>be\s+punished\s+on\s+conviction\s+with\s+(?P<terms>[^;.\r\n]+))\."
+    )
+    if not is_complete_penalty_effect(
+        "shall be punished with " + ordinary["terms"].text
+    ):
+        raise _Unmatched
+    elevated = graph.rule(
+        graph.group(
+            "any",
+            *(
+                graph.atom(threshold["criteria"], part)
+                for part in (first_act, last["act"])
+            ),
+        ),
+        _combined_sanctions(graph, last["terms"]),
+    )
+    default = graph.effect("require", result["shall"], ordinary["penalty"])
+    graph.draft.link(elevated[0], "otherwise", default[0], *default[1])
+    sentence = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(result["guilty"]), result["reference"], target=verdict
+            ),
+            graph.atom(last["conviction"]),
+        ),
+        elevated,
+    )
+    return [verdict, sentence, definition, *related]
+
+
 def _production_and_use_meanings(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
     lead, items, _ = _list_parts(passage, ("a", "b"), nested=True)
     lead.match(r"For\s+the\s+purposes\s+of\s+this\s+section\s*[—–:]")
@@ -13602,6 +13919,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _obtaining_services_and_spouse_exclusion,
     _sexual_communications_by_age,
     _sexual_observation_by_age,
+    _touching_of_person_with_mental_disability,
+    _fraudulent_consent_to_touching,
     _using_person_in_material_production,
     _intentional_material_production,
     _material_distribution_and_possession,
@@ -15799,7 +16118,7 @@ def _erasure_of_revenue_stamp_mark(graph: _Graph, passage: _Passage) -> list[Tes
 _PRISON_AND_FINE_OR_CANING = (
     r"shall\s+(?:(?P<sentence_conviction>on\s+conviction)\s+)?be\s+punished\s+with\s+(?P<combination>(?P<prison>(?:(?P<life>imprisonment\s+for\s+life),?\s+or\s+)?"
     r"(?P<term>imprisonment\s+for\s+a\s+term\s+[^,.;\r\n]+?)),?\s+and\s+"
-    r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>fine)\s+or\s+to\s+(?P<caning>caning)))"
+    r"(?P<additional>shall\s+also\s+be\s+liable\s+to\s+(?P<fine>(?:a\s+)?fine)\s+or\s+to\s+(?P<caning>caning)))"
 )
 _EXTORTED_OUTCOME = (
     r"(?:any\s+property\s+or\s+valuable\s+security|any\s+confession\s+or\s+any\s+information\s+which\s+may\s+lead\s+to\s+"
@@ -16825,7 +17144,7 @@ def _combined_sanctions(graph: _Graph, passage: _Passage) -> Test:
     wording = passage.match(
         r"(?P<prison>imprisonment\s+for\s+a\s+term[^,.;!?]+),?\s+or\s+with\s+"
         r"(?P<fine>fine),?\s+or\s+with\s+(?P<caning>caning),?\s+or\s+"
-        r"with\s+any\s+combination\s+of\s+such\s+punishments"
+        r"(?:with\s+)?any\s+combination\s+of\s+such\s+punishments"
     )
     if not is_complete_penalty_effect(
         "shall be punished with " + wording["prison"].text

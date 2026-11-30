@@ -306,7 +306,8 @@ def test_shared_shall_types_only_the_term_owned_by_the_exact_lettered_guard():
         validate_artifact(shifted)
 
 
-def test_grouped_sentences_keep_their_own_liability_and_caps():
+@pytest.mark.parametrize("combination", ("with any combination", "any combination"))
+def test_grouped_sentences_keep_their_own_liability_and_caps(combination):
     raw = (
         "21. Whoever commits culpable homicide not amounting to murder shall\u00a0—\r\n"
         "  (a) if the act by which death is caused is done with the intention of causing "
@@ -317,7 +318,7 @@ def test_grouped_sentences_keep_their_own_liability_and_caps():
         "  (b) if the act is done with the knowledge that it is likely to cause death, "
         "but without any intention to cause death, or to cause such bodily injury as is "
         "likely to cause death, be punished with imprisonment for a term which may "
-        "extend to 13\u00a0years, or with fine, or with caning, or with any combination "
+        f"extend to 13\u00a0years, or with fine, or with caning, or {combination} "
         "of such punishments."
     ).encode()
     core = analyze(raw).validated.artifact

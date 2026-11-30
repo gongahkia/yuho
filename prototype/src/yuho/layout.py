@@ -43,7 +43,7 @@ _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
 _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
 _SUBSECTION_LABEL = re.compile(r"([1-9][0-9]{0,3})([A-Z]?)")
 DELETED_SUBSECTION = re.compile(
-    r"\[Deleted by Act [1-9]\d* of \d{4} wef \d{2}/\d{2}/\d{4}\]", re.IGNORECASE
+    r"\[Deleted by Act [1-9]\d* of \d{4}(?: wef \d{2}/\d{2}/\d{4})?\]", re.IGNORECASE
 )
 _SUBSECTION_HEADING = re.compile(
     r"(?:Other offences by convicts|When (?:theft|extortion) is robbery)"
