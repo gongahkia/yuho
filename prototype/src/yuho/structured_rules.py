@@ -10813,15 +10813,22 @@ def _meeting_after_prior_contact(graph: _Graph, sections: _Sections) -> list[Tes
 
 
 _JURISDICTION_OFFENCES = rf"section\s+{_PROVISION_CITATION}(?:(?:,\s*|\s+or\s+)(?:{_PROVISION_CITATION}|\(\d+[A-Z]?\)))*"
+_TERRITORIAL_GUILT = (
+    r"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence"
+    rf"(?:\s+under\s+(?P<result>{_JURISDICTION_OFFENCES}))?)(?:,\s*as\s+the\s+case\s+may\s+be)?\."
+)
 
 
 def _territorial_result(graph: _Graph, words: _Capture) -> Test:
+    result = graph.effect("state", words["finding"])
+    if not words.match["result"]:
+        return result
     if (
         words["basis"].text.casefold().split()
         != words["result"].text.casefold().split()
     ):
         raise _Unmatched
-    return graph.mention(graph.effect("state", words["finding"]), words["finding"])
+    return graph.mention(result, words["finding"])
 
 
 def _extraterritorial_citizen_offence(
@@ -10832,7 +10839,7 @@ def _extraterritorial_citizen_offence(
         rf"(?P<home>of\s+(?P<place>{_TERRITORY})),\s*(?P<act>who\s+does,\s*outside\s+(?P=place),\s*any\s+act)\s+"
         r"that\s+would,\s*(?P<if>if\s+done\s+in\s+(?P=place)),\s*"
         rf"(?P<constitute>constitute\s+an\s+offence\s+under\s+(?P<basis>{_JURISDICTION_OFFENCES})),\s*"
-        rf"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<result>{_JURISDICTION_OFFENCES})),\s*as\s+the\s+case\s+may\s+be\."
+        + _TERRITORIAL_GUILT
     )
     status = graph.group(
         "any", *(graph.atom(words[k], words["home"]) for k in ("citizen", "resident"))
@@ -10857,11 +10864,11 @@ def _opposite_territories_offence(
     place = r"\s+".join(map(re.escape, territory.split()))
     words = passage.match(
         rf"(?:To\s+avoid\s+doubt,\s*)?Any\s+person(?:\s+\([A-Z]\))?\s+who\s+(?P<locality>does\s+(?P<where>in|outside)\s+{place}),\s*"
-        r"(?P<act>any\s+act\s+involving\s+a\s+person\s+(?P<age>(?:who\s+is\s+of\s+or\s+above\s+[1-9]\d?\s+but\s+)?below\s+[1-9]\d?\s+years\s+of\s+age)\s+\((?P<child>[A-Z])\))\s+"
-        rf"and\s+(?P<other>(?P=child)\s+is\s+(?P<opp>in|outside)\s+{place}),\s*"
+        r"(?P<act>any\s+act\s+involving\s+a\s+person\s+(?P<age>(?:who\s+is\s+of\s+or\s+above\s+[1-9]\d?\s+but\s+)?below\s+[1-9]\d?\s+years\s+of\s+age)(?:\s+\((?P<child>[A-Z])\))?)\s+"
+        rf"(?:and\s+)?(?P<other>(?:(?P=child)|who)\s+is\s+(?P<opp>in|outside)\s+{place}),\s*"
         rf"that\s+would\s+(?P<if>if\s+(?P<test>(?P=child)\s+were|done)\s+in\s+{place})\s+"
         rf"(?P<constitute>constitute\s+an\s+offence\s+under\s+(?P<basis>{_JURISDICTION_OFFENCES})),\s*"
-        rf"(?P<finding>shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<result>{_JURISDICTION_OFFENCES})),\s*as\s+the\s+case\s+may\s+be\."
+        + _TERRITORIAL_GUILT
     )
     located_here = words["where"].text.casefold() == "in"
     if located_here == (words["opp"].text.casefold() == "in") or located_here == (
@@ -10943,6 +10950,170 @@ def _crossborder_offence_families(graph: _Graph, sections: _Sections) -> list[Te
         ),
         *_physical_element_in_territory(graph, physical, territory),
     ]
+
+
+def _crossborder_offence_with_cited_penalty(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    citizen, from_home, to_home, penalty = _require_sections(
+        sections, "1", "1A", "1B", "2"
+    )
+    territory, citizen_offence = _extraterritorial_citizen_offence(graph, citizen)
+    offences = [citizen_offence] + [
+        _opposite_territories_offence(graph, clause, territory)
+        for clause in (from_home, to_home)
+    ]
+    sentence = penalty.match(
+        r"(?P<guilt>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<here>this\s+section))\s+"
+        r"(?P<punishment>shall\s+be\s+punished\s+with\s+the\s+same\s+punishment\s+with\s+which\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+would\s+have\s+been\s+punished\s+had\s+{_COMPARATIVE_PRONOUN}\s+been\s+convicted\s+of\s+"
+        rf"an\s+offence\s+under\s+(?P<source>section\s+{_PROVISION_CITATION}))\."
+    )
+    linked = _link_offence_routes(
+        graph, graph.atom(sentence["guilt"]), sentence["here"], offences
+    )
+    effect = graph.mention(
+        graph.effect("require", sentence["punishment"]), sentence["source"]
+    )
+    return [*offences, graph.rule(linked, effect)]
+
+
+def _travel_or_publication_for_foreign_offence(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    offence, meaning, punishment = _require_sections(sections, "1", "2", "3")
+    opening, (organising, carrying, information), indent = _list_parts(
+        offence, ("a", "b", "c")
+    )
+    opening.match(r"Any\s+person\s+who\s*[—–:]")
+    intent = (
+        r"(?P<intent>with\s+the\s+intention\s+of\s+facilitating\s+the\s+commission\s+by\s+that\s+other\s+person\s+of\s+an\s+offence\s+"
+        rf"under\s+(?P<reference>section\s+{_PROVISION_CITATION})),\s*"
+        r"(?P<regardless>whether\s+or\s+not\s+such\s+an\s+offence\s+is\s+actually\s+committed\s+by\s+that\s+other\s+person)"
+    )
+    arranging = organising.match(
+        r"(?P<act>makes\s+or\s+organises\s+any\s+travel\s+arrangements\s+for\s+or\s+on\s+behalf\s+of\s+any\s+other\s+person)\s+"
+        + intent
+        + r";"
+    )
+    transport = carrying.match(
+        rf"(?P<act>transports\s+any\s+other\s+person\s+to\s+a\s+place\s+outside\s+{_TERRITORY})\s+"
+        + intent
+        + r";\s*or"
+    )
+    public = information.match(
+        r"(?P<act>prints,\s*publishes\s+or\s+distributes\s+any\s+information)\s+"
+        r"(?P<intended>that\s+is\s+intended)\s+(?P<promote>to\s+promote\s+"
+        rf"(?P<conduct>conduct\s+that\s+would\s+constitute\s+an\s+offence\s+under\s+(?P<reference>section\s+{_PROVISION_CITATION}))),\s*or\s+"
+        r"(?P<assist>to\s+assist\s+any\s+other\s+person\s+to\s+engage\s+in\s+(?P<same>such\s+conduct)),"
+        rf"{_LINE_GAP}(?P<indent>[ \t]*)(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\."
+    )
+    _require_dedent(indent, public.match["indent"])
+    publication = meaning.match(
+        r"For\s+the\s+purposes\s+of\s+(?P<scope>subsection\s+\(1\)\(c\)),\s*"
+        r"(?P<term>the\s+publication\s+of\s+information)\s+(?P<means>means)\s+"
+        r"(?P<body>publication\s+of\s+information\s+by\s+any\s+means,\s*whether\s+by\s+written,\s*electronic,?\s+or\s+other\s+form\s+of\s+communication)\."
+    )
+    penalty = punishment.match(
+        r"(?P<guilt>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>this\s+section))\s+"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(penalty["penalty"].text):
+        raise _Unmatched
+
+    def facilitator(words: _Capture) -> Test:
+        return graph.group(
+            "all",
+            graph.atom(words["act"]),
+            graph.mention(
+                graph.atom(words["intent"], words["regardless"]), words["reference"]
+            ),
+        )
+
+    term = graph.definition(
+        publication["scope"], publication["term"], publication["body"]
+    )
+    promotes = graph.mention(
+        graph.atom(public["intended"], public["promote"]), public["reference"]
+    )
+    assists = graph.mention(
+        graph.atom(public["intended"], public["assist"]),
+        public["same"],
+        target=promotes,
+        target_excerpt=public["conduct"],
+    )
+    informs = graph.group(
+        "all",
+        graph.mention(graph.atom(public["act"]), public["act"], target=term),
+        graph.group("any", promotes, assists),
+    )
+    graph.mention(term, publication["scope"], target=informs)
+    verdict = graph.rule(
+        graph.group("any", facilitator(arranging), facilitator(transport), informs),
+        graph.effect("state", public["guilt"]),
+    )
+    sentence = graph.rule(
+        graph.mention(graph.atom(penalty["guilt"]), penalty["scope"], target=verdict),
+        graph.effect("require", penalty["penalty"]),
+    )
+    return [verdict, sentence, term]
+
+
+def _obtaining_services_and_spouse_exclusion(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    obtain, communication, spouse, meanings = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    effective = obtain.match(
+        r"Any\s+person\s+who\s+(?P<conduct>obtains\s+for\s+consideration\s+the\s+(?P<term>sexual\s+services)\s+of\s+a\s+person),?\s+"
+        r"(?P<age>who\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age),\s*" + _DIRECT_PENALTY
+    )
+    proposed = communication.match(
+        r"Any\s+person\s+who\s+(?P<conduct>communicates\s+with\s+another\s+person)\s+"
+        r"(?P<intent>for\s+the\s+purpose\s+of\s+obtaining\s+for\s+consideration),?\s*"
+        r"(?P<service>the\s+(?P<term>sexual\s+services)\s+of\s+a\s+person\s+who\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age),\s*"
+        + _DIRECT_PENALTY
+    )
+    exclusion = spouse.match(
+        r"(?P<cue>No\s+person\s+shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+this\s+section)\s+"
+        r"(?P<excluded>for\s+any\s+sexual\s+services\s+obtained\s+from\s+that\s+person[’']s\s+spouse)\."
+    )
+    header, arms, _ = _list_parts(meanings, ("a", "b", "c"))
+    meaning = header.match(
+        r'In\s+this\s+section,\s*(?P<term>[“"]sexual\s+services[”"])\s+(?P<means>means)\s+'
+        r"(?P<body>any\s+sexual\s+services\s+involving)\s*[—–:]"
+    )
+    term = graph.definition(
+        meaning["means"],
+        meaning["term"],
+        meaning["body"],
+        *_list_wording(arms, join="or"),
+    )
+    rules = []
+    for words, is_communication in ((effective, False), (proposed, True)):
+        if not is_complete_penalty_effect(words["penalty"].text):
+            raise _Unmatched
+        facts = (
+            graph.group(
+                "all",
+                graph.atom(words["conduct"]),
+                graph.mention(
+                    graph.atom(words["intent"], words["service"]),
+                    words["term"],
+                    target=term,
+                ),
+            )
+            if is_communication
+            else graph.mention(
+                graph.atom(words["conduct"], words["age"]), words["term"], target=term
+            )
+        )
+        rule = graph.rule(facts, graph.effect("require", words["penalty"]))
+        rules.append(
+            graph.exception(rule, exclusion["cue"], graph.atom(exclusion["excluded"]))
+        )
+    return [*rules, term]
 
 
 def _production_and_use_meanings(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
@@ -13030,6 +13201,9 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _online_location_offence,
     _dealing_in_defined_article,
     _parallel_consent_age_offences,
+    _crossborder_offence_with_cited_penalty,
+    _travel_or_publication_for_foreign_offence,
+    _obtaining_services_and_spouse_exclusion,
     _using_person_in_material_production,
     _intentional_material_production,
     _material_distribution_and_possession,
@@ -16728,6 +16902,52 @@ def _grounding_vessel_for_property_offence(
     return _prison_and_fine_routes(
         graph, words, graph.group("all", act, graph.group("any", deliberate, objective))
     )
+
+
+def _entry_or_trade_for_exploitative_purpose(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    lead, (deceptive, acquisition, sale), indent = _list_parts(passage, ("a", "b", "c"))
+    lead.match(r"Whoever\s*[—–:]")
+    entry = (
+        r"(?P<brings>brings),\s*or\s+(?P<assists>assists\s+in\s+bringing),\s*"
+        rf"(?P<object>into\s+{_TERRITORY}\s+any\s+woman)"
+    )
+    recruitment = deceptive.match(
+        r"(?P<means>by\s+any\s+false\s+pretence,\s*false\s+representation,\s*or\s+fraudulent\s+or\s+deceitful\s+means),\s*"
+        + entry
+        + r"\s+(?P<intent>with\s+intent\s+that\s+such\s+woman\s+may\s+be\s+employed\s+or\s+used\s+for\s+the\s+purpose\s+of\s+prostitution);"
+    )
+    trade = acquisition.match(
+        entry
+        + r"\s+(?P<intent>with\s+intent\s+that\s+such\s+woman\s+may\s+be\s+sold\s+or\s+bought\s+for\s+the\s+purpose\s+of\s+prostitution);\s*or"
+    )
+    proof = sale.match(
+        r"(?P<transaction>sells\s+or\s+buys\s+any\s+woman)\s+(?P<purpose>for\s+the\s+purpose\s+of\s+prostitution),"
+        rf"{_LINE_GAP}(?P<indent>[ \t]*)" + _PRISON_AND_FINE_LIABILITY
+    )
+    _require_dedent(indent, proof.match["indent"])
+
+    def arrival(words: _Capture) -> Test:
+        return graph.group(
+            "any",
+            *(graph.atom(words[key], words["object"]) for key in ("brings", "assists")),
+        )
+
+    alternatives = graph.group(
+        "any",
+        graph.group(
+            "all",
+            graph.atom(recruitment["means"]),
+            arrival(recruitment),
+            graph.atom(recruitment["intent"]),
+        ),
+        graph.group("all", arrival(trade), graph.atom(trade["intent"])),
+        graph.group(
+            "all", graph.atom(proof["transaction"]), graph.atom(proof["purpose"])
+        ),
+    )
+    return _prison_and_fine_routes(graph, proof, alternatives)
 
 
 def _homicide_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -23547,6 +23767,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _infanticide_classification,
     _attempted_or_completed_suicide_abetment,
     _grounding_vessel_for_property_offence,
+    _entry_or_trade_for_exploitative_purpose,
     _miscarriage_punishment_by_duration,
     _death_from_act_intended_to_cause_miscarriage,
     _causing_death_with_fault,
