@@ -217,7 +217,7 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
     private_case = f"{private_subject}, {charge} {private_detail}"
     raw = (
         "A person obstructs a gate, or attempts to obstruct it —\n"
-        "(a) An opening penalty;\n"
+        "(a) shall be punished with a fine;\n"
         f"(b) {public_case}, shall close it and shall also be liable to fine;\n"
         f"(c) {private_case}, shall report it.\n"
         "An unrelated issue. See the conduct."
@@ -275,7 +275,7 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
         roots.append(rule.id)
     for key, phrase in (
         ("attempt", "or attempts to obstruct it"),
-        ("opening", "An opening penalty"),
+        ("opening", "shall be punished with a fine"),
         ("other", "An unrelated issue"),
     ):
         nodes.append(
@@ -381,7 +381,10 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
         "n_opening",
         "relationship unresolved",
     )
-    assert source.recover_text(opening.anchors[0]) == "An opening penalty"
+    assert source.recover_text(opening.anchors[0]) == "shall be punished with a fine"
+    assert next(node.label for node in view.nodes if node.id == opening.target) == (
+        "Opening punishment (relationship to later tiers unresolved): shall be punished with a fine"
+    )
     assert view == project_for_rendering(validated)
     assert project(validated) == original
     assert f'{attempt.id}@-.-|"scope unresolved"|' in to_mermaid(view)
@@ -399,6 +402,124 @@ def test_shared_conditions_require_identical_source_ranges():
     copies = [node for node in original.nodes if node.label == "The licence is current"]
     assert len(copies) == 2 and copies[0].anchors != copies[1].anchors
     assert project_for_rendering(validated) == original
+
+
+def test_vehicle_punishment_and_licence_discretion_share_one_guard():
+    raw = (
+        "63.—(1) Whoever voluntarily assists in concealing or disposing of or making away "
+        "with property which she knows or has reason to believe to be stolen property or "
+        "property obtained in whole or in part through any criminal offence involving fraud "
+        "or dishonesty, shall be punished with imprisonment for a term which may extend to "
+        "4 years, or with fine, or with both.\r\n"
+        "(2) If the property mentioned in subsection (1) is a motor vehicle or any component "
+        "part of a motor vehicle as defined in section 39A(3), a person convicted of an "
+        "offence under this section —\r\n"
+        "  (a) shall be punished with imprisonment for a term which may extend to 6 years, "
+        "and shall also be liable to fine; and\r\n"
+        "  (b) may be disqualified for such period as the court may order from the date of "
+        "her release from imprisonment from holding or obtaining a driving licence under "
+        "the Transport Act 2005."
+    ).encode()
+    validated = analyze(raw).validated
+    original = project(validated)
+    view = project_for_rendering(validated)
+    assert view.status == "partial"
+    (source,) = view.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in view.nodes}
+    (shared,) = [node for node in view.nodes if node.kind == "shared_conditions"]
+    shared_targets = [
+        nodes[edge.target]
+        for edge in view.edges
+        if edge.kind == "shared_test" and edge.source == shared.id
+    ]
+    assert [node.kind for node in shared_targets] == ["atom", "any"]
+    penalty, licence = [
+        nodes[edge.target]
+        for edge in view.edges
+        if edge.kind == "then" and edge.source == shared.id
+    ]
+    assert penalty.kind == "sanction_group" and penalty.label == "APPLY TOGETHER"
+    assert licence.label.startswith("PERMIT: may be disqualified")
+    assert [
+        nodes[edge.target].label
+        for edge in view.edges
+        if edge.kind == "sanction" and edge.source == penalty.id
+    ] == [
+        "REQUIRE: shall be punished with imprisonment for a term which may extend to 6 years",
+        "STATE: shall also be liable to fine",
+    ]
+
+    first, second = [e for e in view.edges if e.kind == "scope_note"]
+    assert nodes[first.source].label.endswith("4 years, or with fine, or with both")
+    assert second.source == penalty.id and first.target == second.target
+    assert first.anchors == second.anchors
+    assert source.recover_text(first.anchors[0]) == "(2)"
+    (citation,) = [e for e in view.edges if e.kind == "refers_to"]
+    assert citation in original.edges
+    assert {(e.target, e.anchors) for e in original.edges if e.kind == "refers_to"} == {
+        (citation.target, citation.anchors)
+    }
+
+    # A withheld fragment elsewhere does not establish a relationship between the penalties.
+    unrelated = Anchor(source_id=source.id, start=0, end=3)
+    artifact = validated.artifact
+    relocated = validate_artifact(
+        artifact.model_copy(
+            update={
+                "nodes": tuple(
+                    node.model_copy(update={"anchors": (unrelated,)})
+                    if isinstance(node, Issue)
+                    else node
+                    for node in artifact.nodes
+                )
+            }
+        )
+    )
+    assert not any(
+        e.kind == "scope_note" for e in project_for_rendering(relocated).edges
+    )
+
+
+def test_additional_penalty_cites_same_rule_after_sharing_its_guard():
+    raw = (
+        "41.—(1) Whoever does any act with the intention of causing death and under "
+        "such circumstances that if she by that act caused death she would be guilty of "
+        "murder, shall be punished with imprisonment for a term which may extend to 9 "
+        "years, and shall also be liable to fine; and if hurt is caused to any person by "
+        "such act, the offender shall be punished with —\n"
+        "  (a) imprisonment for life and shall also be liable to caning; or\n"
+        "  (b) imprisonment for a term which may extend to 11 years, and shall also be "
+        "liable to fine, or to caning or to both.\n"
+        "(2) When any person offending under this section is under sentence of imprisonment "
+        "for life, she may, if hurt is caused, be punished with death."
+    ).encode()
+    validated = analyze(raw).validated
+    original = project(validated)
+    view = project_for_rendering(validated)
+    assert view.status == "partial"
+    (source,) = view.sources
+    nodes = {node.id: node for node in view.nodes}
+    (citation,) = [e for e in original.edges if e.kind == "refers_to"]
+    assert [e for e in view.edges if e.kind == "refers_to"] == [citation]
+    shared = nodes[citation.target]
+    assert shared.kind == "shared_conditions"
+    (case,) = [e for e in view.edges if e.kind == "shared_case"]
+    assert case.source == shared.id
+    (when,) = [e for e in view.edges if e.kind == "when" and e.source == case.target]
+    assert (
+        source.recover_text(when.anchors[0])
+        == "if hurt is caused to any person by such act"
+    )
+    penalties = [
+        e.target
+        for e in view.edges
+        if e.kind == "then" and e.source in {case.target, shared.id}
+    ]
+    notes = [e for e in view.edges if e.kind == "scope_note"]
+    assert [e.source for e in notes] == penalties
+    assert notes[0].target == notes[1].target
+    assert all(source.recover_text(e.anchors[0]) == "; and" for e in notes)
 
 
 def test_explicit_alternative_is_projected(raw_artifact):

@@ -15,6 +15,7 @@ from .ast import (
     Issue,
     Link,
     Node,
+    Qualified,
     Reference,
     SanctionGroup,
     containment,
@@ -42,6 +43,7 @@ _LABEL_LIMIT = 160
 _CASE_LABEL_LIMIT = 320
 _LIST_OPENING = re.compile(r"[—–:]\s*\n[^\S\r\n]*\((a|1)\)[^\S\r\n]+\Z")
 _LIST_NEXT = re.compile(r";[^\S\r\n]*\r?\n[^\S\r\n]*\((b|2)\)[^\S\r\n]+")
+_PUNISHMENT = re.compile(r"shall\s+be\s+punished\s+with\b", re.I)
 _CASE_SUBJECT = re.compile(
     r"(?P<opening>if\s+(?P<subject>the\s+[a-z-]+)"
     r"(?:\s+to\s+be\s+[a-z-]+)?"
@@ -223,6 +225,7 @@ def _scope_notes(
     sources: dict[str, bytes],
     shared: tuple[_SharedConditions, ...],
     case_ids: dict[str, str],
+    by_id: dict[str, Node],
 ) -> tuple[GraphEdge, ...]:
     def separated_only_by_commas(data: bytes, start: int, end: int) -> bool:
         return start <= end and not data[start:end].decode().replace(",", "").strip()
@@ -254,6 +257,23 @@ def _scope_notes(
     for run in runs:
         first, last = run[0].anchors[0], run[-1].anchors[0]
         data = sources[first.source_id]
+        if len(run) == 1 and (
+            penalties := _related_penalties(first, data, shared, by_id)
+        ):
+            (issue,) = run
+            notes.extend(
+                GraphEdge(
+                    f"e_{issue.id}_note_{index}",
+                    f"n_{penalty}",
+                    f"n_{issue.id}",
+                    issue.id,
+                    "scope_note",
+                    "relationship unresolved",
+                    issue.anchors,
+                )
+                for index, penalty in enumerate(penalties, 1)
+            )
+            continue
         owners = set()
         for rule in rules:
             spans = [span for span in rule.anchors if span.source_id == first.source_id]
@@ -307,6 +327,80 @@ def _scope_notes(
                 for issue in run
             )
     return tuple(notes)
+
+
+def _related_penalties(
+    issue: Anchor,
+    data: bytes,
+    shared: tuple[_SharedConditions, ...],
+    by_id: dict[str, Node],
+) -> tuple[str, str] | None:
+    cue = data[issue.start : issue.end].decode()
+    inline = bool(re.fullmatch(r";\s*and", cue, re.I))
+    if not inline and not (
+        re.fullmatch(r"\([1-9]\d*[A-Z]?\)", cue)
+        and not data[: issue.start].rsplit(b"\n", 1)[-1].strip()
+    ):
+        return None
+
+    pairs: set[tuple[str, str]] = set()
+    for group in shared:
+        for branch in group.rules:
+            if not isinstance(by_id[branch.then.to], SanctionGroup):
+                continue
+            if not any(
+                a.source_id == issue.source_id
+                and issue.end <= a.start
+                and not data[issue.end : a.start].decode().strip()
+                and re.match(r"(?:if|when)\b", data[a.start : a.end].decode(), re.I)
+                for a in branch.condition.anchors
+            ):
+                continue
+            if inline:
+                # A connector between two penalties under the same shared tests.
+                pairs.update(
+                    (base.then.to, branch.then.to)
+                    for base in group.rules
+                    if base.id != branch.id
+                    and isinstance(by_id[base.then.to], SanctionGroup)
+                    and any(
+                        a.source_id == issue.source_id and a.end == issue.start
+                        for a in base.then.anchors
+                    )
+                )
+            else:
+                # A new subsection with a guard that expressly cites the earlier rule.
+                older = _cited_penalty(branch, by_id)
+                if (
+                    older
+                    and all(
+                        a.source_id == issue.source_id and a.end <= issue.start
+                        for a in older.anchors
+                    )
+                    and _PUNISHMENT.match(
+                        data[older.anchors[0].start : older.anchors[0].end].decode()
+                    )
+                ):
+                    pairs.add((older.to, branch.then.to))
+    return next(iter(pairs)) if len(pairs) == 1 else None
+
+
+def _cited_penalty(branch: Conditional, by_id: dict[str, Node]) -> Link | None:
+    guard = by_id[branch.condition.to]
+    tests = guard.members if isinstance(guard, All) else (branch.condition,)
+    targets = {
+        ref.target.to
+        for test in tests
+        if isinstance(atom := by_id[test.to], Atom)
+        for mention in atom.references
+        if isinstance(ref := by_id[mention.to], Reference) and ref.target is not None
+    }
+    if len(targets) != 1:
+        return None
+    base = by_id[next(iter(targets))]
+    while isinstance(base, Qualified):
+        base = by_id[base.target.to]
+    return base.then if isinstance(base, Conditional) else None
 
 
 def _opening_item_parent(
@@ -384,7 +478,7 @@ def _share_conditions(
         if (
             not isinstance(rule, Conditional)
             or rule.otherwise is not None
-            or rule.id in cited
+            or (rule.id in cited and not isinstance(by_id[rule.then.to], SanctionGroup))
             or rule.condition.to in cited
         ):
             continue
@@ -403,6 +497,16 @@ def _share_conditions(
     shared: list[_SharedConditions] = []
     case_ids: dict[str, str] = {}
     for family in families.values():
+        cited_cases = [case for case in family if case.rule.id in cited]
+        if cited_cases:
+            # A cited rule can become the common heading only when every test
+            # of that rule stays on the heading and its own consequence stays attached.
+            candidate = cited_cases[0]
+            if len(cited_cases) != 1 or any(
+                case.keys[: len(candidate.keys)] != candidate.keys for case in family
+            ):
+                family = [case for case in family if case.rule.id not in cited]
+                cited_cases = []
         if (
             len(
                 {
@@ -434,12 +538,20 @@ def _share_conditions(
             continue
         prefix = len(common)
         first_id = f"n_{first.rule.id}"
-        heading_id = f"{first_id}_shared"
-        while heading_id in nodes:
-            heading_id = f"n_shared_{next(suffixes)}"
+        if cited_cases:
+            (cited_case,) = cited_cases
+            if len(cited_case.tests) != prefix:
+                continue
+            heading_id = f"n_{cited_case.rule.id}"
+            when = next(edge for edge in outgoing[heading_id] if edge.kind == "when")
+            del edges[when.id]
+        else:
+            heading_id = f"{first_id}_shared"
+            while heading_id in nodes:
+                heading_id = f"n_shared_{next(suffixes)}"
         heading = GraphNode(
             heading_id,
-            first.rule.id,
+            cited_cases[0].rule.id if cited_cases else first.rule.id,
             "shared_conditions",
             "Shared conditions" if len(common) == 1 else "ALL shared conditions",
             _test_anchors(common),
@@ -537,15 +649,13 @@ def _share_conditions(
             if child not in visible:
                 visible.add(child)
                 pending.append(child)
-    ordered_nodes = (
-        candidate
-        for node in graph.nodes
-        for candidate in (
-            (headings[node.id], nodes[node.id])
-            if node.id in headings
-            else (nodes[node.id],)
-        )
-    )
+    heading_ids = {heading.id for heading in headings.values()}
+    ordered_nodes = []
+    for original in graph.nodes:
+        if shared_heading := headings.get(original.id):
+            ordered_nodes.append(shared_heading)
+        if original.id not in heading_ids:
+            ordered_nodes.append(nodes[original.id])
     return (
         replace(
             graph,
@@ -876,8 +986,30 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     if shared:
         reading_view = _share_case_wording(reading_view, sources)
     if graph.status == "partial":
-        notes = _scope_notes(roots, sources, shared, case_ids)
-        reading_view = replace(reading_view, edges=(*reading_view.edges, *notes))
+        notes = _scope_notes(roots, sources, shared, case_ids, by_id)
+        opening_penalties = {
+            edge.target: wording
+            for edge in notes
+            if edge.label == "relationship unresolved"
+            for anchor in edge.anchors
+            if _PUNISHMENT.match(
+                wording := sources[anchor.source_id][anchor.start : anchor.end].decode()
+            )
+        }
+        reading_view = replace(
+            reading_view,
+            edges=(*reading_view.edges, *notes),
+            nodes=tuple(
+                replace(
+                    node,
+                    label="Opening punishment (relationship to later tiers unresolved): "
+                    + " ".join(opening_penalties[node.id].split()),
+                )
+                if node.id in opening_penalties
+                else node
+                for node in reading_view.nodes
+            ),
+        )
     return _label_dependencies(reading_view, by_id, sources)
 
 
