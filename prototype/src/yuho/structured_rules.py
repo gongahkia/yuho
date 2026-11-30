@@ -8414,7 +8414,17 @@ def _vehicle_property_punishment(graph: _Graph, sections: _Sections) -> list[Tes
         )
         return graph.group("all", conv, driving, wording=(criteria["cue"],))
 
-    mandatory = _separate_sanctions(graph, sanctions, condition)
+    mandatory = graph.rule(
+        condition(),
+        graph.sanction_group(
+            "all_of",
+            penalty,
+            *(
+                graph.effect(mode, phrase)
+                for mode, phrase in _sanction_terms(sanctions)
+            ),
+        ),
+    )
     disqualification = graph.rule(
         condition(), graph.mention(graph.effect("permit", discretion), licence["act"])
     )
@@ -8423,7 +8433,7 @@ def _vehicle_property_punishment(graph: _Graph, sections: _Sections) -> list[Tes
         raise _Unmatched
     return [
         ordinary,
-        *mandatory,
+        mandatory,
         disqualification,
         graph.ambiguity(
             _Passage(marker.start(), "(2)"),
@@ -15691,15 +15701,15 @@ def _compulsion_explanations(
     ]
 
 
-def _separate_sanctions(
-    graph: _Graph, terms: _Capture, condition: Callable[[], Test]
-) -> list[Test]:
+def _sanction_terms(
+    terms: _Capture,
+) -> list[tuple[Literal["require", "state"], _Passage]]:
     imprisonment = terms["imprisonment"]
     ranged = match_imprisonment_range(imprisonment.text) is not None
     if terms.match["additional"] is None:
         if not ranged:
             raise _Unmatched
-        return [graph.rule(condition(), graph.effect("require", imprisonment))]
+        return [("require", imprisonment)]
     additional = terms["additional"]
     sanction = match_additional_sanction(additional.text)
     if (
@@ -15716,9 +15726,15 @@ def _separate_sanctions(
         if " ".join(sanction["mode"].casefold().split()) == "be liable to"
         else "require"
     )
+    return [("require", imprisonment), (mode, additional)]
+
+
+def _separate_sanctions(
+    graph: _Graph, terms: _Capture, condition: Callable[[], Test]
+) -> list[Test]:
     return [
-        graph.rule(condition(), graph.effect("require", imprisonment)),
-        graph.rule(condition(), graph.effect(mode, additional)),
+        graph.rule(condition(), graph.effect(mode, phrase))
+        for mode, phrase in _sanction_terms(terms)
     ]
 
 
