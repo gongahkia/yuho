@@ -4141,7 +4141,8 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
         f"(5) Without limiting subsection (4), {actor} may, in making {instrument} for "
         "the accreditation of operators —\r\n"
         "  (a) prescribe the fees; and\r\n"
-        "  (b) provide for conditions as the Registrar may think fit.\r\n"
+        "  (b) provide for facilities by approved operators, and for the imposition or variation of "
+        "conditions relating to the facilities as the Registrar may think fit.\r\n"
         f"(6) Without limiting subsection (4), {actor} may make {instrument} to provide for "
         "the recognition of operators or records, including any requirements —\r\n"
         "  (a) relating to notices;\r\n"
@@ -4175,6 +4176,19 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
         f"in making {instrument} for the accreditation of operators" in parts
         and parts[-1].endswith("Registrar may think fit")
         for parts in evidence
+    )
+    delegated = next(
+        node
+        for node, parts in zip(permissions, evidence, strict=True)
+        if parts[-1].endswith("Registrar may think fit")
+    )
+    relation = nodes[delegated.references[-1].to]
+    assert relation.resolution == "local"
+    assert source.recover_text(relation.anchors[0]) == "relating to the facilities"
+    facilities = nodes[relation.target.to]
+    assert (
+        source.recover_text(facilities.anchors[-1])
+        == "provide for facilities by approved operators"
     )
     assert evidence[-2][-1].endswith("shall be an offence")
     assert evidence[-1][-2] == "may provide penalties for"

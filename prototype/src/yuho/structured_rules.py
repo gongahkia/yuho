@@ -3345,6 +3345,13 @@ def _scheduled_offence(
 
 _RULEMAKER = r"(?:The|An?)\s+[A-Za-z][A-Za-z’' -]{0,58}?"
 _INSTRUMENT = r"(?:regulations|rules)"
+_REGULATED_DISCRETION = re.compile(
+    r"(?P<primary>(?P<provide>provide\s+for)\s+[^.\r\n;]+?),\s+and\s+"
+    r"for\s+(?P<discretion>(?:the\s+)?(?:imposition|variation)(?:\s+(?:and|or)\s+(?:imposition|variation))?\s+"
+    r"of\s+(?:requirements|conditions)(?:\s+(?:and|or)\s+(?:requirements|conditions))?\s+"
+    rf"(?P<relation>relating\s+to\s+[^.,\r\n;]+?)\s+as\s+{_RULEMAKER}\s+may\s+think\s+fit)",
+    re.I,
+)
 
 
 def _regulation_subjects(
@@ -3399,11 +3406,26 @@ def _regulation_subjects(
         elif "\n" in wording.text or "\r" in wording.text:
             raise _Unmatched
         for subject in subjects:
+            discretion = None
+            if len(subject) == 1 and (
+                match := _REGULATED_DISCRETION.fullmatch(subject[0].text)
+            ):
+                discretion = _Capture(subject[0], match)
+                subject = (discretion["primary"],)
             permission = graph.effect("permit", *grant, *subject)
             graph.mention(permission, citation, target=parent)
             for part in subject:
                 _regulation_mentions(graph, permission, part)
             roots.append(permission)
+            if discretion:
+                delegated = graph.effect(
+                    "permit", *grant, discretion["provide"], discretion["discretion"]
+                )
+                graph.mention(delegated, citation, target=parent)
+                graph.mention(delegated, discretion["relation"], target=permission)
+                roots.append(
+                    _external_mentions(graph, delegated, discretion["discretion"])
+                )
     return roots
 
 
