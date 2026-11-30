@@ -18,10 +18,10 @@ from .illustrations import (
     prefix_before_illustrations,
     render_illustrations,
 )
+from .layout import consent_context_starts
 from .mermaid import to_mermaid
 from .rules import RULES_VERSION, RulesExtractor
 from .source import Anchor, Source, SourceMetadata, ingest_source
-from .structured_rules import consent_context_sections
 from .validate import MAX_ARTIFACT_BYTES, ValidatedArtifact, validate_artifact
 
 
@@ -36,7 +36,7 @@ class Analysis:
 def analyze(data: bytes, *, metadata: SourceMetadata | None = None) -> Analysis:
     source = ingest_source("selection", data, metadata)
     groups = find_illustrations(source)
-    if not groups or consent_context_sections(source.text):
+    if not groups or consent_context_starts(source.text):
         validated = extract(source, RulesExtractor())
     elif (prefix := prefix_before_illustrations(source, groups)) is None:
         validated = (

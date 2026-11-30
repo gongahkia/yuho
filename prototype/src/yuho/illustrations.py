@@ -7,6 +7,7 @@ from typing import Literal
 from .layout import (
     ILLUSTRATION_HEADING,
     SECTION_HEADING,
+    consent_context_starts,
     exception_subheading,
     illustration_boundary,
     subsection_subheading,
@@ -119,15 +120,18 @@ def find_illustrations(source: Source) -> tuple[IllustrationGroup, ...]:
 
 
 def prefix_before_illustrations(
-    source: Source, groups: tuple[IllustrationGroup, ...]
+    source: Source, groups: tuple[IllustrationGroup, ...], *, end: int | None = None
 ) -> bytes | None:
     """Return the original rule prefix only when every later byte is accounted for."""
     data = source.original_bytes()
+    boundary = len(data) if end is None else end
+    if groups[-1].examples[-1].anchor.end > boundary:
+        return None
     starts = (group.heading.start for group in groups[1:])
     ends = (group.examples[-1].anchor.end for group in groups)
     if any(
         data[end:start].decode().strip()
-        for end, start in zip(ends, (*starts, len(data)), strict=True)
+        for end, start in zip(ends, (*starts, boundary), strict=True)
     ):
         return None
     return data[: groups[0].heading.start]
@@ -142,7 +146,7 @@ def terminal_illustration_prefix(source: Source) -> bytes | None:
 def interleaved_illustration_spans(
     source: Source, groups: tuple[IllustrationGroup, ...]
 ) -> tuple[Anchor, ...]:
-    """Separate illustrations only at explicit within-provision boundaries."""
+    """Separate illustrations only at recognized provision boundaries."""
     if not groups:
         return ()
     raw = source.original_bytes()
@@ -171,7 +175,8 @@ def interleaved_illustration_spans(
             if item.kind == "example"
         ):
             return ()
-        continuation = raw[span.end : next_start].decode().strip()
+        following = raw[span.end : next_start].decode()
+        continuation = following.strip()
         if continuation:
             lines = continuation.splitlines()
             line = lines[0]
@@ -180,8 +185,19 @@ def interleaved_illustration_spans(
                 or exception_subheading(line, lines[1])
             ):
                 line = lines[1].lstrip()
-            if not illustration_boundary(line) or SECTION_HEADING.match(line):
+            if not illustration_boundary(line):
                 return ()
+            if SECTION_HEADING.match(line):
+                pair = consent_context_starts(source.text)
+                start = span.end + len(
+                    following[: len(following) - len(following.lstrip())].encode()
+                )
+                if (
+                    not pair
+                    or pair[0] < pair[1]
+                    or len(source.text[: pair[0]].encode()) != start
+                ):
+                    return ()
             interleaved = True
             if next_start < len(raw) and not continuation.endswith("."):
                 return ()

@@ -34,7 +34,11 @@ from .extract import (
     schedule_number_segments,
     shared_citation_segments,
 )
-from .illustrations import IllustrationGroup
+from .illustrations import (
+    IllustrationGroup,
+    interleaved_illustration_spans,
+    prefix_before_illustrations,
+)
 from .layout import (
     DELETED_SUBSECTION,
     MAX_RULE_CHARACTERS,
@@ -44,6 +48,7 @@ from .layout import (
     ORDINAL_EXCEPTION_NAMES,
     TRAILING_NUMERIC_FRAGMENT,
     complete_subsections,
+    consent_context_starts,
     exception_subheading,
     schedule_entries,
     subsection_body_end,
@@ -25808,29 +25813,6 @@ def propose_structured(
     return None
 
 
-_CONSENT_GENERAL_START = re.compile(
-    _HEADING.pattern + r"A\s+consent\s+is\s+not\s+such\s+a\s+consent\b", re.I
-)
-_CONSENT_FOCUSED_START = re.compile(
-    r"^[^\S\r\n]*\d+[A-Z]*\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?\(1\)[^\S\r\n]+"
-    r"Despite\s+section\s+(?P<cited>\d+[A-Z]*)\(a\)\(ii\),",
-    re.I | re.M,
-)
-
-
-def consent_context_sections(text: str) -> tuple[_Passage, _Passage] | None:
-    selection = _Passage(0, text).slice(0)
-    if selection.text.startswith("\ufeff"):
-        selection = selection.slice(1)
-    if (
-        (general := _CONSENT_GENERAL_START.match(selection.text))
-        and (focus := _CONSENT_FOCUSED_START.search(selection.text, general.end()))
-        and focus["cited"].upper() == general["section"].upper()
-    ):
-        return selection.slice(0, focus.start()), selection.slice(focus.start())
-    return None
-
-
 def _consent_examples_agree(
     source: Source, groups: tuple[IllustrationGroup, ...]
 ) -> bool:
@@ -25875,12 +25857,31 @@ def _consent_examples_agree(
 
 
 def propose_contextual_consent(
-    selection: Selection, operative: str, groups: tuple[IllustrationGroup, ...]
+    selection: Selection, groups: tuple[IllustrationGroup, ...]
 ) -> ExtractionProposal | None:
-    if not (pair := consent_context_sections(operative)):
+    source = selection.source
+    text = source.text
+    if not (starts := consent_context_starts(text)):
         return None
-    general, specific = pair
-    if any(len(part.text) > MAX_RULE_CHARACTERS for part in pair):
+    general_start, specific_start = starts
+    specific_first = specific_start < general_start
+    general_end = len(text) if specific_first else specific_start
+    specific_end = general_start if specific_first else len(text)
+    if groups:
+        if groups[0].heading.start < len(text[:specific_start].encode()) or (
+            specific_first and not interleaved_illustration_spans(source, groups)
+        ):
+            return None
+        prefix = prefix_before_illustrations(
+            source, groups, end=len(text[:specific_end].encode())
+        )
+        if prefix is None:
+            return None
+        specific_end = len(prefix.decode())
+    passage = _Passage(0, text)
+    general = passage.slice(general_start, general_end)
+    specific = passage.slice(specific_start, specific_end)
+    if any(len(part.text) > MAX_RULE_CHARACTERS for part in (general, specific)):
         return None
     graph = _Graph(selection)
     try:

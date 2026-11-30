@@ -1498,7 +1498,10 @@ def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():
     assert analyze(ambiguous_indent).validated.artifact.status != "interpreted"
 
 
-def test_consent_limit_requires_matching_citation_and_corroborating_examples():
+@pytest.mark.parametrize("specific_first", [False, True])
+def test_consent_limit_requires_matching_citation_and_corroborating_examples(
+    specific_first,
+):
     focused = (
         "61B.—(1) Despite section 44(a)(ii), a consent for the purposes of an act which is "
         "the physical element of a sexual offence is not a consent given by a person under "
@@ -1516,13 +1519,19 @@ def test_consent_limit_requires_matching_citation_and_corroborating_examples():
     ).encode()
     examples = (
         "\r\nIllustrations\r\n"
-        "  (a) C has a misconception about the identity of D. C’s consent is not a valid consent.\r\n"
+        "  (a) If C has a misconception about the identity of D, C’s consent is not a valid consent.\r\n"
         "  (b) C has a misconception as to the nature of the act. C’s consent is not a valid consent.\r\n"
         "  (c) C has a misconception about the purpose of the act. C’s consent is not a valid consent.\r\n"
         "  (d) C is mistaken about D’s attributes and not D’s identity. C’s consent is a valid consent."
     ).encode()
-    general = _general_consent_text() + b"\r\n\r\n"
-    raw = general + focused + examples
+    general = _general_consent_text()
+    separator = b"\r\n\r\n"
+    parts = (
+        (focused + examples, general)
+        if specific_first
+        else (general, focused + examples)
+    )
+    raw = separator.join(parts)
     result = analyze(raw)
     artifact = result.validated.artifact
     source = artifact.sources[0]
@@ -1565,7 +1574,7 @@ def test_consent_limit_requires_matching_citation_and_corroborating_examples():
     )
     for unresolved in (
         focused + examples,
-        general + focused,
+        separator.join((focused, general) if specific_first else (general, focused)),
         raw.replace(b"not a valid consent", b"a valid consent", 1),
         raw.replace(b"44(a)(ii)", b"45(a)(ii)"),
         raw.replace(b"44(a)(ii)", b"44(a)(i)"),

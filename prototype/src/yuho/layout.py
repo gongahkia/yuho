@@ -54,6 +54,35 @@ _SCHEDULE_HEADING = re.compile(
     re.IGNORECASE,
 )
 _SCHEDULE_ROW = re.compile(r"(?P<number>[1-9]\d{0,3}\.)[^\S\r\n]+(?P<body>\S.*)")
+_CONSENT_GENERAL_START = re.compile(
+    r"^[^\S\r\n]*"
+    + SECTION_HEADING.pattern
+    + r"A\s+consent\s+is\s+not\s+such\s+a\s+consent\b",
+    re.I | re.M,
+)
+_CONSENT_FOCUSED_START = re.compile(
+    r"^[^\S\r\n]*"
+    + SECTION_HEADING.pattern
+    + r"\(1\)[^\S\r\n]+Despite\s+section\s+(?P<cited>\d+[A-Z]*)\(a\)\(ii\),",
+    re.I | re.M,
+)
+
+
+def consent_context_starts(text: str) -> tuple[int, int] | None:
+    """Locate an expressly cited consent pair, in either source order."""
+    trimmed = text.lstrip().removeprefix("\ufeff").lstrip()
+    offset = len(text) - len(trimmed)
+    if general := _CONSENT_GENERAL_START.match(trimmed):
+        focused = _CONSENT_FOCUSED_START.search(trimmed, general.end())
+    elif focused := _CONSENT_FOCUSED_START.match(trimmed):
+        general = _CONSENT_GENERAL_START.search(trimmed, focused.end())
+    else:
+        return None
+    if not general or not focused or focused["cited"].upper() != general[1].upper():
+        return None
+    if general[1].upper() == focused[1].upper():
+        return None
+    return offset + general.start(1), offset + focused.start(1)
 
 
 @dataclass(frozen=True, slots=True)
