@@ -4136,10 +4136,10 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
     raw = (
         f"54.—(4) {actor} may make {instrument} for the carrying out of this Division and, "
         f"without affecting such general power, may make {instrument} for all or any of the following purposes:\r\n"
-        "  (a) accrediting café operators;\r\n"
+        "  (a) the accreditation of café operators;\r\n"
         "  (b) prescribing notices that must be given by operators.\r\n"
         f"(5) Without limiting subsection (4), {actor} may, in making {instrument} for "
-        "the accreditation of operators —\r\n"
+        "the accreditation of café operators —\r\n"
         "  (a) prescribe the fees; and\r\n"
         "  (b) provide for facilities by approved operators, and for the imposition or variation of "
         "conditions relating to the facilities as the Registrar may think fit.\r\n"
@@ -4173,7 +4173,7 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
         "records have been accepted",
     ]
     assert any(
-        f"in making {instrument} for the accreditation of operators" in parts
+        f"in making {instrument} for the accreditation of café operators" in parts
         and parts[-1].endswith("Registrar may think fit")
         for parts in evidence
     )
@@ -4190,6 +4190,38 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
         source.recover_text(facilities.anchors[-1])
         == "provide for facilities by approved operators"
     )
+    context = f"in making {instrument} for the accreditation of café operators"
+    grant = next(
+        node
+        for node, parts in zip(permissions, evidence, strict=True)
+        if parts == (f"{actor} may", context)
+    )
+    explicit, counterpart = (nodes[link.to] for link in grant.references)
+    assert source.recover_text(explicit.anchors[0]) == "subsection (4)"
+    assert source.recover_text(counterpart.anchors[0]) == context
+    assert counterpart.target.to == permissions[1].id
+    assert (
+        source.recover_text(permissions[1].anchors[-1])
+        == "the accreditation of café operators"
+    )
+    duplicate = analyze(
+        raw.replace(
+            b"prescribing notices that must be given by operators",
+            "the accreditation of café operators".encode(),
+        )
+    ).validated.artifact
+    (duplicate_source,) = duplicate.sources
+    duplicate_grant = next(
+        node
+        for node in duplicate.nodes
+        if node.kind == "effect"
+        and tuple(duplicate_source.recover_text(anchor) for anchor in node.anchors)
+        == (
+            f"{actor} may",
+            context,
+        )
+    )
+    assert len(duplicate_grant.references) == 1
     assert evidence[-2][-1].endswith("shall be an offence")
     assert evidence[-1][-2] == "may provide penalties for"
     assert evidence[-1][-1].endswith("5\u00a0months or both")
@@ -4265,6 +4297,24 @@ def test_rulemaking_preserves_scope_and_withholds_only_the_trailing_fragment():
     assert analyze(body).validated.artifact.status == "interpreted"
     unverified = analyze(raw + b" and a licence is required.").validated.artifact
     assert unverified.status != "interpreted"
+
+
+def test_separate_regulation_power_survives_uncertain_prohibition_scope():
+    power = "The Board may make rules for supervising café licences"
+    prohibition = (
+        "a licence must not be used under any circumstances or under any conditions "
+        "which may be prohibited by the Board by rules made under this Part"
+    )
+    raw = f"7. {power} and {prohibition}.".encode()
+    artifact = analyze(raw).validated.artifact
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw and artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    permit, issue = (nodes[root] for root in artifact.roots)
+    assert permit.kind == "effect" and permit.mode == "permit"
+    assert source.recover_text(permit.anchors[0]) == power
+    assert issue.kind == "issue" and issue.status == "ambiguous"
+    assert source.recover_text(issue.anchors[0]) == prohibition
 
 
 def test_inserted_regulatory_subject_links_to_the_enforcement_alternative():

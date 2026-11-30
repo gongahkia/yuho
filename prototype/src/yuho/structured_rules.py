@@ -3404,6 +3404,8 @@ def _regulation_subjects(
     grant: tuple[_Passage, ...],
     citation: _Passage,
     parent: Test,
+    *,
+    purpose_roots: dict[str, list[Test]] | None = None,
 ) -> list[Test]:
     roots = []
     for index, item in enumerate(purposes):
@@ -3442,6 +3444,9 @@ def _regulation_subjects(
             for part in subject:
                 _regulation_mentions(graph, permission, part)
             roots.append(permission)
+            if purpose_roots is not None and not marks and discretion is None:
+                key = " ".join(wording.text.split())
+                purpose_roots.setdefault(key, []).append(permission)
             if discretion:
                 delegated = graph.effect(
                     "permit", *grant, discretion["provide"], discretion["discretion"]
@@ -3470,14 +3475,35 @@ def _regulation_mentions(graph: _Graph, permission: Test, part: _Passage) -> Tes
     return permission
 
 
+def _regulation_attached_prohibition(graph: _Graph, passage: _Passage) -> list[Test]:
+    parts = passage.match(
+        rf"(?P<grant>(?P<actor>{_RULEMAKER})\s+may\s+make\s+"
+        rf"(?P<instrument>{_INSTRUMENT})\s+for\s+[^.;\r\n]+?)\s+and\s+"
+        r"(?P<prohibition>[^,.;\r\n]+?\s+must\s+not\s+be\s+[^.;\r\n]+?\s+"
+        r"under\s+any\s+circumstances\s+or\s+under\s+any\s+conditions\s+"
+        rf"which\s+may\s+be\s+prohibited\s+by\s+(?P=actor)\s+by\s+(?P=instrument)\s+"
+        rf"made\s+under\s+{_REGULATION_SCOPE})\."
+    )
+    return [
+        _regulation_mentions(
+            graph, graph.effect("permit", parts["grant"]), parts["grant"]
+        ),
+        graph.ambiguity(
+            parts["prohibition"],
+            "The final qualification follows two alternatives. Its scope across them is uncertain from the selection.",
+        ),
+    ]
+
+
 def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test]:
     (first, opening), *later = sections.items()
     if opening_match := _ADDITIONAL_REGULATION_GRANT.fullmatch(opening.text):
         return _regulations_under_additional_grant(
             graph, opening, _Capture(opening, opening_match), first, later
         )
+    purpose_roots: dict[str, list[Test]] = {}
     if _LETTER.search(opening.text):
-        authority, roots = _regulations_with_purposes(graph, opening)
+        authority, roots = _regulations_with_purposes(graph, opening, purpose_roots)
     else:
         authority = opening.match(
             rf"(?P<grant>(?P<actor>{_RULEMAKER})\s+may\s+make\s+such\s+(?P<instrument>{_INSTRUMENT}))\s+as\s+"
@@ -3515,7 +3541,7 @@ def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test
                 grants.append(recognition)
             else:
                 grant, specific = _additional_regulation_subjects(
-                    graph, passage, first, general, actor, instrument
+                    graph, passage, first, general, actor, instrument, purpose_roots
                 )
                 if grant:
                     roots.append(grant)
@@ -3669,7 +3695,7 @@ def _alternative_regulatory_enforcement(
 
 
 def _regulations_with_purposes(
-    graph: _Graph, opening: _Passage
+    graph: _Graph, opening: _Passage, purpose_roots: dict[str, list[Test]]
 ) -> tuple[_Capture, list[Test]]:
     lead, purposes, indent = _lettered_list(opening, nested=True)
     authority = lead.match(
@@ -3689,7 +3715,13 @@ def _regulations_with_purposes(
     return authority, [
         general,
         *_regulation_subjects(
-            graph, purposes, indent, opening_grant, authority["scope"], general
+            graph,
+            purposes,
+            indent,
+            opening_grant,
+            authority["scope"],
+            general,
+            purpose_roots=purpose_roots,
         ),
     ]
 
@@ -3701,12 +3733,13 @@ def _additional_regulation_subjects(
     general: Test,
     actor: str,
     instrument: str,
+    purpose_roots: dict[str, list[Test]],
 ) -> tuple[Test | None, list[Test]]:
     lead, purposes, indent = _lettered_list(passage, nested=True)
     scope = lead.match(
         rf"Without\s+limiting\s+(?P<cite>subsection\s+\({first}\)),\s*"
         rf"(?P<grant>{actor}\s+may)(?:"
-        rf",\s*(?P<context>in\s+making\s+{instrument}\s+for\s+[^.\r\n;:—–]+?)"
+        rf",\s*(?P<context>in\s+making\s+{instrument}\s+for\s+(?P<subject>[^.\r\n;:—–]+?))"
         rf"|\s+(?P<make>make\s+{instrument})(?:\s+"
         r"(?P<purpose>to\s+provide\s+for\s+[^.\r\n;:—–]+?),\s*"
         r"(?P<including>including\s+any\s+requirements))?)\s*[:—–]"
@@ -3728,6 +3761,11 @@ def _additional_regulation_subjects(
     grant = graph.mention(
         graph.effect("permit", scope["grant"], context), scope["cite"], target=general
     )
+    if scope.match["context"]:
+        # Keep the literal citation and link a textual counterpart only if its complete subject matches uniquely.
+        matches = purpose_roots.get(" ".join(scope["subject"].text.split()), [])
+        if len(matches) == 1:
+            graph.mention(grant, context, target=matches[0])
     anchors: tuple[_Passage, ...] = (scope["grant"], context)
     if scope.match["including"]:
         anchors += (scope["including"],)
@@ -25255,6 +25293,7 @@ def _excluded_sanction_choices(graph: _Graph, passage: _Passage) -> list[Test]:
 
 
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
+    _regulation_attached_prohibition,
     _dishonesty_routes,
     _taking_by_movement,
     _declaration_of_no_offence,
