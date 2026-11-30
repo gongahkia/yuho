@@ -592,6 +592,86 @@ def _show_unresolved_alternatives(
     )
 
 
+def _link_bracketed_scope(
+    graph: DiagramGraph, roots: tuple[Node, ...], sources: dict[str, bytes]
+) -> DiagramGraph:
+    # Use the smallest uniquely supported owner of a gap in retained wording.
+    nodes = {node.id: node for node in graph.nodes}
+    linked = {edge.target for edge in graph.edges if edge.kind == "scope_note"}
+    members: dict[str, list[GraphNode]] = defaultdict(list)
+    for edge in graph.edges:
+        if edge.kind == "member" and nodes[edge.target].kind == "atom":
+            members[edge.source].append(nodes[edge.target])
+    notes = []
+    for issue in roots:
+        if (
+            not isinstance(issue, Issue)
+            or issue.status != "ambiguous"
+            or len(issue.anchors) != 1
+            or (key := f"n_{issue.id}") in linked
+        ):
+            continue
+        (withheld,) = issue.anchors
+        data = sources[withheld.source_id]
+
+        def adjacent(anchors: tuple[Anchor, ...], *, before: bool) -> bool:
+            for anchor in anchors:
+                if anchor.source_id != withheld.source_id:
+                    continue
+                if before and anchor.end <= withheld.start:
+                    gap = data[anchor.end : withheld.start].decode()
+                elif not before and withheld.end <= anchor.start:
+                    gap = data[withheld.end : anchor.start].decode()
+                else:
+                    continue
+                if re.fullmatch(r"\s*(?:,\s*)?(?:or\s+)?", gap, re.I):
+                    return True
+            return False
+
+        owners = {
+            node.id
+            for node in graph.nodes
+            if node.kind == "atom"
+            and adjacent(node.anchors, before=True)
+            and adjacent(node.anchors, before=False)
+        }
+        if not owners:
+            owners = {
+                parent
+                for parent, siblings in members.items()
+                if any(adjacent(node.anchors, before=True) for node in siblings)
+                and any(adjacent(node.anchors, before=False) for node in siblings)
+            }
+        if not owners:
+            owners = {
+                edge.source
+                for edge in graph.edges
+                if edge.kind == "qualifies"
+                and nodes[edge.target].kind == "effect"
+                and adjacent(nodes[edge.target].anchors, before=True)
+                and adjacent(edge.anchors, before=False)
+                and any(
+                    a.source_id == withheld.source_id
+                    and re.fullmatch(r"only\s+if", data[a.start : a.end].decode(), re.I)
+                    for a in edge.anchors
+                )
+            }
+        if len(owners) == 1:
+            (owner,) = owners
+            notes.append(
+                GraphEdge(
+                    f"e_{issue.id}_note",
+                    owner,
+                    key,
+                    issue.id,
+                    "scope_note",
+                    "scope unresolved",
+                    issue.anchors,
+                )
+            )
+    return replace(graph, edges=(*graph.edges, *notes))
+
+
 def _cited_penalty(branch: Conditional, by_id: dict[str, Node]) -> Link | None:
     guard = by_id[branch.condition.to]
     tests = guard.members if isinstance(guard, All) else (branch.condition,)
@@ -1239,6 +1319,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
             ),
         )
         reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
+        reading_view = _link_bracketed_scope(reading_view, roots, sources)
     return _label_dependencies(reading_view, by_id, sources)
 
 
