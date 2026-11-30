@@ -4127,6 +4127,65 @@ def test_delegated_rulemaking_keeps_penalties_inside_permission(actor, instrumen
     assert wrong.status != "interpreted"
 
 
+@pytest.mark.parametrize(
+    "actor,instrument", [("The Authority", "rules"), ("A Commissioner", "regulations")]
+)
+def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
+    actor, instrument
+):
+    raw = (
+        f"54.—(4) {actor} may make {instrument} for the carrying out of this Division and, "
+        f"without affecting such general power, may make {instrument} for all or any of the following purposes:\r\n"
+        "  (a) accrediting café operators;\r\n"
+        "  (b) prescribing notices that must be given by operators.\r\n"
+        f"(5) Without limiting subsection (4), {actor} may, in making {instrument} for "
+        "the accreditation of operators —\r\n"
+        "  (a) prescribe the fees; and\r\n"
+        "  (b) provide for conditions as the Registrar may think fit.\r\n"
+        f"(6) Without limiting subsection (4), {actor} may make {instrument} to provide for "
+        "the recognition of operators or records, including any requirements —\r\n"
+        "  (a) relating to notices;\r\n"
+        "  (b) that —\r\n"
+        "    (i) operators have been licensed; or\r\n"
+        "    (ii) records have been accepted,\r\n"
+        "  under a scheme established elsewhere; or\r\n"
+        "  (c) that operators have been approved under section 21.\r\n"
+        f"(7) {instrument.capitalize()} made under this section may provide that a contravention "
+        "of a specified provision shall be an offence and may provide penalties for a fine "
+        "not exceeding $4,000 or imprisonment for a term not exceeding 5\u00a0months or both."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    permissions = [nodes[root] for root in artifact.roots]
+    assert all(node.kind == "effect" and node.mode == "permit" for node in permissions)
+    evidence = [
+        tuple(source.recover_text(anchor) for anchor in node.anchors)
+        for node in permissions
+    ]
+    shared = "under a scheme established elsewhere"
+    alternatives = [parts[-2] for parts in evidence if parts[-1] == shared]
+    assert alternatives == [
+        "operators have been licensed",
+        "records have been accepted",
+    ]
+    assert any(
+        f"in making {instrument} for the accreditation of operators" in parts
+        and parts[-1].endswith("Registrar may think fit")
+        for parts in evidence
+    )
+    assert evidence[-2][-1].endswith("shall be an offence")
+    assert evidence[-1][-2] == "may provide penalties for"
+    assert evidence[-1][-1].endswith("5\u00a0months or both")
+    assert all(
+        nodes[ref.to].resolution == "local" for ref in permissions[-1].references
+    )
+    ambiguous_layout = raw.replace(b"  under a scheme", b"    under a scheme")
+    assert analyze(ambiguous_layout).validated.artifact.status != "interpreted"
+
+
 def test_long_sentencing_rule_keeps_section_wide_exclusion_and_unresolved_terms():
     first = "31.—(1) Where the holder is convicted, the court may sentence the holder to a fine."
     second = "(2) This section does not apply where the licence is for a café."

@@ -3345,38 +3345,142 @@ _RULEMAKER = r"(?:The|An?)\s+[A-Za-z][A-Za-z’' -]{0,58}?"
 _INSTRUMENT = r"(?:regulations|rules)"
 
 
+def _regulation_subjects(
+    graph: _Graph,
+    purposes: tuple[_Passage, ...],
+    indent: str,
+    grant: tuple[_Passage, ...],
+    citation: _Passage,
+    parent: Test,
+) -> list[Test]:
+    roots = []
+    for index, item in enumerate(purposes):
+        ending = (
+            r"\."
+            if index == len(purposes) - 1
+            else r";(?:\s+(?:and|or))?"
+            if index == len(purposes) - 2
+            else ";"
+        )
+        wording = item.match(r"([^.]+?)" + ending)[1]
+        subjects: list[tuple[_Passage, ...]] = [(wording,)]
+        marks = list(_ROMAN.finditer(wording.text))
+        if marks:
+            _require_dedent(marks[0][1], indent)
+            # A dedented "under" phrase after the final limb qualifies each limb.
+            suffix = re.search(r"\n([ \t]*)under\b[^.\r\n]+$", wording.text, re.I)
+            shared: tuple[_Passage, ...] = ()
+            nested = wording
+            if suffix:
+                if suffix[1] != indent or suffix.start() < marks[-1].end():
+                    raise _Unmatched
+                shared = (wording.slice(suffix.start() + 1),)
+                nested = wording.slice(0, suffix.start())
+            intro, limbs, _ = _list_parts(
+                nested, _ROMAN_LABELS[: len(marks)], marker=_ROMAN
+            )
+            if not intro.text.endswith(("—", "–", ":")) or len(limbs) < 2:
+                raise _Unmatched
+            conjunction = re.search(r";\s+(and|or)$", limbs[-2].text, re.I)
+            join: Literal["and", "or"] | None = None
+            if conjunction:
+                join = "and" if conjunction[1].casefold() == "and" else "or"
+            if shared and join != "or":
+                raise _Unmatched
+            if join == "and":
+                # Keep a conjunctive sub-list together within its regulatory purpose.
+                _list_wording(limbs, join=join, final="")
+                subjects = [(wording,)]
+            else:
+                end = "," if shared else ""
+                prefix = intro.slice(0, len(intro.text) - 1)
+                subjects = [
+                    (prefix, limb, *shared)
+                    for limb in _list_wording(limbs, join=join, final=end)
+                ]
+        elif "\n" in wording.text or "\r" in wording.text:
+            raise _Unmatched
+        for subject in subjects:
+            permission = graph.effect("permit", *grant, *subject)
+            graph.mention(permission, citation, target=parent)
+            for part in subject:
+                _external_mentions(graph, permission, part)
+            roots.append(permission)
+    return roots
+
+
 def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test]:
     (first, opening), *later = sections.items()
-    lead, purposes, _ = _lettered_list(opening)
+    lead, purposes, indent = _lettered_list(opening, nested=True)
     authority = lead.match(
         rf"(?P<general>(?P<grant>(?P<actor>{_RULEMAKER})\s+may\s+make\s+"
         rf"(?P<instrument>{_INSTRUMENT}))\s+for\s+(?:the\s+)?carrying\s+out\s+"
         r"(?:of\s+)?(?:this\s+(?:Act|Part|Division|section))),?\s+"
-        r"and,\s*(?P<scope>without\s+limiting\s+such\s+general\s+power),\s*"
-        r"may\s+make\s+(?P=instrument)\s+for\s+(?:any\s+of\s+)?the\s+following\s+purposes\s*[:—–]"
+        r"and,\s*(?P<scope>without\s+(?:limiting|affecting)\s+such\s+general\s+power),\s*"
+        r"may\s+make\s+(?P=instrument)\s+(?:(?P<all_or_any>for\s+all\s+or\s+any\s+of\s+the\s+following\s+purposes)"
+        r"|for\s+(?:any\s+of\s+)?the\s+following\s+purposes)\s*[:—–]"
     )
     general = _external_mentions(
         graph, graph.effect("permit", authority["general"]), authority["general"]
     )
-    roots = [general]
-    for purpose in _list_wording(purposes):
-        permission = graph.effect("permit", authority["grant"], purpose)
-        graph.mention(permission, authority["scope"], target=general)
-        roots.append(_external_mentions(graph, permission, purpose))
+    opening_grant: tuple[_Passage, ...] = (authority["grant"],)
+    if authority.match["all_or_any"]:
+        opening_grant += (authority["all_or_any"],)
+    roots = [
+        general,
+        *_regulation_subjects(
+            graph, purposes, indent, opening_grant, authority["scope"], general
+        ),
+    ]
 
     grants = [general]
     actor = re.escape(authority["actor"].text)
     instrument = re.escape(authority["instrument"].text)
     for _, passage in later:
         if re.match(r"Without\s+limiting\b", passage.text, re.I):
-            definition, recognition = _supplementary_regulations(
-                graph, passage, first, general, actor, instrument
-            )
-            roots.extend((definition, recognition))
-            grants.append(recognition)
+            if re.search(
+                r"\(called\s+in\s+this\s+(?:section|subsection)\s+", passage.text, re.I
+            ):
+                definition, recognition = _supplementary_regulations(
+                    graph, passage, first, general, actor, instrument
+                )
+                roots.extend((definition, recognition))
+                grants.append(recognition)
+            else:
+                grant, specific = _additional_regulation_subjects(
+                    graph, passage, first, general, actor, instrument
+                )
+                roots.extend((grant, *specific))
+                grants.append(grant)
         else:
-            roots.append(_delegated_offence(graph, passage, grants, instrument))
+            roots.extend(_delegated_offence(graph, passage, grants, instrument))
     return roots
+
+
+def _additional_regulation_subjects(
+    graph: _Graph,
+    passage: _Passage,
+    first: str,
+    general: Test,
+    actor: str,
+    instrument: str,
+) -> tuple[Test, list[Test]]:
+    lead, purposes, indent = _lettered_list(passage, nested=True)
+    scope = lead.match(
+        rf"Without\s+limiting\s+(?P<cite>subsection\s+\({first}\)),\s*"
+        rf"(?P<grant>{actor}\s+may)(?:"
+        rf",\s*(?P<context>in\s+making\s+{instrument}\s+for\s+[^.\r\n;:—–]+?)"
+        rf"|\s+(?P<purpose>make\s+{instrument}\s+to\s+provide\s+for\s+[^.\r\n;:—–]+?),\s*"
+        r"(?P<including>including\s+any\s+requirements))\s*[:—–]"
+    )
+    context = scope["context"] if scope.match["context"] else scope["purpose"]
+    grant = graph.mention(
+        graph.effect("permit", scope["grant"], context), scope["cite"], target=general
+    )
+    anchors: tuple[_Passage, ...] = (scope["grant"], context)
+    if scope.match["including"]:
+        anchors += (scope["including"],)
+    return grant, _regulation_subjects(graph, purposes, indent, anchors, context, grant)
 
 
 def _supplementary_regulations(
@@ -3413,20 +3517,33 @@ def _supplementary_regulations(
 
 def _delegated_offence(
     graph: _Graph, passage: _Passage, grants: list[Test], instrument: str
-) -> Test:
+) -> tuple[Test, ...]:
     parts = passage.match(
-        rf"(?P<permission>{instrument}\s+made\s+(?P<citation>under\s+this\s+section)\s+may\s+provide\s+that)\s+"
+        rf"(?P<permission>(?P<authority>{instrument}\s+made\s+(?P<citation>under\s+this\s+section))\s+may\s+provide\s+that)\s+"
         r"(?P<offence>a\s+contravention\s+of\s+a\s+specified\s+provision\s+shall\s+be\s+an\s+offence)\s+"
-        r"(?P<penalty>and\s+shall\s+be\s+punishable\s+with\s+(?P<terms>[^.!?;\r\n]+))\."
+        r"(?P<penalty>and\s+(?:(?P<prescribe>may\s+provide\s+penalties\s+for)|"
+        r"shall\s+be\s+punishable\s+with)\s+(?P<terms>[^.!?;\r\n]+))\."
     )
     if not is_complete_penalty_effect("shall be punished with " + parts["terms"].text):
         raise _Unmatched
-    effect = graph.effect(
-        "permit", parts["permission"], parts["offence"], parts["penalty"]
+    effects = (
+        (
+            graph.effect("permit", parts["permission"], parts["offence"]),
+            graph.effect(
+                "permit", parts["authority"], parts["prescribe"], parts["terms"]
+            ),
+        )
+        if parts.match["prescribe"]
+        else (
+            graph.effect(
+                "permit", parts["permission"], parts["offence"], parts["penalty"]
+            ),
+        )
     )
-    for grant in grants:
-        graph.mention(effect, parts["citation"], target=grant)
-    return effect
+    for effect in effects:
+        for grant in grants:
+            graph.mention(effect, parts["citation"], target=grant)
+    return effects
 
 
 _LOCAL_LABEL = r"\([1-9]\d{0,3}[A-Z]?\)(?:\([a-z]+\))*"
