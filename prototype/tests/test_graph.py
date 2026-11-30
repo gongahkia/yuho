@@ -242,3 +242,29 @@ def test_reading_view_shows_shared_regulatory_power_before_distinct_options():
         edge.kind == "scope" and edge.target == scopes[0].target
         for edge in display.edges
     )
+
+
+def test_reading_view_keeps_the_substantive_penalty_limit_in_a_long_label():
+    terms = (
+        "a fine not exceeding $37,500 or imprisonment for a term "
+        "not exceeding 24 months or both"
+    )
+    raw = (
+        "(1) The Board may make regulations for carrying out this Division and, "
+        "without limiting such general power, may make regulations for the following purposes:\n"
+        "  (a) licensing operators;\n"
+        "  (b) prescribing forms.\n"
+        "(2) Regulations made under this section may provide that a contravention of "
+        "a specified provision shall be an offence and may provide penalties for "
+        + terms
+        + "."
+    ).encode()
+    result = analyze(raw)
+    assert result.validated.artifact.status == "interpreted"
+    (penalty,) = [
+        node
+        for node in project_for_rendering(result.validated).nodes
+        if "may provide penalties for" in node.label
+    ]
+    assert penalty.label.endswith(terms)
+    assert len(penalty.label) <= 160

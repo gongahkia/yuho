@@ -296,17 +296,24 @@ def _effect_caption(
     room = _LABEL_LIMIT - len(prefix) - len(separator) * (len(parts) - 1)
     if room < len(parts):
         return (prefix + separator.join(parts))[: _LABEL_LIMIT - 1] + "…"
-    # Short fragments free up room for the substantive clauses.
-    remaining = len(parts)
-    for index in sorted(range(len(parts)), key=lambda idx: len(parts[idx])):
+    # Keep the final subject intact where the earlier fragments can still provide context.
+    last = len(parts) - 1
+    indices = sorted(range(len(parts)), key=lambda idx: len(parts[idx]))
+    if last and len(parts[last]) + sum(min(len(p), 24) for p in parts[:last]) <= room:
+        room -= len(parts[last])
+        indices.remove(last)
+    remaining = len(indices)
+    for index in indices:
         part = parts[index]
         cap = room // remaining
         if len(part) > cap:
-            head = (cap - 1) * 2 // 3
-            tail = cap - head - 1
-            start = part[:head].rpartition(" ")[0] or part[:head]
-            end = (part[-tail:].partition(" ")[2] or part[-tail:]) if tail else ""
-            parts[index] = start.rstrip() + "…" + end.lstrip()
+            # Joining the two ends of a source span can hide a negation or qualification.
+            marker = "…" if index == last else ""
+            end = cap - len(marker)
+            head = part[:end]
+            if part[end] != " ":
+                head = head.rpartition(" ")[0] or head
+            parts[index] = head.rstrip() + marker
         room -= len(parts[index])
         remaining -= 1
     return prefix + separator.join(parts)
