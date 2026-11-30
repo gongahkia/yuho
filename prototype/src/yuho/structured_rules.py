@@ -11116,6 +11116,253 @@ def _obtaining_services_and_spouse_exclusion(
     return [*rules, term]
 
 
+_ADULT_OFFENCE_IF = (
+    r"(?P<adult>Any\s+person\s+of\s+or\s+above\s+[1-9]\d?\s+years\s+of\s+age)\s+\(A\)\s+"
+    r"(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<if>if)\s*[—–:]"
+)
+_SEXUAL_PURPOSE = (
+    r"(?P<purpose>for\s+the\s+purpose)\s+(?P<gratification>of\s+obtaining\s+sexual\s+gratification)\s+or\s+"
+    r"(?P<distress>of\s+causing\s+another\s+person\s+\(B\)\s+humiliation,\s*alarm\s+or\s+distress),\s*"
+)
+
+
+def _age_and_reasonable_belief(
+    graph: _Graph, age: _Passage, belief: _Passage, relationship: _Passage | None
+) -> tuple[Test, ...]:
+    wording = age.match(
+        r"(?:at\s+the\s+time\s+of\s+the\s+communication,\s*)?B\s+is\s+"
+        r"(?:(?P<from>of\s+or\s+above\s+[1-9]\d?)\s+but\s+)?below\s+(?P<limit>[1-9]\d?)\s+years\s+of\s+age"
+    )
+    belief.match(
+        rf"A\s+does\s+not\s+reasonably\s+believe\s+that\s+B\s+is\s+of\s+or\s+above\s+{wording['limit'].text}\s+years\s+of\s+age"
+    )
+    if bool(relationship) != bool(wording.match["from"]):
+        raise _Unmatched
+    conditions = (graph.atom(age), graph.atom(belief))
+    if relationship is None:
+        return conditions
+    parties = relationship.match(
+        r"(?:A\s+is\s+in\s+a\s+relationship\s+with\s+B|B\s+is\s+in\s+a\s+relationship\s+with\s+A)\s+"
+        r"(?P<exploitative>that\s+is\s+exploitative\s+of\s+B)"
+    )
+    return (
+        *conditions,
+        graph.mention(graph.atom(relationship), parties["exploitative"]),
+    )
+
+
+def _purposive_sexual_conduct(graph: _Graph, words: _Capture) -> Test:
+    return graph.group(
+        "all",
+        graph.atom(words["conduct"]),
+        graph.group(
+            "any",
+            *(
+                graph.atom(words["purpose"], words[key])
+                for key in ("gratification", "distress")
+            ),
+        ),
+    )
+
+
+def _age_and_spouse_sentencing(
+    graph: _Graph, punishment: _Passage, spouse: _Passage | None, verdicts: list[Test]
+) -> list[Test]:
+    start = r"(?P<regime>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>this\s+section))\s+"
+    if spouse is None:
+        ordinary = punishment.match(start + _DIRECT_PENALTY)
+        if not is_complete_penalty_effect(ordinary["penalty"].text):
+            raise _Unmatched
+        guilt = _link_offence_routes(
+            graph, graph.atom(ordinary["regime"]), ordinary["scope"], verdicts
+        )
+        return [
+            *verdicts,
+            graph.rule(guilt, graph.effect("require", ordinary["penalty"])),
+        ]
+
+    excluded = spouse.match(
+        r"(?P<cue>No\s+person\s+shall\s+be\s+guilty\s+of\s+an\s+offence\s+under\s+this\s+section)\s+"
+        r"(?P<condition>for\s+any\s+communication\s+with\s+his\s+or\s+her\s+spouse\s+with\s+the\s+consent\s+of\s+that\s+spouse|"
+        r"against\s+B\s+if\s+B\s+is\s+his\s+or\s+her\s+spouse\s+with\s+the\s+consent\s+of\s+that\s+spouse)\."
+    )
+    qualified = [
+        graph.exception(rule, excluded["cue"], graph.atom(excluded["condition"]))
+        for rule in verdicts
+    ]
+    lead, items, _ = _list_parts(punishment, ("a", "b"))
+    words = lead.match(start + r"(?P<modal>shall)\s*[—–:]")
+    special, default = _list_wording(items, join="or")
+    raised = special.match(
+        r"(?P<age>in\s+the\s+case\s+where\s+the\s+offence\s+is\s+committed\s+against\s+a\s+victim\s+who\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+and\s+"
+        r"(?P<belief>A\s+does\s+not\s+reasonably\s+believe\s+that\s+B\s+is\s+of\s+or\s+above\s+that\s+age),\s*"
+        r"(?P<penalty>be\s+punished\s+with\s+[^.;\r\n]+)"
+    )
+    standard = default.match(
+        r"in\s+any\s+other\s+case,\s*(?P<penalty>be\s+punished\s+with\s+[^.;\r\n]+)"
+    )
+    for tier in (raised, standard):
+        if not is_complete_penalty_effect(
+            words["modal"].text + " " + tier["penalty"].text
+        ):
+            raise _Unmatched
+    age = graph.atom(raised["age"])
+    belief = graph.mention(graph.atom(raised["belief"]), raised["belief"], target=age)
+    higher = graph.rule(
+        graph.group("all", age, belief),
+        graph.effect("require", words["modal"], raised["penalty"]),
+    )
+    lower = graph.effect("require", words["modal"], standard["penalty"])
+    graph.draft.link(higher[0], "otherwise", lower[0], *lower[1])
+    guilt = _link_offence_routes(
+        graph, graph.atom(words["regime"]), words["scope"], qualified
+    )
+    return [*qualified, graph.rule(guilt, higher)]
+
+
+def _sexual_communications_by_age(graph: _Graph, sections: _Sections) -> list[Test]:
+    has_spouse = tuple(sections) == ("1", "2", "3", "4")
+    conduct, scope, punishment, *spouse = _require_sections(
+        sections, "1", "2", "3", *(("4",) if has_spouse else ())
+    )
+    relationships = () if has_spouse else ("e",)
+    lead, parts, _ = _list_parts(conduct, ("a", "b", "c", "d", *relationships))
+    opening = lead.match(_ADULT_OFFENCE_IF)
+    action, description, age, belief, *exploitation = _list_wording(parts, join="and")
+    words = action.match(
+        _SEXUAL_PURPOSE + r"(?P<conduct>A\s+intentionally\s+communicated\s+with\s+B)"
+    )
+    description.match(r"the\s+communication\s+is\s+sexual")
+    communications = _purposive_sexual_conduct(graph, words)
+    facts = _age_and_reasonable_belief(
+        graph, age, belief, exploitation[0] if exploitation else None
+    )
+    offence = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(opening["adult"]),
+            communications,
+            graph.atom(description),
+            *facts,
+        ),
+        graph.effect("state", opening["guilt"]),
+        cue=opening["if"],
+    )
+    prefix, (reply, origin), _ = _list_parts(scope, ("a", "b"))
+    note = prefix.match(
+        r"For\s+the\s+purposes\s+of\s+this\s+section,\s*(?P<immaterial>it\s+is\s+immaterial)\s*[—–:]"
+    )
+    response = reply.match(
+        r"(?P<reply>whether\s+B\s+replied\s+or\s+responded\s+to\s+A[’']s\s+communication\s+mentioned\s+in\s+(?P<ref>subsection\s+\(1\)));\s*and"
+    )
+    location = origin.match(
+        rf"(?P<origin>whether\s+such\s+communication\s+originated\s+in\s+(?P<place>{_TERRITORY}))\s+"
+        r"(?P<provided>provided\s+that)\s+"
+        r"(?P<present>either\s+A\s+or\s+B\s+was\s+in\s+(?P=place)\s+at\s+the\s+time\s+of\s+such\s+communication)\."
+    )
+    reply_rule = graph.mention(
+        graph.effect("state", note["immaterial"], response["reply"]),
+        response["ref"],
+        target=communications,
+    )
+    origin_rule = graph.rule(
+        graph.atom(location["present"]),
+        graph.mention(
+            graph.effect("state", note["immaterial"], location["origin"]),
+            location["origin"],
+            target=communications,
+        ),
+        cue=location["provided"],
+    )
+    return [
+        *_age_and_spouse_sentencing(
+            graph, punishment, spouse[0] if spouse else None, [offence]
+        ),
+        reply_rule,
+        origin_rule,
+    ]
+
+
+def _sexual_observation_by_age(graph: _Graph, sections: _Sections) -> list[Test]:
+    has_spouse = tuple(sections) == ("1", "2", "3", "4")
+    activity, image, punishment, *spouse = _require_sections(
+        sections, "1", "2", "3", *(("4",) if has_spouse else ())
+    )
+    labels = ("a", "b", "c", "d", "e") if has_spouse else ("a", "b", "c", "d", "e", "f")
+    lead, (intro, classification, circumstances, *basis), _ = _list_parts(
+        activity, labels, nested=True
+    )
+    opening = lead.match(_ADULT_OFFENCE_IF)
+    act = intro.match(
+        _SEXUAL_PURPOSE
+        + r"(?P<conduct>A\s+intentionally\s+engages\s+in\s+an\s+activity);"
+    )
+    nature = classification.match(r"(?P<sexual>the\s+activity\s+is\s+sexual);")[
+        "sexual"
+    ]
+    details, blocks, _ = _list_parts(circumstances, ("i", "ii", "iii"), marker=_ROMAN)
+    when = details.match(r"(?P<engages>A\s+engages\s+in\s+the\s+activity)\s*[—–:]")
+    present, territory, awareness = _list_wording(blocks, join="and", final=";")
+    present.match(
+        r"when\s+B\s+is\s+present\s+or\s+is\s+in\s+a\s+place\s+from\s+which\s+A\s+can\s+be\s+observed"
+    )
+    place = r"either\s+A\s+or\s+B\s+is\s+or\s+both\s+are\s+in\s+" + _TERRITORY
+    territory.match(r"when\s+" + place)
+    fault = awareness.match(
+        r"(?P<know>knowing\s+or\s+believing\s+that\s+B\s+is\s+aware),\s*or\s+"
+        r"(?P<intend>intending\s+that\s+B\s+should\s+be\s+aware),\s*"
+        r"(?P<act>that\s+A\s+is\s+engaging\s+in\s+it)"
+    )
+    age, belief, *relationship = _list_wording(tuple(basis), join="and")
+    observation = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(opening["adult"]),
+            _purposive_sexual_conduct(graph, act),
+            graph.atom(nature),
+            graph.atom(when["engages"], present),
+            graph.atom(territory),
+            graph.group(
+                "any",
+                *(graph.atom(fault[key], fault["act"]) for key in ("know", "intend")),
+            ),
+            *_age_and_reasonable_belief(
+                graph, age, belief, relationship[0] if relationship else None
+            ),
+        ),
+        graph.effect("state", opening["guilt"]),
+        cue=opening["if"],
+    )
+    lead, parts, _ = _list_parts(image, labels)
+    opening = lead.match(_ADULT_OFFENCE_IF)
+    intro, nature, age, belief, *relationship, territory = _list_wording(
+        parts, join="and"
+    )
+    act = intro.match(
+        _SEXUAL_PURPOSE
+        + r"(?P<conduct>A\s+intentionally\s+causes\s+B\s+to\s+observe\s+an\s+image)"
+    )
+    nature.match(r"the\s+image\s+is\s+sexual")
+    territory.match(place)
+    display = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(opening["adult"]),
+            _purposive_sexual_conduct(graph, act),
+            graph.atom(nature),
+            graph.atom(territory),
+            *_age_and_reasonable_belief(
+                graph, age, belief, relationship[0] if relationship else None
+            ),
+        ),
+        graph.effect("state", opening["guilt"]),
+        cue=opening["if"],
+    )
+    return _age_and_spouse_sentencing(
+        graph, punishment, spouse[0] if spouse else None, [observation, display]
+    )
+
+
 def _production_and_use_meanings(graph: _Graph, passage: _Passage) -> tuple[Test, Test]:
     lead, items, _ = _list_parts(passage, ("a", "b"), nested=True)
     lead.match(r"For\s+the\s+purposes\s+of\s+this\s+section\s*[—–:]")
@@ -13204,6 +13451,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _crossborder_offence_with_cited_penalty,
     _travel_or_publication_for_foreign_offence,
     _obtaining_services_and_spouse_exclusion,
+    _sexual_communications_by_age,
+    _sexual_observation_by_age,
     _using_person_in_material_production,
     _intentional_material_production,
     _material_distribution_and_possession,
