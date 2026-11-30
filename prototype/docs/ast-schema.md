@@ -51,6 +51,8 @@ When sibling permissions share the same opening byte ranges and the same sole lo
 
 Root conditionals without an express alternative can share a reading view heading when their leading conjuncts have identical structure, exact source ranges and citation targets. Each `shared_test` link opens the common test. Each `shared_case` link opens its remaining conditions first. Cases with identical remaining conditions can display their stated effects together. The renderer keeps the identity of locally cited nodes. An unresolved alternative next to the common wording can link to the heading by a dotted `scope_note`. The semantic projection retains every original conditional and effect.
 
+The reading view can show parallel case subjects and recurring offence qualifiers once through `case_wording` headings. Each heading links to the exact fragments in its cases. Case tests retain their full source ranges. An outside reference that covers the test's entire wording can use a short label. An ambiguous opening item can link to its penalty list with a dotted relationship note when consecutive item labels and source ranges identify one list.
+
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
 
 ## Semantic AST v2, v3 and v4 annotations

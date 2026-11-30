@@ -173,16 +173,21 @@ def test_scope_note_requires_one_rule_with_adjacent_evidence(
 def test_shared_conditions_render_once_without_losing_citation_targets(
     cited_occurrences,
 ):
-    private_case = (
-        "if the gate is private and the person fails to comply after receiving the "
-        "notice and all of the documents described in it, despite having the full "
-        "period to respond, and no exemption applies"
+    public_subject = "if the person to be detained, or the person released"
+    private_subject = "if the person to be detained or released"
+    charge = "is charged with an offence punishable with"
+    public_case = f"{public_subject}, {charge} a fine"
+    private_detail = (
+        "imprisonment for not more than three years where the offence is aggravated "
+        "by repeated conduct and no exemption applies"
     )
+    private_case = f"{private_subject}, {charge} {private_detail}"
     raw = (
         "A person obstructs a gate, or attempts to obstruct it —\n"
-        "(a) if the gate is public, shall close it and shall also be liable to fine.\n"
-        f"(b) {private_case}, shall report it.\n"
-        "An opening penalty. See the conduct."
+        "(a) An opening penalty;\n"
+        f"(b) {public_case}, shall close it and shall also be liable to fine;\n"
+        f"(c) {private_case}, shall report it.\n"
+        "An unrelated issue. See the conduct."
     ).encode()
     source = ingest_source("selection", raw)
 
@@ -195,14 +200,25 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
     nodes: list[Node] = []
     conduct = span("obstructs a gate")
     for key, tier, penalty, effect_id in (
-        ("public", "if the gate is public", "shall close it", "close"),
-        ("fine", "if the gate is public", "shall also be liable to fine", "pay"),
+        ("public", public_case, "shall close it", "close"),
+        ("fine", public_case, "shall also be liable to fine", "pay"),
         ("private", private_case, "shall report it", "public_shared"),
     ):
         case = span(tier)
         sanction = span(penalty)
         test = Atom(id=f"{key}_conduct", kind="atom", anchors=(conduct,))
-        limit = Atom(id=f"{key}_case", kind="atom", anchors=(case,))
+        dependency = Reference(
+            id=f"{key}_dependency",
+            kind="reference",
+            resolution="outside_selection",
+            anchors=(case,),
+        )
+        limit = Atom(
+            id=f"{key}_case",
+            kind="atom",
+            anchors=(case,),
+            references=(Link(to=dependency.id, anchors=(case,)),),
+        )
         guard = All(
             id=f"{key}_tests",
             kind="all",
@@ -222,11 +238,12 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
             condition=Link(to=guard.id, anchors=guard.anchors),
             then=Link(to=effect.id, anchors=effect.anchors),
         )
-        nodes.extend((rule, guard, test, limit, effect))
+        nodes.extend((rule, guard, test, limit, dependency, effect))
         roots.append(rule.id)
     for key, phrase in (
         ("attempt", "or attempts to obstruct it"),
         ("opening", "An opening penalty"),
+        ("other", "An unrelated issue"),
     ):
         nodes.append(
             Issue(
@@ -282,22 +299,37 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
     assert [
         (edge.target, edge.anchors) for edge in view.edges if edge.kind == "shared_test"
     ] == [("n_fine_conduct", (conduct,))]
+    subject_node, charge_node = [
+        node for node in view.nodes if node.kind == "case_wording"
+    ]
+    assert subject_node.label == public_subject
+    assert charge_node.label == charge
+    assert tuple(map(source.recover_text, subject_node.anchors)) == (
+        public_subject,
+        private_subject,
+    )
+    assert tuple(map(source.recover_text, charge_node.anchors)) == (charge, charge)
+    assert [
+        (edge.source, edge.target) for edge in view.edges if edge.kind == "case_wording"
+    ] == [(heading.id, subject_node.id), (subject_node.id, charge_node.id)]
     assert {
         edge.target: source.recover_text(edge.anchors[0])
         for edge in view.edges
-        if edge.kind == "shared_case" and edge.source == heading.id
-    } == {"n_public": "if the gate is public", "n_private": private_case}
+        if edge.kind == "shared_case" and edge.source == charge_node.id
+    } == {"n_public": public_case, "n_private": private_case}
     public_test = next(
         edge for edge in view.edges if edge.kind == "when" and edge.source == "n_public"
     )
-    assert (
-        tuple(map(source.recover_text, public_test.anchors))
-        == ("if the gate is public",) * 2
-    )
+    assert tuple(map(source.recover_text, public_test.anchors)) == (public_case,) * 2
     assert (
         next(node for node in view.nodes if node.id == "n_private_case").label
-        == private_case
+        == private_detail
     )
+    assert {
+        node.label
+        for node in view.nodes
+        if node.kind == "reference" and node.id.endswith("_dependency")
+    } == {"Outside selection"}
     assert [
         (edge.source, edge.target) for edge in view.edges if edge.kind == "then"
     ] == [
@@ -305,12 +337,19 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
         ("n_public", "n_pay"),
         ("n_private", "n_public_shared"),
     ]
-    (note,) = [edge for edge in view.edges if edge.kind == "scope_note"]
-    assert (note.source, note.target) == (heading.id, "n_attempt")
-    assert source.recover_text(note.anchors[0]) == "or attempts to obstruct it"
+    attempt, opening = [edge for edge in view.edges if edge.kind == "scope_note"]
+    assert (attempt.source, attempt.target) == (heading.id, "n_attempt")
+    assert source.recover_text(attempt.anchors[0]) == "or attempts to obstruct it"
+    assert (opening.source, opening.target, opening.label) == (
+        heading.id,
+        "n_opening",
+        "relationship unresolved",
+    )
+    assert source.recover_text(opening.anchors[0]) == "An opening penalty"
     assert view == project_for_rendering(validated)
     assert project(validated) == original
-    assert f'{note.id}@-.-|"scope unresolved"|' in to_mermaid(view)
+    assert f'{attempt.id}@-.-|"scope unresolved"|' in to_mermaid(view)
+    assert f'{opening.id}@-.-|"relationship unresolved"|' in to_mermaid(view)
 
 
 def test_shared_conditions_require_identical_source_ranges():

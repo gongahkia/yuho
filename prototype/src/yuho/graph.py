@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
 from itertools import count
@@ -39,6 +40,20 @@ _EDGE_LABELS = {
 }
 _LABEL_LIMIT = 160
 _CASE_LABEL_LIMIT = 320
+_LIST_OPENING = re.compile(r"[—–:]\s*\n[^\S\r\n]*\((a|1)\)[^\S\r\n]+\Z")
+_LIST_NEXT = re.compile(r";[^\S\r\n]*\r?\n[^\S\r\n]*\((b|2)\)[^\S\r\n]+")
+_CASE_SUBJECT = re.compile(
+    r"(?P<opening>if\s+(?P<subject>the\s+[a-z-]+)"
+    r"(?:\s+to\s+be\s+[a-z-]+)?"
+    r"(?:,?\s+or\s+(?:(?P=subject)\s+)?(?:attempted\s+to\s+be\s+)?[a-z-]+)*)"
+    r",?\s+(?P<detail>(?:is|are|has|have)\s+.+)",
+    re.I | re.S,
+)
+_CASE_PUNISHABLE = re.compile(
+    r"(?P<opening>(?:is|are|has|have)\s+.+?\boffence\s+punishable\s+with)"
+    r"\s+(?P<detail>.+)",
+    re.I | re.S,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +116,14 @@ class _Case:
 class _SharedConditions:
     node: GraphNode
     rules: tuple[Conditional, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _CaseWording:
+    edge: GraphEdge
+    atom: GraphNode
+    text: str
+    offset: int
 
 
 def project(validated: ValidatedArtifact) -> DiagramGraph:
@@ -252,6 +275,11 @@ def _scope_notes(
             }
             if len(shared_owners) == 1:
                 owners = shared_owners
+        opening_item = False
+        if not owners and len(run) == 1:
+            if owner := _opening_item_parent(data, first, shared):
+                opening_item = True
+                owners.add(owner)
         if len(owners) == 1:
             (owner,) = owners
             notes.extend(
@@ -261,12 +289,49 @@ def _scope_notes(
                     f"n_{issue.id}",
                     issue.id,
                     "scope_note",
-                    "scope unresolved",
+                    "relationship unresolved" if opening_item else "scope unresolved",
                     issue.anchors,
                 )
                 for issue in run
             )
     return tuple(notes)
+
+
+def _opening_item_parent(
+    data: bytes, issue: Anchor, shared: tuple[_SharedConditions, ...]
+) -> str | None:
+    before = data[: issue.start].decode()
+    opening = _LIST_OPENING.search(before)
+    following = _LIST_NEXT.match(data[issue.end :].decode())
+    if (
+        not opening
+        or not following
+        or (opening[1], following[1]) not in {("a", "b"), ("1", "2")}
+    ):
+        return None
+    lead_end = len(before[: opening.start()].encode())
+    next_start = issue.end + len(following[0].encode())
+    parents = [
+        group.node.id
+        for group in shared
+        if any(
+            a.source_id == issue.source_id and a.end <= lead_end
+            for a in group.node.anchors
+        )
+        and any(
+            a.source_id == issue.source_id and a.start == next_start
+            for rule in group.rules
+            for a in rule.anchors
+        )
+        and all(
+            any(
+                a.source_id == issue.source_id and a.start >= next_start
+                for a in rule.anchors
+            )
+            for rule in group.rules
+        )
+    ]
+    return parents[0] if len(parents) == 1 else None
 
 
 def _test_anchors(tests: tuple[Link, ...]) -> tuple[Anchor, ...]:
@@ -481,6 +546,123 @@ def _share_conditions(
     )
 
 
+def _share_case_wording(graph: DiagramGraph, sources: dict[str, bytes]) -> DiagramGraph:
+    nodes = {node.id: node for node in graph.nodes}
+    edges = {edge.id: edge for edge in graph.edges}
+    outgoing: dict[str, list[GraphEdge]] = defaultdict(list)
+    for edge in graph.edges:
+        outgoing[edge.source].append(edge)
+    cited = {
+        edge.target
+        for edge in graph.edges
+        if edge.kind in {"refers_to", "exception_to"}
+    }
+    cases: dict[str, list[_CaseWording]] = defaultdict(list)
+    for edge in graph.edges:
+        if edge.kind != "shared_case":
+            continue
+        when = next(link for link in outgoing[edge.target] if link.kind == "when")
+        atom = nodes[when.target]
+        if atom.kind != "atom":
+            continue
+        for mention in outgoing[atom.id]:
+            reference = nodes[mention.target]
+            if (
+                mention.kind == "mentions"
+                and reference.kind == "reference"
+                and reference.label.startswith("outside selection:")
+                and reference.anchors == atom.anchors
+            ):
+                nodes[reference.id] = replace(reference, label="Outside selection")
+        if atom.id not in cited and len(atom.anchors) == 1:
+            (anchor,) = atom.anchors
+            text = sources[anchor.source_id][anchor.start : anchor.end].decode()
+            cases[edge.source].append(_CaseWording(edge, atom, text, 0))
+
+    suffixes = count(len(nodes))
+
+    def factor(
+        parent: str,
+        options: list[_CaseWording],
+        pattern: re.Pattern[str],
+        key: Callable[[re.Match[str]], str],
+    ) -> list[tuple[str, list[_CaseWording]]]:
+        clusters: dict[tuple[str, str], list[tuple[_CaseWording, re.Match[str]]]] = (
+            defaultdict(list)
+        )
+        for case in options:
+            match = pattern.fullmatch(case.text[case.offset :])
+            if match:
+                clusters[case.atom.anchors[0].source_id, key(match)].append(
+                    (case, match)
+                )
+        shared = []
+        for cluster in clusters.values():
+            if len(cluster) < 2:
+                continue
+            while True:
+                suffix = next(suffixes)
+                node_id, edge_id = (
+                    f"n_case_wording_{suffix}",
+                    f"e_case_wording_{suffix}",
+                )
+                if node_id not in nodes and edge_id not in edges:
+                    break
+            first, match = cluster[0]
+            anchors = []
+            remaining = []
+            for case, parts in cluster:
+                (anchor,) = case.atom.anchors
+                start = anchor.start + len(case.text[: case.offset].encode())
+                end = start + len(parts["opening"].encode())
+                anchors.append(Anchor(source_id=anchor.source_id, start=start, end=end))
+                detail = parts["detail"]
+                label = (
+                    detail
+                    if len(detail) <= _CASE_LABEL_LIMIT
+                    else detail[: _CASE_LABEL_LIMIT - 1] + "…"
+                )
+                nodes[case.atom.id] = replace(case.atom, label=label)
+                edges[case.edge.id] = replace(case.edge, source=node_id)
+                remaining.append(
+                    replace(case, offset=case.offset + parts.start("detail"))
+                )
+            evidence = tuple(anchors)
+            nodes[node_id] = GraphNode(
+                node_id,
+                first.atom.ast_id,
+                "case_wording",
+                " ".join(match["opening"].split()),
+                evidence,
+            )
+            edges[edge_id] = GraphEdge(
+                edge_id,
+                parent,
+                node_id,
+                first.atom.ast_id,
+                "case_wording",
+                "shared wording",
+                evidence,
+            )
+            shared.append((node_id, remaining))
+        return shared
+
+    def subject_key(match: re.Match[str]) -> str:
+        opening = " ".join(match["opening"].casefold().replace(",", "").split())
+        subject = " ".join(match["subject"].casefold().split())
+        return opening.replace(f" or {subject} ", " or ")
+
+    for parent, options in cases.items():
+        for subject, remaining in factor(parent, options, _CASE_SUBJECT, subject_key):
+            factor(
+                subject,
+                remaining,
+                _CASE_PUNISHABLE,
+                lambda match: " ".join(match["opening"].split()),
+            )
+    return replace(graph, nodes=tuple(nodes.values()), edges=tuple(edges.values()))
+
+
 def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     graph = project(validated)
     artifact = validated.artifact
@@ -603,6 +785,8 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     reading_view, shared, case_ids = _share_conditions(
         reading_view, roots, by_id, sources
     )
+    if shared:
+        reading_view = _share_case_wording(reading_view, sources)
     if graph.status == "partial":
         notes = _scope_notes(roots, sources, shared, case_ids)
         return replace(reading_view, edges=(*reading_view.edges, *notes))
