@@ -14291,7 +14291,7 @@ def _prison_and_fine_routes(
 ) -> list[Test]:
     if not is_complete_penalty_effect("shall be punished with " + words["term"].text):
         raise _Unmatched
-    if bool(words.match["guilt"]) != bool(words.match["conviction"]):
+    if words.match["guilt"] and not words.match["conviction"]:
         raise _Unmatched
     sanctions = graph.sanction_group(
         "all_of",
@@ -14300,6 +14300,8 @@ def _prison_and_fine_routes(
         graph.effect("state", words["fine"]),
     )
     if not words.match["guilt"]:
+        if words.match["conviction"]:
+            condition = graph.group("all", condition, graph.atom(words["conviction"]))
         return [graph.rule(condition, sanctions)]
     found = graph.rule(condition, graph.effect("state", words["guilt"]))
     conviction = graph.mention(
@@ -14428,6 +14430,149 @@ def _dealing_in_counterfeit_currency(graph: _Graph, passage: _Passage) -> list[T
         *(graph.atom(words[k], words["counterfeit"]) for k in ("knows", "reason")),
     )
     return _prison_and_fine_routes(graph, words, graph.group("all", dealings, mental))
+
+
+_CURRENCY_OPERATION = r"(?P<operation>performs\s+on\s+(?P<item>any\s+(?:coin|currency))\s+any\s+operation)"
+
+
+def _coin_weight_or_composition(graph: _Graph, passage: _Passage) -> list[Test]:
+    operative, explanation = _split_unnumbered_tail(passage, _EXPLANATION_LABEL)
+    terms = operative.match(
+        r"Whoever\s+(?P<fraud>fraudulently)\s+or\s+(?P<dishonesty>dishonestly)\s+"
+        + _CURRENCY_OPERATION
+        + r"\s+which\s+(?P<weight>diminishes\s+the\s+weight)\s+or\s+(?P<composition>alters\s+the\s+composition)"
+        r"\s+(?P<coin>of\s+that\s+coin)\s+" + _PRISON_AND_FINE_LIABILITY
+    )
+    example = explanation.match(
+        _EXPLANATION_LABEL
+        + r"A\s+person\s+who\s+(?P<removal>scoops\s+out\s+part\s+of\s+the\s+coin)\s+and\s+"
+        r"(?P<replacement>puts\s+anything\s+else\s+into\s+the\s+cavity),\s*"
+        r"(?P<finding>alters\s+the\s+composition\s+of\s+that\s+coin)\."
+    )
+    weight = graph.atom(terms["weight"], terms["coin"])
+    composition = graph.atom(terms["composition"], terms["coin"])
+    finding = _prison_and_fine_routes(
+        graph,
+        terms,
+        graph.group(
+            "all",
+            graph.group(
+                "any", graph.atom(terms["fraud"]), graph.atom(terms["dishonesty"])
+            ),
+            graph.mention(graph.atom(terms["operation"]), terms["item"]),
+            graph.group("any", weight, composition),
+        ),
+    )
+    return [
+        *finding,
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(example["removal"]),
+                graph.atom(example["replacement"]),
+            ),
+            graph.mention(
+                graph.effect("state", example["finding"]),
+                example["finding"],
+                target=composition,
+            ),
+            wording=explanation,
+        ),
+    ]
+
+
+def _altering_currency_description(graph: _Graph, passage: _Passage) -> list[Test]:
+    terms = passage.match(
+        r"Whoever\s+"
+        + _CURRENCY_OPERATION
+        + r"\s+which\s+(?P<appearance>alters\s+the\s+appearance\s+of\s+that\s+currency),\s*"
+        r"(?P<intention>with\s+the\s+intention\s+that\s+that\s+currency\s+will\s+pass\s+as\s+currency\s+of\s+a\s+different\s+description),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    return _prison_and_fine_routes(
+        graph,
+        terms,
+        graph.group(
+            "all",
+            graph.mention(
+                graph.atom(terms["operation"], terms["appearance"]), terms["item"]
+            ),
+            graph.atom(terms["intention"]),
+        ),
+    )
+
+
+_ALTERED_CURRENCY_AWARENESS = rf"{_COMPARATIVE_PRONOUN}\s+(?P<knows>knows)\s+or\s+(?P<reason>has\s+reason\s+to\s+believe)"
+
+
+def _awareness_of_prior_currency_offence(graph: _Graph, terms: _Capture) -> Test:
+    return graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(terms[key], terms["prior"]), terms["citation"])
+            for key in ("knows", "reason")
+        ),
+    )
+
+
+def _passing_altered_currency(graph: _Graph, passage: _Passage) -> list[Test]:
+    claims = (
+        r"(?P<{route}_genuine>as\s+genuine),?\s+or\s+"
+        r"(?P<{route}_other>as\s+(?:a\s+)?currency\s+of\s+a\s+different\s+description\s+from\s+what\s+it\s+is)"
+    )
+    delivery = claims.format(route="delivery")
+    inducement = claims.format(route="inducement")
+    terms = passage.match(
+        r"Whoever\s+(?P<delivery>delivers\s+to\s+any\s+other\s+person)\s+"
+        rf"{delivery},\s*or\s+"
+        r"(?P<inducement>attempts\s+to\s+induce\s+any\s+person\s+to\s+receive)\s+"
+        rf"{inducement},\s*(?P<currency>any\s+currency)\s+"
+        rf"in\s+respect\s+of\s+which\s+{_ALTERED_CURRENCY_AWARENESS}\s+"
+        r"(?P<prior>that\s+any\s+operation\s+mentioned\s+in\s+"
+        rf"(?P<citation>section\s+{_PROVISION_CITATION}\s+or\s+{_PROVISION_CITATION})\s+has\s+been\s+performed),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    conduct = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(terms[key], terms[f"{key}_{claim}"], terms["currency"]),
+                terms["currency"],
+            )
+            for key in ("delivery", "inducement")
+            for claim in ("genuine", "other")
+        ),
+    )
+    return _prison_and_fine_routes(
+        graph,
+        terms,
+        graph.group("all", conduct, _awareness_of_prior_currency_offence(graph, terms)),
+    )
+
+
+def _possessing_altered_currency(graph: _Graph, passage: _Passage) -> list[Test]:
+    terms = passage.match(
+        rf"Whoever\s+(?P<possession>has\s+in\s+{_POSSESSIVE}\s+possession\s+(?P<item>any\s+currency))\s+"
+        rf"with\s+respect\s+to\s+which\s+{_ALTERED_CURRENCY_AWARENESS}\s+"
+        r"(?P<prior>that\s+any\s+offence\s+defined\s+in\s+"
+        rf"(?P<citation>section\s+{_PROVISION_CITATION}\s+or\s+{_PROVISION_CITATION})\s+has\s+been\s+committed)\s+and\s+"
+        r"(?P<intend>intending)\s+(?P<use>to\s+use\s+such\s+currency\s+as\s+genuine)\s+or\s+"
+        r"(?P<other>that\s+it\s+may\s+be\s+used\s+as\s+genuine)\s+"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    return _prison_and_fine_routes(
+        graph,
+        terms,
+        graph.group(
+            "all",
+            graph.mention(graph.atom(terms["possession"]), terms["item"]),
+            _awareness_of_prior_currency_offence(graph, terms),
+            graph.group(
+                "any",
+                *(graph.atom(terms["intend"], terms[key]) for key in ("use", "other")),
+            ),
+        ),
+    )
 
 
 _STAMP_FRAUD_OPENING = r"Whoever,\s*(?P<fraud>fraudulently)\s+or\s+(?P<loss>with\s+intent\s+to\s+cause\s+loss\s+to\s+the\s+Government),\s*"
@@ -22354,6 +22499,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _unsafe_paid_passage_sentence,
     _public_way_harm_sentence,
     _instrument_for_counterfeiting,
+    _coin_weight_or_composition,
+    _altering_currency_description,
+    _passing_altered_currency,
+    _possessing_altered_currency,
     _sale_of_counterfeit_stamp,
     _possession_of_counterfeit_article,
     _dealing_in_counterfeit_currency,
