@@ -49,6 +49,8 @@ A reading view can place an ambiguity note beside one conditional rule when that
 
 When sibling permissions share the same opening byte ranges and the same sole local citation, the reading view can show a single opening card and a branch for each distinct subject. The card takes the first citation vertex ID and links to the shared opening. Its dotted arrow retains the citation to the original power. The branch edges reuse the original mention edge IDs and preserve the citation evidence.
 
+Root conditionals without an express alternative can share a reading view heading when their leading conjuncts have identical structure, exact source ranges and citation targets. Each `shared_test` link opens the common test. Each `shared_case` link opens its remaining conditions first. Cases with identical remaining conditions can display their stated effects together. The renderer keeps the identity of locally cited nodes. An unresolved alternative next to the common wording can link to the heading by a dotted `scope_note`. The semantic projection retains every original conditional and effect.
+
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
 
 ## Semantic AST v2, v3 and v4 annotations

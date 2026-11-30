@@ -1,13 +1,18 @@
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
+from functools import cache
+from itertools import count
+import re
 
 from .ast import (
+    All,
     Atom,
     Conditional,
     Definition,
     Effect,
     Interpretation,
     Issue,
+    Link,
     Node,
     Reference,
     SanctionGroup,
@@ -33,6 +38,7 @@ _EDGE_LABELS = {
     "refers_to": "refers to",
 }
 _LABEL_LIMIT = 160
+_CASE_LABEL_LIMIT = 320
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +77,30 @@ class _PermitOption:
     reference: Reference
     mention_id: str
     citation: tuple[Anchor, ...]
+
+
+type _TestKey = tuple[
+    str,
+    tuple[Anchor, ...],
+    str | None,
+    tuple[tuple[str, Link], ...],
+    tuple[tuple[str, tuple[Anchor, ...], _TestKey], ...],
+]
+type _GuardKey = tuple[tuple[Anchor, ...], _TestKey]
+type _TierKey = tuple[tuple[_GuardKey, ...], tuple[Anchor, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class _Case:
+    rule: Conditional
+    tests: tuple[Link, ...]
+    keys: tuple[_GuardKey, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _SharedConditions:
+    node: GraphNode
+    rules: tuple[Conditional, ...]
 
 
 def project(validated: ValidatedArtifact) -> DiagramGraph:
@@ -154,7 +184,10 @@ def _permit_options(
 
 
 def _scope_notes(
-    roots: tuple[Node, ...], sources: dict[str, bytes]
+    roots: tuple[Node, ...],
+    sources: dict[str, bytes],
+    shared: tuple[_SharedConditions, ...],
+    case_ids: dict[str, str],
 ) -> tuple[GraphEdge, ...]:
     def separated_only_by_commas(data: bytes, start: int, end: int) -> bool:
         return start <= end and not data[start:end].decode().replace(",", "").strip()
@@ -186,7 +219,7 @@ def _scope_notes(
     for run in runs:
         first, last = run[0].anchors[0], run[-1].anchors[0]
         data = sources[first.source_id]
-        owners = []
+        owners = set()
         for rule in rules:
             spans = [span for span in rule.anchors if span.source_id == first.source_id]
             if any(
@@ -194,13 +227,37 @@ def _scope_notes(
             ) and any(
                 separated_only_by_commas(data, last.end, span.start) for span in spans
             ):
-                owners.append(rule)
-        # Bracketing evidence is source context. Multiple eligible rules leave the note separate.
+                owners.add(case_ids.get(rule.id, f"n_{rule.id}"))
+        # An expressly coordinated alternative can follow shared tests before
+        # a list of cases, even when the individual cases are farther away.
+        if all(
+            re.match(r"or\s", data[span.start : span.end].decode(), re.I)
+            for (span,) in (issue.anchors for issue in run)
+        ):
+            shared_owners = {
+                group.node.id
+                for group in shared
+                if any(
+                    span.source_id == first.source_id
+                    and separated_only_by_commas(data, span.end, first.start)
+                    for span in group.node.anchors
+                )
+                and all(
+                    any(
+                        span.source_id == first.source_id and span.start >= last.end
+                        for span in rule.anchors
+                    )
+                    for rule in group.rules
+                )
+            }
+            if len(shared_owners) == 1:
+                owners = shared_owners
         if len(owners) == 1:
+            (owner,) = owners
             notes.extend(
                 GraphEdge(
                     f"e_{issue.id}_note",
-                    f"n_{owners[0].id}",
+                    owner,
                     f"n_{issue.id}",
                     issue.id,
                     "scope_note",
@@ -210,6 +267,218 @@ def _scope_notes(
                 for issue in run
             )
     return tuple(notes)
+
+
+def _test_anchors(tests: tuple[Link, ...]) -> tuple[Anchor, ...]:
+    return tuple(dict.fromkeys(anchor for test in tests for anchor in test.anchors))
+
+
+def _share_conditions(
+    graph: DiagramGraph,
+    roots: tuple[Node, ...],
+    by_id: dict[str, Node],
+    sources: dict[str, bytes],
+) -> tuple[DiagramGraph, tuple[_SharedConditions, ...], dict[str, str]]:
+    cited = {link.to for node in by_id.values() for _, link in cross_links(node)}
+
+    @cache
+    def test_key(key: str) -> _TestKey:
+        node = by_id[key]
+        resolution = node.resolution if isinstance(node, Reference) else None
+        return (
+            node.kind,
+            node.anchors,
+            resolution,
+            cross_links(node),
+            tuple(
+                (role, link.anchors, test_key(link.to))
+                for role, link in containment(node)
+            ),
+        )
+
+    @cache
+    def has_citation(key: str) -> bool:
+        return key in cited or any(
+            has_citation(link.to) for _, link in containment(by_id[key])
+        )
+
+    families: dict[_GuardKey, list[_Case]] = defaultdict(list)
+    for rule in roots:
+        if (
+            not isinstance(rule, Conditional)
+            or rule.otherwise is not None
+            or rule.id in cited
+            or rule.condition.to in cited
+        ):
+            continue
+        guard = by_id[rule.condition.to]
+        tests = guard.members if isinstance(guard, All) else (rule.condition,)
+        keys = tuple((test.anchors, test_key(test.to)) for test in tests)
+        families[keys[0]].append(_Case(rule, tests, keys))
+
+    nodes = {node.id: node for node in graph.nodes}
+    edges = {edge.id: edge for edge in graph.edges}
+    outgoing: dict[str, list[GraphEdge]] = defaultdict(list)
+    for edge in graph.edges:
+        outgoing[edge.source].append(edge)
+    headings: dict[str, GraphNode] = {}
+    suffixes = count(len(nodes))
+    shared: list[_SharedConditions] = []
+    case_ids: dict[str, str] = {}
+    for family in families.values():
+        if (
+            len(
+                {
+                    (case.rule.condition.anchors, case.rule.then.anchors)
+                    for case in family
+                }
+            )
+            < 2
+        ):
+            continue
+        first = family[0]
+        common_tests = []
+        for index, aligned in enumerate(
+            zip(*(case.keys for case in family), strict=False)
+        ):
+            if any(key != aligned[0] for key in aligned[1:]):
+                break
+            # Preserve the specific ID of a cited occurrence.
+            retained = [
+                case.tests[index]
+                for case in family
+                if has_citation(case.tests[index].to)
+            ]
+            if len(retained) > 1:
+                break
+            common_tests.append(retained[0] if retained else first.tests[index])
+        common = tuple(common_tests)
+        if not common:
+            continue
+        prefix = len(common)
+        first_id = f"n_{first.rule.id}"
+        heading_id = f"{first_id}_shared"
+        while heading_id in nodes:
+            heading_id = f"n_shared_{next(suffixes)}"
+        heading = GraphNode(
+            heading_id,
+            first.rule.id,
+            "shared_conditions",
+            "Shared conditions" if len(common) == 1 else "ALL shared conditions",
+            _test_anchors(common),
+        )
+        nodes[heading.id] = heading
+        headings[first_id] = heading
+        shared.append(_SharedConditions(heading, tuple(case.rule for case in family)))
+        for test in common:
+            edge = GraphEdge(
+                f"e_{test.to}_shared",
+                heading.id,
+                f"n_{test.to}",
+                test.to,
+                "shared_test",
+                "requires",
+                test.anchors,
+            )
+            edges[edge.id] = edge
+
+        # Visually regroup equal remaining tests while retaining every stated effect.
+        tiers: dict[str | _TierKey, list[_Case]] = defaultdict(list)
+        for case in family:
+            tier_key = (
+                case.rule.id
+                if any(has_citation(test.to) for test in case.tests[prefix:])
+                else (case.keys[prefix:], case.rule.condition.anchors)
+            )
+            tiers[tier_key].append(case)
+        for tier in tiers.values():
+            representative = tier[0]
+            rule = representative.rule
+            remainder = representative.tests[prefix:]
+            target = heading.id
+            if remainder:
+                target = f"n_{rule.id}"
+                evidence = _test_anchors(remainder)
+                edge = GraphEdge(
+                    f"e_{rule.id}_case",
+                    heading.id,
+                    target,
+                    rule.id,
+                    "shared_case",
+                    "case",
+                    tuple(dict.fromkeys((*evidence, *rule.condition.anchors))),
+                )
+                edges[edge.id] = edge
+                nodes[target] = replace(
+                    nodes[target],
+                    anchors=tuple(dict.fromkeys((*evidence, *rule.anchors))),
+                )
+                guard_id = f"n_{rule.condition.to}"
+                when = next(edge for edge in outgoing[target] if edge.kind == "when")
+                if len(remainder) == 1:
+                    test_id = remainder[0].to
+                    edges[when.id] = replace(
+                        when, target=f"n_{test_id}", anchors=remainder[0].anchors
+                    )
+                    test_node = by_id[test_id]
+                    if isinstance(test_node, Atom):
+                        nodes[f"n_{test_id}"] = replace(
+                            nodes[f"n_{test_id}"],
+                            label=_label(test_node, sources, _CASE_LABEL_LIMIT),
+                        )
+                else:
+                    nodes[guard_id] = replace(nodes[guard_id], anchors=evidence)
+                    retained_targets = {f"n_{test.to}" for test in remainder}
+                    for member in outgoing[guard_id]:
+                        if member.target not in retained_targets:
+                            del edges[member.id]
+                    edges[when.id] = replace(when, anchors=evidence)
+            for case in tier:
+                case_ids[case.rule.id] = target
+                then = next(
+                    edge
+                    for edge in outgoing[f"n_{case.rule.id}"]
+                    if edge.kind == "then"
+                )
+                edges[then.id] = replace(then, source=target)
+
+    if not shared:
+        return graph, (), {}
+
+    visible_roots = tuple(
+        headings[root].id if root in headings else root
+        for root in graph.roots
+        if root in headings or root[2:] not in case_ids
+    )
+    successors: dict[str, list[str]] = defaultdict(list)
+    for edge in edges.values():
+        successors[edge.source].append(edge.target)
+    visible = set(visible_roots)
+    pending = list(visible_roots)
+    while pending:
+        for child in successors[pending.pop()]:
+            if child not in visible:
+                visible.add(child)
+                pending.append(child)
+    ordered_nodes = (
+        candidate
+        for node in graph.nodes
+        for candidate in (
+            (headings[node.id], nodes[node.id])
+            if node.id in headings
+            else (nodes[node.id],)
+        )
+    )
+    return (
+        replace(
+            graph,
+            roots=visible_roots,
+            nodes=tuple(node for node in ordered_nodes if node.id in visible),
+            edges=tuple(edge for edge in edges.values() if edge.source in visible),
+        ),
+        tuple(shared),
+        case_ids,
+    )
 
 
 def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
@@ -320,12 +589,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         for edge in graph.edges
         if (replacement := changed_edges.get(edge.id, edge)) is not None
     )
-    notes = (
-        _scope_notes(tuple(by_id[key] for key in artifact.roots), sources)
-        if graph.status == "partial"
-        else ()
-    )
-    return replace(
+    reading_view = replace(
         graph,
         roots=tuple(
             headings[root[2:]].id if root[2:] in headings else root
@@ -333,8 +597,16 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
             if root[2:] in headings or root[2:] not in subjects
         ),
         nodes=tuple(nodes),
-        edges=(*edges, *notes),
+        edges=edges,
     )
+    roots = tuple(by_id[key] for key in artifact.roots)
+    reading_view, shared, case_ids = _share_conditions(
+        reading_view, roots, by_id, sources
+    )
+    if graph.status == "partial":
+        notes = _scope_notes(roots, sources, shared, case_ids)
+        return replace(reading_view, edges=(*reading_view.edges, *notes))
+    return reading_view
 
 
 def _shared_opening(options: list[_PermitOption]) -> tuple[Anchor, ...]:
@@ -384,7 +656,7 @@ def _effect_caption(
     return prefix + separator.join(parts)
 
 
-def _label(node: Node, sources: dict[str, bytes]) -> str:
+def _label(node: Node, sources: dict[str, bytes], limit: int = _LABEL_LIMIT) -> str:
     def excerpt(anchors: tuple[Anchor, ...]) -> str:
         return " … ".join(
             sources[a.source_id][a.start : a.end].decode("utf-8") for a in anchors
@@ -419,7 +691,7 @@ def _label(node: Node, sources: dict[str, bytes]) -> str:
                 else node.kind.replace("_", " ").upper()
             )
     # Only display labels are shortened. The source map retains all evidence.
-    return label if len(label) <= _LABEL_LIMIT else label[: _LABEL_LIMIT - 1] + "…"
+    return label if len(label) <= limit else label[: limit - 1] + "…"
 
 
 def source_map(graph: DiagramGraph) -> dict[str, object]:

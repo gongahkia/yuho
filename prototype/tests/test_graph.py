@@ -4,9 +4,22 @@ from hashlib import sha256
 
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Effect, Reference
+from yuho.ast import (
+    All,
+    Artifact,
+    Atom,
+    Conditional,
+    Effect,
+    Issue,
+    Link,
+    Node,
+    Reference,
+)
 from yuho.graph import project, project_for_rendering, source_map
 from yuho.mermaid import to_mermaid
+from yuho.review_compiler import compile_review
+from yuho.review_parser import parse_review
+from yuho.source import Anchor, ingest_source
 from yuho.validate import load_artifact, validate_artifact
 
 EXPECTED = {
@@ -154,6 +167,163 @@ def test_scope_note_requires_one_rule_with_adjacent_evidence(
             "scope_note",
         )
         assert validated.artifact.sources[0].recover_text(note.anchors[0]) == withheld
+
+
+@pytest.mark.parametrize("cited_occurrences", [1, 2])
+def test_shared_conditions_render_once_without_losing_citation_targets(
+    cited_occurrences,
+):
+    private_case = (
+        "if the gate is private and the person fails to comply after receiving the "
+        "notice and all of the documents described in it, despite having the full "
+        "period to respond, and no exemption applies"
+    )
+    raw = (
+        "A person obstructs a gate, or attempts to obstruct it —\n"
+        "(a) if the gate is public, shall close it and shall also be liable to fine.\n"
+        f"(b) {private_case}, shall report it.\n"
+        "An opening penalty. See the conduct."
+    ).encode()
+    source = ingest_source("selection", raw)
+
+    def span(phrase: str) -> Anchor:
+        data = phrase.encode()
+        start = raw.index(data)
+        return Anchor(source_id=source.id, start=start, end=start + len(data))
+
+    roots = []
+    nodes: list[Node] = []
+    conduct = span("obstructs a gate")
+    for key, tier, penalty, effect_id in (
+        ("public", "if the gate is public", "shall close it", "close"),
+        ("fine", "if the gate is public", "shall also be liable to fine", "pay"),
+        ("private", private_case, "shall report it", "public_shared"),
+    ):
+        case = span(tier)
+        sanction = span(penalty)
+        test = Atom(id=f"{key}_conduct", kind="atom", anchors=(conduct,))
+        limit = Atom(id=f"{key}_case", kind="atom", anchors=(case,))
+        guard = All(
+            id=f"{key}_tests",
+            kind="all",
+            anchors=(conduct, case),
+            members=(
+                Link(to=test.id, anchors=(conduct,)),
+                Link(to=limit.id, anchors=(case, case)),
+            ),
+        )
+        effect = Effect(
+            id=effect_id, kind="effect", mode="require", anchors=(sanction,)
+        )
+        rule = Conditional(
+            id=key,
+            kind="conditional",
+            anchors=(conduct, case, sanction),
+            condition=Link(to=guard.id, anchors=guard.anchors),
+            then=Link(to=effect.id, anchors=effect.anchors),
+        )
+        nodes.extend((rule, guard, test, limit, effect))
+        roots.append(rule.id)
+    for key, phrase in (
+        ("attempt", "or attempts to obstruct it"),
+        ("opening", "An opening penalty"),
+    ):
+        nodes.append(
+            Issue(
+                id=key,
+                kind="issue",
+                status="ambiguous",
+                reason="Scope unclear.",
+                anchors=(span(phrase),),
+            )
+        )
+        roots.append(key)
+    citation = (span("the conduct"),)
+    refs = tuple(
+        Reference(
+            id=f"reference_{key}",
+            kind="reference",
+            resolution="local",
+            anchors=citation,
+            target=Link(to=f"{key}_conduct", anchors=citation),
+        )
+        for key in ("fine", "private")[:cited_occurrences]
+    )
+    nodes.extend(refs)
+    nodes.append(
+        Effect(
+            id="reader",
+            kind="effect",
+            mode="state",
+            anchors=(span("See the conduct"),),
+            references=tuple(Link(to=ref.id, anchors=ref.anchors) for ref in refs),
+        ),
+    )
+    roots.append("reader")
+    validated = validate_artifact(
+        Artifact(
+            schema_version="yuho.semantic-ast/v1",
+            status="partial",
+            sources=(source,),
+            roots=tuple(roots),
+            nodes=tuple(nodes),
+        )
+    )
+    original = project(validated)
+    view = project_for_rendering(validated)
+    assert [edge for edge in view.edges if edge.kind == "refers_to"] == [
+        edge for edge in original.edges if edge.kind == "refers_to"
+    ]
+    if cited_occurrences == 2:
+        assert view == original
+        return
+    (heading,) = [node for node in view.nodes if node.kind == "shared_conditions"]
+    assert heading.id != "n_public_shared"
+    assert [
+        (edge.target, edge.anchors) for edge in view.edges if edge.kind == "shared_test"
+    ] == [("n_fine_conduct", (conduct,))]
+    assert {
+        edge.target: source.recover_text(edge.anchors[0])
+        for edge in view.edges
+        if edge.kind == "shared_case" and edge.source == heading.id
+    } == {"n_public": "if the gate is public", "n_private": private_case}
+    public_test = next(
+        edge for edge in view.edges if edge.kind == "when" and edge.source == "n_public"
+    )
+    assert (
+        tuple(map(source.recover_text, public_test.anchors))
+        == ("if the gate is public",) * 2
+    )
+    assert (
+        next(node for node in view.nodes if node.id == "n_private_case").label
+        == private_case
+    )
+    assert [
+        (edge.source, edge.target) for edge in view.edges if edge.kind == "then"
+    ] == [
+        ("n_public", "n_close"),
+        ("n_public", "n_pay"),
+        ("n_private", "n_public_shared"),
+    ]
+    (note,) = [edge for edge in view.edges if edge.kind == "scope_note"]
+    assert (note.source, note.target) == (heading.id, "n_attempt")
+    assert source.recover_text(note.anchors[0]) == "or attempts to obstruct it"
+    assert view == project_for_rendering(validated)
+    assert project(validated) == original
+    assert f'{note.id}@-.-|"scope unresolved"|' in to_mermaid(view)
+
+
+def test_shared_conditions_require_identical_source_ranges():
+    validated = compile_review(
+        parse_review(
+            b"IF\n  The licence is current\nTHEN\n  REQUIRE\n    Issue a notice\n\n"
+            b"IF\n  The licence is current\nTHEN\n  REQUIRE\n    Publish the register\n"
+        )
+    )
+    original = project(validated)
+    copies = [node for node in original.nodes if node.label == "The licence is current"]
+    assert len(copies) == 2 and copies[0].anchors != copies[1].anchors
+    assert project_for_rendering(validated) == original
 
 
 def test_explicit_alternative_is_projected(raw_artifact):
