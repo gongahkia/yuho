@@ -8786,7 +8786,7 @@ def _protection_enhancement_power(
 def _imported_definition(graph: _Graph, passage: _Passage) -> Test:
     words = passage.match(
         r'(?P<term>[“"][^”"\r\n]+[”"])\s+(?P<cue>has\s+the\s+meaning\s+given\s+by)\s+'
-        rf"(?P<source>section\s+{_PROVISION_CITATION}\s+of\s+the\s+[^.;\r\n]+)[.;]"
+        rf"(?P<source>section\s+{_PROVISION_CITATION}(?:\s+of\s+the\s+[^.;\r\n]+)?)[.;]"
     )
     return graph.mention(
         graph.definition(words["cue"], words["term"], words["source"]), words["source"]
@@ -12523,6 +12523,187 @@ def _exploitative_relationship_assessment(
     return [minor, ruling, *required_factors, limited, disregard]
 
 
+def _consent_and_fact_misconception(graph: _Graph, sections: _Sections) -> list[Test]:
+    operative, glossary = _require_sections(sections, "1", "2")
+    head, arms, indent = _list_parts(operative, ("a", "b", "c"))
+    words = head.match(
+        rf"(?P<despite>Despite\s+section\s+{_PROVISION_CITATION}),\s*"
+        r"(?P<scope>a\s+consent\s+for\s+the\s+purposes\s+of\s+an\s+act\s+which\s+is\s+the\s+physical\s+element\s+of\s+a\s+"
+        r"(?P<offence>sexual\s+offence))\s+"
+        r"(?P<effect>is\s+not\s+a\s+consent\s+given\s+by\s+a\s+person\s+under\s+a\s+misconception\s+of\s+fact)\s+"
+        r"(?P<only>only\s+if)\s+(?P<relation>it\s+is\s+directly\s+related\s+to)\s*[—–:]"
+    )
+    knowledge = arms[-1].match(
+        rf"(?P<identity>the\s+identity\s+of\s+the\s+person\s+doing\s+the\s+act),{_LINE_GAP}(?P<indent>[ \t]*)"
+        r"and\s+(?P<person>the\s+person\s+doing\s+the\s+act)\s+(?P<knows>knows),?\s+or\s+"
+        r"(?P<reason>has\s+reason\s+to\s+believe),?\s+(?P<cause>that\s+the\s+consent\s+was\s+given\s+in\s+consequence\s+of\s+such\s+misconception)\."
+    )
+    _require_dedent(indent, knowledge.match["indent"])
+    nature, purpose, identity = _list_wording(
+        (*arms[:-1], knowledge["identity"]), join="or", final=""
+    )
+    nature.match(
+        r"the\s+nature\s+of\s+the\s+act,\s*namely\s+that\s+it\s+is\s+not\s+of\s+a\s+sexual\s+nature"
+    )
+    purpose.match(
+        r"the\s+purpose\s+of\s+the\s+act,\s*namely\s+that\s+it\s+is\s+not\s+for\s+a\s+sexual\s+purpose"
+    )
+    _, rows = _quoted_definition_rows(glossary, r"In\s+subsection\s+\(1\)\s*[—–:]")
+    if tuple(term for term, _ in rows) != ("sexual", "sexual offence"):
+        raise _Unmatched
+    imported = _imported_definition(graph, rows[0][1])
+    offence_words = rows[1][1].match(
+        r'(?P<term>[“"]sexual\s+offence[”"])\s+(?P<means>means)\s+'
+        r"(?P<meaning>any\s+offence\s+where\s+the\s+physical\s+element\s+of\s+the\s+offence\s+under\s+"
+        r"(?P<code>this\s+Code)\s+or\s+(?P<other>any\s+other\s+written\s+law)\s+involves\s+an\s+act\s+of\s+a\s+sexual\s+nature)\s+"
+        r"(?P<inclusion>and\s+includes\s+but\s+is\s+not\s+limited\s+to)\s+"
+        rf"(?P<cases>any\s+offence\s+under\s+(?P<cited>sections\s+{_PROVISION_CITATION}\s+to\s+{_PROVISION_CITATION}))\."
+    )
+    term = graph.definition(
+        offence_words["means"], offence_words["term"], offence_words["meaning"]
+    )
+    for authority in ("code", "other"):
+        graph.mention(term, offence_words[authority])
+    graph.mention(term, offence_words["meaning"], target=imported)
+    inclusion = graph.mention(
+        graph.definition(
+            offence_words["inclusion"],
+            offence_words["term"],
+            offence_words["cases"],
+            mode="includes",
+        ),
+        offence_words["cited"],
+    )
+    proposition = graph.mention(
+        graph.effect("state", words["scope"]),
+        words["despite"],
+    )
+    graph.mention(proposition, words["offence"], target=term)
+    subjects = graph.group(
+        "any",
+        *(graph.atom(words["relation"], part) for part in (nature, purpose, identity)),
+    )
+    mental = graph.group(
+        "any",
+        *(
+            graph.atom(knowledge["person"], knowledge[key], knowledge["cause"])
+            for key in ("knows", "reason")
+        ),
+    )
+    necessary = graph.exception(
+        proposition,
+        words["only"],
+        graph.negate(
+            words["only"],
+            graph.group("all", subjects, mental, wording=(words["relation"],)),
+        ),
+    )
+    return [
+        necessary,
+        imported,
+        term,
+        inclusion,
+        graph.ambiguity(
+            words["effect"],
+            "The phrase joining “not a consent” and “given by a person under a misconception of fact” leaves the operative effect grammatically unclear.",
+        ),
+    ]
+
+
+def _mistaken_age_defence(graph: _Graph, sections: _Sections) -> list[Test]:
+    general, defence, bar, glossary = _require_sections(sections, "1", "2", "3", "4")
+    words = general.match(
+        r"(?P<subject>Subject\s+to\s+(?P<available>subsections\s+\(2\))\s+and\s+(?P<bar>\(3\)))\s+and\s+"
+        rf"(?P<despite>despite\s+section\s+{_PROVISION_CITATION}),\s*"
+        r"(?P<baseline>a\s+reasonable\s+mistake\s+as\s+to\s+the\s+age\s+of\s+a\s+person\s+cannot\s+be\s+a\s+defence\s+to\s+"
+        r"any\s+charge\s+for\s+a\s+(?P<offence>sexual\s+offence))\."
+    )
+    positive = defence.match(
+        r"(?P<belief>The\s+presence\s+of\s+a\s+reasonable\s+mistaken\s+belief\s+that\s+a\s+minor\s+was\s+of\s+or\s+above\s+"
+        r"(?P<limit>[1-9]\d?)\s+years\s+of\s+age)\s+(?P<effect>is\s+a\s+valid\s+defence\s+to\s+a\s+charge\s+for\s+a\s+"
+        r"(?P<offence>sexual\s+offence))\s+(?P<where>where)\s+"
+        r"(?P<physical>the\s+fact\s+that\s+a\s+minor\s+is\s+of\s+or\s+above\s+[1-9]\d?\s+years\s+of\s+age\s+but\s+below\s+"
+        r"(?P=limit)\s+years\s+of\s+age\s+is\s+a\s+physical\s+element\s+of\s+the\s+offence)\."
+    )
+    operative, clarification = _split_unnumbered_tail(bar, _EXPLANATION_LABEL)
+    head, (charges, verification), _ = _list_parts(operative, ("a", "b"))
+    restriction = head.match(
+        r"For\s+the\s+purposes\s+of\s+subsection\s+\(2\),\s*"
+        r"(?P<defence>the\s+defence\s+under\s+that\s+subsection)\s+(?P<bar>is\s+no\s+longer\s+available)\s+"
+        r"(?P<if>if)\s+(?P<time>at\s+the\s+time\s+of\s+the\s+offence),\s*the\s+person\s+charged\s+with\s+that\s+offence\s*[—–:]"
+    )
+    prior = charges.match(
+        r"(?P<charged>has\s+previously\s+been\s+charged\s+in\s+court\s+for\s+an\s+offence\s+under)\s+"
+        rf"(?P<first>section\s+{_PROVISION_CITATION}(?:,\s*{_PROVISION_CITATION})*),\s*"
+        rf"(?P<archived>{_PROVISION_CITATION}\s+as\s+in\s+force\s+before\s+its\s+deletion\s+by\s+section\s+{_PROVISION_CITATION}\s+"
+        r"of\s+the\s+[^;]+?Act\s+\d{4}\s+\(if\s+the\s+victim\s+B\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age\)),\s*"
+        rf"(?P<other>{_PROVISION_CITATION}\s+\(if\s+the\s+victim\s+B\s+is\s+below\s+[1-9]\d?\s+years\s+of\s+age\)),\s*"
+        rf"(?P<code>{_PROVISION_CITATION}(?:,\s*{_PROVISION_CITATION})*\s+or\s+{_PROVISION_CITATION})\s+or\s+"
+        r"(?P<laws>section\s+[^;]+);\s*or"
+    )
+    failure = verification.match(
+        rf"(?P<failed>failed\s+to\s+take\s+all\s+reasonable\s+steps\s+to\s+verify\s+that\s+the\s+minor\s+was\s+of\s+or\s+above\s+{positive['limit'].text}\s+years\s+of\s+age)\."
+    )
+    evidence = clarification.match(
+        _EXPLANATION_LABEL
+        + r"(?P<observation>The\s+fact\s+that\s+the\s+minor\s+was\s+observed\s+to\s+be\s+participating\s+in\s+activities\s+which\s+are\s+"
+        r"restricted\s+to\s+persons\s+of\s+or\s+above\s+[1-9]\d?\s+years\s+of\s+age,\s*such\s+as\s+[^.;]+?)\s+"
+        r"(?P<effect>is\s+neither\s+sufficient\s+to\s+constitute\s+a\s+reasonable\s+basis\s+for\s+"
+        r"(?P<belief>the\s+mistaken\s+belief)\s+nor\s+(?P<steps>reasonable\s+steps\s+to\s+verify\s+that\s+minor[’']s\s+age))\."
+    )
+    term = glossary.match(
+        r'In\s+this\s+section,\s*(?P<definition>[“"]sexual\s+offence[”"]\s+has\s+the\s+meaning\s+given\s+by\s+[^;\r\n]+)'
+    )
+    offence = _imported_definition(graph, term["definition"])
+    belief = graph.atom(positive["belief"])
+    steps = graph.atom(failure["failed"])
+    exception = graph.rule(
+        graph.group("all", belief, graph.atom(positive["physical"])),
+        graph.mention(
+            graph.effect("state", positive["effect"]),
+            positive["offence"],
+            target=offence,
+        ),
+        cue=positive["where"],
+    )
+    charge_conditions = graph.group(
+        "any",
+        *(
+            graph.mention(graph.atom(prior["charged"], prior[key]), prior[key])
+            for key in ("first", "archived", "other", "code", "laws")
+        ),
+    )
+    protected_defence = graph.exception(
+        exception,
+        restriction["bar"],
+        graph.group(
+            "all",
+            graph.atom(restriction["if"], restriction["time"]),
+            graph.group("any", charge_conditions, steps),
+        ),
+    )
+    baseline = graph.mention(graph.effect("state", words["baseline"]), words["despite"])
+    graph.mention(baseline, words["offence"], target=offence)
+    qualified = graph.subject_to(
+        baseline, words["subject"], words["available"], restriction=exception
+    )
+    qualified = graph.subject_to(
+        qualified, words["subject"], words["bar"], restriction=protected_defence
+    )
+    guidance = graph.mention(
+        graph.effect("state", evidence["effect"]), evidence["belief"], target=belief
+    )
+    graph.mention(guidance, evidence["steps"], target=steps)
+    return [
+        qualified,
+        protected_defence,
+        graph.rule(
+            graph.atom(evidence["observation"]), guidance, wording=clarification
+        ),
+        offence,
+    ]
+
+
 def _legitimate_purpose_defence(graph: _Graph, passage: _Passage) -> list[Test]:
     body, explanation = _split_unnumbered_tail(passage, r"Explanation\.[^\S\r\n]*[—–]")
     opening, arms, _ = _list_parts(body, ("a", "b"))
@@ -14239,6 +14420,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _material_offence_defences,
     _recording_offence_defences,
     _exploitative_relationship_assessment,
+    _consent_and_fact_misconception,
+    _mistaken_age_defence,
     _intimate_image_distribution_and_threat,
     _recording_disclosure_and_possession,
     _exposure_and_image_routes,
