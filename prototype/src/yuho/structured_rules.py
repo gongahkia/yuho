@@ -19802,6 +19802,150 @@ def _equipment_with_deceptive_intended_use(
     ]
 
 
+def _interference_with_dispositive_document(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<fraudulent>fraudulently)\s+or\s+(?P<dishonest>dishonestly),\s*or\s+"
+        r"(?P<intent>with\s+intent\s+to\s+cause\s+damage\s+or\s+injury\s+to\s+the\s+public\s+or\s+to\s+any\s+person),\s*"
+        r"(?P<alter>cancels,\s*destroys,?\s+or\s+defaces),\s*or\s+"
+        r"(?P<try_alter>attempts\s+to\s+cancel,\s*destroy,?\s+or\s+deface),\s*or\s+"
+        r"(?P<conceal>secretes),\s*or\s+(?P<try_conceal>attempts\s+to\s+secrete)\s+"
+        r"(?P<document>any\s+document\s+which\s+is\s+or\s+purports\s+to\s+be)\s+"
+        r"(?P<will>a\s+will),\s*or\s+(?P<adoption>an\s+authority\s+to\s+adopt\s+a\s+child),\s*or\s+"
+        r"(?P<security>any\s+valuable\s+security),\s*or\s+(?P<damage>commits\s+(?P<mischief>mischief)\s+"
+        r"in\s+respect\s+to\s+(?P<same>such\s+document)),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    document = graph.group(
+        "any",
+        *(
+            graph.atom(words["document"], words[key])
+            for key in ("will", "adoption", "security")
+        ),
+    )
+    mischief = graph.mention(graph.atom(words["damage"]), words["mischief"])
+    graph.mention(mischief, words["same"], target=document)
+    return _prison_and_fine_routes(
+        graph,
+        words,
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words[key])
+                    for key in ("fraudulent", "dishonest", "intent")
+                ),
+            ),
+            document,
+            graph.group(
+                "any",
+                *(
+                    graph.atom(words[key])
+                    for key in ("alter", "try_alter", "conceal", "try_conceal")
+                ),
+                mischief,
+            ),
+        ),
+    )
+
+
+_EMPLOYMENT_RECORDS = r"book,\s*electronic\s+record,\s*paper,\s*writing,\s*valuable\s+security\s+or\s+account"
+
+
+def _false_entries_and_employer_records(graph: _Graph, passage: _Passage) -> list[Test]:
+    operative, explanations = _numbered_explanations(passage)
+    if len(explanations) != 2:
+        raise _Unmatched
+    words = operative.match(
+        r"Whoever,\s*(?P<role>being\s+a\s+clerk,\s*officer\s+or\s+servant),\s*or\s+"
+        r"(?P<capacity>employed\s+or\s+acting\s+in\s+the\s+capacity\s+of\s+a\s+clerk,\s*officer\s+or\s+servant),\s*"
+        r"(?P<first_fault>intentionally\s+and\s+with\s+intent\s+to\s+defraud)\s+"
+        r"(?P<alteration>destroys,\s*alters,\s*conceals,\s*mutilates\s+or\s+falsifies)\s+"
+        rf"(?P<book>any\s+{_EMPLOYMENT_RECORDS}\s+(?P<set>or\s+a\s+set\s+thereof))\s+"
+        rf"(?P<owned>which\s+belongs\s+to\s+or\s+is\s+in\s+the\s+possession\s+of\s+{_POSSESSIVE}\s+employer),\s*or\s+"
+        r"(?P<received>has\s+been\s+received\s+by\s+(?:him|her|them)\s+for\s+or\s+on\s+behalf\s+of\s+"
+        rf"{_POSSESSIVE}\s+employer),\s*or\s+"
+        r"(?P<second_fault>intentionally\s+and\s+with\s+intent\s+to\s+defraud)\s+"
+        r"(?P<false_entry>makes\s+or\s+abets\s+the\s+making\s+of\s+any\s+false\s+entry\s+in),\s*or\s+"
+        r"(?P<material>omits\s+or\s+alters\s+or\s+abets\s+the\s+omission\s+or\s+alteration\s+of\s+"
+        r"any\s+material\s+particular\s+from\s+or\s+in)\s+"
+        rf"(?P<same>any\s+such\s+{_EMPLOYMENT_RECORDS}\s+or\s+a\s+set\s+thereof),\s*"
+        + _DIRECT_PENALTY
+    )
+    charging = (
+        explanations[0]
+        .slice(0)
+        .match(
+            r"Explanation\s+1\.[—–]\s*(?P<sufficient>It\s+shall\s+be\s+sufficient)\s+"
+            r"(?P<charge>in\s+any\s+charge\s+under\s+(?P<here>this\s+section))\s+"
+            r"(?P<pleading>to\s+allege\s+a\s+general\s+intent\s+to\s+defraud\s+without\s+naming\s+any\s+particular\s+person\s+intended\s+to\s+be\s+defrauded,?\s+"
+            r"or\s+specifying\s+any\s+particular\s+sum\s+of\s+money\s+intended\s+to\s+be\s+the\s+subject\s+of\s+the\s+fraud\s+"
+            r"or\s+any\s+particular\s+day\s+on\s+which\s+the\s+offence\s+was\s+committed)\."
+        )
+    )
+    sets = (
+        explanations[1]
+        .slice(0)
+        .match(
+            r"Explanation\s+2\.[—–]\s*(?P<items>Any\s+books,\s*electronic\s+records,\s*papers,\s*writings,\s*valuable\s+securities\s+or\s+accounts\s+or\s+any\s+combination\s+thereof)\s+"
+            r"(?P<finding>form\s+a\s+set)\s+(?P<if>if)\s+"
+            r"(?P<similarity>they\s+serve\s+the\s+same\s+function\s+or\s+purpose\s+in\s+relation\s+to\s+the\s+employer[’']s\s+affairs\s+or\s+business)\."
+        )
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    record = graph.group(
+        "any", *(graph.atom(words["book"], words[key]) for key in ("owned", "received"))
+    )
+    entry_actions = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words[key], words["same"]), words["same"], target=record
+            )
+            for key in ("false_entry", "material")
+        ),
+    )
+    offence = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any", graph.atom(words["role"]), graph.atom(words["capacity"])
+            ),
+            record,
+            graph.group(
+                "any",
+                graph.atom(words["first_fault"], words["alteration"]),
+                graph.group("all", graph.atom(words["second_fault"]), entry_actions),
+            ),
+        ),
+        graph.effect("require", words["penalty"]),
+    )
+    return [
+        offence,
+        graph.rule(
+            graph.mention(
+                graph.atom(charging["charge"]), charging["here"], target=offence
+            ),
+            graph.effect("state", charging["sufficient"], charging["pleading"]),
+            wording=charging.passage,
+        ),
+        graph.rule(
+            graph.atom(sets["items"], sets["similarity"]),
+            graph.mention(
+                graph.effect("state", sets["finding"]),
+                sets["finding"],
+                target=record,
+                target_excerpt=words["set"],
+            ),
+            wording=sets.passage,
+            cue=sets["if"],
+        ),
+    ]
+
+
 def _paired_forgery_classifications(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<paper>A\s+false\s+(?P<document>document))\s+or\s+"
@@ -22351,6 +22495,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _forged_record_possession_tiers,
     _equipment_designed_for_false_instruments,
     _equipment_with_deceptive_intended_use,
+    _interference_with_dispositive_document,
+    _false_entries_and_employer_records,
     _paired_forgery_classifications,
     _trespass_through_entry_or_remaining,
     _trespass_in_qualifying_premises,
