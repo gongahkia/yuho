@@ -2001,7 +2001,8 @@ def test_residual_resistance_keeps_separate_targets_and_marks_unclear_fault_scop
         "person is lawfully detained, shall be punished with imprisonment for a term "
         "which may extend to 11\u00a0months, or with fine, or with both."
     ).encode()
-    artifact = enrich(analyze(raw).validated.artifact)
+    result = analyze(raw)
+    artifact = enrich(result.validated.artifact)
     assert artifact.status == "partial"
     source = artifact.sources[0]
     assert source.original_bytes() == raw
@@ -2011,6 +2012,23 @@ def test_residual_resistance_keeps_separate_targets_and_marks_unclear_fault_scop
     assert isinstance(escape, Issue) and isinstance(rescue, Issue)
     assert source.recover_text(escape.anchors[0]).startswith("or escapes")
     assert source.recover_text(rescue.anchors[0]).startswith("or rescues")
+    notes = [
+        edge for edge in result.source_map["edges"] if edge["kind"] == "scope_note"
+    ]
+    assert notes == [
+        {
+            "id": f"e_{issue.id}_note",
+            "ast_id": issue.id,
+            "source": f"n_{rule.id}",
+            "target": f"n_{issue.id}",
+            "kind": "scope_note",
+            "anchors": [issue.anchors[0].model_dump(mode="json")],
+        }
+        for issue in (escape, rescue)
+    ]
+    assert all(
+        f'{note["id"]}@-.-|"scope unresolved"|' in result.diagram for note in notes
+    )
     guard = by_id[rule.condition.to]
     assert isinstance(guard, All)
     scope, routes = [by_id[link.to] for link in guard.members]

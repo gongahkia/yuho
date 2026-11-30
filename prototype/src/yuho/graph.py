@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 
 from .ast import (
     Atom,
+    Conditional,
     Definition,
     Effect,
     Interpretation,
@@ -152,6 +153,65 @@ def _permit_options(
     return options
 
 
+def _scope_notes(
+    roots: tuple[Node, ...], sources: dict[str, bytes]
+) -> tuple[GraphEdge, ...]:
+    def separated_only_by_commas(data: bytes, start: int, end: int) -> bool:
+        return start <= end and not data[start:end].decode().replace(",", "").strip()
+
+    issues = sorted(
+        (
+            root
+            for root in roots
+            if isinstance(root, Issue)
+            and root.status == "ambiguous"
+            and len(root.anchors) == 1
+        ),
+        key=lambda issue: (issue.anchors[0].source_id, issue.anchors[0].start),
+    )
+    runs: list[list[Issue]] = []
+    for issue in issues:
+        (span,) = issue.anchors
+        if runs:
+            (prior,) = runs[-1][-1].anchors
+            if prior.source_id == span.source_id and separated_only_by_commas(
+                sources[span.source_id], prior.end, span.start
+            ):
+                runs[-1].append(issue)
+                continue
+        runs.append([issue])
+
+    rules = [root for root in roots if isinstance(root, Conditional)]
+    notes = []
+    for run in runs:
+        first, last = run[0].anchors[0], run[-1].anchors[0]
+        data = sources[first.source_id]
+        owners = []
+        for rule in rules:
+            spans = [span for span in rule.anchors if span.source_id == first.source_id]
+            if any(
+                separated_only_by_commas(data, span.end, first.start) for span in spans
+            ) and any(
+                separated_only_by_commas(data, last.end, span.start) for span in spans
+            ):
+                owners.append(rule)
+        # Bracketing evidence is source context. Multiple eligible rules leave the note separate.
+        if len(owners) == 1:
+            notes.extend(
+                GraphEdge(
+                    f"e_{issue.id}_note",
+                    f"n_{owners[0].id}",
+                    f"n_{issue.id}",
+                    issue.id,
+                    "scope_note",
+                    "scope unresolved",
+                    issue.anchors,
+                )
+                for issue in run
+            )
+    return tuple(notes)
+
+
 def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     graph = project(validated)
     artifact = validated.artifact
@@ -260,6 +320,11 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         for edge in graph.edges
         if (replacement := changed_edges.get(edge.id, edge)) is not None
     )
+    notes = (
+        _scope_notes(tuple(by_id[key] for key in artifact.roots), sources)
+        if graph.status == "partial"
+        else ()
+    )
     return replace(
         graph,
         roots=tuple(
@@ -268,7 +333,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
             if root[2:] in headings or root[2:] not in subjects
         ),
         nodes=tuple(nodes),
-        edges=edges,
+        edges=(*edges, *notes),
     )
 
 

@@ -46,7 +46,12 @@ def to_mermaid(graph: DiagramGraph) -> str:
     lines = ["flowchart LR" if powers else "flowchart TD"]
     lines.extend(f'    {node.id}["{escape_label(node.label)}"]' for node in graph.nodes)
     for edge in graph.edges:
-        arrow = "-.->" if powers and edge.kind in ("mentions", "refers_to") else "-->"
+        if edge.kind == "scope_note":
+            arrow = "-.-"
+        elif powers and edge.kind in ("mentions", "refers_to"):
+            arrow = "-.->"
+        else:
+            arrow = "-->"
         lines.append(
             f'    {edge.source} {edge.id}@{arrow}|"{escape_label(edge.label)}"| {edge.target}'
         )

@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from hashlib import sha256
 
 import pytest
@@ -97,6 +98,62 @@ def test_selected_labels_and_exact_anchoring(artifact):
         "AMBIGUOUS",
         "UNSUPPORTED",
     ]
+
+
+@pytest.mark.parametrize(
+    ("separator", "overlapping_rules", "expected"),
+    [(",", False, 1), (";", False, 0), (",", True, 0)],
+)
+def test_scope_note_requires_one_rule_with_adjacent_evidence(
+    raw_artifact, separator, overlapping_rules, expected
+):
+    data = raw_artifact("conditional")
+    source = data["sources"][0]
+    opening, effect = source["text"].split(", ")
+    withheld = "or the licence was suspended"
+    source["text"] = f"{opening}{separator} {withheld}, {effect}"
+    source["sha256"] = sha256(source["text"].encode()).hexdigest()
+    issue_start = len(opening) + len(separator) + 1
+    issue_end = issue_start + len(withheld)
+    issue_span = {"source_id": "selection", "start": issue_start, "end": issue_end}
+    rule, _, obligation = data["nodes"]
+    end = obligation["anchors"][0]
+    end.update(start=issue_end + 2, end=len(source["text"]) - 1)
+    rule["then"]["anchors"][-1] = end
+    rule["anchors"] = [rule["condition"]["anchors"][0], end]
+    if overlapping_rules:
+        duplicate, test, outcome = deepcopy(data["nodes"])
+        duplicate["id"] = "competing_rule"
+        duplicate["condition"]["to"] = test["id"] = "other_condition"
+        duplicate["then"]["to"] = outcome["id"] = "other_obligation"
+        data["roots"].append(duplicate["id"])
+        data["nodes"].extend((duplicate, test, outcome))
+    data["status"] = "partial"
+    data["roots"].append("scope_issue")
+    data["nodes"].append(
+        {
+            "id": "scope_issue",
+            "kind": "issue",
+            "status": "ambiguous",
+            "anchors": [issue_span],
+            "reason": "The application of this alternative is unclear.",
+        }
+    )
+    validated = load_artifact(json.dumps(data).encode())
+    semantic = project(validated)
+    display = project_for_rendering(validated)
+    assert display.roots == semantic.roots
+    assert display.nodes == semantic.nodes
+    assert display.edges[: len(semantic.edges)] == semantic.edges
+    assert len(display.edges) - len(semantic.edges) == expected
+    if expected:
+        note = display.edges[-1]
+        assert (note.source, note.target, note.kind) == (
+            "n_rule",
+            "n_scope_issue",
+            "scope_note",
+        )
+        assert validated.artifact.sources[0].recover_text(note.anchors[0]) == withheld
 
 
 def test_explicit_alternative_is_projected(raw_artifact):
