@@ -14670,7 +14670,7 @@ _PRISON_AND_FINE_LIABILITY = (
 
 
 def _prison_and_fine_routes(
-    graph: _Graph, words: _Capture, condition: Test
+    graph: _Graph, words: _Capture, condition: Test, *, cue: _Passage | None = None
 ) -> list[Test]:
     if not is_complete_penalty_effect("shall be punished with " + words["term"].text):
         raise _Unmatched
@@ -14685,8 +14685,8 @@ def _prison_and_fine_routes(
     if not words.match["guilt"]:
         if words.match["conviction"]:
             condition = graph.group("all", condition, graph.atom(words["conviction"]))
-        return [graph.rule(condition, sanctions)]
-    found = graph.rule(condition, graph.effect("state", words["guilt"]))
+        return [graph.rule(condition, sanctions, cue=cue)]
+    found = graph.rule(condition, graph.effect("state", words["guilt"]), cue=cue)
     conviction = graph.mention(
         graph.atom(words["conviction"]), words["conviction"], target=found
     )
@@ -16363,6 +16363,136 @@ def _death_from_act_intended_to_cause_miscarriage(
             target=offence,
         ),
     ]
+
+
+def _unborn_death_with_hypothetical_homicide(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<act>does\s+any\s+act)\s+"
+        r"(?P<hypothetical>under\s+such\s+circumstances\s+that\s+(?P<if>if)\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+thereby\s+caused\s+death\s+{_COMPARATIVE_PRONOUN}\s+would\s+be\s+guilty\s+of\s+"
+        r"(?P<homicide>culpable\s+homicide)),\s*and\s+"
+        r"(?P<result>does\s+by\s+(?P<reference>such\s+act)\s+cause\s+the\s+death\s+of\s+a\s+quick\s+unborn\s+child),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    conduct = graph.atom(words["act"])
+    hypothetical = graph.mention(graph.atom(words["hypothetical"]), words["homicide"])
+    actual = graph.mention(
+        graph.atom(words["result"]), words["reference"], target=conduct
+    )
+    return _prison_and_fine_routes(
+        graph,
+        words,
+        graph.group("all", conduct, hypothetical, actual),
+        cue=words["if"],
+    )
+
+
+def _abandonment_and_preserved_homicide_trial(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    operative, explanation = _split_unnumbered_tail(passage, _EXPLANATION_LABEL)
+    words = operative.match(
+        r"Whoever,\s*(?P<parent>being\s+the\s+father\s+or\s+mother)\s+"
+        r"(?P<age>of\s+a\s+child\s+below\s+[1-9]\d*\s+years\s+of\s+age),\s*or\s+"
+        r"(?P<care>having\s+the\s+care)\s+of\s+such\s+child,\s*"
+        r"(?P<exposes>exposes)\s+or\s+(?P<leaves>leaves)\s+(?P<child>such\s+child\s+in\s+any\s+place)\s+"
+        r"(?P<purpose>with\s+the\s+intention\s+of\s+wholly\s+abandoning\s+such\s+child)\s+"
+        + _DIRECT_PENALTY
+    )
+    trial = explanation.match(
+        _EXPLANATION_LABEL
+        + r"(?P<finding>This\s+section\s+is\s+not\s+intended\s+to\s+prevent\s+the\s+trial\s+of\s+the\s+offender\s+"
+        r"for\s+(?P<offences>murder\s+or\s+culpable\s+homicide)\s+as\s+the\s+case\s+may\s+be),\s*"
+        r"(?P<if>if)\s+(?P<death>the\s+child\s+dies\s+in\s+consequence\s+of\s+(?P<exposure>the\s+exposure))\."
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    exposed = graph.atom(words["exposes"], words["child"])
+    verdict = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any",
+                *(graph.atom(words[key], words["age"]) for key in ("parent", "care")),
+            ),
+            graph.group("any", exposed, graph.atom(words["leaves"], words["child"])),
+            graph.atom(words["purpose"]),
+        ),
+        graph.effect("require", words["penalty"]),
+    )
+    trial_rule = graph.rule(
+        graph.mention(graph.atom(trial["death"]), trial["exposure"], target=exposed),
+        graph.mention(graph.effect("state", trial["finding"]), trial["offences"]),
+        wording=explanation,
+        cue=trial["if"],
+    )
+    return [verdict, trial_rule]
+
+
+def _concealment_of_birth_by_disposal(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<burial>by\s+secretly\s+burying)\s+(?P<disposal>or\s+otherwise\s+disposing\s+of)\s+"
+        r"(?P<remains>the\s+dead\s+body\s+of\s+a\s+child),\s*"
+        r"(?P<timing>whether\s+such\s+child\s+dies\s+before\s+or\s+after\s+or\s+during\s+its\s+birth),\s*"
+        r"(?P<intent>intentionally)\s+(?P<conceals>conceals)\s+or\s+(?P<tries>endeavours\s+to\s+conceal)\s+"
+        r"(?P<birth>the\s+birth\s+of\s+such\s+child)\s+" + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    means = graph.group(
+        "any",
+        *(
+            graph.atom(words[key], words["remains"], words["timing"])
+            for key in ("burial", "disposal")
+        ),
+    )
+    concealed = graph.group(
+        "any",
+        *(
+            graph.atom(words["intent"], words[key], words["birth"])
+            for key in ("conceals", "tries")
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", concealed, means),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _infanticide_classification(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"When\s+(?P<mother>any\s+woman)\s+(?P<act>by\s+any\s+intentional\s+act\s+or\s+omission)\s+"
+        r"(?P<death>causes\s+the\s+death\s+of\s+her\s+child)\s+"
+        r"(?P<age>being\s+a\s+child\s+below\s+[1-9]\d*\s+months\s+of\s+age),\s*but\s+"
+        r"(?P<disturbance>at\s+the\s+time\s+of\s+the\s+act\s+or\s+omission\s+the\s+balance\s+of\s+her\s+mind\s+was\s+disturbed)\s+"
+        r"(?P<recovery>by\s+reason\s+of\s+her\s+not\s+having\s+fully\s+recovered\s+from\s+the\s+effect\s+of\s+giving\s+birth\s+to\s+the\s+child)\s+or\s+"
+        r"(?P<lactation>by\s+reason\s+of\s+the\s+effect\s+of\s+lactation\s+consequent\s+upon\s+the\s+birth\s+of\s+the\s+child),\s*"
+        r"(?P<shall>she\s+shall),\s*(?P<override>notwithstanding\s+that\s+the\s+circumstances\s+were\s+such\s+that\s+but\s+for\s+this\s+section\s+"
+        r"the\s+offence\s+would\s+have\s+amounted\s+to\s+(?P<murder>murder)),\s*"
+        r"(?P<finding>be\s+guilty\s+of\s+the\s+offence\s+of\s+infanticide)\."
+    )
+    bases = graph.group(
+        "any",
+        *(
+            graph.atom(words["disturbance"], words[key])
+            for key in ("recovery", "lactation")
+        ),
+    )
+    guilt = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["mother"], words["act"], words["death"], words["age"]),
+            bases,
+        ),
+        graph.effect("state", words["shall"], words["finding"]),
+    )
+    preserve = graph.mention(graph.effect("state", words["override"]), words["murder"])
+    graph.mention(preserve, words["override"], target=guilt)
+    return [guilt, preserve]
 
 
 def _homicide_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -23176,6 +23306,10 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _hurt_by_dangerous_means,
     _joint_offence_death_or_life,
     _homicide_sentencing,
+    _unborn_death_with_hypothetical_homicide,
+    _abandonment_and_preserved_homicide_trial,
+    _concealment_of_birth_by_disposal,
+    _infanticide_classification,
     _miscarriage_punishment_by_duration,
     _death_from_act_intended_to_cause_miscarriage,
     _causing_death_with_fault,
