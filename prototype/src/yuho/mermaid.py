@@ -9,14 +9,19 @@ _ID = re.compile(r"[ne]_[A-Za-z][A-Za-z0-9_]{0,70}")
 
 def escape_label(text: str) -> str:
     parts: list[str] = []
+    literal_currency = "$$" not in text
     for char in text.replace("\r\n", "\n"):
         if char == "\n" or char == "\r":
             parts.append(" ⏎ ")
-        elif char == "\t":
+        elif char in "\t\u00a0\u202f":
             parts.append(" ")
         elif unicodedata.category(char).startswith("C"):
             parts.append("�")
-        elif char.isalnum() or char in " ,.-":
+        elif (
+            char.isalnum()
+            or char in " ,.-:()'’…–—‑"
+            or (char == "$" and literal_currency)
+        ):
             parts.append(char)
         else:
             # Mermaid flowcharts support decimal entity codes inside quoted labels.
@@ -37,10 +42,16 @@ def to_mermaid(graph: DiagramGraph) -> str:
         raise CompilerError(
             Diagnostic("GRAPH_ENDPOINT", "A diagram edge names a missing node.")
         )
-    lines = ["flowchart TD"]
+    powers = {edge.source for edge in graph.edges if edge.kind == "scope"}
+    lines = ["flowchart LR" if powers else "flowchart TD"]
     lines.extend(f'    {node.id}["{escape_label(node.label)}"]' for node in graph.nodes)
-    lines.extend(
-        f'    {edge.source} {edge.id}@-->|"{escape_label(edge.label)}"| {edge.target}'
-        for edge in graph.edges
-    )
+    for edge in graph.edges:
+        arrow = "-.->" if powers and edge.kind in ("mentions", "refers_to") else "-->"
+        lines.append(
+            f'    {edge.source} {edge.id}@{arrow}|"{escape_label(edge.label)}"| {edge.target}'
+        )
+    if powers:
+        power_ids = ",".join(node.id for node in graph.nodes if node.id in powers)
+        lines.append("    classDef power fill:#eee7fa,stroke:#695296,stroke-width:2px")
+        lines.append(f"    class {power_ids} power")
     return "\n".join(lines) + "\n"

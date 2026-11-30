@@ -2,8 +2,11 @@ import json
 from hashlib import sha256
 
 import pytest
-from yuho.graph import project, source_map
-from yuho.validate import load_artifact
+from yuho.analysis import analyze
+from yuho.ast import Effect, Reference
+from yuho.graph import project, project_for_rendering, source_map
+from yuho.mermaid import to_mermaid
+from yuho.validate import load_artifact, validate_artifact
 
 EXPECTED = {
     "conditional": (
@@ -124,3 +127,81 @@ def test_explicit_alternative_is_projected(raw_artifact):
     ] == [
         ("n_rule", "n_copy", "otherwise"),
     ]
+
+
+def test_reading_view_shows_shared_regulatory_power_before_distinct_options():
+    raw = (
+        "(1) A Board may make rules for carrying out this Part and, without limiting "
+        "such general power, may make rules for any of the following purposes:\r\n"
+        "  (a) accrediting café operators;\r\n"
+        "  (b) maintaining registers.\r\n"
+        "(2) Without limiting subsection (1), A Board may make rules to provide for "
+        "the recognition of operators, including any requirements —\r\n"
+        "  (a) relating to notices required by section 4; and\r\n"
+        "  (b) that operators keep a register."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    graph = project_for_rendering(result.validated)
+    full = project(result.validated)
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert result.diagram == to_mermaid(graph)
+    assert result.diagram.startswith("flowchart LR\n")
+    assert "@-.->" in result.diagram
+    assert result.source_map == source_map(graph)
+    scopes = [edge for edge in graph.edges if edge.kind == "scope"]
+    assert len(scopes) == 2
+    assert scopes[0].source == scopes[1].source
+    assert scopes[0].source in graph.roots
+    assert len(full.nodes) == len(graph.nodes) + 2
+    assert len(full.edges) == len(graph.edges) + 2
+    by_id = {node.id: node for node in graph.nodes}
+    for edge, expected in zip(
+        scopes, ("relating to notices", "that operators"), strict=True
+    ):
+        option = by_id[edge.target]
+        original = next(node for node in full.nodes if node.id == option.id)
+        assert set(original.anchors) == set(option.anchors)
+        assert source.recover_text(option.anchors[0]).startswith(expected)
+        assert expected in option.label
+        assert by_id[edge.source].label.startswith("PERMIT: A Board may")
+        assert edge.target not in graph.roots
+        reference = next(node for node in full.nodes if node.ast_id == edge.ast_id)
+        assert all(anchor in edge.anchors for anchor in reference.anchors)
+    assert any(node.label == "outside selection: section 4" for node in graph.nodes)
+
+    # An option with two distinct local targets needs both citation paths.
+    owner = next(
+        node for node in artifact.nodes if node.id == by_id[scopes[0].target].ast_id
+    )
+    ref = next(node for node in artifact.nodes if node.id == scopes[0].ast_id)
+    assert isinstance(owner, Effect) and isinstance(ref, Reference) and ref.target
+    extra = ref.model_copy(
+        update={
+            "id": "another_reference",
+            "target": ref.target.model_copy(update={"to": artifact.roots[0]}),
+        }
+    )
+    expanded = owner.model_copy(
+        update={
+            "references": (
+                *owner.references,
+                owner.references[0].model_copy(update={"to": extra.id}),
+            )
+        }
+    )
+    with_second_link = artifact.model_copy(
+        update={
+            "nodes": (
+                *(expanded if node.id == owner.id else node for node in artifact.nodes),
+                extra,
+            ),
+        }
+    )
+    display = project_for_rendering(validate_artifact(with_second_link))
+    assert any(node.ast_id == extra.id for node in display.nodes)
+    assert not any(
+        edge.kind == "scope" and edge.target == scopes[0].target
+        for edge in display.edges
+    )

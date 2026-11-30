@@ -43,6 +43,8 @@ JSON input is capped at 1 MiB and 16 structural levels. Artifacts contain at mos
 
 The view and `yuho.source-map/v1` use `n_<node-id>` for vertices and `e_<owner-id>_<link-number>` for native Mermaid edges, ordered by containment traversal and link order. A map entry retains the originating AST ID and original evidence. An edge also has the precise kind, source and destination. Display escaping and label shortening do not change the byte ranges.
 
+The workbench and diagram exports can display an option beside its shared permission. The reading view folds a root permission's sole local reference into a `scope` edge when it cites the shared opening of another root permission. The edge points from the shared permission to the option and carries the reference's AST ID and all evidence from the original reference and its links. The option opens its specific wording first and retains the shared wording in its source ranges. `yuho inspect` exposes the original AST projection.
+
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
 
 ## Semantic AST v2, v3 and v4 annotations

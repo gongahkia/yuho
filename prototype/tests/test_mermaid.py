@@ -13,7 +13,7 @@ from yuho.validate import load_artifact
 CONDITIONAL_DIAGRAM = """flowchart TD
     n_rule["IF"]
     n_expiry["a licence expires"]
-    n_return["REQUIRE#58; the holder must return it"]
+    n_return["REQUIRE: the holder must return it"]
     n_rule e_rule_1@-->|"when"| n_expiry
     n_rule e_rule_2@-->|"then"| n_return
 """
@@ -39,11 +39,9 @@ def test_key_markers_remain_visible_in_serialization(artifact):
     assert 'n_unless e_unless_2@-->|"exception to"| n_display' in to_mermaid(
         project(artifact("exception"))
     )
-    assert "outside selection#58; section 4" in to_mermaid(
-        project(artifact("reference"))
-    )
+    assert "outside selection: section 4" in to_mermaid(project(artifact("reference")))
     diagram = to_mermaid(project(artifact("partial")))
-    assert "AMBIGUOUS#58;" in diagram and "UNSUPPORTED#58;" in diagram
+    assert "AMBIGUOUS:" in diagram and "UNSUPPORTED:" in diagram
 
 
 def test_adversarial_label_stays_on_one_line(artifact):
@@ -56,9 +54,26 @@ def test_adversarial_label_stays_on_one_line(artifact):
     line = diagram.splitlines()[1]
     assert "#34;quoted#34; #93; ⏎ flowchart TD ⏎ #37;#37; label" in line
     assert "#124; #38; #60;b#62; #35;34#59;" in line
-    assert "#92; #58; #96;�" in line
+    assert "#92; : #96;�" in line
     assert len(diagram.splitlines()) == len(CONDITIONAL_DIAGRAM.splitlines())
     assert "<b>" not in diagram and "\x00" not in diagram
+
+
+def test_plain_labels_keep_statutory_punctuation_visible(artifact):
+    graph = project(artifact())
+    label = "PERMIT: $5,000 or 6\u00a0months (section 3) … $$formula$$"
+    graph = replace(
+        graph, nodes=(replace(graph.nodes[0], label=label), *graph.nodes[1:])
+    )
+    assert (
+        "PERMIT: #36;5,000 or 6 months (section 3) … #36;#36;formula#36;#36;"
+        in to_mermaid(graph)
+    )
+    ordinary = replace(
+        graph,
+        nodes=(replace(graph.nodes[0], label=label.split(" $$")[0]), *graph.nodes[1:]),
+    )
+    assert "PERMIT: $5,000 or 6 months (section 3) …" in to_mermaid(ordinary)
 
 
 def test_renderer_refuses_unsafe_identifiers_and_invalid_endpoints(artifact):

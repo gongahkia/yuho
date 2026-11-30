@@ -9,7 +9,7 @@ from .archive import publish_zip
 from .ast import SCHEMA_VERSION, Artifact, Issue
 from .diagnostics import CompilerError, Diagnostic
 from .extract import GROUNDING_VERSION, extract
-from .graph import project, source_map
+from .graph import project_for_rendering, source_map
 from .illustrations import (
     IllustrationGroup,
     IllustrationView,
@@ -83,7 +83,7 @@ def _illustration_issue(source: Source, reason: str) -> ValidatedArtifact:
 def render_analysis(
     validated: ValidatedArtifact, *, groups: tuple[IllustrationGroup, ...] | None = None
 ) -> Analysis:
-    graph = project(validated)
+    graph = project_for_rendering(validated)
     if groups is None:
         groups = tuple(
             group for source in graph.sources for group in find_illustrations(source)

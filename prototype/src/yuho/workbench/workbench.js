@@ -26,6 +26,7 @@ renderer?.initialize({
   startOnLoad: false,
   securityLevel: "strict",
   htmlLabels: false,
+  flowchart: { useMaxWidth: false },
   suppressErrorRendering: true,
   theme: "base",
   themeVariables: {
