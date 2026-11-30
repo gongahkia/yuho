@@ -19505,6 +19505,114 @@ def _forgery_of_dispositive_records(graph: _Graph, passage: _Passage) -> list[Te
     return _separate_sanctions(graph, words, condition)
 
 
+def _forgery_impression_instrument(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<make>makes\s+or\s+counterfeits)\s+"
+        r"(?P<instrument>any\s+seal,\s*plate\s+or\s+other\s+instrument\s+for\s+making\s+an\s+impression),\s*"
+        r"(?P<purpose>intending\s+that\s+the\s+same\s+shall\s+be\s+used\s+for\s+the\s+purpose\s+of\s+committing\s+any\s+forgery\s+"
+        rf"which\s+would\s+be\s+punishable\s+under\s+(?:any\s+section\s+of\s+this\s+Chapter\s+other\s+than\s+)?section\s+{_PROVISION_CITATION}),\s*or\s+"
+        rf"(?P<possess>(?P<same_intent>with\s+such\s+intent)\s+has\s+in\s+{_POSSESSIVE}\s+possession\s+"
+        r"(?P<same_instrument>any\s+such\s+seal,\s*plate\s+or\s+other\s+instrument)),\s*"
+        r"(?P<knows>knowing\s+the\s+same\s+to\s+be\s+counterfeit),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    purpose = _external_mentions(graph, graph.atom(words["purpose"]), words["purpose"])
+    makes = graph.atom(words["make"], words["instrument"])
+    possesses = graph.mention(
+        graph.atom(words["possess"]), words["same_intent"], target=purpose
+    )
+    graph.mention(
+        possesses,
+        words["same_instrument"],
+        target=makes,
+        target_excerpt=words["instrument"],
+    )
+    return _prison_and_fine_routes(
+        graph,
+        words,
+        graph.group(
+            "all",
+            purpose,
+            graph.group(
+                "any",
+                makes,
+                graph.group("all", possesses, graph.atom(words["knows"])),
+            ),
+        ),
+    )
+
+
+def _counterfeit_authentication_mark(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<make>counterfeits\s+upon\s+or\s+in\s+the\s+substance\s+of\s+any\s+material)\s+"
+        r"(?P<mark>any\s+device\s+or\s+mark\s+used\s+for\s+the\s+purpose\s+of\s+authenticating\s+"
+        rf"any\s+(?:document|document\s+or\s+electronic\s+record\s+other\s+than\s+the\s+documents)\s+described\s+in\s+section\s+{_PROVISION_CITATION}),\s*"
+        r"(?P<purpose>intending\s+that\s+such\s+device\s+or\s+mark\s+shall\s+be\s+used\s+for\s+the\s+purpose\s+of\s+giving\s+the\s+appearance\s+of\s+authenticity\s+"
+        r"to\s+any\s+document(?:\s+or\s+electronic\s+record)?\s+then\s+forged\s+or\s+thereafter\s+to\s+be\s+forged\s+on\s+such\s+material),\s*or\s+"
+        rf"(?P<possess>who\s+(?P<same_intent>with\s+such\s+intent)\s+has\s+in\s+{_POSSESSIVE}\s+possession\s+any\s+material\s+"
+        r"upon\s+or\s+in\s+the\s+substance\s+of\s+which\s+(?P<same_mark>any\s+such\s+device\s+or\s+mark)\s+has\s+been\s+counterfeited),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    mark = _external_mentions(graph, graph.atom(words["mark"]), words["mark"])
+    purpose = graph.atom(words["purpose"])
+    possesses = graph.atom(words["possess"])
+    graph.mention(possesses, words["same_intent"], target=purpose)
+    graph.mention(possesses, words["same_mark"], target=mark)
+    condition = graph.group(
+        "all",
+        purpose,
+        graph.group(
+            "any", graph.group("all", graph.atom(words["make"]), mark), possesses
+        ),
+    )
+    return _prison_and_fine_routes(graph, words, condition)
+
+
+def _forged_record_possession_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        rf"Whoever\s+(?P<possession>has\s+in\s+{_POSSESSIVE}\s+possession\s+any\s+document\s+or\s+electronic\s+record),\s*"
+        r"(?P<knows>knowing\s+the\s+same\s+to\s+be\s+forged),\s*and\s+"
+        r"(?P<intent>intending\s+that\s+the\s+same\s+shall\s+fraudulently\s+or\s+dishonestly\s+be\s+used\s+as\s+genuine),\s*"
+        r"(?P<ordinary_sentence>(?P<modal>shall),\s*(?P<record>if\s+the\s+document\s+or\s+electronic\s+record\s+is\s+one\s+of\s+the\s+descriptions\s+mentioned\s+in\s+"
+        rf"section\s+{_PROVISION_CITATION}),\s*(?P<ordinary>be\s+punished\s+with\s+imprisonment[^;]+));\s*and\s+"
+        r"(?P<special_sentence>(?P<document>if\s+the\s+document\s+is\s+one\s+of\s+the\s+descriptions\s+mentioned\s+in\s+"
+        rf"section\s+{_PROVISION_CITATION}),\s*(?P<special>shall\s+be\s+punished\s+with\s+imprisonment[^.;]+))\."
+    )
+    sanctions = []
+    for classification, penalty in (("record", "ordinary"), ("document", "special")):
+        case = words[classification]
+        condition = graph.group(
+            "all",
+            graph.atom(words["possession"]),
+            graph.mention(graph.atom(words["knows"]), words["knows"]),
+            graph.atom(words["intent"]),
+            _external_mentions(graph, graph.atom(case), case),
+        )
+        terms = words[penalty].match(
+            r"(?P<prison>(?:shall\s+)?be\s+punished\s+with\s+imprisonment[^,.;]+),\s*and\s+"
+            r"(?P<fine>shall\s+also\s+be\s+liable\s+to\s+(?:a\s+)?fine)"
+        )
+        prison = terms["prison"]
+        modal = () if penalty == "special" else (words["modal"],)
+        if not is_complete_penalty_effect(
+            " ".join(part.text for part in (*modal, prison))
+        ):
+            raise _Unmatched
+        sanctions.append(
+            graph.rule(
+                condition,
+                graph.sanction_group(
+                    "all_of",
+                    words[penalty],
+                    graph.effect("require", prison),
+                    graph.effect("state", terms["fine"]),
+                ),
+                wording=words[penalty + "_sentence"],
+            )
+        )
+    return sanctions
+
+
 def _paired_forgery_classifications(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<paper>A\s+false\s+(?P<document>document))\s+or\s+"
@@ -22049,6 +22157,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _forgery_for_a_stated_purpose,
     _forgery_of_public_or_authorising_records,
     _forgery_of_dispositive_records,
+    _forgery_impression_instrument,
+    _counterfeit_authentication_mark,
+    _forged_record_possession_tiers,
     _paired_forgery_classifications,
     _trespass_through_entry_or_remaining,
     _trespass_in_qualifying_premises,
