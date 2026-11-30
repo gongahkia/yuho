@@ -182,7 +182,7 @@ def _scope_notes(
         runs.append([issue])
 
     rules = [root for root in roots if isinstance(root, Conditional)]
-    notes = []
+    notes: list[GraphEdge] = []
     for run in runs:
         first, last = run[0].anchors[0], run[-1].anchors[0]
         data = sources[first.source_id]
