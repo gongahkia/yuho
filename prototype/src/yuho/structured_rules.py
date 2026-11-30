@@ -10469,6 +10469,27 @@ def _age_specific_prior_offences(
     return words["exclude"], other
 
 
+def _consent_proof_and_defence(
+    graph: _Graph, passage: _Passage, finding: Test
+) -> list[Test]:
+    lead, options, _ = _list_parts(passage, ("a", "b"))
+    lead.match(
+        r"(?:To\s+avoid\s+doubt|For\s+the\s+purposes\s+of\s+subsection\s+\(1\))\s*[—–:]"
+    )
+    burden, defence = _list_wording(options, join="and")
+    a = burden.match(
+        r"it\s+is\s+not\s+necessary\s+for\s+the\s+prosecution\s+to\s+prove\s+that\s+[A-Z]\s+did(?:\s+or\s+did\s+not)?\s+consent\s+to\s+"
+        r"(?:an?\s+act\s+of\s+penetration|the\s+act(?:\s+of\s+penetration)?)\s+mentioned\s+in\s+(?P<ref>subsection\s+\(1\)|that\s+subsection)"
+    )
+    b = defence.match(
+        r"(?:to\s+avoid\s+doubt,\s*)?it\s+is\s+not\s+a\s+defence\s+that\s+[A-Z]\s+did\s+consent\s+to\s+(?P<ref>that\s+act)"
+    )
+    return [
+        graph.mention(graph.effect("state", paragraph), words["ref"], target=finding)
+        for paragraph, words in ((burden, a), (defence, b))
+    ]
+
+
 def _underage_act_and_spouse_exclusion(
     graph: _Graph, sections: _Sections
 ) -> list[Test]:
@@ -10499,19 +10520,7 @@ def _underage_act_and_spouse_exclusion(
         exception["cue"],
         graph.atom(exception["with"]),
     )
-    lead, options, _ = _list_parts(clarification, ("a", "b"))
-    lead.match(r"To\s+avoid\s+doubt\s*[—–:]")
-    burden, defence = _list_wording(options, join="and")
-    a = burden.match(
-        r"it\s+is\s+not\s+necessary\s+for\s+the\s+prosecution\s+to\s+prove\s+that\s+[A-Z]\s+did\s+consent\s+to\s+an\s+act\s+of\s+penetration\s+mentioned\s+in\s+(?P<ref>subsection\s+\(1\))"
-    )
-    b = defence.match(
-        r"it\s+is\s+not\s+a\s+defence\s+that\s+[A-Z]\s+did\s+consent\s+to\s+(?P<ref>that\s+act)"
-    )
-    notes = [
-        graph.mention(graph.effect("state", paragraph), words["ref"], target=finding)
-        for paragraph, words in ((burden, a), (defence, b))
-    ]
+    notes = _consent_proof_and_defence(graph, clarification, finding)
     lead, cases, _ = _list_parts(older, ("a", "b"))
     head = lead.match(
         r"(?P<offence>Whoever\s+commits\s+an\s+offence\s+under\s+(?P<ref>this\s+section))\s+against\s+a\s+person\s+\((?P<b>[A-Z])\)\s+"
@@ -10574,6 +10583,146 @@ def _underage_act_and_spouse_exclusion(
         ),
     )
     return [finding, high, ordinary, lower_age, *notes]
+
+
+def _exploitative_relationship_and_listed_acts(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    conduct, proof, punishment = _require_sections(sections, "1", "2", "3")
+    lead, items, _ = _list_parts(conduct, ("a", "b", "c", "d"))
+    words = lead.match(
+        r"Any\s+person\s+\(A\)\s+who\s+is\s+"
+        r"(?P<relationship>in\s+a\s+relationship\s+that\s+is\s+exploitative\s+of)\s+"
+        r"(?P<age>a\s+person\s+of\s+or\s+above\s+[1-9]\d?\s+years\s+of\s+age\s+but\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+\(B\)\s+"
+        r"(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+(?P<cue>if\s+A)\s*[—–:]"
+    )
+    arms = _list_wording(items, join="or")
+    starts = (
+        r"penetrates,\s*with\s+A[’']s\s+penis",
+        r"sexually\s+penetrates,\s*with\s+a\s+part\s+of\s+A[’']s\s+body",
+        r"causes\s+B,\s*if\s+a\s+man,\s*to\s+penetrate",
+        r"causes\s+B\s+to\s+sexually\s+penetrate",
+    )
+    if any(
+        not re.match(prefix, arm.text, re.I)
+        for prefix, arm in zip(starts, arms, strict=True)
+    ):
+        raise _Unmatched
+    eligibility = graph.mention(
+        graph.atom(words["relationship"], words["age"]), words["relationship"]
+    )
+    verdict = graph.rule(
+        graph.group(
+            "all", eligibility, graph.group("any", *(graph.atom(part) for part in arms))
+        ),
+        graph.effect("state", words["guilt"]),
+        cue=words["cue"],
+    )
+    terms = punishment.match(
+        r"(?P<guilty>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>this\s+section))\s+"
+        + _PRISON_AND_FINE_OR_CANING
+        + r"\."
+    )
+    penalty = graph.rule(
+        graph.mention(graph.atom(terms["guilty"]), terms["scope"], target=verdict),
+        graph.sanction_group(
+            "all_of", terms["combination"], *_prison_and_fine_or_caning(graph, terms)
+        ),
+    )
+    return [verdict, penalty, *_consent_proof_and_defence(graph, proof, verdict)]
+
+
+def _known_close_family_and_listed_acts(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    conduct, meaning, punishment, other, proof, victim = _require_sections(
+        sections, "1", "2", "3", "4", "5", "6"
+    )
+    lead, items, indent = _list_parts(conduct, ("a", "b", "c", "d"))
+    words = lead.match(
+        r"Any\s+person\s+\(A\)\s+(?P<age>of\s+or\s+above\s+[1-9]\d?\s+years\s+of\s+age)\s+who\s*[—–:]"
+    )
+    last = items[-1].match(
+        rf"(?P<act>causes\s+or\s+permits\s+[^;\r\n]+?),{_LINE_GAP}(?P<indent>[ \t]*)"
+        r"(?P<knowledge>knowing\s+that\s+B\s+is\s+a\s+close\s+family\s+relative),\s*"
+        r"(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\."
+    )
+    _require_dedent(indent, last.match["indent"])
+    arms = _list_wording((*items[:-1], last["act"]), join="or", final="")
+    family_definition = meaning.match(
+        r"For\s+the\s+purposes\s+of\s+subsection\s+\(1\),\s*(?P<result>B\s+is\s+a\s+close\s+family\s+relative\s+of\s+A)\s+"
+        r"(?P<if>if)\s+(?P<family>B\s+is\s+A[’']s\s+grandchild,\s*child,\s*sibling,\s*half[-‐‑]sibling,\s*parent\s+or\s+grandparent)\s+"
+        r"(?P<regardless>\(whether\s+such\s+relationship\s+is\s+or\s+is\s+not\s+traced\s+through\s+lawful\s+wedlock\))\."
+    )
+    relatives = graph.rule(
+        graph.atom(family_definition["family"], family_definition["regardless"]),
+        graph.effect("state", family_definition["result"]),
+        cue=family_definition["if"],
+    )
+    acts: list[Test] = []
+    for arm, prefix in zip(
+        arms,
+        (
+            "penetrates",
+            r"sexually\s+penetrates",
+            r"causes\s+or\s+permits",
+            r"causes\s+or\s+permits",
+        ),
+        strict=True,
+    ):
+        match = arm.match(
+            rf"{prefix}\s*,?[^;\r\n]+?(?P<family>(?:a\s+person|a\s+man)\s+of\s+or\s+above\s+[1-9]\d?\s+years\s+of\s+age\s+who\s+is\s+a\s+close\s+family\s+relative\s+\(B\))[^;\r\n]*"
+        )
+        acts.append(graph.mention(graph.atom(arm), match["family"], target=relatives))
+    activities = graph.group("any", *acts)
+    verdict = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["age"]),
+            activities,
+            graph.mention(
+                graph.atom(last["knowledge"]), last["knowledge"], target=relatives
+            ),
+        ),
+        graph.effect("state", last["guilt"]),
+    )
+    different_offence = other.match(
+        r"(?P<cue>This\s+section\s+does\s+not\s+apply)\s+"
+        r"(?P<context>to\s+an\s+act\s+of\s+penetration\s+mentioned\s+in\s+(?P<local>subsection\s+\(1\)))\s+"
+        rf"(?P<offence>which\s+would\s+constitute\s+an\s+offence\s+under\s+(?P<external>{_JURISDICTION_OFFENCES}))\."
+    )
+    other_test = graph.mention(
+        graph.atom(different_offence["context"], different_offence["offence"]),
+        different_offence["local"],
+        target=activities,
+    )
+    graph.mention(other_test, different_offence["external"])
+    first = graph.exception(verdict, different_offence["cue"], other_test)
+    victim_rule = victim.match(
+        r"(?P<victim>A\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age\s+who\s+is\s+a\s+victim\s+of\s+an\s+offence\s+"
+        rf"under\s+(?P<reference>section\s+{_PROVISION_CITATION}))\s+"
+        r"(?P<cue>is\s+not\s+guilty\s+of\s+an\s+offence\s+under\s+this\s+section)\s+"
+        r"(?P<same>in\s+respect\s+of\s+the\s+same\s+acts\s+constituting\s+the\s+offence\s+under\s+that\s+section)\."
+    )
+    covered_victim = graph.mention(
+        graph.atom(victim_rule["victim"], victim_rule["same"]), victim_rule["reference"]
+    )
+    final = graph.exception(first, victim_rule["cue"], covered_victim)
+    terms = punishment.match(
+        r"(?P<guilty>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<scope>this\s+section))\s+"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(terms["penalty"].text):
+        raise _Unmatched
+    return [
+        final,
+        graph.rule(
+            graph.mention(graph.atom(terms["guilty"]), terms["scope"], target=final),
+            graph.effect("require", terms["penalty"]),
+        ),
+        relatives,
+        *_consent_proof_and_defence(graph, proof, verdict),
+    ]
 
 
 def _offence_by_lettered_conduct_tiers(
@@ -13460,6 +13609,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _material_possession_or_access,
     _multiple_act_consent_age_offence,
     _underage_act_and_spouse_exclusion,
+    _exploitative_relationship_and_listed_acts,
+    _known_close_family_and_listed_acts,
     _offence_by_lettered_conduct_tiers,
     _meeting_after_prior_contact,
     _crossborder_offence_families,
