@@ -3345,6 +3345,14 @@ def _scheduled_offence(
 
 _RULEMAKER = r"(?:The|An?)\s+[A-Za-z][A-Za-z’' -]{0,58}?"
 _INSTRUMENT = r"(?:regulations|rules)"
+_REGULATION_SCOPE = r"this\s+(?:Act|Part|Division|section)"
+_ADDITIONAL_REGULATION_GRANT = re.compile(
+    rf"(?P<actor>{_RULEMAKER})\s+may,\s*in\s+addition\s+to\s+the\s+powers\s+"
+    rf"(?:expressly\s+)?conferred\s+by\s+(?:any\s+)?other\s+provisions\s+of\s+(?P<scope>{_REGULATION_SCOPE}),\s*"
+    rf"make\s+(?P<instrument>{_INSTRUMENT})\s+for\s+(?:the\s+)?carrying\s+out\s+"
+    r"(?:the\s+purposes\s+of\s+)?(?P=scope)\.",
+    re.I,
+)
 _REGULATED_DISCRETION = re.compile(
     r"(?P<primary>(?P<provide>provide\s+for)\s+[^.\r\n;]+?),\s+and\s+"
     r"for\s+(?P<discretion>(?:the\s+)?(?:imposition|variation)(?:\s+(?:and|or)\s+(?:imposition|variation))?\s+"
@@ -3446,7 +3454,7 @@ def _regulation_subjects(
     return roots
 
 
-def _regulation_mentions(graph: _Graph, permission: Test, part: _Passage) -> None:
+def _regulation_mentions(graph: _Graph, permission: Test, part: _Passage) -> Test:
     scopes: dict[str, list[re.Match[str]]] = {}
     for match in _EXTERNAL_CITATION.finditer(part.text):
         key = match[0].casefold()
@@ -3459,10 +3467,15 @@ def _regulation_mentions(graph: _Graph, permission: Test, part: _Passage) -> Non
         graph.mention(permission, part.slice(matches[0].start(), matches[-1].end()))
     for agreement in _RECOGNITION_AGREEMENT.finditer(part.text):
         graph.mention(permission, part.slice(*agreement.span("agreement")))
+    return permission
 
 
 def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test]:
     (first, opening), *later = sections.items()
+    if opening_match := _ADDITIONAL_REGULATION_GRANT.fullmatch(opening.text):
+        return _regulations_under_additional_grant(
+            graph, opening, _Capture(opening, opening_match), first, later
+        )
     if _LETTER.search(opening.text):
         authority, roots = _regulations_with_purposes(graph, opening)
     else:
@@ -3511,6 +3524,148 @@ def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test
         else:
             roots.extend(_delegated_offence(graph, passage, grants, instrument))
     return roots
+
+
+def _regulations_under_additional_grant(
+    graph: _Graph,
+    opening: _Passage,
+    authority: _Capture,
+    first: str,
+    later: list[tuple[str, _Passage]],
+) -> list[Test]:
+    if not later:
+        raise _Unmatched
+    (label, detail), *remaining = later
+    lead, items, indent, labels = _regulatory_list_with_insertions(detail)
+    instrument = re.escape(authority["instrument"].text)
+    actor = re.escape(authority["actor"].text)
+    part = re.escape(authority["scope"].text)
+    detail_grant = lead.match(
+        rf"(?:In\s+particular\s+and\s+)?Without\s+limiting\s+"
+        rf"(?P<cite>subsection\s+\({first}\)),\s*(?P<grant>the\s+{instrument}\s+may)\s*[—–:]"
+    )
+    general = _regulation_mentions(graph, graph.effect("permit", opening), opening)
+    subjects = _regulation_subjects(
+        graph, items, indent, (detail_grant["grant"],), detail_grant["cite"], general
+    )
+    effects = {node.id for node in graph.draft.nodes if node.kind == "effect"}
+    by_label = {}
+    if len(labels) == len(subjects):
+        by_label = {
+            f"({label})({item})": subject
+            for item, subject in zip(labels, subjects, strict=True)
+            if subject[0] in effects
+        }
+    offences: dict[str, Test] = {}
+    roots = [general, *subjects]
+    for following, passage in remaining:
+        if re.match(
+            rf"{actor}\s+may,\s*in\s+making\s+any\s+{instrument}\s+under\b",
+            passage.text,
+            re.I,
+        ):
+            sanction = _regulations_with_tiered_fines(
+                graph, passage, actor, instrument, part
+            )
+            offences[f"({following})"] = sanction
+            roots.append(sanction)
+        elif re.match(
+            rf"{actor}\s+may,\s*in\s+making\s+any\s+{instrument}\s+mentioned\b",
+            passage.text,
+            re.I,
+        ):
+            roots.append(
+                _alternative_regulatory_enforcement(
+                    graph, passage, actor, instrument, by_label, offences
+                )
+            )
+        else:
+            duties = passage.match(
+                rf"(?P<instrument>All\s+{instrument}\s+made\s+under\s+(?P<scope>{part}))\s+"
+                r"(?P<publish>must\s+be\s+published\s+in\s+the\s+Gazette)\s+and\s+"
+                r"(?P<present>must\s+be\s+presented\s+to\s+[^.;\r\n]+?\s+"
+                r"(?P<timing>as\s+soon\s+as\s+possible\s+after\s+publication))\."
+            )
+            publish = graph.mention(
+                graph.effect("require", duties["instrument"], duties["publish"]),
+                duties["scope"],
+            )
+            present = graph.mention(
+                graph.effect("require", duties["instrument"], duties["present"]),
+                duties["timing"],
+                target=publish,
+            )
+            roots.extend((publish, present))
+    return roots
+
+
+def _regulatory_list_with_insertions(
+    passage: _Passage,
+) -> tuple[_Passage, tuple[_Passage, ...], str, tuple[str, ...]]:
+    marks = list(_LETTER_WITH_INSERTIONS.finditer(passage.text))
+    if not marks:
+        raise _Unmatched
+    indent = marks[0][1]
+    labels = tuple(mark[2] for mark in marks if mark[1] == indent)
+    if not 2 <= len(labels) <= MAX_SCOPE_BLOCKS or list(labels) != sorted(set(labels)):
+        raise _Unmatched
+    base = tuple(label for label in labels if len(label) == 1)
+    if base != tuple(chr(ord("a") + index) for index in range(len(base))) or any(
+        label[0] not in base for label in labels
+    ):
+        raise _Unmatched
+    return (
+        *_list_parts(passage, labels, marker=_LETTER_WITH_INSERTIONS, nested=True),
+        labels,
+    )
+
+
+def _regulations_with_tiered_fines(
+    graph: _Graph, passage: _Passage, actor: str, instrument: str, scope: str
+) -> Test:
+    lead, items, _ = _lettered_list(passage)
+    authority = lead.match(
+        rf"(?P<power>{actor}\s+may,\s*in\s+making\s+any\s+{instrument}\s+(?P<under>under\s+{scope}),\s*"
+        r"provide\s+that)\s+(?P<offence>any\s+contravention\s+of\s+the\s+provisions\s+of\s+the\s+"
+        rf"{instrument}\s+shall\s+be\s+an\s+offence\s+punishable\s+with\s+a\s+fine\s+not\s+exceeding)\s*[—–:]"
+    )
+    tiers = _list_wording(items, join="and")
+    for tier in tiers:
+        tier.match(
+            r"\$[1-9][\d,]*\s+in\s+the\s+case\s+of\s+a\s+[^.;\r\n]+\bconviction\b[^.;\r\n]*"
+        )
+    permission = graph.effect(
+        "permit", authority["power"], authority["offence"], *tiers
+    )
+    return graph.mention(permission, authority["under"])
+
+
+def _alternative_regulatory_enforcement(
+    graph: _Graph,
+    passage: _Passage,
+    actor: str,
+    instrument: str,
+    subjects: dict[str, Test],
+    offences: dict[str, Test],
+) -> Test:
+    choice = passage.match(
+        rf"(?P<power>{actor}\s+may,\s*in\s+making\s+any\s+{instrument}\s+"
+        rf"mentioned\s+in\s+(?P<subject>subsection\s+(?P<label>{_LOCAL_LABEL}))),\s*"
+        r"(?P<route>prescribe\s+any\s+contravention\s+of\s+any\s+provision\s+of\s+those\s+"
+        rf"{instrument}\s+as\s+a\s+contravention\s+to\s+which\s+section\s+{_PROVISION_CITATION}\s+applies),\s*"
+        r"(?P<instead>instead\s+of\s+providing\s+for\s+that\s+contravention\s+to\s+be\s+an\s+offence\s+"
+        rf"mentioned\s+in\s+(?P<offence>subsection\s+(?P<offence_label>{_LOCAL_LABEL})))\."
+    )
+    subject = subjects.get(choice["label"].text)
+    offence = offences.get(choice["offence_label"].text)
+    if subject is None or offence is None:
+        raise _Unmatched
+    permission = graph.effect(
+        "permit", choice["power"], choice["route"], choice["instead"]
+    )
+    graph.mention(permission, choice["subject"], target=subject)
+    graph.mention(permission, choice["offence"], target=offence)
+    return _external_mentions(graph, permission, choice["route"])
 
 
 def _regulations_with_purposes(

@@ -4267,6 +4267,55 @@ def test_rulemaking_preserves_scope_and_withholds_only_the_trailing_fragment():
     assert unverified.status != "interpreted"
 
 
+def test_inserted_regulatory_subject_links_to_the_enforcement_alternative():
+    raw = (
+        "18.—(6) The Board may, in addition to the powers conferred by other provisions "
+        "of this Part, make rules for carrying out this Part.\r\n"
+        "(7) Without limiting subsection (6), the rules may —\r\n"
+        "  (a) provide for café permits;\r\n"
+        "  (aa) prescribe registers; and\r\n"
+        "  (b) exempt operators, either unconditionally or subject to the prescribed conditions.\r\n"
+        "(7A) The Board may, in making any rules under this Part, provide that any contravention "
+        "of the provisions of the rules shall be an offence punishable with a fine not exceeding —\r\n"
+        "  (a) $4,000 in the case of a first conviction; and\r\n"
+        "  (b) $7,500 in the case of a second or further conviction.\r\n"
+        "(7B) The Board may, in making any rules mentioned in subsection (7)(aa), prescribe any "
+        "contravention of any provision of those rules as a contravention to which section 20 applies, "
+        "instead of providing for that contravention to be an offence mentioned in subsection (7A).\r\n"
+        "(8) All rules made under this Part must be published in the Gazette and must be presented "
+        "to the Assembly as soon as possible after publication."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    *powers, fines, alternative, publication, presentation = [
+        nodes[key] for key in artifact.roots
+    ]
+    assert all(node.kind == "effect" and node.mode == "permit" for node in powers)
+    assert fines.kind == alternative.kind == "effect"
+    assert fines.mode == alternative.mode == "permit"
+    assert [source.recover_text(anchor) for anchor in fines.anchors[-2:]] == [
+        "$4,000 in the case of a first conviction",
+        "$7,500 in the case of a second or further conviction",
+    ]
+    register_ref, offence_ref, external = (
+        nodes[link.to] for link in alternative.references
+    )
+    assert register_ref.target.to == powers[2].id
+    assert source.recover_text(powers[2].anchors[-1]) == "prescribe registers"
+    assert offence_ref.target.to == fines.id
+    assert external.resolution == "outside_selection"
+    assert source.recover_text(external.anchors[0]) == "section 20"
+    assert publication.mode == presentation.mode == "require"
+    assert nodes[presentation.references[0].to].target.to == publication.id
+    bad_citation = raw.replace(b"subsection (7)(aa)", b"subsection (7)(ab)")
+    assert analyze(bad_citation).validated.artifact.status != "interpreted"
+    bad_order = raw.replace(b"  (aa) prescribe", b"  (ba) prescribe")
+    assert analyze(bad_order).validated.artifact.status != "interpreted"
+
+
 def test_long_sentencing_rule_keeps_section_wide_exclusion_and_unresolved_terms():
     first = "31.—(1) Where the holder is convicted, the court may sentence the holder to a fine."
     second = "(2) This section does not apply where the licence is for a café."

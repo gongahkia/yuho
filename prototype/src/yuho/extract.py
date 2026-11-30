@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v54"
+GROUNDING_VERSION = "yuho.source-grounding/v55"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -652,6 +652,7 @@ _EMBEDDED_CUES = tuple(
         ),
         r"\btransfer or (?P<cue>subject to) any charge\b",
         r"\bcapable of being (?P<cue>subject to) control\b",
+        r"\beither\s+unconditionally\s+or\s+(?P<cue>subject\s+to)\s+the\s+prescribed\s+conditions\b",
         r"\((?P<cue>if) any\)",
         r"\(whether by \w+(?: \w+)* or (?P<cue>otherwise)\)",
         r"\bby[^\S\r\n]+any[^\S\r\n]+means[^\S\r\n]+\(electronic[^\S\r\n]+or[^\S\r\n]+(?P<cue>otherwise)\)",
