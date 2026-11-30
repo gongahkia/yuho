@@ -4186,6 +4186,48 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
     assert analyze(ambiguous_layout).validated.artifact.status != "interpreted"
 
 
+def test_rulemaking_preserves_scope_and_withholds_only_the_trailing_fragment():
+    body = (
+        "64.—(2) A Board may make such rules as are necessary or expedient for the purposes of this Part.\r\n"
+        "(2A) Without limiting subsection (2), A Board may make rules —\r\n"
+        "  (a) exempting classes of café operators from this Part or any provision of this Part;\r\n"
+        "  (b) prescribing —\r\n"
+        "    (i) the form for applying under section 5; and\r\n"
+        "    (ii) the fee for applying under section 5; and\r\n"
+        "  (c) specifying changes to section 6 where several applications relate to the same licence."
+    ).encode()
+    raw = body + b"\r\n  [107"
+    artifact = analyze(raw).validated.artifact
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule, *purposes, fragment = (nodes[root] for root in artifact.roots)
+    assert rule.kind == "conditional"
+    condition = nodes[rule.condition.to]
+    assert condition.kind == "all"
+    alternatives, scope = (nodes[link.to] for link in condition.members)
+    assert alternatives.kind == "any"
+    assert [
+        source.recover_text(nodes[link.to].anchors[0]) for link in alternatives.members
+    ] == [
+        "necessary",
+        "expedient",
+    ]
+    assert source.recover_text(scope.anchors[0]) == "for the purposes of this Part"
+    assert len(purposes) == 4
+    assert all(node.kind == "effect" and node.mode == "permit" for node in purposes)
+    assert source.recover_text(purposes[-1].anchors[-1]).endswith(
+        "where several applications relate to the same licence"
+    )
+    assert all(nodes[node.references[0].to].target.to == rule.id for node in purposes)
+    assert fragment.kind == "issue" and fragment.status == "unsupported"
+    assert source.recover_text(fragment.anchors[0]) == "[107"
+    assert analyze(body).validated.artifact.status == "interpreted"
+    unverified = analyze(raw + b" and a licence is required.").validated.artifact
+    assert unverified.status != "interpreted"
+
+
 def test_long_sentencing_rule_keeps_section_wide_exclusion_and_unresolved_terms():
     first = "31.—(1) Where the holder is convicted, the court may sentence the holder to a fine."
     second = "(2) This section does not apply where the licence is for a café."

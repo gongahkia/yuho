@@ -41,6 +41,8 @@ from .layout import (
     NUMBERED_EXCEPTION,
     ORDINAL_EXCEPTION,
     ORDINAL_EXCEPTION_NAMES,
+    TRAILING_NUMERIC_FRAGMENT,
+    complete_subsections,
     exception_subheading,
     schedule_entries,
     subsection_body_end,
@@ -3387,52 +3389,63 @@ def _regulation_subjects(
                 join = "and" if conjunction[1].casefold() == "and" else "or"
             if shared and join != "or":
                 raise _Unmatched
-            if join == "and":
-                # Keep a conjunctive sub-list together within its regulatory purpose.
-                _list_wording(limbs, join=join, final="")
+            prefix = intro.slice(0, len(intro.text) - 1)
+            choices = _list_wording(limbs, join=join, final="," if shared else "")
+            if join == "and" and not re.fullmatch(r"prescribing", prefix.text, re.I):
+                # A conjunctive requirement stays whole. Drafting subjects can stand alone.
                 subjects = [(wording,)]
             else:
-                end = "," if shared else ""
-                prefix = intro.slice(0, len(intro.text) - 1)
-                subjects = [
-                    (prefix, limb, *shared)
-                    for limb in _list_wording(limbs, join=join, final=end)
-                ]
+                subjects = [(prefix, limb, *shared) for limb in choices]
         elif "\n" in wording.text or "\r" in wording.text:
             raise _Unmatched
         for subject in subjects:
             permission = graph.effect("permit", *grant, *subject)
             graph.mention(permission, citation, target=parent)
             for part in subject:
-                _external_mentions(graph, permission, part)
+                _regulation_mentions(graph, permission, part)
             roots.append(permission)
     return roots
 
 
+def _regulation_mentions(graph: _Graph, permission: Test, part: _Passage) -> None:
+    scopes: dict[str, list[re.Match[str]]] = {}
+    for match in _EXTERNAL_CITATION.finditer(part.text):
+        key = match[0].casefold()
+        if key.startswith("this "):
+            scopes.setdefault(key, []).append(match)
+        else:
+            graph.mention(permission, part.slice(*match.span()))
+    for matches in scopes.values():
+        # Repeating the Act within a single purpose still names the same dependency.
+        graph.mention(permission, part.slice(matches[0].start(), matches[-1].end()))
+
+
 def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test]:
     (first, opening), *later = sections.items()
-    lead, purposes, indent = _lettered_list(opening, nested=True)
-    authority = lead.match(
-        rf"(?P<general>(?P<grant>(?P<actor>{_RULEMAKER})\s+may\s+make\s+"
-        rf"(?P<instrument>{_INSTRUMENT}))\s+for\s+(?:the\s+)?carrying\s+out\s+"
-        r"(?:of\s+)?(?:this\s+(?:Act|Part|Division|section))),?\s+"
-        r"and,\s*(?P<scope>without\s+(?:limiting|affecting)\s+such\s+general\s+power),\s*"
-        r"may\s+make\s+(?P=instrument)\s+(?:(?P<all_or_any>for\s+all\s+or\s+any\s+of\s+the\s+following\s+purposes)"
-        r"|for\s+(?:any\s+of\s+)?the\s+following\s+purposes)\s*[:—–]"
-    )
-    general = _external_mentions(
-        graph, graph.effect("permit", authority["general"]), authority["general"]
-    )
-    opening_grant: tuple[_Passage, ...] = (authority["grant"],)
-    if authority.match["all_or_any"]:
-        opening_grant += (authority["all_or_any"],)
-    roots = [
-        general,
-        *_regulation_subjects(
-            graph, purposes, indent, opening_grant, authority["scope"], general
-        ),
-    ]
-
+    if _LETTER.search(opening.text):
+        authority, roots = _regulations_with_purposes(graph, opening)
+    else:
+        authority = opening.match(
+            rf"(?P<grant>(?P<actor>{_RULEMAKER})\s+may\s+make\s+such\s+(?P<instrument>{_INSTRUMENT}))\s+as\s+"
+            r"(?:may\s+be|are)\s+(?P<necessary>necessary)\s+or\s+(?P<expedient>expedient)\s+"
+            r"(?P<scope>for\s+the\s+purposes\s+of\s+this\s+(?:Act|Part|Division|section))\."
+        )
+        alternatives = graph.group(
+            "any",
+            graph.atom(authority["necessary"]),
+            graph.atom(authority["expedient"]),
+        )
+        scope = _external_mentions(
+            graph, graph.atom(authority["scope"]), authority["scope"]
+        )
+        roots = [
+            graph.rule(
+                graph.group("all", alternatives, scope),
+                graph.effect("permit", authority["grant"]),
+                wording=opening,
+            )
+        ]
+    general = roots[0]
     grants = [general]
     actor = re.escape(authority["actor"].text)
     instrument = re.escape(authority["instrument"].text)
@@ -3450,11 +3463,39 @@ def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test
                 grant, specific = _additional_regulation_subjects(
                     graph, passage, first, general, actor, instrument
                 )
-                roots.extend((grant, *specific))
-                grants.append(grant)
+                if grant:
+                    roots.append(grant)
+                    grants.append(grant)
+                roots.extend(specific)
         else:
             roots.extend(_delegated_offence(graph, passage, grants, instrument))
     return roots
+
+
+def _regulations_with_purposes(
+    graph: _Graph, opening: _Passage
+) -> tuple[_Capture, list[Test]]:
+    lead, purposes, indent = _lettered_list(opening, nested=True)
+    authority = lead.match(
+        rf"(?P<general>(?P<grant>(?P<actor>{_RULEMAKER})\s+may\s+make\s+"
+        rf"(?P<instrument>{_INSTRUMENT}))\s+for\s+(?:the\s+)?carrying\s+out\s+"
+        r"(?:of\s+)?(?:this\s+(?:Act|Part|Division|section))),?\s+"
+        r"and,\s*(?P<scope>without\s+(?:limiting|affecting)\s+such\s+general\s+power),\s*"
+        r"may\s+make\s+(?P=instrument)\s+(?:(?P<all_or_any>for\s+all\s+or\s+any\s+of\s+the\s+following\s+purposes)"
+        r"|for\s+(?:any\s+of\s+)?the\s+following\s+purposes)\s*[:—–]"
+    )
+    general = _external_mentions(
+        graph, graph.effect("permit", authority["general"]), authority["general"]
+    )
+    opening_grant: tuple[_Passage, ...] = (authority["grant"],)
+    if authority.match["all_or_any"]:
+        opening_grant += (authority["all_or_any"],)
+    return authority, [
+        general,
+        *_regulation_subjects(
+            graph, purposes, indent, opening_grant, authority["scope"], general
+        ),
+    ]
 
 
 def _additional_regulation_subjects(
@@ -3464,16 +3505,30 @@ def _additional_regulation_subjects(
     general: Test,
     actor: str,
     instrument: str,
-) -> tuple[Test, list[Test]]:
+) -> tuple[Test | None, list[Test]]:
     lead, purposes, indent = _lettered_list(passage, nested=True)
     scope = lead.match(
         rf"Without\s+limiting\s+(?P<cite>subsection\s+\({first}\)),\s*"
         rf"(?P<grant>{actor}\s+may)(?:"
         rf",\s*(?P<context>in\s+making\s+{instrument}\s+for\s+[^.\r\n;:—–]+?)"
-        rf"|\s+(?P<purpose>make\s+{instrument}\s+to\s+provide\s+for\s+[^.\r\n;:—–]+?),\s*"
-        r"(?P<including>including\s+any\s+requirements))\s*[:—–]"
+        rf"|\s+(?P<make>make\s+{instrument})(?:\s+"
+        r"(?P<purpose>to\s+provide\s+for\s+[^.\r\n;:—–]+?),\s*"
+        r"(?P<including>including\s+any\s+requirements))?)\s*[:—–]"
     )
-    context = scope["context"] if scope.match["context"] else scope["purpose"]
+    if not scope.match["context"] and not scope.match["purpose"]:
+        return None, _regulation_subjects(
+            graph,
+            purposes,
+            indent,
+            (scope["grant"], scope["make"]),
+            scope["cite"],
+            general,
+        )
+    context = (
+        scope["context"]
+        if scope.match["context"]
+        else lead.slice(scope.match.start("make"), scope.match.end("purpose"))
+    )
     grant = graph.mention(
         graph.effect("permit", scope["grant"], context), scope["cite"], target=general
     )
@@ -25269,7 +25324,14 @@ def propose_structured(
 ) -> ExtractionProposal | None:
     raw = selection.source.text if text is None else text
     passage = _provision_body(raw)
-    if ORDINAL_EXCEPTION.search(passage.text):
+    fragment = TRAILING_NUMERIC_FRAGMENT.search(passage.text)
+    if fragment:
+        operative = passage.slice(0, fragment.start())
+        if not complete_subsections(operative.text):
+            return None
+        unresolved = passage.slice(fragment.start())
+        passage = operative
+    if not fragment and ORDINAL_EXCEPTION.search(passage.text):
         graph = _Graph(selection)
         try:
             roots = _defamation_with_named_exceptions(graph, passage)
@@ -25278,7 +25340,7 @@ def propose_structured(
         else:
             if proposal := _grounded_structured(selection, graph, roots):
                 return proposal
-    if NUMBERED_EXCEPTION.search(passage.text):
+    if not fragment and NUMBERED_EXCEPTION.search(passage.text):
         graph = _Graph(selection)
         heading = _HEADING.match(raw.lstrip().removeprefix("\ufeff"))
         try:
@@ -25297,11 +25359,15 @@ def propose_structured(
     ):
         return None
     graph = _Graph(selection)
+    section_rules = (
+        (_delegated_regulation_rules,)
+        if fragment
+        else _LONG_RULES
+        if bounded_sections
+        else _RULES
+    )
     candidates = (
-        (
-            partial(recognise, graph, sections)
-            for recognise in (_LONG_RULES if bounded_sections else _RULES)
-        )
+        (partial(recognise, graph, sections) for recognise in section_rules)
         if sections
         else (partial(recognise, graph, passage) for recognise in _STANDALONE_RULES)
     )
@@ -25309,6 +25375,15 @@ def propose_structured(
         graph.draft = Draft()
         try:
             roots = recognise()
+            if fragment:
+                evidence = graph.evidence(unresolved)
+                issue = graph.draft.node(
+                    "issue",
+                    evidence,
+                    value="unsupported",
+                    reason="The isolated trailing bracket fragment has no settled meaning in this selection.",
+                )
+                roots.append((issue, (evidence,)))
         except _Unmatched:
             continue
         if proposal := _grounded_structured(selection, graph, roots):

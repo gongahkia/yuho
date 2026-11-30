@@ -45,6 +45,7 @@ _SUBSECTION_LABEL = re.compile(r"([1-9][0-9]{0,3})([A-Z]?)")
 DELETED_SUBSECTION = re.compile(
     r"\[Deleted by Act [1-9]\d* of \d{4}(?: wef \d{2}/\d{2}/\d{4})?\]", re.IGNORECASE
 )
+TRAILING_NUMERIC_FRAGMENT = re.compile(r"(?<=\.)\r?\n[ \t]*\[[0-9]{1,4}\Z")
 _SUBSECTION_HEADING = re.compile(
     r"(?:Other offences by convicts|When (?:theft|extortion) is robbery)"
 )
