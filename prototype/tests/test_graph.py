@@ -132,7 +132,7 @@ def test_explicit_alternative_is_projected(raw_artifact):
 def test_reading_view_shows_shared_regulatory_power_before_distinct_options():
     raw = (
         "(1) A Board may make rules for carrying out this Part and, without limiting "
-        "such general power, may make rules for any of the following purposes:\r\n"
+        "such general power, may make rules for all or any of the following purposes:\r\n"
         "  (a) accrediting café operators;\r\n"
         "  (b) maintaining registers.\r\n"
         "(2) Without limiting subsection (1), A Board may make rules to provide for "
@@ -150,13 +150,50 @@ def test_reading_view_shows_shared_regulatory_power_before_distinct_options():
     assert result.diagram.startswith("flowchart LR\n")
     assert "@-.->" in result.diagram
     assert result.source_map == source_map(graph)
-    scopes = [edge for edge in graph.edges if edge.kind == "scope"]
+    (heading,) = [node for node in graph.nodes if node.kind == "scope"]
+    assert [source.recover_text(anchor) for anchor in heading.anchors] == [
+        "A Board may make rules",
+        "for all or any of the following purposes",
+    ]
+    assert heading.id in graph.roots and "all or any" in heading.label
+    by_id = {node.id: node for node in graph.nodes}
+    purpose_edges = [
+        edge
+        for edge in graph.edges
+        if edge.kind == "scope" and edge.source == heading.id
+    ]
+    assert [by_id[e.target].label for e in purpose_edges] == [
+        "accrediting café operators",
+        "maintaining registers",
+    ]
+    for edge in purpose_edges:
+        assert (
+            source.recover_text(by_id[edge.target].anchors[0])
+            == by_id[edge.target].label
+        )
+        assert by_id[edge.target].ast_id == edge.ast_id
+        assert by_id[edge.target].id not in graph.roots
+        assert set(heading.anchors).issubset(edge.anchors)
+    (citation,) = [
+        edge
+        for edge in graph.edges
+        if edge.kind == "refers_to" and edge.source == heading.id
+    ]
+    assert (
+        source.recover_text(citation.anchors[0])
+        == "without limiting such general power"
+    )
+    assert citation.target == full.roots[0]
+    scopes = [
+        edge
+        for edge in graph.edges
+        if edge.kind == "scope" and edge.source != heading.id
+    ]
     assert len(scopes) == 2
     assert scopes[0].source == scopes[1].source
     assert scopes[0].source in graph.roots
-    assert len(full.nodes) == len(graph.nodes) + 2
-    assert len(full.edges) == len(graph.edges) + 2
-    by_id = {node.id: node for node in graph.nodes}
+    assert len(full.nodes) == len(graph.nodes) + 3
+    assert len(full.edges) == len(graph.edges) + 3
     for edge, expected in zip(
         scopes, ("relating to notices", "that operators"), strict=True
     ):

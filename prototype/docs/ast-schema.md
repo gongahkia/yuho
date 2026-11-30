@@ -45,6 +45,8 @@ The view and `yuho.source-map/v1` use `n_<node-id>` for vertices and `e_<owner-i
 
 The workbench and diagram exports can display an option beside its shared permission. The reading view folds a root permission's sole local reference into a `scope` edge when it cites the shared opening of another root permission. The edge points from the shared permission to the option and carries the reference's AST ID and all evidence from the original reference and its links. The option opens its specific wording first and retains the shared wording in its source ranges. `yuho inspect` exposes the original AST projection.
 
+When sibling permissions share the same opening byte ranges and the same sole local citation, the reading view can show a single opening card and a branch for each distinct subject. The card takes the first citation vertex ID and links to the shared opening. Its dotted arrow retains the citation to the original power. The branch edges reuse the original mention edge IDs and preserve the citation evidence.
+
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
 
 ## Semantic AST v2, v3 and v4 annotations

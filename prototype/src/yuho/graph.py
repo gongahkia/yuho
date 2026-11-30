@@ -63,6 +63,15 @@ class DiagramGraph:
     sources: tuple[Source, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class _PermitOption:
+    owner: Effect
+    parent: Effect
+    reference: Reference
+    mention_id: str
+    citation: tuple[Anchor, ...]
+
+
 def project(validated: ValidatedArtifact) -> DiagramGraph:
     artifact = validated.artifact
     sources = {source.id: source.original_bytes() for source in artifact.sources}
@@ -102,15 +111,12 @@ def project(validated: ValidatedArtifact) -> DiagramGraph:
     )
 
 
-def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
-    graph = project(validated)
-    artifact = validated.artifact
-    by_id = {node.id: node for node in artifact.nodes}
-    roots = set(artifact.roots)
-    scopes: dict[str, GraphEdge] = {}
-    subjects: dict[str, tuple[str, tuple[Anchor, ...]]] = {}
-    uses: dict[str, Counter[Anchor]] = defaultdict(Counter)
-    for owner_id in artifact.roots:
+def _permit_options(
+    root_ids: tuple[str, ...], by_id: dict[str, Node]
+) -> list[_PermitOption]:
+    roots = set(root_ids)
+    options = []
+    for owner_id in root_ids:
         owner = by_id[owner_id]
         if not isinstance(owner, Effect) or owner.mode != "permit":
             continue
@@ -132,30 +138,97 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
             or parent.mode != "permit"
         ):
             continue
+        options.append(
+            _PermitOption(
+                owner,
+                parent,
+                ref,
+                f"e_{owner.id}_{owner.references.index(mention) + 1}",
+                tuple(
+                    dict.fromkeys((*ref.anchors, *mention.anchors, *ref.target.anchors))
+                ),
+            )
+        )
+    return options
+
+
+def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
+    graph = project(validated)
+    artifact = validated.artifact
+    by_id = {node.id: node for node in artifact.nodes}
+    sources = {source.id: source.original_bytes() for source in graph.sources}
+    removed_refs: set[str] = set()
+    changed_edges: dict[str, GraphEdge | None] = {}
+    subjects: dict[str, tuple[str, tuple[Anchor, ...]]] = {}
+    siblings: dict[tuple[str, Anchor, tuple[Anchor, ...]], list[_PermitOption]] = (
+        defaultdict(list)
+    )
+    for option in _permit_options(artifact.roots, by_id):
+        owner, parent, ref = option.owner, option.parent, option.reference
         count = len(parent.anchors)
         if (
-            len(owner.anchors) <= count
-            or owner.anchors[:count] != parent.anchors
-            or not set(ref.anchors).issubset(parent.anchors)
+            len(owner.anchors) > count
+            and owner.anchors[:count] == parent.anchors
+            and set(ref.anchors).issubset(parent.anchors)
         ):
-            continue
-        subject = owner.anchors[count:]
-        subjects[owner.id] = (parent.id, subject)
-        uses[parent.id].update(set(subject))
-        scopes[ref.id] = GraphEdge(
-            f"e_{ref.id}_1",
-            f"n_{parent.id}",
-            f"n_{owner.id}",
-            ref.id,
-            "scope",
-            "may cover",
-            tuple(dict.fromkeys((*ref.anchors, *mention.anchors, *ref.target.anchors))),
-        )
+            subjects[owner.id] = (parent.id, owner.anchors[count:])
+            removed_refs.add(ref.id)
+            changed_edges[option.mention_id] = None
+            reference_id = f"e_{ref.id}_1"
+            changed_edges[reference_id] = GraphEdge(
+                reference_id,
+                f"n_{parent.id}",
+                f"n_{owner.id}",
+                ref.id,
+                "scope",
+                "may cover",
+                option.citation,
+            )
+        elif len(owner.anchors) >= 2:
+            siblings[parent.id, owner.anchors[0], option.citation].append(option)
 
-    sources = {source.id: source.original_bytes() for source in graph.sources}
+    headings: dict[str, GraphNode] = {}
+    for options in siblings.values():
+        if len(options) < 2:
+            continue
+        opening = _shared_opening(options)
+        tails = [option.owner.anchors[len(opening) :] for option in options]
+        if len(set(tails)) < 2:
+            continue
+        first = options[0]
+        heading_id = f"n_{first.reference.id}"
+        headings[first.owner.id] = GraphNode(
+            heading_id,
+            first.reference.id,
+            "scope",
+            _effect_caption("permit", opening, sources),
+            opening,
+        )
+        for option, tail in zip(options, tails, strict=True):
+            owner, ref = option.owner, option.reference
+            subjects[owner.id] = (first.reference.id, tail)
+            removed_refs.add(ref.id)
+            changed_edges[option.mention_id] = GraphEdge(
+                option.mention_id,
+                heading_id,
+                f"n_{owner.id}",
+                owner.id,
+                "scope",
+                "may cover",
+                tuple(dict.fromkeys((*opening, *option.citation))),
+            )
+            if option is not first:
+                changed_edges[f"e_{ref.id}_1"] = None
+
+    heading_refs = {heading.ast_id for heading in headings.values()}
+    uses: dict[str, Counter[Anchor]] = defaultdict(Counter)
+    for group_id, subject in subjects.values():
+        uses[group_id].update(set(subject))
     nodes = []
     for node in graph.nodes:
-        if node.ast_id in scopes:
+        if heading := headings.get(node.ast_id):
+            nodes.append(heading)
+        if node.ast_id in removed_refs:
             continue
         if node.kind == "effect":
             effect = by_id[node.ast_id]
@@ -170,7 +243,11 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                 index = node.anchors.index(focus)
                 node = replace(
                     node,
-                    label=_effect_caption(effect.mode, subject, sources),
+                    label=_effect_caption(
+                        "" if parent_id in heading_refs else effect.mode,
+                        subject,
+                        sources,
+                    ),
                     anchors=(focus, *node.anchors[:index], *node.anchors[index + 1 :]),
                 )
             elif len(node.anchors) > 1 and node.label.endswith("…"):
@@ -178,18 +255,33 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                     node, label=_effect_caption(effect.mode, node.anchors, sources)
                 )
         nodes.append(node)
-    removed = {f"n_{key}" for key in scopes}
     edges = tuple(
-        scopes.get(edge.ast_id, edge)
+        replacement
         for edge in graph.edges
-        if edge.kind != "mentions" or edge.target not in removed
+        if (replacement := changed_edges.get(edge.id, edge)) is not None
     )
     return replace(
         graph,
-        roots=tuple(root for root in graph.roots if root[2:] not in subjects),
+        roots=tuple(
+            headings[root[2:]].id if root[2:] in headings else root
+            for root in graph.roots
+            if root[2:] in headings or root[2:] not in subjects
+        ),
         nodes=tuple(nodes),
         edges=edges,
     )
+
+
+def _shared_opening(options: list[_PermitOption]) -> tuple[Anchor, ...]:
+    opening = []
+    # Leave one span for the individual subject even if its full text is shared.
+    for aligned in zip(
+        *(option.owner.anchors[:-1] for option in options), strict=False
+    ):
+        if any(anchor != aligned[0] for anchor in aligned[1:]):
+            break
+        opening.append(aligned[0])
+    return tuple(opening)
 
 
 def _effect_caption(
@@ -199,7 +291,7 @@ def _effect_caption(
         " ".join(sources[anchor.source_id][anchor.start : anchor.end].decode().split())
         for anchor in anchors
     ]
-    prefix = f"{mode.upper()}: "
+    prefix = f"{mode.upper()}: " if mode else ""
     separator = " … "
     room = _LABEL_LIMIT - len(prefix) - len(separator) * (len(parts) - 1)
     if room < len(parts):
