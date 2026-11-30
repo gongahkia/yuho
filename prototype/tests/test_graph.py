@@ -113,6 +113,39 @@ def test_selected_labels_and_exact_anchoring(artifact):
     ]
 
 
+def test_dependency_labels_recover_the_exact_exclusion_citations():
+    result = analyze(
+        b"Whoever, except in the case provided for by section 91A, 92B or 93, "
+        b"voluntarily causes grievous hurt, shall be punished with imprisonment "
+        b"for a term which may extend to 4 years, and shall also be liable to "
+        b"fine or to caning."
+    )
+    graph = project_for_rendering(result.validated)
+    source = graph.sources[0]
+    references = {
+        source.recover_text(node.anchors[0]): node.label
+        for node in graph.nodes
+        if node.kind == "reference"
+    }
+    assert references == {
+        section: f"Check section {section} for the exclusion"
+        for section in ("91A", "92B", "93")
+    }
+    assert graph.edges == project(result.validated).edges
+
+
+def test_dependency_without_a_citation_cue_retain_context(raw_artifact):
+    data = raw_artifact("reference")
+    source = data["sources"][0]
+    source["text"] = source["text"].replace("section 4", "amount  4")
+    source["sha256"] = sha256(source["text"].encode()).hexdigest()
+    data["nodes"][-1]["anchors"][0]["start"] += len("amount  ")
+    graph = project_for_rendering(load_artifact(json.dumps(data).encode()))
+    citation = graph.nodes[-1]
+    assert graph.sources[0].recover_text(citation.anchors[0]) == "4"
+    assert citation.label == "More context needed: 4"
+
+
 @pytest.mark.parametrize(
     ("separator", "overlapping_rules", "expected"),
     [(",", False, 1), (";", False, 0), (",", True, 0)],
@@ -292,7 +325,10 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
         edge for edge in original.edges if edge.kind == "refers_to"
     ]
     if cited_occurrences == 2:
-        assert view == original
+        assert view.edges == original.edges and view.roots == original.roots
+        assert [(n.id, n.anchors) for n in view.nodes] == [
+            (n.id, n.anchors) for n in original.nodes
+        ]
         return
     (heading,) = [node for node in view.nodes if node.kind == "shared_conditions"]
     assert heading.id != "n_public_shared"
@@ -329,7 +365,7 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
         node.label
         for node in view.nodes
         if node.kind == "reference" and node.id.endswith("_dependency")
-    } == {"Outside selection"}
+    } == {"Check the underlying offence and its available punishment"}
     assert [
         (edge.source, edge.target) for edge in view.edges if edge.kind == "then"
     ] == [
@@ -472,7 +508,7 @@ def test_reading_view_shows_shared_regulatory_power_before_distinct_options():
         assert edge.target not in graph.roots
         reference = next(node for node in full.nodes if node.ast_id == edge.ast_id)
         assert all(anchor in edge.anchors for anchor in reference.anchors)
-    assert any(node.label == "outside selection: section 4" for node in graph.nodes)
+    assert any(node.label == "Check section 4" for node in graph.nodes)
 
     # An option with two distinct local targets needs both citation paths.
     owner = next(

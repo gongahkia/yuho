@@ -54,6 +54,18 @@ _CASE_PUNISHABLE = re.compile(
     r"\s+(?P<detail>.+)",
     re.I | re.S,
 )
+_CITATION_NUMBER = r"[1-9]\d{0,3}[A-Z]*(?:\([0-9A-Z]+\))*"
+_SECTION_REFERENCE = re.compile(rf"section\s+{_CITATION_NUMBER}", re.I)
+_CITATION_PREFIX = re.compile(
+    rf"\bsections?\s+(?:{_CITATION_NUMBER}(?:\s*,\s*|\s+(?:or|and)\s+))*\Z",
+    re.I,
+)
+_OFFENCE_PUNISHMENT = re.compile(
+    r"\b(?:charged\s+with|liable\s+to\s+be\s+apprehended\s+for)\s+"
+    r"(?:or\s+liable\s+to\s+be\s+apprehended\s+for\s+)?"
+    r"an\s+offence\s+punishable\s+with\b",
+    re.I,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -565,15 +577,6 @@ def _share_case_wording(graph: DiagramGraph, sources: dict[str, bytes]) -> Diagr
         atom = nodes[when.target]
         if atom.kind != "atom":
             continue
-        for mention in outgoing[atom.id]:
-            reference = nodes[mention.target]
-            if (
-                mention.kind == "mentions"
-                and reference.kind == "reference"
-                and reference.label.startswith("outside selection:")
-                and reference.anchors == atom.anchors
-            ):
-                nodes[reference.id] = replace(reference, label="Outside selection")
         if atom.id not in cited and len(atom.anchors) == 1:
             (anchor,) = atom.anchors
             text = sources[anchor.source_id][anchor.start : anchor.end].decode()
@@ -661,6 +664,91 @@ def _share_case_wording(graph: DiagramGraph, sources: dict[str, bytes]) -> Diagr
                 lambda match: " ".join(match["opening"].split()),
             )
     return replace(graph, nodes=tuple(nodes.values()), edges=tuple(edges.values()))
+
+
+def _dependency_caption(
+    reference: Reference,
+    sources: dict[str, bytes],
+    *,
+    is_exclusion: bool,
+    echoes_owner: bool,
+) -> str:
+    fragments = tuple(
+        " ".join(sources[a.source_id][a.start : a.end].decode().split())
+        for a in reference.anchors
+    )
+    if len(fragments) == 1:
+        (phrase,) = fragments
+        (anchor,) = reference.anchors
+        citation = phrase if _SECTION_REFERENCE.fullmatch(phrase) else None
+        if re.fullmatch(_CITATION_NUMBER, phrase, re.I):
+            data = sources[anchor.source_id]
+            line_start = data.rfind(b"\n", 0, anchor.start) + 1
+            if _CITATION_PREFIX.search(data[line_start : anchor.start].decode()):
+                citation = f"section {phrase}"
+        if citation:
+            suffix = " for the exclusion" if is_exclusion else ""
+            return f"Check {citation}{suffix}"
+        if phrase.casefold() in {"good faith", "in good faith"}:
+            return "Check the meaning of ‘good faith’"
+        if _OFFENCE_PUNISHMENT.search(phrase):
+            return "Check the underlying offence and its available punishment"
+        if re.search(r"\bunder sentence of\b", phrase, re.I):
+            return "Check the sentence imposed"
+        if re.search(
+            r"\bby virtue of a commutation of such a sentence\b", phrase, re.I
+        ):
+            return "Check the sentence and any commutation"
+    if echoes_owner:
+        return "More context needed"
+    caption = "More context needed: " + " … ".join(fragments)
+    return (
+        caption if len(caption) <= _LABEL_LIMIT else caption[: _LABEL_LIMIT - 1] + "…"
+    )
+
+
+def _label_dependencies(
+    graph: DiagramGraph, by_id: dict[str, Node], sources: dict[str, bytes]
+) -> DiagramGraph:
+    owners = {
+        edge.target: edge.source
+        for edge in graph.edges
+        if edge.kind in {"mentions", "subject_to"}
+    }
+    members: dict[str, list[str]] = defaultdict(list)
+    pending = []
+    for edge in graph.edges:
+        if edge.kind == "exception_when":
+            pending.append(edge.target)
+        elif edge.kind in {"member", "operand"}:
+            members[edge.source].append(edge.target)
+    exclusions: set[str] = set()
+    while pending:
+        current = pending.pop()
+        if current not in exclusions:
+            exclusions.add(current)
+            pending.extend(members[current])
+    visible = {node.id: node for node in graph.nodes}
+    labelled = []
+    for node in graph.nodes:
+        reference = by_id[node.ast_id]
+        if (
+            node.kind == "reference"
+            and isinstance(reference, Reference)
+            and reference.resolution == "outside_selection"
+        ):
+            owner = visible[owners[node.id]] if node.id in owners else None
+            node = replace(
+                node,
+                label=_dependency_caption(
+                    reference,
+                    sources,
+                    is_exclusion=owner is not None and owner.id in exclusions,
+                    echoes_owner=owner is not None and node.anchors == owner.anchors,
+                ),
+            )
+        labelled.append(node)
+    return replace(graph, nodes=tuple(labelled))
 
 
 def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
@@ -789,8 +877,8 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         reading_view = _share_case_wording(reading_view, sources)
     if graph.status == "partial":
         notes = _scope_notes(roots, sources, shared, case_ids)
-        return replace(reading_view, edges=(*reading_view.edges, *notes))
-    return reading_view
+        reading_view = replace(reading_view, edges=(*reading_view.edges, *notes))
+    return _label_dependencies(reading_view, by_id, sources)
 
 
 def _shared_opening(options: list[_PermitOption]) -> tuple[Anchor, ...]:
