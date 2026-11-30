@@ -473,6 +473,22 @@ def _share_conditions(
             has_citation(link.to) for _, link in containment(by_id[key])
         )
 
+    def links_back(family: list[_Case], heading: str) -> bool:
+        pending = [case.rule.id for case in family if case.rule.id != heading]
+        visited: set[str] = set()
+        while pending:
+            key = pending.pop()
+            if key == heading:
+                return True
+            if key in visited:
+                continue
+            visited.add(key)
+            node = by_id[key]
+            pending.extend(
+                link.to for _, link in (*containment(node), *cross_links(node))
+            )
+        return False
+
     families: dict[_GuardKey, list[_Case]] = defaultdict(list)
     for rule in roots:
         if (
@@ -502,8 +518,13 @@ def _share_conditions(
             # A cited rule can become the common heading only when every test
             # of that rule stays on the heading and its own consequence stays attached.
             candidate = cited_cases[0]
-            if len(cited_cases) != 1 or any(
-                case.keys[: len(candidate.keys)] != candidate.keys for case in family
+            if (
+                len(cited_cases) != 1
+                or any(
+                    case.keys[: len(candidate.keys)] != candidate.keys
+                    for case in family
+                )
+                or links_back(family, candidate.rule.id)
             ):
                 family = [case for case in family if case.rule.id not in cited]
                 cited_cases = []

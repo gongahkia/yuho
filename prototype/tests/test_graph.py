@@ -522,6 +522,23 @@ def test_additional_penalty_cites_same_rule_after_sharing_its_guard():
     assert all(source.recover_text(e.anchors[0]) == "; and" for e in notes)
 
 
+def test_shared_heading_does_not_turn_a_branch_citation_into_a_cycle():
+    validated = analyze(
+        b"71. Whoever commits depredation, or makes preparations to commit depredation, "
+        b"on the territories of any power in alliance or at peace with the Government, "
+        b"shall be punished with imprisonment for a term which may extend to 3 years, and "
+        b"shall also be liable to a fine, and any property used, or intended to be used, "
+        b"in committing such depredation, or acquired by such depredation, shall be forfeited."
+    ).validated
+    original = project(validated)
+    view = project_for_rendering(validated)
+    assert view.status == "interpreted"
+    (citation,) = [edge for edge in original.edges if edge.kind == "refers_to"]
+    assert citation.target in original.roots
+    assert view.roots == original.roots and view.edges == original.edges
+    assert not any(node.kind == "shared_conditions" for node in view.nodes)
+
+
 def test_explicit_alternative_is_projected(raw_artifact):
     data = raw_artifact("conditional")
     source = data["sources"][0]
