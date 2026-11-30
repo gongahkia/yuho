@@ -14351,9 +14351,12 @@ def _aggravated_sentence_enhancement(graph: _Graph, sections: _Sections) -> list
         r"(?P<result>The\s+offence\s+referred\s+to\s+in\s+subsection\s+\(1\))\s+is\s+as\s+follows:"
     )
     base_offence, involvement = _list_wording(clauses)
-    base_offence.match(
-        r"an\s+offence\s+under\s+this\s+Code,\s*and\s+an\s+offence\s+which\s+is\s+"
-        + _DEATH_OR_LIFE
+    capital = r"(?P<capital>" + _DEATH_OR_LIFE + r")"
+    code_offence = r"(?P<code>an\s+offence\s+under\s+this\s+Code)"
+    direct = base_offence.match(
+        code_offence
+        + r"(?:(?P<classes>(?:,\s*and|,?\s+or)\s+an\s+offence\s+(?:which\s+is\s+)?)|\s+and\s+(?:is\s+)?)"
+        + capital
     )
     routes = involvement.match(
         r"an\s+offence\s+of\s+(?P<attempt>attempting\s+to\s+commit),\s*(?P<abet>abetting\s+the\s+commission\s+of),\s*or\s+"
@@ -14361,22 +14364,29 @@ def _aggravated_sentence_enhancement(graph: _Graph, sections: _Sections) -> list
         r"(?P<base>any\s+offence\s+under\s+paragraph\s+\(a\))"
     )
     findings = _aggravated_offence_findings(graph, meaning, qualification, definitions)
-    eligible_offence = graph.rule(
+    # The repeated offence noun and the court's non-custodial route support two
+    # classes. A single offence with two coordinated predicates is cumulative.
+    direct_route = graph.group(
+        "any" if direct.match["classes"] else "all",
+        graph.atom(direct["code"]),
+        graph.atom(direct["capital"]),
+        wording=(base_offence,),
+    )
+    inchoate_route = graph.group(
+        "all",
         graph.group(
             "any",
-            *(
-                graph.atom(routes[field], routes["base"])
-                for field in ("attempt", "abet", "conspire")
-            ),
+            *(graph.atom(routes[field]) for field in ("attempt", "abet", "conspire")),
         ),
-        graph.mention(
-            graph.effect("state", category["result"]), routes["base"], unresolved=True
-        ),
+        graph.mention(graph.atom(routes["base"]), routes["base"], target=direct_route),
+    )
+    eligible_offence = graph.rule(
+        graph.group("any", direct_route, inchoate_route),
+        graph.effect("state", category["result"]),
     )
     convicted = graph.mention(
-        graph.atom(sentence["offender"]), sentence["offence"], unresolved=True
+        graph.atom(sentence["offender"]), sentence["offence"], target=eligible_offence
     )
-    graph.mention(convicted, sentence["offence"], target=eligible_offence)
     power = graph.rule(
         graph.group(
             "all",
@@ -14389,16 +14399,10 @@ def _aggravated_sentence_enhancement(graph: _Graph, sections: _Sections) -> list
         ),
         graph.mention(graph.effect("permit", sentence["effect"]), sentence["baseline"]),
     )
-    issue = graph.ambiguity(
-        base_offence,
-        "Paragraph (2)(a) joins two offence descriptions with ‘and’. The selection leaves open whether they identify "
-        "separate classes or cumulative criteria. That scope affects the direct route and the offences referred to by paragraph (2)(b).",
-    )
     return [
         power,
         eligible_offence,
-        issue,
-        *_enhancement_jurisdiction(graph, jurisdiction, None, power),
+        *_enhancement_jurisdiction(graph, jurisdiction, eligible_offence, power),
         *findings,
     ]
 
