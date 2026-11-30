@@ -20531,6 +20531,71 @@ def _aggravated_threat_sentence(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _publication_with_intent_or_likelihood(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    exception_label = r"Exception\.[^\S\r\n]*[—–]+"
+    operative, exclusion = _split_unnumbered_tail(passage, exception_label)
+    lead, (service, public, community), indent = _list_parts(operative, ("a", "b", "c"))
+    medium = r"(?:any\s+)?(?:such\s+)?statement,\s*rumou?r\s+or\s+report\s+in\s+written,\s*electronic\s+or\s+other\s+media"
+    publishes = r"makes,\s*publishes\s+or\s+circulates"
+    publication = lead.match(rf"Whoever\s+(?P<conduct>{publishes}\s+{medium})\s*[—–:]")
+    fault = (
+        r"(?P<intent>with\s+intent\s+to\s+(?P<verb>cause|incite)),\s*or\s+"
+        r"(?P<likely>which\s+is\s+likely\s+to\s+(?P=verb)),?\s+"
+    )
+    military = service.match(
+        fault + r"(?P<result>any\s+officer\s+or\s+serviceman\s+in\s+[^;]+?\s+"
+        r"to\s+mutiny\s+or\s+otherwise\s+disregard\s+or\s+fail\s+in\s+[^;]+);"
+    )
+    public_order = public.match(
+        fault
+        + r"(?P<result>fear\s+or\s+alarm\s+to\s+[^;]+?\s+whereby\s+any\s+person\s+may\s+be\s+induced\s+"
+        r"to\s+commit\s+an\s+offence\s+against\s+[^;]+);(?:\s*or)?"
+    )
+    incitement = community.match(
+        fault
+        + r"(?P<result>any\s+class\s+or\s+community\s+of\s+persons\s+to\s+commit\s+any\s+offence\s+"
+        rf"against\s+any\s+other\s+class\s+or\s+community\s+of\s+persons),{_LINE_GAP}"
+        r"(?P<indent>[ \t]*)(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    _require_dedent(indent, incitement.match["indent"])
+    if not is_complete_penalty_effect(incitement["penalty"].text):
+        raise _Unmatched
+    defence = exclusion.match(
+        rf"(?P<cue>{exception_label})\s*It\s+does\s+not\s+amount\s+to\s+an\s+offence\s+within\s+the\s+meaning\s+of\s+this\s+section,\s*"
+        rf"when\s+(?P<actor>the\s+person\s+making,\s*publishing\s+or\s+circulating\s+{medium})\s+"
+        r"(?P<belief>has\s+reasonable\s+grounds\s+for\s+believing\s+that\s+such\s+statement,\s*rumou?r\s+or\s+report\s+is\s+true)\s+and\s+"
+        rf"(?P<dissemination>{publishes}\s+it)\s+(?P<absence>without\s+(?P<reference>any\s+such\s+intent\s+as\s+aforesaid))\."
+    )
+    conduct = graph.atom(publication["conduct"])
+    branches: list[Test] = []
+    intents: list[Test] = []
+    for words in (military, public_order, incitement):
+        result = words["result"]
+        intent = _external_mentions(graph, graph.atom(words["intent"], result), result)
+        likely = _external_mentions(graph, graph.atom(words["likely"], result), result)
+        intents.append(intent)
+        branches.append(graph.group("any", intent, likely))
+    offence = graph.rule(
+        graph.group("all", conduct, graph.group("any", *branches)),
+        graph.effect("require", incitement["penalty"]),
+    )
+    belief = graph.mention(
+        graph.atom(defence["actor"], defence["belief"]),
+        defence["actor"],
+        target=conduct,
+    )
+    without_intent = graph.atom(defence["dissemination"], defence["absence"])
+    for intent in intents:
+        graph.mention(without_intent, defence["reference"], target=intent)
+    return [
+        graph.exception(
+            offence, defence["cue"], graph.group("all", belief, without_intent)
+        )
+    ]
+
+
 def _anonymous_offence_additional_sentence(
     graph: _Graph, passage: _Passage
 ) -> list[Test]:
@@ -22007,6 +22072,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _threat_to_alarm_or_compel,
     _aggravated_threat_sentence,
     _anonymous_offence_additional_sentence,
+    _publication_with_intent_or_likelihood,
     _course_of_justice_obstruction,
     _preventing_court_taking,
     _fraudulent_court_order,
