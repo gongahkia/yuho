@@ -5,7 +5,7 @@ Selected licence: Apache License, Version 2.0.
 
 Primary evidence is the owner's question reply supplied directly in this
 implementation conversation, not a previous assistant's recommendation. The
-exact reply is retained in the [structured record](../release/owner-apache-authorisation.json).
+exact reply is retained in the [structured record](records/owner-apache-authorisation.json).
 Its question reference is `call_c84fdd68b28a476aadf4b1fb155ea0f8`, item 0.
 The approval answer is:
 

@@ -1,14 +1,3 @@
-# Haskell / Cabal build products
-dist-newstyle/
-*.hi
-*.o
-*.prof
-
-# Lean / Lake build products
-mechanisation/.lake/
-mechanisation/lake-packages/
-mechanisation/build/
-
 # Python test-tooling caches and local environments
 __pycache__/
 *.py[cod]
@@ -40,14 +29,6 @@ Thumbs.db
 .cache/
 out/
 test-results/
-
-# Generated corpus and CLI output
-library/penal_code/_corpus/
-library/penal_code/_coverage/phase_d_*_progress.jsonl
-library/penal_code/output/
-library_export/
-training_pairs.jsonl
-my_statute/
 
 # Local agent configuration
 AGENTS.md

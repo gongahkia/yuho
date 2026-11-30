@@ -1,9 +1,0 @@
-/// @jurisdiction singapore
-/// @meta act=Penal Code 1871
-/// @meta source=https://sso.agc.gov.sg/Act/PC1871?ProvIds=pr140B-#pr140B-
-
-statute 140B "Application of Chapter 7 to Singapore Police Force" effective 1872-01-01 {
-    definitions {
-        application_rule := "The provisions of this Chapter relating to offences committed in relation to members of the Singapore Armed Forces or any visiting forces lawfully present in Singapore shall apply, with the necessary modifications, to similar acts committed in relation to members of the Singapore Police Force or any volunteer, auxiliary or special force attached to, or coming under the jurisdiction of, that Force.";
-    }
-}

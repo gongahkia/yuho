@@ -1,6 +1,6 @@
 # Offline analysis workflow
 
-Use the Python prototype for raw statutory text and keep the project environment separate from the Haskell tools. From the repository root, with Python and the locked dependencies already cached:
+Use the Python compiler for raw statutory text. From the repository root, with Python and the locked dependencies already cached:
 
 ```sh
 uv sync --project prototype --offline --locked --python 3.12
@@ -74,8 +74,6 @@ To verify a bundle, compare each member's byte length and SHA-256 to the manifes
 
 1. Package the Python distribution from `prototype/`. Install the wheel into a clean environment and smoke-test `analyze` and `serve` from that install. Run the prototype regression suite with all approved private manifests, the lock check, Ruff, and Mypy. Retain the package digest, exact tool versions and regression report with the release candidate.
 2. For release coverage, freeze independently reviewed Penal Code selections across drafting families before predictions. Track strict semantic and evidence matches, abstentions and operational errors separately. Include pasted and highlighted text with realistic copied layouts. Adjudicate scope findings before making claims about fidelity. Keep capture permissions, reference records, and any private artifacts in the approved local storage.
-3. Introduce the Python workflow alongside the Haskell release. Document `uv run --project prototype` as the entry point for raw-text analysis so it is clear which `yuho` executable is in use. Keep the [Haskell CLI](../../docs/cli-reference.md) and its `.yh` inputs, native diagrams and scenario workflows available during this period. Its `make verify` checks the original compiler, protocols, conformance, corpus and release distribution.
-4. Before switching defaults, enumerate existing commands and consumers that need to keep working. Verify replacement behavior for each workflow selected for migration and provide tested examples and stable links. The [Lean theorems and conformance checks](../../docs/mechanisation.md) and the [reduced Haskell SDK](../../release/reduced-sdk/) retain their own contracts and verification. Any migration of those consumers needs its own compatibility work and approval.
-5. Record the accepted release candidate, the previous working version and the paths to both in the cutover record. Archive the existing release manifest, documentation links and verification evidence before changing entry points. If the candidate fails the acceptance checks after a switch, restore the prior entry point and continue to reproduce bundles with the version listed in their manifests.
+3. Record the accepted release candidate, the previous working version and the paths to both in the cutover record. Archive the existing release manifest, documentation links and verification evidence before changing entry points. If the candidate fails the acceptance checks after a switch, restore the prior entry point and continue to reproduce bundles with the version listed in their manifests.
 
 The current release candidate workflow uses deterministic offline rules. Provider extraction continues through the approval and request limits in the [experiment workflow](experiment.md).

@@ -1,9 +1,0 @@
-/// @jurisdiction singapore
-/// @meta act=Penal Code 1871
-/// @meta source=https://sso.agc.gov.sg/Act/PC1871?ProvIds=pr349-#pr349-
-
-statute 349 "Force" effective 1872-01-01 {
-    definitions {
-        use_force_to_another := "A person is said to use force to another if he causes motion, change of motion, or cessation of motion to that other, or if he causes to any substance such motion, or change of motion, or cessation of motion as brings that substance into contact with any part of that other’s body, or with anything which that other is wearing or carrying, or with anything so situated that such contact affects that other’s sense of feeling:";
-    }
-}

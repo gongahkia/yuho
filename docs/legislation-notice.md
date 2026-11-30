@@ -1,5 +1,7 @@
 # Singapore legislation: conditional reproduction notice
 
+The references to historical files below refer to the [archived research edition](https://github.com/gongahkia/yuho/tree/60d1969da909005fa1e0eb64f3a6ce40fc32cbe2).
+
 Singapore legislation is subject to copyright of the Singapore Government.
 The Attorney-General's Chambers of Singapore (AGC) grants conditional permission
 to use/reproduce Singapore legislation under clause 13 of the

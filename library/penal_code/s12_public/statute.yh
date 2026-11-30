@@ -1,9 +1,0 @@
-/// @jurisdiction singapore
-/// @meta act=Penal Code 1871
-/// @meta source=https://sso.agc.gov.sg/Act/PC1871?ProvIds=pr12-#pr12-
-
-statute 12 "“Public”" effective 1872-01-01 {
-    definitions {
-        public := "includes any class of the public or any community.";
-    }
-}

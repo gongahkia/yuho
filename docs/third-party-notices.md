@@ -1,5 +1,7 @@
 # Distribution rights and third-party material
 
+The references to historical files below refer to the [archived research edition](https://github.com/gongahkia/yuho/tree/60d1969da909005fa1e0eb64f3a6ce40fc32cbe2).
+
 Software licensing and legal-source redistribution are separate decisions.
 The owner approved Apache-2.0 for authorised original software, documentation,
 examples and Lean code during this release-preparation task. The root LICENSE
