@@ -17349,6 +17349,106 @@ def _unlawful_judicial_determination(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
+def _interruption_of_official_proceedings(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<intent>intentionally)\s+(?P<insult>offers\s+any\s+insult)\s+or\s+"
+        r"(?P<interrupts>causes\s+any\s+interruption)\s+(?P<officer>to\s+any\s+(?P<servant>public\s+servant)),\s*"
+        r"(?P<timing>while\s+such\s+public\s+servant\s+is)\s+"
+        r"(?P<judicial>sitting\s+in\s+any\s+stage\s+of\s+a\s+judicial\s+proceeding)\s+or\s+"
+        r"(?P<mediation>conducting\s+any\s+mediation\s+or\s+other\s+alternative\s+dispute\s+resolution\s+process\s+under\s+"
+        r"(?P<authority>any\s+written\s+law)),\s*" + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    conduct = graph.group(
+        "any",
+        *(
+            graph.mention(
+                graph.atom(words["intent"], words[key], words["officer"]),
+                words["servant"],
+            )
+            for key in ("insult", "interrupts")
+        ),
+    )
+    proceedings = graph.group(
+        "any",
+        graph.atom(words["timing"], words["judicial"]),
+        graph.mention(
+            graph.atom(words["timing"], words["mediation"]), words["authority"]
+        ),
+    )
+    return [
+        graph.rule(
+            graph.group("all", conduct, proceedings),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _unauthorised_assessor_service(graph: _Graph, passage: _Passage) -> list[Test]:
+    appointment = r"returned,\s*empanelled,?\s+or\s+sworn"
+    words = passage.match(
+        r"Whoever,\s*(?P<method>by\s+personation\s+or\s+otherwise),\s*"
+        r"(?P<causes>intentionally\s+causes)\s+or\s+(?P<suffers>knowingly\s+suffers)\s+"
+        rf"(?P<role>himself\s+to\s+be\s+{appointment}\s+as\s+an\s+assessor)\s+in\s+any\s+case\s+"
+        rf"(?P<unauthorised>in\s+which\s+{_COMPARATIVE_PRONOUN}\s+knows\s+that\s+{_COMPARATIVE_PRONOUN}\s+is\s+"
+        rf"(?P<law>not\s+entitled\s+by\s+law)\s+to\s+be\s+so\s+{appointment}),\s*or\s+"
+        rf"(?P<knowledge>knowing\s+himself\s+to\s+have\s+been\s+so\s+{appointment}\s+(?P<contrary>contrary\s+to\s+law)),\s*"
+        r"(?P<serves>voluntarily\s+serves\s+as\s+such\s+assessor),\s*" + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    accepts = graph.group(
+        "all",
+        graph.mention(graph.atom(words["method"]), words["method"]),
+        graph.group(
+            "any",
+            *(graph.atom(words[key], words["role"]) for key in ("causes", "suffers")),
+        ),
+        graph.mention(graph.atom(words["unauthorised"]), words["law"]),
+    )
+    serves = graph.group(
+        "all",
+        graph.mention(graph.atom(words["knowledge"]), words["contrary"]),
+        graph.atom(words["serves"]),
+    )
+    return [
+        graph.rule(
+            graph.group("any", accepts, serves),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _residual_legal_duty_penalty(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<does>does\s+anything\s+which\s+by\s+(?P<law>any\s+law\s+in\s+force\s+in\s+Singapore)\s+"
+        rf"{_COMPARATIVE_PRONOUN}\s+is\s+prohibited\s+from\s+doing),\s*or\s+"
+        rf"(?P<omits>omits\s+to\s+do\s+anything\s+which\s+{_COMPARATIVE_PRONOUN}\s+is\s+(?P<duty>so\s+enjoined\s+to\s+do)),\s*"
+        r"(?P<modal>shall),\s*when\s+(?P<no>no)\s+(?P<special>special\s+punishment\s+is\s+provided\s+by\s+"
+        r"(?P<authority>the\s+law)\s+for\s+(?P<conduct>such\s+commission\s+or\s+omission)),\s*"
+        r"(?P<penalty>be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(f"{words['modal'].text} {words['penalty'].text}"):
+        raise _Unmatched
+    conduct = graph.group(
+        "any",
+        graph.mention(graph.atom(words["does"]), words["law"]),
+        graph.mention(graph.atom(words["omits"]), words["duty"]),
+    )
+    special = graph.mention(graph.atom(words["special"]), words["authority"])
+    graph.mention(special, words["conduct"], target=conduct)
+    return [
+        graph.rule(
+            graph.group("all", conduct, graph.negate(words["no"], special)),
+            graph.effect("require", words["modal"], words["penalty"]),
+            wording=passage,
+        )
+    ]
+
+
 def _resistance_with_penalty_tiers(graph: _Graph, passage: _Passage) -> list[Test]:
     lead, items, _ = _list_parts(passage, ("a", "b", "c", "d", "e"))
     base = lead.match(
@@ -21510,6 +21610,72 @@ def _publication_with_intent_or_likelihood(
     ]
 
 
+def _public_conduct_with_annoyance(graph: _Graph, passage: _Passage) -> list[Test]:
+    lead, (act, words), indent = _list_parts(passage, ("a", "b"))
+    scope = lead.match(
+        r"Whoever,\s*(?P<annoyance>to\s+the\s+annoyance\s+of\s+others)\s*[—–:]"
+    )
+    behaviour = act.match(
+        r"(?P<act>does\s+any\s+obscene\s+act)\s+(?P<public>in\s+any\s+public\s+place);\s*or"
+    )
+    speech = words.match(
+        r"(?P<speech>sings,\s*recites\s+or\s+utters\s+any\s+obscene\s+words)\s+"
+        rf"(?P<public>in\s+or\s+near\s+any\s+public\s+place),{_LINE_GAP}"
+        r"(?P<indent>[ \t]*)(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    _require_dedent(indent, speech.match["indent"])
+    if not is_complete_penalty_effect(speech["penalty"].text):
+        raise _Unmatched
+    alternatives = graph.group(
+        "any",
+        graph.atom(behaviour["act"], behaviour["public"]),
+        graph.atom(speech["speech"], speech["public"]),
+    )
+    return [
+        graph.rule(
+            graph.group("all", graph.atom(scope["annoyance"]), alternatives),
+            graph.effect("require", speech["penalty"]),
+        )
+    ]
+
+
+def _insulting_modesty_or_privacy(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"Whoever,\s*(?P<purpose>intending\s+to\s+insult\s+the\s+modesty\s+of\s+any\s+person),\s*"
+        r"(?P<utters>utters\s+any\s+word),\s*(?P<makes>makes)\s+(?P<sound>any\s+sound)\s+or\s+(?P<gesture>gesture),\s*"
+        r"or\s+(?P<exhibits>exhibits\s+any\s+object),\s*(?P<intending>intending)\s+"
+        r"(?P<heard>that\s+such\s+word\s+or\s+sound\s+will\s+be\s+heard),\s*or\s+"
+        r"(?P<seen>that\s+such\s+gesture\s+or\s+object\s+will\s+be\s+seen)\s+(?P<target>by\s+such\s+person),\s*or\s+"
+        r"(?P<privacy>intrudes\s+upon\s+the\s+privacy\s+of\s+such\s+person),\s*"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    visible = graph.group(
+        "all",
+        graph.group(
+            "any",
+            graph.atom(words["makes"], words["gesture"]),
+            graph.atom(words["exhibits"]),
+        ),
+        graph.atom(words["intending"], words["seen"], words["target"]),
+    )
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["purpose"]),
+                graph.group("any", visible, graph.atom(words["privacy"])),
+            ),
+            graph.effect("require", words["penalty"]),
+        ),
+        graph.ambiguity(
+            words["heard"],
+            "The selection leaves open whether ‘by such person’ also qualifies the intended hearing of a word or sound.",
+        ),
+    ]
+
+
 def _anonymous_offence_additional_sentence(
     graph: _Graph, passage: _Passage
 ) -> list[Test]:
@@ -22890,6 +23056,9 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _knowing_disobedience_by_public_servant,
     _incorrect_record_by_public_servant,
     _unlawful_judicial_determination,
+    _interruption_of_official_proceedings,
+    _unauthorised_assessor_service,
+    _residual_legal_duty_penalty,
     _self_or_residual_resistance,
     _resistance_with_penalty_tiers,
     _concealment_to_facilitate_design,
@@ -22998,6 +23167,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _aggravated_threat_sentence,
     _anonymous_offence_additional_sentence,
     _publication_with_intent_or_likelihood,
+    _public_conduct_with_annoyance,
+    _insulting_modesty_or_privacy,
     _course_of_justice_obstruction,
     _preventing_court_taking,
     _fraudulent_court_order,
