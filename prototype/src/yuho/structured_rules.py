@@ -12334,63 +12334,193 @@ _DEFENCE_UNDER_SECTIONS = (
 )
 
 
-def _unintentional_acquisition_defence(graph: _Graph, passage: _Passage) -> Test:
+def _unintentional_acquisition_defence(
+    graph: _Graph, passage: _Passage, *, recording: bool = False
+) -> Test:
     lead, arms, _ = _list_parts(passage, ("a", "b"))
+    coverage = (
+        r"(?P<defence>It\s+is\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence\s+under\s+"
+        rf"(?P<cite>section\s+{_PROVISION_CITATION}\s+of\s+having\s+possession)\s+of\s+or\s+gained\s+access\s+to\s+"
+        r"an\s+image\s+or\s+a\s+recording\s+obtained\s+through\s+the\s+commission\s+of\s+an\s+offence\s+"
+        rf"under\s+(?P<recorded>section\s+{_PROVISION_CITATION})\s+or\s+an\s+intimate\s+image\s+or\s+recording\s+"
+        rf"mentioned\s+in\s+(?P<intimate>section\s+{_PROVISION_CITATION}))"
+        if recording
+        else r"(?P<defence>It\s+is\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence\s+of\s+having\s+possession\s+of\s+or\s+gaining\s+access\s+to\s+child\s+abuse\s+material\s+under\s+"
+        rf"(?P<cite>section\s+{_SECTION_NUMBER}))"
+    )
     provision = lead.match(
-        r"(?P<defence>It\s+is\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence\s+of\s+having\s+possession\s+of\s+or\s+gaining\s+access\s+to\s+child\s+abuse\s+material\s+under\s+"
-        rf"(?P<cite>section\s+{_SECTION_NUMBER}))\s+(?P<burden>for\s+the\s+accused\s+person\s+to\s+prove\s+that)\s+"
+        coverage + r"\s+(?P<burden>for\s+the\s+accused\s+person\s+to\s+prove\s+that)\s+"
         r"the\s+accused\s+person\s*[—–:]"
     )
+    item = r"the\s+image\s+or\s+recording" if recording else r"child\s+abuse\s+material"
+    object_ref = item if recording else r"the\s+material"
     accidental, response = _list_wording(arms, join="and")
     accidental.match(
-        r"did\s+not\s+intentionally\s+come\s+into\s+possession\s+of\s+or\s+gain\s+access\s+to\s+child\s+abuse\s+material"
+        rf"did\s+not\s+intentionally\s+come\s+into\s+possession\s+of\s+or\s+gain\s+access\s+to\s+{item}"
     )
     wording = response.match(
-        r"(?P<awareness>on\s+becoming\s+aware\s+of\s+having\s+come\s+into\s+possession\s+of\s+or\s+gaining\s+access\s+to\s+child\s+abuse\s+material),\s*"
+        rf"(?P<awareness>on\s+becoming\s+aware\s+of\s+having\s+come\s+into\s+possession\s+of\s+or\s+gaining\s+access\s+to\s+{item}),\s*"
         r"(?P<time>as\s+soon\s+as\s+it\s+was\s+practicable\s+to\s+do\s+so),\s*"
-        r"(?P<steps>took\s+all\s+reasonable\s+steps\s+in\s+the\s+circumstances\s+to\s+cease\s+possession\s+of\s+or\s+access\s+to\s+the\s+material)"
+        rf"(?P<steps>took\s+all\s+reasonable\s+steps\s+in\s+the\s+circumstances\s+to\s+cease\s+possession\s+of\s+or\s+access\s+to\s+{object_ref})"
     )
-    return graph.rule(
-        graph.group(
-            "all",
-            graph.atom(accidental),
-            graph.atom(wording["awareness"], wording["time"], wording["steps"]),
-        ),
-        graph.mention(
-            graph.effect("state", provision["defence"], provision["burden"]),
-            provision["cite"],
-        ),
+    criterion = graph.group(
+        "all",
+        graph.atom(accidental),
+        graph.atom(wording["awareness"], wording["time"], wording["steps"]),
     )
+    defence = graph.mention(
+        graph.effect("state", provision["defence"], provision["burden"]),
+        provision["cite"],
+    )
+    if recording:
+        for detail in ("recorded", "intimate"):
+            graph.mention(defence, provision[detail])
+    return graph.rule(criterion, defence)
 
 
-def _required_retention_defence(graph: _Graph, passage: _Passage) -> Test:
+def _required_retention_defence(
+    graph: _Graph, passage: _Passage, *, recording: bool = False
+) -> Test:
     lead, arms, _ = _list_parts(passage, ("a", "b"), nested=True)
-    provision = lead.match(_DEFENCE_UNDER_SECTIONS + r"\s+(?P<cue>if)\s*[—–:]")
+    coverage = (
+        r"(?P<defence>It\s+is\s+a\s+defence\s+to\s+a\s+charge\s+for\s+an\s+offence\s+under\s+"
+        rf"(?P<cite>{_JURISDICTION_OFFENCES}))"
+        if recording
+        else _DEFENCE_UNDER_SECTIONS
+    )
+    provision = lead.match(coverage + r"\s+(?P<cue>if)\s*[—–:]")
     premise, purposes, _ = _list_parts(arms[0], ("i", "ii", "iii"), marker=_ROMAN)
+    injury_target = (
+        r"the\s+person\s+\(B\)\s+mentioned\s+in\s+[^:\r\n]+?\s+or\s+the\s+person\s+depicted\s+in\s+the\s+intimate\s+image\s+or\s+recording\s+mentioned\s+in\s+[^:\r\n]+?"
+        if recording
+        else r"the\s+person\s+depicted\s+in\s+the\s+child\s+abuse\s+material"
+    )
     qualifiers = premise.match(
         r"the\s+act\s+that\s+is\s+alleged\s+to\s+constitute\s+the\s+offence\s+was\s+done\s+for\s+any\s+of\s+the\s+following\s+purposes\s+"
-        r"(?P<harm>without\s+intent\s+to\s+cause\s+injury\s+to\s+the\s+person\s+depicted\s+in\s+the\s+child\s+abuse\s+material)\s+and\s+"
+        rf"(?P<harm>without\s+intent\s+to\s+cause\s+injury\s+to\s+(?P<scope>{injury_target})),?\s+and\s+"
         r"(?P<cause>with\s+reasonable\s+cause):"
     )
     permitted = _list_wording(purposes, final=r";\s*and")
+    retained = (
+        r"the\s+image\s+or\s+recording\s+\(if\s+any\)\s+obtained\s+through\s+the\s+commission\s+of\s+an\s+offence\s+"
+        r"under\s+section\s+[^;\r\n]+?\s+or\s+the\s+intimate\s+image\s+or\s+recording\s+\(if\s+any\)\s+mentioned\s+in\s+section\s+[^;\r\n]+?"
+        if recording
+        else r"the\s+child\s+abuse\s+material"
+    )
     duration = arms[1].match(
-        r"(?P<limit>the\s+child\s+abuse\s+material\s+was\s+not\s+kept\s+for\s+a\s+period\s+longer\s+than\s+what\s+was\s+reasonably\s+"
+        rf"(?P<limit>(?P<retained>{retained})\s+was\s+not\s+kept\s+for\s+a\s+period\s+longer\s+than\s+what\s+was\s+reasonably\s+"
         r"necessary\s+or\s+required\s+for\s+the\s+purposes\s+mentioned\s+in\s+(?P<ref>paragraph\s+\(a\)))\."
     )
     alternatives = graph.group("any", *(graph.atom(p) for p in permitted))
+    harm = graph.atom(qualifiers["harm"])
+    if recording:
+        graph.mention(harm, qualifiers["scope"])
+    reasonable = graph.atom(qualifiers["cause"])
+    restriction = graph.mention(
+        graph.atom(duration["limit"]), duration["ref"], target=alternatives
+    )
+    if recording:
+        graph.mention(restriction, duration["retained"])
     return graph.rule(
-        graph.group(
-            "all",
-            graph.atom(qualifiers["harm"]),
-            graph.atom(qualifiers["cause"]),
-            alternatives,
-            graph.mention(
-                graph.atom(duration["limit"]), duration["ref"], target=alternatives
-            ),
-        ),
+        graph.group("all", harm, reasonable, alternatives, restriction),
         graph.mention(graph.effect("state", provision["defence"]), provision["cite"]),
         cue=provision["cue"],
     )
+
+
+def _recording_offence_defences(graph: _Graph, sections: _Sections) -> list[Test]:
+    unintended, limited = _require_sections(sections, "1", "2")
+    return [
+        _unintentional_acquisition_defence(graph, unintended, recording=True),
+        _required_retention_defence(graph, limited, recording=True),
+    ]
+
+
+def _exploitative_relationship_assessment(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    evaluation, presumption, marriage = _require_sections(sections, "1", "2", "3")
+    lead, list_of_factors, _ = _list_parts(evaluation, ("a", "b", "c", "d"))
+    assessment = lead.match(
+        rf"For\s+the\s+purposes\s+of\s+(?P<scope>sections\s+{_PROVISION_CITATION}"
+        rf"(?:,\s*{_PROVISION_CITATION})*\s+and\s+{_PROVISION_CITATION}),\s*"
+        r"(?P<issue>whether\s+an\s+accused\s+person[’']s\s+relationship\s+with\s+"
+        r"(?P<age>a\s+person\s+below\s+[1-9]\d?\s+years\s+of\s+age)\s+"
+        r"\((?P<called>called\s+in\s+this\s+section)\s+(?P<minor>a\s+minor)\)\s+is\s+exploitative\s+of\s+the\s+minor)\s+"
+        r"(?P<determination>is\s+to\s+be\s+determined\s+by\s+the\s+court\s+in\s+the\s+circumstances\s+of\s+each\s+case)\s+and\s+"
+        r"(?P<regard>the\s+court\s+must\s+have\s+regard\s+to)\s+the\s+following\s+(?P<link>in\s+making\s+such\s+determination):"
+    )
+    factors = _list_wording(list_of_factors)
+    if any(
+        not re.match(prefix, factor.text, re.I)
+        for factor, prefix in zip(
+            factors,
+            ("the age", "the difference", "the nature", "the degree"),
+            strict=True,
+        )
+    ):
+        raise _Unmatched
+    minor = graph.definition(
+        assessment["called"], assessment["minor"], assessment["age"]
+    )
+    ruling = graph.mention(
+        graph.effect("state", assessment["issue"], assessment["determination"]),
+        assessment["scope"],
+    )
+    graph.mention(ruling, assessment["age"], target=minor)
+    required_factors = [
+        graph.mention(
+            graph.effect("require", assessment["regard"], factor),
+            assessment["link"],
+            target=ruling,
+        )
+        for factor in factors
+    ]
+    head, items, _ = _list_parts(presumption, tuple("abcdefg"))
+    presuming = head.match(
+        r"For\s+the\s+purposes\s+of\s+(?P<evaluation>subsection\s+\(1\))\s+and\s+"
+        r"(?P<subject>subject\s+to\s+(?P<scope>subsection\s+\(3\))),\s*"
+        r"(?P<presumed>it\s+is\s+presumed)\s+(?P<until>until)\s+(?P<proof>the\s+contrary\s+is\s+proved)\s+"
+        r"(?P<result>that\s+an\s+accused\s+person[’']s\s+relationship\s+with\s+a\s+minor\s+is\s+exploitative)\s+"
+        r"(?P<where>where)\s+the\s+relationship\s+is\s+any\s+of\s+the\s+following:"
+    )
+    scope = marriage.match(
+        r"(?P<presumption>The\s+presumption\s+in\s+(?P<proof>subsection\s+\(2\)))\s+"
+        r"(?P<exclude>does\s+not\s+apply)\s+to\s+(?P<marriage>a\s+person\s+who\s+is\s+lawfully\s+married\s+to\s+a\s+minor)\s+"
+        r"(?P<regardless>even\s+though\s+the\s+relationship\s+may\s+fall\s+within\s+any\s+of\s+the\s+relationships\s+"
+        r"mentioned\s+in\s+(?P<types>subsection\s+\(2\)))\."
+    )
+    categories = graph.group(
+        "any", *(graph.atom(part) for part in _list_wording(items))
+    )
+    qualifies = graph.rule(
+        categories,
+        graph.mention(
+            graph.effect("state", presuming["presumed"], presuming["result"]),
+            presuming["evaluation"],
+            target=ruling,
+        ),
+        cue=presuming["where"],
+    )
+    rebuttable = graph.exception(
+        qualifies, presuming["until"], graph.atom(presuming["proof"])
+    )
+    disregard = graph.rule(
+        graph.mention(
+            graph.atom(scope["marriage"], scope["regardless"]),
+            scope["regardless"],
+            target=categories,
+        ),
+        graph.mention(
+            graph.effect("state", scope["presumption"], scope["exclude"]),
+            scope["presumption"],
+            target=rebuttable,
+        ),
+    )
+    limited = graph.subject_to(
+        rebuttable, presuming["subject"], presuming["scope"], restriction=disregard
+    )
+    return [minor, ruling, *required_factors, limited, disregard]
 
 
 def _legitimate_purpose_defence(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -14107,6 +14237,8 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _crossborder_offence_families,
     _exploitative_material_offences,
     _material_offence_defences,
+    _recording_offence_defences,
+    _exploitative_relationship_assessment,
     _intimate_image_distribution_and_threat,
     _recording_disclosure_and_possession,
     _exposure_and_image_routes,
