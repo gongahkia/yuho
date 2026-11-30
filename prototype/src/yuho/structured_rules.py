@@ -4427,6 +4427,188 @@ def _child_destruction_and_evidential_presumption(
     ]
 
 
+def _abetment_and_limited_capacity(graph: _Graph, sections: _Sections) -> list[Test]:
+    operative, glossary = _require_sections(sections, "1", "2")
+    lead, (death, attempt, harm), _ = _list_parts(operative, ("a", "b", "c"))
+    opening = lead.match(
+        r"(?P<if>If)\s+(?P<minor>any\s+minor)\s+or\s+(?P<capacity>other\s+person\s+who\s+lacks\s+capacity)\s*[—–:]"
+    )
+    _, rows = _quoted_definition_rows(glossary, r"In\s+subsection\s+\(1\)\s*[—–:]")
+    if tuple(term for term, _ in rows) != ("minor", "person who lacks capacity"):
+        raise _Unmatched
+    youth, incapacity = (_relational_definition(graph, row)[0] for _, row in rows)
+    fault = (
+        r"and\s+who\s+(?P<knew>knew)\s+or\s+(?P<ought>ought\s+reasonably\s+to\s+have\s+known)\s+"
+        r"(?P<status>that\s+the\s+person\s+who\s+(?:committed|attempted)\s+suicide\s+was\s+a\s+minor\s+or\s+a\s+person\s+who\s+lacks\s+capacity),\s*"
+    )
+    completion = (
+        r"(?P<happened>commits\s+suicide),\s*whoever\s+(?P<abet>abets\s+the\s+commission\s+of\s+the\s+suicide)\s+"
+        + fault
+    )
+    attempts = r"(?P<happened>attempts\s+suicide)"
+    assistance = r",\s*whoever\s+(?P<abet>abets\s+the\s+attempted\s+suicide)\s+" + fault
+    imprisonment = r"(?P<term>imprisonment\s+for\s+a\s+term\s+which\s+may\s+extend\s+to\s+[1-9]\d*\s+years)"
+    term_choices = (
+        r"shall\s+be\s+punished\s+with\s+(?P<choices>(?:(?P<death>death)\s+or\s+)?(?P<life>imprisonment\s+for\s+life),?\s+or\s+with\s+"
+        + imprisonment
+        + r"),\s*and\s+(?P<modal>shall),\s*"
+        rf"(?P<excluded>if\s+{_COMPARATIVE_PRONOUN}\s+is\s+not\s+sentenced\s+to\s+(?P<capital>death\s+or\s+)?imprisonment\s+for\s+life),\s*"
+        rf"(?P<liability>{CONDITIONAL_FINE})"
+    )
+    fatal = death.match(completion + term_choices + r";")
+    likely = attempt.match(
+        attempts
+        + assistance
+        + r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^;.!?]+);\s*or"
+    )
+    injured = harm.match(
+        attempts
+        + r"\s+and\s+(?P<hurt>hurt\s+is\s+caused\s+to\s+any\s+person\s+in\s+the\s+course\s+of\s+the\s+attempted\s+suicide)"
+        + assistance
+        + term_choices
+        + r"\."
+    )
+
+    def criteria(words: _Capture) -> Test:
+        subjects = graph.group(
+            "any",
+            graph.mention(graph.atom(opening["minor"]), opening["minor"], target=youth),
+            graph.mention(
+                graph.atom(opening["capacity"]), opening["capacity"], target=incapacity
+            ),
+        )
+        occurs = graph.atom(words["happened"])
+        elements = [
+            subjects,
+            occurs,
+            graph.mention(graph.atom(words["abet"]), words["abet"]),
+            graph.group(
+                "any",
+                *(graph.atom(words[key], words["status"]) for key in ("knew", "ought")),
+            ),
+        ]
+        if "hurt" in words.match.re.groupindex:
+            elements.append(
+                graph.mention(graph.atom(words["hurt"]), words["hurt"], target=occurs)
+            )
+        return graph.group("all", *elements)
+
+    def graded(words: _Capture, *, capital: bool) -> list[Test]:
+        if (
+            bool(words.match["death"]) != capital
+            or bool(words.match["capital"]) != capital
+        ):
+            raise _Unmatched
+        if not is_complete_penalty_effect(
+            "shall be punished with " + words["term"].text
+        ):
+            raise _Unmatched
+        excluded_members = [
+            graph.effect("require", words[key])
+            for key in ("death", "life")
+            if words.match[key]
+        ]
+        sanctions = graph.sanction_group(
+            "one_of",
+            words["choices"],
+            *excluded_members,
+            graph.effect("require", words["term"]),
+        )
+        no_capital = graph.atom(words["excluded"])
+        for sanction in excluded_members:
+            graph.mention(no_capital, words["excluded"], target=sanction)
+        return [
+            graph.rule(criteria(words), sanctions, cue=opening["if"]),
+            graph.rule(
+                graph.group("all", criteria(words), no_capital),
+                graph.effect("state", words["modal"], words["liability"]),
+                cue=opening["if"],
+            ),
+        ]
+
+    basic = graph.rule(
+        criteria(likely),
+        _direct_or_compound_penalty(graph, likely["penalty"]),
+        cue=opening["if"],
+    )
+    return [
+        *graded(fatal, capital=True),
+        basic,
+        *graded(injured, capital=False),
+        youth,
+        incapacity,
+    ]
+
+
+def _corpse_interference_and_impediment(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    offence, penalty, glossary = _require_sections(sections, "1", "2", "3")
+    lead, (discovery, investigation), _ = _list_parts(offence, ("a", "b"))
+    words = lead.match(
+        r"A\s+person\s+(?P<guilt>shall\s+be\s+guilty\s+of\s+an\s+offence)\s+who\s+"
+        r"(?P<intent>intentionally)\s+or\s+(?P<knowledge>knowingly)\s+"
+        r"(?P<conceals>conceals),\s*(?P<desecrates>desecrates)\s+or\s+(?P<disposes>disposes\s+of)\s+"
+        r"(?P<corpse>a\s+human\s+corpse)\s+and\s+(?P<cause>by\s+such\s+act)\s+"
+        r"(?P<impedes>impedes\s+or\s+prevents)\s*[—–:]"
+    )
+    first = discovery.match(
+        r"(?P<effect>the\s+discovery\s+or\s+identification\s+of\s+a\s+human\s+corpse);\s*or"
+    )
+    second = investigation.match(
+        r"(?P<effect>the\s+detection,\s*investigation\s+or\s+prosecution\s+of\s+an\s+offence\s+under\s+"
+        r"(?P<code>this\s+Code)\s+or\s+(?P<written>any\s+other\s+written\s+law))\."
+    )
+    sentence = penalty.match(
+        r"(?P<guilt>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+(?P<ref>subsection\s+\(1\)))\s+"
+        + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(sentence["penalty"].text):
+        raise _Unmatched
+    clause = glossary.match(
+        r"In\s+this\s+section,\s*(?P<definition>[“\"]desecrate[”\"][^\r\n]+)"
+    )
+    meaning, _ = _relational_definition(graph, clause["definition"])
+    acts = graph.group(
+        "any",
+        graph.atom(words["conceals"], words["corpse"]),
+        graph.mention(
+            graph.atom(words["desecrates"], words["corpse"]),
+            words["desecrates"],
+            target=meaning,
+        ),
+        graph.atom(words["disposes"], words["corpse"]),
+    )
+    detection = graph.atom(words["impedes"], second["effect"])
+    for authority in ("code", "written"):
+        graph.mention(detection, second[authority])
+    impediment = graph.mention(graph.atom(words["cause"]), words["cause"], target=acts)
+    verdict = graph.rule(
+        graph.group(
+            "all",
+            graph.group(
+                "any", graph.atom(words["intent"]), graph.atom(words["knowledge"])
+            ),
+            acts,
+            impediment,
+            graph.group(
+                "any", graph.atom(words["impedes"], first["effect"]), detection
+            ),
+        ),
+        graph.effect("state", words["guilt"]),
+    )
+    return [
+        verdict,
+        graph.rule(
+            graph.mention(
+                graph.atom(sentence["guilt"]), sentence["ref"], target=verdict
+            ),
+            graph.effect("require", sentence["penalty"]),
+        ),
+        meaning,
+    ]
+
+
 def _homicide_of_a_different_person(graph: _Graph, sections: _Sections) -> list[Test]:
     main, defence = _require_sections(sections, "1", "2")
     pronoun = _COMPARATIVE_PRONOUN
@@ -12941,6 +13123,8 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _harbouring_with_offence_tiers,
     _homicide_of_a_different_person,
     _child_destruction_and_evidential_presumption,
+    _abetment_and_limited_capacity,
+    _corpse_interference_and_impediment,
     _assault_with_combined_sanctions,
     _death_by_sustained_abuse,
     _offence_penalty_by_cited_paragraph,
@@ -16493,6 +16677,57 @@ def _infanticide_classification(graph: _Graph, passage: _Passage) -> list[Test]:
     preserve = graph.mention(graph.effect("state", words["override"]), words["murder"])
     graph.mention(preserve, words["override"], target=guilt)
     return [guilt, preserve]
+
+
+def _attempted_or_completed_suicide_abetment(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"(?P<if>If)\s+(?P<person>any\s+person)\s+(?P<attempts>attempts)\s+or\s+"
+        r"(?P<commits>commits)\s+(?P<suicide>suicide),\s*whoever\s+"
+        r"(?P<abetment>abets\s+the\s+commission\s+of\s+(?P<same>such\s+attempted\s+suicide\s+or\s+suicide))\s+"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    result = graph.group(
+        "any",
+        *(
+            graph.atom(words["person"], words[key], words["suicide"])
+            for key in ("attempts", "commits")
+        ),
+    )
+    abets = graph.mention(graph.atom(words["abetment"]), words["same"], target=result)
+    graph.mention(abets, words["abetment"])
+    return _prison_and_fine_routes(
+        graph, words, graph.group("all", result, abets), cue=words["if"]
+    )
+
+
+def _grounding_vessel_for_property_offence(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+(?P<act>intentionally\s+runs\s+any\s+vessel\s+aground\s+or\s+ashore),\s*"
+        r"(?P<intending>intending)\s+(?P<theft>to\s+commit\s+(?P<offence>theft)\s+of\s+any\s+property\s+contained\s+therein)\s+or\s+"
+        r"(?P<misapply>to\s+dishonestly\s+misappropriate\s+(?P<same>any\s+such\s+property)),\s*or\s+"
+        r"(?P<another>with\s+intent\s+that\s+(?P<reference>such\s+theft\s+or\s+misappropriation\s+of\s+property)\s+may\s+be\s+committed),\s*"
+        + _PRISON_AND_FINE_LIABILITY
+    )
+    act = graph.atom(words["act"])
+    theft = graph.mention(
+        graph.atom(words["intending"], words["theft"]), words["offence"]
+    )
+    misappropriation = graph.mention(
+        graph.atom(words["intending"], words["misapply"]),
+        words["same"],
+        target=theft,
+    )
+    deliberate = graph.group("any", theft, misappropriation)
+    objective = graph.mention(
+        graph.atom(words["another"]), words["reference"], target=deliberate
+    )
+    return _prison_and_fine_routes(
+        graph, words, graph.group("all", act, graph.group("any", deliberate, objective))
+    )
 
 
 def _homicide_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -23310,6 +23545,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _abandonment_and_preserved_homicide_trial,
     _concealment_of_birth_by_disposal,
     _infanticide_classification,
+    _attempted_or_completed_suicide_abetment,
+    _grounding_vessel_for_property_offence,
     _miscarriage_punishment_by_duration,
     _death_from_act_intended_to_cause_miscarriage,
     _causing_death_with_fault,
