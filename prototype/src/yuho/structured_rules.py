@@ -1802,6 +1802,102 @@ def _external_piracy_and_sentence(graph: _Graph, sections: _Sections) -> list[Te
     ]
 
 
+def _induced_prejudice_classification(graph: _Graph, sections: _Sections) -> list[Test]:
+    base, excluded, inclusion, deeming, glossary = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    lead, alternatives, _ = _list_parts(base, ("a", "b", "c", "d", "e", "f"))
+    words = lead.match(
+        rf"For\s+the\s+purposes\s+of\s+(?P<scope>section\s+{_PROVISION_CITATION})\s+and\s+"
+        r"(?P<subject>subject\s+to\s+(?P<except>subsections\s+\(2\))\s+and\s+(?P<deemed>\(4\))),\s*"
+        r"(?P<finding>an\s+act\s+or\s+omission\s+intended\s+to\s+be\s+induced\s+is\s+to\s+a\s+person[’']s\s+prejudice)\s+"
+        r"(?P<iff>if,\s*and\s+only\s+if),\s*(?P<trigger>it\s+is\s+one\s+which,\s*(?P<future>if\s+it\s+occurs,\s*will))\s*[—–:]"
+    )
+    effects = _list_wording(alternatives, join="or")
+    if not all(re.match(r"result\s+in\s+", part.text, re.I) for part in effects[:-1]):
+        raise _Unmatched
+    acceptance = effects[-1].match(
+        r"be\s+the\s+result\s+of\s+(?:his|her|their)\s+having\s+accepted\s+a\s+"
+        r"(?P<instrument>false\s+instrument)\s+as\s+genuine\s+in\s+connection\s+with\s+(?:his|her|their)\s+performance\s+of\s+any\s+duty"
+    )
+    disregarded = excluded.match(
+        r"For\s+the\s+purpose\s+of\s+this\s+section,\s*"
+        r"(?P<duty>an\s+act\s+which\s+a\s+person\s+has\s+an\s+enforceable\s+duty\s+to\s+do)\s+and\s+"
+        r"(?P<omission>an\s+omission\s+to\s+do\s+an\s+act\s+which\s+a\s+person\s+is\s+not\s+entitled\s+to\s+do)\s+"
+        r"(?P<ignored>shall\s+be\s+disregarded)\."
+    )
+    machine = inclusion.match(
+        r"The\s+reference\s+in\s+(?P<reference>section\s+"
+        rf"{_PROVISION_CITATION})\s+to\s+(?P<person>inducing\s+a\s+person\s+\(B\)\s+to\s+accept\s+a\s+false\s+instrument\s+as\s+genuine)\s+"
+        r"(?P<includes>includes\s+a\s+reference\s+to)\s+"
+        r"(?P<machine>inducing\s+a\s+machine\s+to\s+respond\s+to\s+an\s+instrument\s+as\s+if\s+it\s+were\s+a\s+genuine\s+instrument)\."
+    )
+    treated = deeming.match(
+        r"(?P<where>Where)\s+(?P<condition>(?P<ref>subsection\s+\(3\))\s+applies),\s*"
+        r"(?P<act>the\s+act\s+or\s+omission\s+intended\s+to\s+be\s+induced\s+by\s+the\s+machine\s+responding\s+to\s+the\s+instrument)\s+"
+        r"(?P<effect>shall\s+be\s+treated\s+as\s+an\s+act\s+or\s+omission\s+to\s+a\s+person[’']s\s+prejudice)\."
+    )
+    losses = glossary.match(
+        r"In\s+(?P<reference>subsection\s+\(1\)\(a\)),\s*(?P<term>[“\"]loss[”\"])\s+"
+        r"(?P<includes>includes)\s+(?P<missed>a\s+loss\s+by\s+not\s+getting\s+what\s+one\s+might\s+get),\s*"
+        r"as\s+well\s+as\s+(?P<parted>a\s+loss\s+by\s+parting\s+with\s+what\s+one\s+has)\."
+    )
+    if (
+        words["scope"].text.casefold().split()
+        != machine["reference"].text.casefold().split()
+    ):
+        raise _Unmatched
+    branches = [graph.atom(words["future"], part) for part in effects]
+    graph.mention(branches[-1], acceptance["instrument"])
+    assessment = graph.exception(
+        graph.mention(graph.effect("state", words["finding"]), words["scope"]),
+        words["iff"],
+        graph.negate(
+            words["trigger"],
+            graph.group("any", *branches, wording=(words["trigger"],)),
+        ),
+    )
+    ignore = graph.rule(
+        graph.group(
+            "any", graph.atom(disregarded["duty"]), graph.atom(disregarded["omission"])
+        ),
+        graph.effect("require", disregarded["ignored"]),
+    )
+    machine_scope = graph.mention(
+        graph.definition(
+            machine["includes"], machine["person"], machine["machine"], mode="includes"
+        ),
+        machine["reference"],
+    )
+    machine_rule = graph.rule(
+        graph.mention(
+            graph.atom(treated["condition"], treated["act"]),
+            treated["ref"],
+            target=machine_scope,
+        ),
+        graph.effect("state", treated["effect"]),
+        cue=treated["where"],
+    )
+    assessment = graph.subject_to(
+        assessment, words["subject"], words["except"], restriction=ignore
+    )
+    assessment = graph.subject_to(
+        assessment, words["subject"], words["deemed"], restriction=machine_rule
+    )
+    loss = graph.mention(
+        graph.definition(
+            losses["includes"],
+            losses["term"],
+            losses["missed"],
+            losses["parted"],
+            mode="includes",
+        ),
+        losses["reference"],
+        target=branches[0],
+    )
+    return [assessment, ignore, machine_scope, machine_rule, loss]
+
+
 def _representation_scope_rules(
     graph: _Graph, provision: _Passage
 ) -> tuple[Test, Test, Test, Test]:
@@ -12437,6 +12533,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _robbery_classification,
     _external_piracy_and_sentence,
     _financial_interest_deception,
+    _induced_prejudice_classification,
     _remote_communication_finding,
     _vehicle_theft_with_licence_disqualification,
     _harm_to_facilitate_offence,
@@ -19613,6 +19710,98 @@ def _forged_record_possession_tiers(graph: _Graph, passage: _Passage) -> list[Te
     return sanctions
 
 
+_INSTRUMENT_ACCESS = (
+    rf"(?P<make>makes)\s+or\s+(?P<has>has)\s+(?P<custody>in\s+{_POSSESSIVE}\s+custody)"
+    rf"\s+or\s+(?P<control>under\s+{_POSSESSIVE}\s+control)\s+"
+    r"(?P<item>a\s+machine\s+or\s+implement,\s*or\s+paper\s+or\s+other\s+material)"
+)
+
+
+def _instrument_making_or_custody(graph: _Graph, words: _Capture) -> Test:
+    return graph.group(
+        "any",
+        graph.atom(words["make"], words["item"]),
+        *(
+            graph.atom(words["has"], words[key], words["item"])
+            for key in ("custody", "control")
+        ),
+    )
+
+
+def _equipment_designed_for_false_instruments(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Whoever\s+"
+        + _INSTRUMENT_ACCESS
+        + rf",\s*which\s+(?P<knowledge>to\s+{_POSSESSIVE}\s+knowledge)\s+"
+        r"(?P<design>is\s+or\s+has\s+been\s+specifically\s+designed\s+or\s+adapted\s+for\s+the\s+making\s+of\s+any\s+"
+        r"(?P<instrument>false\s+instrument))\s+" + _DIRECT_PENALTY
+    )
+    if not is_complete_penalty_effect(words["penalty"].text):
+        raise _Unmatched
+    use = graph.mention(
+        graph.atom(words["knowledge"], words["design"]), words["instrument"]
+    )
+    return [
+        graph.rule(
+            graph.group("all", _instrument_making_or_custody(graph, words), use),
+            graph.effect("require", words["penalty"]),
+        )
+    ]
+
+
+def _equipment_with_deceptive_intended_use(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    opening, (access, intended), indent = _list_parts(passage, ("a", "b"), nested=True)
+    opening.match(r"Any\s+person\s+\(A\)\s+who\s*[—–:]")
+    words = access.match(
+        _INSTRUMENT_ACCESS
+        + r",\s*which\s+(?P<design>is\s+or\s+has\s+been\s+specifically\s+designed\s+or\s+adapted\s+for\s+the\s+making\s+of\s+any\s+instrument);\s+and"
+    )
+    lead, (use, harm), _ = _list_parts(intended, ("i", "ii"), marker=_ROMAN)
+    intention = lead.match(r"(?P<intent>intends\s+that)\s*[—–:]")
+    aim = use.match(
+        r"(?P<creation>(?:he|she|they|A)\s+or\s+another\s+person\s+makes\s+a\s+"
+        r"(?P<instrument>false\s+instrument)\s+using\s+(?P<item>the\s+machine\s+or\s+implement,\s*or\s+paper\s+or\s+other\s+material))\s+"
+        r"(?P<inducement>in\s+order\s+to\s+induce\s+another\s+person\s+\(B\)\s+to\s+accept\s+it\s+as\s+genuine);\s+and"
+    )
+    ending = harm.match(
+        r"(?P<result>by\s+reason\s+of\s+(?P<acceptance>so\s+accepting\s+it),\s*B\s+does\s+or\s+does\s+not\s+do\s+some\s+act\s+"
+        rf"(?P<prejudice>to\s+B[’']s\s+or\s+any\s+other\s+person[’']s\s+prejudice)),{_LINE_GAP}"
+        r"(?P<indent>[ \t]*)(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    _require_dedent(indent, ending.match["indent"])
+    if not is_complete_penalty_effect(ending["penalty"].text):
+        raise _Unmatched
+    equipment = _instrument_making_or_custody(graph, words)
+    deceptive_use = graph.atom(intention["intent"], aim["creation"], aim["inducement"])
+    graph.mention(deceptive_use, aim["instrument"])
+    graph.mention(
+        deceptive_use, aim["item"], target=equipment, target_excerpt=words["item"]
+    )
+    intended_outcome = graph.atom(intention["intent"], ending["result"])
+    graph.mention(
+        intended_outcome,
+        ending["acceptance"],
+        target=deceptive_use,
+        target_excerpt=aim["inducement"],
+    )
+    graph.mention(intended_outcome, ending["prejudice"])
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                equipment,
+                graph.atom(words["item"], words["design"]),
+                graph.group("all", deceptive_use, intended_outcome),
+            ),
+            graph.effect("require", ending["penalty"]),
+        )
+    ]
+
+
 def _paired_forgery_classifications(graph: _Graph, passage: _Passage) -> list[Test]:
     wording = passage.match(
         r"(?P<paper>A\s+false\s+(?P<document>document))\s+or\s+"
@@ -22160,6 +22349,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _forgery_impression_instrument,
     _counterfeit_authentication_mark,
     _forged_record_possession_tiers,
+    _equipment_designed_for_false_instruments,
+    _equipment_with_deceptive_intended_use,
     _paired_forgery_classifications,
     _trespass_through_entry_or_remaining,
     _trespass_in_qualifying_premises,
