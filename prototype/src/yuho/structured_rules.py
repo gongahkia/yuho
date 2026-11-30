@@ -3352,6 +3352,41 @@ _REGULATED_DISCRETION = re.compile(
     rf"(?P<relation>relating\s+to\s+[^.,\r\n;]+?)\s+as\s+{_RULEMAKER}\s+may\s+think\s+fit)",
     re.I,
 )
+_RECOGNITION_AGREEMENT = re.compile(
+    r"\brecogni[sz]ed\s+under\s+(?P<agreement>(?:a|an|the)\s+"
+    r"(?:[^.;\r\n]+?\s+)?agreement(?:\s+(?:with|between)\s+[^.;\r\n]+)?)",
+    re.I,
+)
+
+
+def _nested_regulation_subjects(
+    wording: _Passage, indent: str, marks: list[re.Match[str]]
+) -> list[tuple[_Passage, ...]] | None:
+    _require_dedent(marks[0][1], indent)
+    # A dedented "under" phrase after the final limb qualifies each limb.
+    suffix = re.search(r"\n([ \t]*)under\b[^.\r\n]+$", wording.text, re.I)
+    shared: tuple[_Passage, ...] = ()
+    nested = wording
+    if suffix:
+        if suffix.start() < marks[-1].end():
+            raise _Unmatched
+        shared = (wording.slice(suffix.start() + 1),)
+        nested = wording.slice(0, suffix.start())
+    intro, limbs, _ = _list_parts(nested, _ROMAN_LABELS[: len(marks)], marker=_ROMAN)
+    if not intro.text.endswith(("—", "–", ":")) or len(limbs) < 2:
+        raise _Unmatched
+    conjunction = re.search(r";\s+(and|or)$", limbs[-2].text, re.I)
+    join: Literal["and", "or"] | None = None
+    if conjunction:
+        join = "and" if conjunction[1].casefold() == "and" else "or"
+    choices = _list_wording(limbs, join=join, final="," if shared else "")
+    if suffix and (suffix[1] != indent or join != "or"):
+        return None
+    prefix = intro.slice(0, len(intro.text) - 1)
+    if join == "and" and not re.fullmatch(r"prescribing", prefix.text, re.I):
+        # A conjunctive requirement stays whole. Drafting subjects can stand alone.
+        return [(wording,)]
+    return [(prefix, limb, *shared) for limb in choices]
 
 
 def _regulation_subjects(
@@ -3375,34 +3410,16 @@ def _regulation_subjects(
         subjects: list[tuple[_Passage, ...]] = [(wording,)]
         marks = list(_ROMAN.finditer(wording.text))
         if marks:
-            _require_dedent(marks[0][1], indent)
-            # A dedented "under" phrase after the final limb qualifies each limb.
-            suffix = re.search(r"\n([ \t]*)under\b[^.\r\n]+$", wording.text, re.I)
-            shared: tuple[_Passage, ...] = ()
-            nested = wording
-            if suffix:
-                if suffix[1] != indent or suffix.start() < marks[-1].end():
-                    raise _Unmatched
-                shared = (wording.slice(suffix.start() + 1),)
-                nested = wording.slice(0, suffix.start())
-            intro, limbs, _ = _list_parts(
-                nested, _ROMAN_LABELS[: len(marks)], marker=_ROMAN
-            )
-            if not intro.text.endswith(("—", "–", ":")) or len(limbs) < 2:
-                raise _Unmatched
-            conjunction = re.search(r";\s+(and|or)$", limbs[-2].text, re.I)
-            join: Literal["and", "or"] | None = None
-            if conjunction:
-                join = "and" if conjunction[1].casefold() == "and" else "or"
-            if shared and join != "or":
-                raise _Unmatched
-            prefix = intro.slice(0, len(intro.text) - 1)
-            choices = _list_wording(limbs, join=join, final="," if shared else "")
-            if join == "and" and not re.fullmatch(r"prescribing", prefix.text, re.I):
-                # A conjunctive requirement stays whole. Drafting subjects can stand alone.
-                subjects = [(wording,)]
-            else:
-                subjects = [(prefix, limb, *shared) for limb in choices]
+            nested_subjects = _nested_regulation_subjects(wording, indent, marks)
+            if nested_subjects is None:
+                roots.append(
+                    graph.ambiguity(
+                        item,
+                        "The nested list and its indentation leave the scope of the trailing qualification uncertain.",
+                    )
+                )
+                continue
+            subjects = nested_subjects
         elif "\n" in wording.text or "\r" in wording.text:
             raise _Unmatched
         for subject in subjects:
@@ -3440,6 +3457,8 @@ def _regulation_mentions(graph: _Graph, permission: Test, part: _Passage) -> Non
     for matches in scopes.values():
         # Repeating the Act within a single purpose still names the same dependency.
         graph.mention(permission, part.slice(matches[0].start(), matches[-1].end()))
+    for agreement in _RECOGNITION_AGREEMENT.finditer(part.text):
+        graph.mention(permission, part.slice(*agreement.span("agreement")))
 
 
 def _delegated_regulation_rules(graph: _Graph, sections: _Sections) -> list[Test]:

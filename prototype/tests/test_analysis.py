@@ -4150,7 +4150,7 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
         "    (i) operators have been licensed; or\r\n"
         "    (ii) records have been accepted,\r\n"
         "  under a scheme established elsewhere; or\r\n"
-        "  (c) that operators have been approved under section 21.\r\n"
+        "  (c) that operators have been recognised under a mutual agreement with another jurisdiction.\r\n"
         f"(7) {instrument.capitalize()} made under this section may provide that a contravention "
         "of a specified provision shall be an offence and may provide penalties for a fine "
         "not exceeding $4,000 or imprisonment for a term not exceeding 5\u00a0months or both."
@@ -4196,8 +4196,33 @@ def test_rulemaking_keeps_optional_subjects_and_shared_recognition_scope(
     assert all(
         nodes[ref.to].resolution == "local" for ref in permissions[-1].references
     )
+    agreement = next(
+        node
+        for node in artifact.nodes
+        if node.kind == "reference"
+        and source.recover_text(node.anchors[0])
+        == "a mutual agreement with another jurisdiction"
+    )
+    assert agreement.resolution == "outside_selection"
     ambiguous_layout = raw.replace(b"  under a scheme", b"    under a scheme")
-    assert analyze(ambiguous_layout).validated.artifact.status != "interpreted"
+    partial = analyze(ambiguous_layout).validated.artifact
+    assert partial.status == "partial"
+    (variant_source,) = partial.sources
+    assert variant_source.original_bytes() == ambiguous_layout
+    (issue,) = [node for node in partial.nodes if node.kind == "issue"]
+    assert issue.status == "ambiguous"
+    assert variant_source.recover_text(issue.anchors[0]) == (
+        "that —\r\n    (i) operators have been licensed; or\r\n"
+        "    (ii) records have been accepted,\r\n    under a scheme established elsewhere; or"
+    )
+    assert any(
+        node.kind == "effect"
+        and node.mode == "permit"
+        and variant_source.recover_text(node.anchors[-1]).endswith(
+            "5\u00a0months or both"
+        )
+        for node in partial.nodes
+    )
 
 
 def test_rulemaking_preserves_scope_and_withholds_only_the_trailing_fragment():
