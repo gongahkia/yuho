@@ -2684,6 +2684,55 @@ def test_membership_retains_joining_and_flags_intent_scope_for_continuing():
         "being aware of facts that make any group a prohibited group",
         "intentionally joins that group",
     ]
+    explicit = raw.replace(b"or continues", b"or intentionally continues")
+    resolved = analyze(explicit).validated.artifact
+    assert resolved.status == "interpreted"
+    nodes = {node.id: node for node in resolved.nodes}
+    (rule_id,) = resolved.roots
+    rule = nodes[rule_id]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    either = nodes[guard.members[1].to]
+    assert isinstance(either, Any)
+    assert [
+        resolved.sources[0].recover_text(link.anchors[0]) for link in either.members
+    ] == [
+        "intentionally joins that group",
+        "or intentionally continues in it",
+    ]
+
+
+def test_repeated_sale_qualification_grounds_each_route():
+    raw = (
+        "76. Whoever, knowing any drug or medical preparation to have been adulterated "
+        "in such a manner as to lessen its efficacy, to change its operation, or to render "
+        "it noxious, sells the same as unadulterated, or offers or exposes it for sale as "
+        "unadulterated, or issues it from any dispensary for medicinal purposes as "
+        "unadulterated, or causes it to be used for medicinal purposes by any person "
+        "not knowing of the adulteration, shall be punished with imprisonment for a "
+        "term which may extend to 4 years, or with fine, or with both."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule_id,) = artifact.roots
+    rule = nodes[rule_id]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert isinstance(guard, All)
+    alternatives = nodes[guard.members[1].to]
+    assert isinstance(alternatives, Any) and len(alternatives.members) == 4
+    assert [
+        source.recover_text(item.anchors[0]) for item in alternatives.members[:2]
+    ] == [
+        "sells the same as unadulterated",
+        "offers or exposes it for sale as unadulterated",
+    ]
+    mixed = raw.replace(b"sells the same as unadulterated", b"sells the same")
+    assert analyze(mixed).validated.artifact.status != "interpreted"
 
 
 def test_injury_classification_keeps_the_explanation_an_independent_route():

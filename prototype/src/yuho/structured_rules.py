@@ -2306,7 +2306,7 @@ def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
         r"in\s+obedience\s+to\s+a\s+summons,\s*a\s+notice,\s*an\s+order\s+or\s+a\s+proclamation,\s*"
         r"proceeding\s+from\s+any\s+public\s+servant\s+legally\s+competent,\s*as\s+such\s+public\s+servant,\s*to\s+issue\s+the\s+same),\s*"
         r"(?P<omission>intentionally\s+omits\s+to\s+attend\s+at\s+the\s+place\s+or\s+time),\s*"
-        r"(?P<departure>or\s+departs\s+from\s+the\s+place\s+where\s+the\s+person\s+is\s+bound\s+to\s+attend\s+"
+        r"(?P<departure>or\s+(?:(?P<departure_intent>intentionally)\s+)?departs\s+from\s+the\s+place\s+where\s+the\s+person\s+is\s+bound\s+to\s+attend\s+"
         r"before\s+the\s+time\s+at\s+which\s+it\s+is\s+lawful\s+for\s+the\s+person\s+to\s+depart),\s*(?P<modal>shall\s*[—–:])"
     )
     tier = second.match(
@@ -2316,30 +2316,46 @@ def _attendance_penalty_tiers(graph: _Graph, sections: _Sections) -> list[Test]:
         r"\s+(?P<modal>shall\s*[—–:])"
     )
 
-    def omission() -> Test:
-        return graph.group(
-            "all", graph.atom(offence["duty"]), graph.atom(offence["omission"])
+    explicit = offence.match["departure_intent"] is not None
+
+    def attendance_offence() -> Test:
+        duty = graph.atom(offence["duty"])
+        omission = graph.atom(offence["omission"])
+        conduct = (
+            graph.group("any", omission, graph.atom(offence["departure"]))
+            if explicit
+            else omission
         )
+        return graph.group("all", duty, conduct)
+
+    ordinary = (attendance_offence(), attendance_offence())
 
     def court_attendance() -> Test:
-        # The cross-reference covers all of subsection (1), including its withheld route.
+        # A local link requires both conduct routes in subsection (1).
         return graph.group(
             "all",
             graph.atom(tier["attendance"]),
-            graph.mention(graph.atom(tier["guilty"]), tier["cite"], unresolved=True),
+            graph.mention(
+                graph.atom(tier["guilty"]),
+                tier["cite"],
+                target=ordinary[0] if explicit else None,
+                unresolved=not explicit,
+            ),
         )
 
-    return [
-        *_person_penalty_rules(
-            graph,
-            (basic_cases, (omission(), omission()), offence["modal"]),
-            (court_cases, (court_attendance(), court_attendance()), tier["modal"]),
-        ),
-        graph.ambiguity(
-            offence["departure"],
-            "Early departure is a separate route. It is unclear whether intentionally also governs that route.",
-        ),
-    ]
+    rules = _person_penalty_rules(
+        graph,
+        (basic_cases, ordinary, offence["modal"]),
+        (court_cases, (court_attendance(), court_attendance()), tier["modal"]),
+    )
+    if not explicit:
+        rules.append(
+            graph.ambiguity(
+                offence["departure"],
+                "Early departure is a separate route. It is unclear whether intentionally also governs that route.",
+            )
+        )
+    return rules
 
 
 _FAULT_BURDEN = (
@@ -16420,25 +16436,34 @@ def _knowing_dealing_with_adulterated_preparation(
     words = passage.match(
         rf"Whoever,\s*(?P<knowledge>knowing\s+any\s+{_DRUG_OR_PREPARATION}\s+to\s+have\s+been\s+adulterated\s+in\s+such\s+a\s+manner\s+"
         r"as\s+to\s+lessen\s+its\s+efficacy,\s*to\s+change\s+its\s+operation,\s*or\s+to\s+render\s+it\s+noxious),\s*"
-        r"(?P<sale>sells\s+the\s+same,\s*or\s+offers\s+or\s+exposes\s+it\s+for\s+sale),\s*or\s+"
+        r"(?P<sale>(?P<sell>sells\s+the\s+same(?P<sell_qualifier>\s+as\s+unadulterated)?),\s*or\s+"
+        r"(?P<offer>offers\s+or\s+exposes\s+it\s+for\s+sale(?(sell_qualifier)\s+as\s+unadulterated))),\s*or\s+"
         r"(?P<issue>issues\s+it\s+from\s+any\s+dispensary\s+for\s+medicinal\s+purposes\s+as\s+unadulterated),\s*or\s+"
         r"(?P<use>causes\s+it\s+to\s+be\s+used\s+for\s+medicinal\s+purposes\s+by\s+any\s+person)\s+(?P<unaware>not\s+knowing\s+of\s+the\s+adulteration),\s*"
         + _DIRECT_PENALTY
     )
     if not is_complete_penalty_effect(words["penalty"].text):
         raise _Unmatched
+    knowledge = graph.atom(words["knowledge"])
+    explicit = words.match["sell_qualifier"] is not None
+    sale_routes = (
+        [graph.atom(words["sell"]), graph.atom(words["offer"])] if explicit else []
+    )
     rule = graph.rule(
         graph.group(
             "all",
-            graph.atom(words["knowledge"]),
+            knowledge,
             graph.group(
                 "any",
+                *sale_routes,
                 graph.atom(words["issue"]),
                 graph.atom(words["use"], words["unaware"]),
             ),
         ),
         graph.effect("require", words["penalty"]),
     )
+    if explicit:
+        return [rule]
     return [
         rule,
         graph.ambiguity(
@@ -22079,13 +22104,21 @@ def _assembly_membership(graph: _Graph, passage: _Passage) -> list[Test]:
         r"(?P<classification>(?:render|make)\s+any\s+(?P<group>assembly|group)\s+an?\s+"
         r"(?P<designation>(?:unlawful|prohibited)\s+(?P=group)))),\s+"
         r"(?P<joining>intentionally\s+joins\s+that\s+(?P=group)),?\s+"
-        r"(?P<remaining>or\s+continues\s+in\s+it),\s+"
+        r"(?P<remaining>or\s+(?:(?P<continued_intent>intentionally)\s+)?continues\s+in\s+it),\s+"
         r"(?P<effect>is\s+said\s+to\s+be\s+a\s+member\s+of\s+an?\s+(?P=designation))\."
     )
     awareness = graph.mention(
         graph.atom(wording["awareness"]), wording["classification"]
     )
-    condition = graph.group("all", awareness, graph.atom(wording["joining"]))
+    joins = graph.atom(wording["joining"])
+    if wording.match["continued_intent"] is not None:
+        condition = graph.group(
+            "all",
+            awareness,
+            graph.group("any", joins, graph.atom(wording["remaining"])),
+        )
+        return [graph.rule(condition, graph.effect("state", wording["effect"]))]
+    condition = graph.group("all", awareness, joins)
     return [
         graph.rule(condition, graph.effect("state", wording["effect"])),
         graph.ambiguity(
