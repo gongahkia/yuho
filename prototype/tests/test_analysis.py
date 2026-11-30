@@ -2733,6 +2733,26 @@ def test_repeated_sale_qualification_grounds_each_route():
     ]
     mixed = raw.replace(b"sells the same as unadulterated", b"sells the same")
     assert analyze(mixed).validated.artifact.status != "interpreted"
+    ambiguous = mixed.replace(
+        b"exposes it for sale as unadulterated", b"exposes it for sale"
+    )
+    result = analyze(ambiguous)
+    assert result.validated.artifact.status == "partial"
+    mapping = result.source_map
+    nodes = {node["id"]: node for node in mapping["nodes"]}
+    (route,) = [
+        edge for edge in mapping["edges"] if edge["kind"] == "unresolved_alternative"
+    ]
+    assert nodes[route["source"]]["kind"] == "any"
+    assert (
+        nodes[route["target"]]["label"]
+        == "sells the same, or offers or exposes it for sale"
+    )
+    (note,) = [edge for edge in mapping["edges"] if edge["source"] == route["target"]]
+    assert note["kind"] == "scope_note"
+    qualifier, alternative = nodes[note["target"]]["anchors"]
+    assert ambiguous[qualifier["start"] : qualifier["end"]] == b"as unadulterated"
+    assert qualifier["start"] > alternative["end"]
 
 
 def test_injury_classification_keeps_the_explanation_an_independent_route():

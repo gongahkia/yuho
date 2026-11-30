@@ -202,6 +202,41 @@ def test_scope_note_requires_one_rule_with_adjacent_evidence(
         assert validated.artifact.sources[0].recover_text(note.anchors[0]) == withheld
 
 
+def test_unresolved_conduct_is_drawn_next_to_its_supported_alternative():
+    raw = (
+        "61. Whoever, being aware of facts that make any group a prohibited group, "
+        "intentionally joins that group, or continues in it, is said to be a member of "
+        "a prohibited group."
+    ).encode()
+    validated = analyze(raw).validated
+    native = project(validated)
+    view = project_for_rendering(validated)
+    assert view.status == "partial" and view.roots == native.roots
+    assert view.edges[: len(native.edges)] == native.edges
+    source = view.sources[0]
+    nodes = {node.id: node for node in view.nodes}
+    (route,) = [edge for edge in view.edges if edge.kind == "unresolved_alternative"]
+    assert {
+        nodes[e.target].label
+        for e in view.edges
+        if e.kind == "member" and e.source == route.source
+    } == {
+        "being aware of facts that make any group a prohibited group",
+        "intentionally joins that group",
+    }
+    branch = nodes[route.target]
+    assert (
+        branch.label == source.recover_text(branch.anchors[0]) == "or continues in it"
+    )
+    (note,) = [e for e in view.edges if e.source == branch.id]
+    assert note.kind == "scope_note"
+    assert tuple(map(source.recover_text, nodes[note.target].anchors)) == (
+        "intentionally",
+        "or continues in it",
+    )
+    assert f'{route.id}@-.-|"unresolved alternative"|' in to_mermaid(view)
+
+
 @pytest.mark.parametrize("cited_occurrences", [1, 2])
 def test_shared_conditions_render_once_without_losing_citation_targets(
     cited_occurrences,

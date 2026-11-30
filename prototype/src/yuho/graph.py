@@ -44,6 +44,8 @@ _CASE_LABEL_LIMIT = 320
 _LIST_OPENING = re.compile(r"[—–:]\s*\n[^\S\r\n]*\((a|1)\)[^\S\r\n]+\Z")
 _LIST_NEXT = re.compile(r";[^\S\r\n]*\r?\n[^\S\r\n]*\((b|2)\)[^\S\r\n]+")
 _PUNISHMENT = re.compile(r"shall\s+be\s+punished\s+with\b", re.I)
+_LEADING_ROUTE_QUALIFIER = re.compile(r"(?:intentionally|knowingly)\b", re.I)
+_TRAILING_ROUTE_QUALIFIER = re.compile(r"\bas[^\S\r\n]+[a-z][a-z-]*\Z", re.I)
 _CASE_SUBJECT = re.compile(
     r"(?P<opening>if\s+(?P<subject>the\s+[a-z-]+)"
     r"(?:\s+to\s+be\s+[a-z-]+)?"
@@ -383,6 +385,120 @@ def _related_penalties(
                 ):
                     pairs.add((older.to, branch.then.to))
     return next(iter(pairs)) if len(pairs) == 1 else None
+
+
+def _show_unresolved_alternatives(
+    graph: DiagramGraph, roots: tuple[Node, ...], sources: dict[str, bytes]
+) -> DiagramGraph:
+    nodes = {node.id: node for node in graph.nodes}
+    existing_notes = {
+        edge.ast_id: edge
+        for edge in graph.edges
+        if edge.kind == "scope_note" and edge.label == "scope unresolved"
+    }
+    members = [
+        (edge.source, atom.anchors[0])
+        for edge in graph.edges
+        if edge.kind == "member"
+        and nodes[edge.source].kind in {"all", "any"}
+        and (atom := nodes[edge.target]).kind == "atom"
+        and len(atom.anchors) == 1
+    ]
+    added: list[GraphEdge] = []
+    replaced_notes: dict[str, GraphEdge] = {}
+    suffixes = count(len(nodes))
+    for issue in roots:
+        if (
+            not isinstance(issue, Issue)
+            or issue.status != "ambiguous"
+            or len(issue.anchors) != 1
+        ):
+            continue
+        (branch,) = issue.anchors
+        data = sources[branch.source_id]
+        wording = data[branch.start : branch.end].decode()
+        reason = " ".join(issue.reason.casefold().split())
+        note = existing_notes.get(issue.id)
+        candidates = set()
+        for parent, neighbour in members:
+            if neighbour.source_id != branch.source_id:
+                continue
+            clause = data[neighbour.start : neighbour.end].decode()
+            cue = None
+            if (
+                note is not None
+                and re.match(r"or\s", wording, re.I)
+                and neighbour.end <= branch.start
+                and re.fullmatch(rb"[,\s]*", data[neighbour.end : branch.start])
+            ):
+                cue = _LEADING_ROUTE_QUALIFIER.match(clause)
+            elif (
+                nodes[parent].kind == "any"
+                and branch.end <= neighbour.start
+                and re.fullmatch(
+                    rb",\s*or\s+", data[branch.end : neighbour.start], re.I
+                )
+            ):
+                cue = _TRAILING_ROUTE_QUALIFIER.search(clause)
+            # The source also has to contain the qualifier named by the issue.
+            if cue and re.search(
+                rf"\b{re.escape(' '.join(cue[0].casefold().split()))}\b", reason
+            ):
+                start = neighbour.start + len(clause[: cue.start()].encode())
+                candidates.add(
+                    (
+                        parent,
+                        Anchor(
+                            source_id=branch.source_id,
+                            start=start,
+                            end=start + len(cue[0].encode()),
+                        ),
+                    )
+                )
+        if len(candidates) != 1:
+            continue
+        ((parent, qualifier),) = candidates
+        issue_id = f"n_{issue.id}"
+        route_id = f"{issue_id}_route"
+        while route_id in nodes:
+            route_id = f"n_unresolved_route_{next(suffixes)}"
+        label = " ".join(wording.split())
+        if len(label) > _CASE_LABEL_LIMIT:
+            label = label[: _CASE_LABEL_LIMIT - 1] + "…"
+        nodes[route_id] = GraphNode(
+            route_id, issue.id, "unresolved_alternative", label, issue.anchors
+        )
+        nodes[issue_id] = replace(nodes[issue_id], anchors=(qualifier, branch))
+        added.append(
+            GraphEdge(
+                f"e_{issue.id}_route",
+                parent,
+                route_id,
+                issue.id,
+                "unresolved_alternative",
+                "unresolved alternative",
+                issue.anchors,
+            )
+        )
+        if note:
+            replaced_notes[note.id] = replace(note, source=route_id)
+        else:
+            added.append(
+                GraphEdge(
+                    f"e_{issue.id}_note",
+                    route_id,
+                    issue_id,
+                    issue.id,
+                    "scope_note",
+                    "scope unresolved",
+                    issue.anchors,
+                )
+            )
+    return replace(
+        graph,
+        nodes=tuple(nodes.values()),
+        edges=(*[replaced_notes.get(edge.id, edge) for edge in graph.edges], *added),
+    )
 
 
 def _cited_penalty(branch: Conditional, by_id: dict[str, Node]) -> Link | None:
@@ -1031,6 +1147,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                 for node in reading_view.nodes
             ),
         )
+        reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
     return _label_dependencies(reading_view, by_id, sources)
 
 
