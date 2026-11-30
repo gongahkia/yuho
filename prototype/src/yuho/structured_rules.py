@@ -23290,6 +23290,91 @@ def _explained_misappropriation(graph: _Graph, passage: _Passage) -> list[Test]:
     return [body, included, *findings]
 
 
+def _finder_appropriation(
+    graph: _Graph, passage: _Passage, found: _Passage, fact: Test, trigger: Test
+) -> Test:
+    try:
+        words = passage.match(
+            r"but\s+(?P<effect>he\s+is\s+guilty\s+of\s+the\s+(?P<reference>offence\s+above\s+defined)),\s*(?P<if>if)\s+"
+            r"(?P<appropriates>he\s+appropriates\s+it\s+to\s+his\s+own\s+use),\s*when\s+he\s+"
+            r"(?P<knows>knows)\s+or\s+(?P<means>has\s+the\s+means\s+of\s+discovering)\s+(?P<owner>the\s+owner),\s*or\s+"
+            r"(?P<before>before)\s+he\s+(?P<efforts>has\s+used\s+(?P<reasonable_means>reasonable\s+means)\s+"
+            r"to\s+discover\s+and\s+give\s+notice\s+to\s+the\s+owner),\s*and\s+"
+            r"(?P<retention>has\s+kept\s+the\s+property\s+a\s+(?P<reasonable_time>reasonable\s+time)\s+"
+            r"to\s+enable\s+the\s+owner\s+to\s+claim\s+it)\."
+        )
+    except _Unmatched:
+        return graph.ambiguity(
+            passage,
+            "The attachment of the knowledge, notice and reasonable-time conditions remains unresolved.",
+        )
+    completion = graph.group(
+        "all",
+        graph.mention(
+            graph.atom(words["efforts"]), words["reasonable_means"], target=fact
+        ),
+        graph.mention(
+            graph.atom(words["retention"]), words["reasonable_time"], target=fact
+        ),
+    )
+    return graph.rule(
+        graph.group(
+            "all",
+            graph.atom(found),
+            graph.atom(words["appropriates"]),
+            graph.group(
+                "any",
+                graph.atom(words["knows"], words["owner"]),
+                graph.atom(words["means"], words["owner"]),
+                graph.negate(words["before"], completion),
+            ),
+        ),
+        graph.mention(
+            graph.effect("state", words["effect"]), words["reference"], target=trigger
+        ),
+        cue=words["if"],
+    )
+
+
+def _finder_owner_identification(
+    graph: _Graph, passage: _Passage, identification: _Passage
+) -> list[Test]:
+    try:
+        words = passage.match(
+            r"it\s+is\s+sufficient\s+(?P<if>if),\s*(?P<time>at\s+the\s+time\s+of\s+appropriating\s+it),\s*"
+            r"he\s+(?P<not>does\s+not)\s+(?P<own>believe\s+it\s+to\s+be\s+his\s+own\s+property),\s*or\s+"
+            r"(?P<unfindable>in\s+good\s+faith\s+believe\s+that\s+the\s+real\s+owner\s+cannot\s+be\s+found)\."
+        )
+        identification.match(
+            r"It\s+is\s+not\s+necessary\s+that\s+the\s+finder\s+should\s+know\s+"
+            r"who\s+is\s+the\s+owner\s+of\s+the\s+property,\s*or\s+that\s+any\s+particular\s+person\s+is\s+the\s+owner\s+of\s+it"
+        )
+    except _Unmatched:
+        return [
+            graph.effect("state", identification),
+            graph.ambiguity(
+                passage,
+                "The scope of the finder’s negated belief and the sufficient condition remains unresolved.",
+            ),
+        ]
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.atom(words["time"]),
+                graph.negate(
+                    words["not"],
+                    graph.group(
+                        "any", graph.atom(words["own"]), graph.atom(words["unfindable"])
+                    ),
+                ),
+            ),
+            graph.effect("state", identification),
+            cue=words["if"],
+        )
+    ]
+
+
 def _finder_explanation(graph: _Graph, passage: _Passage, trigger: Test) -> list[Test]:
     wording = passage.match(
         r"(?P<protected>Explanation\s+2\.[—–]\s*"
@@ -23316,17 +23401,13 @@ def _finder_explanation(graph: _Graph, passage: _Passage, trigger: Test) -> list
         ),
         wording=wording["protected"],
     )
+    fact = graph.effect("state", wording["fact"])
     return [
         protected,
-        graph.ambiguity(
-            wording["guilt"],
-            "The attachment of the knowledge, notice and reasonable-time conditions remains unresolved.",
-        ),
-        graph.effect("state", wording["fact"]),
-        graph.effect("state", wording["identification"]),
-        graph.ambiguity(
-            wording["belief"],
-            "The scope of the finder’s negated belief and the sufficient condition remains unresolved.",
+        _finder_appropriation(graph, wording["guilt"], wording["finds"], fact, trigger),
+        fact,
+        *_finder_owner_identification(
+            graph, wording["belief"], wording["identification"]
         ),
     ]
 
