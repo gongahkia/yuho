@@ -4373,6 +4373,60 @@ def _harbouring_extended_offence(
     return [interpretation, graph.rule(criterion(), deeming)]
 
 
+_PREGNANCY_STATUTE = r"(?P<subject>Subject\s+to\s+(?P<act>the\s+provisions\s+of\s+the\s+Termination\s+of\s+Pregnancy\s+Act\s+\d{4})),\s*"
+
+
+def _child_destruction_and_evidential_presumption(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    operative, presumption = _require_sections(sections, "1", "2")
+    words = operative.match(
+        _PREGNANCY_STATUTE
+        + r"whoever,\s*(?P<intent>with\s+intent\s+to\s+destroy\s+the\s+life\s+of)\s+"
+        r"(?P<capable>a\s+child\s+capable\s+of\s+being\s+born\s+alive),\s*"
+        r"(?P<conduct>by\s+any\s+intentional\s+act)\s+"
+        r"(?P<before>causes\s+a\s+child\s+to\s+die\s+before\s+it\s+has\s+an\s+existence\s+independent\s+of\s+its\s+mother)\s+or\s+"
+        r"(?P<after>by\s+such\s+act\s+causes\s+the\s+child\s+to\s+die\s+after\s+its\s+birth),\s*"
+        r"(?P<modal>shall),\s*(?P<unless>unless)\s+"
+        r"(?P<rescue>such\s+act\s+is\s+immediately\s+necessary\s+to\s+save\s+the\s+life\s+of\s+the\s+mother),\s*"
+        r"(?P<sentence>be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    evidence = presumption.match(
+        r"For\s+the\s+purposes\s+of\s+this\s+section,\s*"
+        r"(?P<duration>evidence\s+that\s+a\s+woman\s+had\s+at\s+any\s+material\s+time\s+been\s+pregnant\s+for\s+a\s+"
+        r"period\s+of\s+[1-9]\d*\s+weeks\s+or\s+more)\s+"
+        r"(?P<effect>shall\s+be\s+prima\s+facie\s+evidence\s+that\s+she\s+was\s+at\s+that\s+time\s+pregnant\s+of\s+"
+        r"(?P<capable>a\s+child\s+capable\s+of\s+being\s+born\s+alive))\."
+    )
+    if not is_complete_penalty_effect(
+        f"{words['modal'].text} {words['sentence'].text}"
+    ):
+        raise _Unmatched
+    capacity = graph.atom(words["capable"])
+    offence = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(words["intent"]),
+            capacity,
+            graph.atom(words["conduct"]),
+            graph.group("any", graph.atom(words["before"]), graph.atom(words["after"])),
+        ),
+        graph.effect("require", words["modal"], words["sentence"]),
+    )
+    qualified = graph.exception(offence, words["unless"], graph.atom(words["rescue"]))
+    return [
+        graph.subject_to(qualified, words["subject"], words["act"]),
+        graph.rule(
+            graph.atom(evidence["duration"]),
+            graph.mention(
+                graph.effect("state", evidence["effect"]),
+                evidence["capable"],
+                target=capacity,
+            ),
+        ),
+    ]
+
+
 def _homicide_of_a_different_person(graph: _Graph, sections: _Sections) -> list[Test]:
     main, defence = _require_sections(sections, "1", "2")
     pronoun = _COMPARATIVE_PRONOUN
@@ -9032,7 +9086,7 @@ _OBSCENE_UNDERAGE_IMAGE = (
 )
 
 
-def _obscene_enhanced_punishment(graph: _Graph, wording: _Passage) -> Test:
+def _direct_or_compound_penalty(graph: _Graph, wording: _Passage) -> Test:
     if is_complete_penalty_effect(wording.text):
         return graph.effect("require", wording)
     words = wording.match(
@@ -9123,7 +9177,7 @@ def _obscene_object_offences(graph: _Graph, sections: _Sections) -> list[Test]:
                     if words is elevated
                     else graph.negate(words["otherwise"], special_case),
                 ),
-                _obscene_enhanced_punishment(graph, words["penalty"]),
+                _direct_or_compound_penalty(graph, words["penalty"]),
             )
         )
     if not is_complete_penalty_effect("shall " + e["penalty"].text):
@@ -9217,7 +9271,7 @@ def _obscene_object_offences(graph: _Graph, sections: _Sections) -> list[Test]:
                     if words is image
                     else graph.negate(words["otherwise"], depicts),
                 ),
-                _obscene_enhanced_punishment(graph, words["penalty"]),
+                _direct_or_compound_penalty(graph, words["penalty"]),
                 cue=image["if"] if words is image else None,
             )
         )
@@ -9859,7 +9913,7 @@ def _online_location_offence(graph: _Graph, sections: _Sections) -> list[Test]:
             ),
             graph.atom(special["image"]),
         ),
-        _obscene_enhanced_punishment(graph, special["penalty"]),
+        _direct_or_compound_penalty(graph, special["penalty"]),
     )
     general = graph.rule(
         graph.group(
@@ -9872,7 +9926,7 @@ def _online_location_offence(graph: _Graph, sections: _Sections) -> list[Test]:
                 ),
             ),
         ),
-        _obscene_enhanced_punishment(graph, words["penalty"]),
+        _direct_or_compound_penalty(graph, words["penalty"]),
     )
     return [verdict, general, applies, note, location, service]
 
@@ -12886,6 +12940,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _unlawful_exercise_of_custody_powers,
     _harbouring_with_offence_tiers,
     _homicide_of_a_different_person,
+    _child_destruction_and_evidential_presumption,
     _assault_with_combined_sanctions,
     _death_by_sustained_abuse,
     _offence_penalty_by_cited_paragraph,
@@ -16225,6 +16280,89 @@ def _hurt_by_dangerous_means(graph: _Graph, passage: _Passage) -> list[Test]:
     )
     exception = graph.mention(graph.atom(wording["exception"]), wording["section"])
     return [graph.exception(rule, wording["exception"], exception)]
+
+
+def _miscarriage_punishment_by_duration(graph: _Graph, passage: _Passage) -> list[Test]:
+    operative, clarification = _split_unnumbered_tail(passage, _EXPLANATION_LABEL)
+    words = operative.match(
+        _PREGNANCY_STATUTE
+        + r"whoever\s+(?P<conduct>voluntarily\s+causes\s+a\s+woman\s+with\s+child\s+to\s+miscarry),\s*"
+        r"(?P<ordinary>shall\s+be\s+punished\s+with\s+[^;.!?]+);\s*and\s+(?P<if>if)\s+"
+        r"(?P<duration>the\s+woman[’']s\s+pregnancy\s+is\s+of\s+more\s+than\s+[1-9]\d*\s+weeks[’']\s+duration)\s+"
+        rf"(?P<calculation>as\s+calculated\s+in\s+accordance\s+with\s+(?P<authority>section\s+{_PROVISION_CITATION}\s+of\s+that\s+Act)),\s*"
+        r"(?P<enhanced>shall\s+be\s+punished\s+with\s+[^;.!?]+)\."
+    )
+    own = clarification.match(
+        _EXPLANATION_LABEL
+        + r"(?P<conduct>A\s+woman\s+who\s+causes\s+herself\s+to\s+miscarry)\s+"
+        r"(?P<finding>is\s+within\s+the\s+meaning\s+of\s+(?P<here>this\s+section))\."
+    )
+    if not is_complete_penalty_effect(words["ordinary"].text):
+        raise _Unmatched
+    conduct = graph.atom(words["conduct"])
+    duration = graph.mention(
+        graph.atom(words["duration"], words["calculation"]), words["authority"]
+    )
+    special = graph.rule(
+        duration, _direct_or_compound_penalty(graph, words["enhanced"]), cue=words["if"]
+    )
+    standard = graph.effect("require", words["ordinary"])
+    graph.draft.link(special[0], "otherwise", standard[0], *standard[1])
+    main = graph.subject_to(
+        graph.rule(conduct, special), words["subject"], words["act"]
+    )
+    inclusion = graph.rule(
+        graph.atom(own["conduct"]),
+        graph.mention(
+            graph.effect("state", own["finding"]), own["here"], target=conduct
+        ),
+        wording=clarification,
+    )
+    return [main, inclusion]
+
+
+def _death_from_act_intended_to_cause_miscarriage(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    operative, clarification = _split_unnumbered_tail(passage, _EXPLANATION_LABEL)
+    words = operative.match(
+        _PREGNANCY_STATUTE
+        + r"whoever\s+(?P<purpose>with\s+intent\s+to\s+cause\s+the\s+miscarriage\s+of\s+a\s+woman\s+with\s+child)\s+"
+        r"(?P<result>does\s+any\s+act\s+which\s+causes\s+the\s+death\s+of\s+such\s+woman),\s*"
+        r"(?P<ordinary>shall\s+be\s+punished\s+with\s+[^;.!?]+);\s*and\s+(?P<if>if)\s+"
+        r"(?P<consent>the\s+act\s+is\s+done\s+without\s+the\s+consent\s+of\s+the\s+woman),\s*"
+        r"shall\s+be\s+punished\s+either\s+(?P<choice>(?P<life>with\s+imprisonment\s+for\s+life),\s*or\s+"
+        r"(?P<prior>with\s+the\s+punishment\s+above[-‐‑]mentioned))\."
+    )
+    explanation = clarification.match(
+        _EXPLANATION_LABEL
+        + r"(?P<finding>It\s+is\s+not\s+essential\s+to\s+(?P<here>this\s+offence)\s+"
+        r"that\s+the\s+offender\s+should\s+know\s+that\s+the\s+act\s+is\s+likely\s+to\s+cause\s+death)\."
+    )
+    ordinary = _direct_or_compound_penalty(graph, words["ordinary"])
+    prior = graph.mention(
+        graph.effect("require", words["prior"]), words["prior"], target=ordinary
+    )
+    special = graph.rule(
+        graph.atom(words["consent"]),
+        graph.sanction_group(
+            "one_of", words["choice"], graph.effect("require", words["life"]), prior
+        ),
+        cue=words["if"],
+    )
+    graph.draft.link(special[0], "otherwise", ordinary[0], *ordinary[1])
+    offence = graph.rule(
+        graph.group("all", graph.atom(words["purpose"]), graph.atom(words["result"])),
+        special,
+    )
+    return [
+        graph.subject_to(offence, words["subject"], words["act"]),
+        graph.mention(
+            graph.effect("state", explanation["finding"]),
+            explanation["here"],
+            target=offence,
+        ),
+    ]
 
 
 def _homicide_sentencing(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -23038,6 +23176,8 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _hurt_by_dangerous_means,
     _joint_offence_death_or_life,
     _homicide_sentencing,
+    _miscarriage_punishment_by_duration,
+    _death_from_act_intended_to_cause_miscarriage,
     _causing_death_with_fault,
     _death_by_rash_or_negligent_act,
     _endangerment_or_injury_sentence_tiers,
