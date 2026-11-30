@@ -574,6 +574,38 @@ def test_shared_heading_does_not_turn_a_branch_citation_into_a_cycle():
     assert not any(node.kind == "shared_conditions" for node in view.nodes)
 
 
+def test_adjacent_punishments_need_a_link_to_the_earlier_condition():
+    validated = analyze(
+        b"75. Whoever is engaged or hired, or offers or attempts to be hired or engaged, "
+        b"to do or assist in doing any of the acts specified in section 9B, shall be "
+        b"punished with imprisonment for a term which may extend to 3 years, or with fine, "
+        b"or with both; and whoever, being so engaged or hired as aforesaid, goes armed, or "
+        b"engages or offers to go armed, with any deadly weapon, or with anything which "
+        b"used as a weapon of offence is likely to cause death, shall be punished with "
+        b"imprisonment for a term which may extend to 4 years, or with fine, or with both."
+    ).validated
+    view = project_for_rendering(validated)
+    assert view.status == "partial"
+    first, second = [e for e in view.edges if e.kind == "scope_note"]
+    assert first.target == second.target and first.source != second.source
+    assert view.sources[0].recover_text(first.anchors[0]) == "and whoever"
+    assert {e.source for e in (first, second)} == {
+        e.target for e in view.edges if e.kind == "then"
+    }
+    fabricated = validated.artifact.model_copy(
+        update={
+            "nodes": tuple(
+                n.model_copy(update={"target": None, "resolution": "outside_selection"})
+                if isinstance(n, Reference) and n.target is not None
+                else n
+                for n in validated.artifact.nodes
+            )
+        }
+    )
+    detached = project_for_rendering(validate_artifact(fabricated))
+    assert not any(e.kind == "scope_note" for e in detached.edges)
+
+
 def test_explicit_alternative_is_projected(raw_artifact):
     data = raw_artifact("conditional")
     source = data["sources"][0]

@@ -21508,9 +21508,8 @@ def _assembly_after_dispersal_command(graph: _Graph, passage: _Passage) -> list[
     if not is_complete_penalty_effect(words["penalty"].text):
         raise _Unmatched
 
-    def condition() -> Test:
-        return graph.group(
-            "all",
+    def conditions() -> tuple[Test, Test]:
+        return (
             graph.group(
                 "any",
                 *(
@@ -21521,11 +21520,13 @@ def _assembly_after_dispersal_command(graph: _Graph, passage: _Passage) -> list[
             graph.mention(graph.atom(words["command"]), words["command"]),
         )
 
-    base = graph.rule(condition(), graph.effect("require", words["penalty"]))
+    base = graph.rule(
+        graph.group("all", *conditions()), graph.effect("require", words["penalty"])
+    )
     referral = graph.rule(
         graph.group(
             "all",
-            condition(),
+            *conditions(),
             graph.mention(
                 graph.atom(alternative["unlawful"]), alternative["definition"]
             ),

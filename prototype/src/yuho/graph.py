@@ -261,6 +261,7 @@ def _scope_notes(
         data = sources[first.source_id]
         if len(run) == 1 and (
             penalties := _related_penalties(first, data, shared, by_id)
+            or _adjacent_penalties(first, data, rules, by_id)
         ):
             (issue,) = run
             notes.extend(
@@ -385,6 +386,96 @@ def _related_penalties(
                 ):
                     pairs.add((older.to, branch.then.to))
     return next(iter(pairs)) if len(pairs) == 1 else None
+
+
+def _adjacent_penalties(
+    issue: Anchor, data: bytes, rules: list[Conditional], by_id: dict[str, Node]
+) -> tuple[str, str] | None:
+    cue = data[issue.start : issue.end].decode().casefold()
+    if cue == "explanation.":
+        before, after = r"\.\s*", r"[—–]\s*"
+    elif re.fullmatch(r"and\s+whoever", cue):
+        before, after = r";\s*", r",\s*"
+    elif re.fullmatch(r"\([1-9]\d*[a-z]?\)", cue):
+        before, after = r"\.\s*", r"\s*"
+    else:
+        return None
+
+    def matches(anchors: tuple[Anchor, ...], *, preceding: bool) -> bool:
+        for anchor in anchors:
+            if anchor.source_id != issue.source_id:
+                continue
+            if preceding and anchor.end <= issue.start:
+                if re.fullmatch(before, data[anchor.end : issue.start].decode()):
+                    return True
+            elif not preceding and issue.end <= anchor.start:
+                if re.fullmatch(after, data[issue.end : anchor.start].decode()):
+                    return True
+        return False
+
+    bases = [rule for rule in rules if matches(rule.then.anchors, preceding=True)]
+    extensions = [
+        rule for rule in rules if matches(rule.condition.anchors, preceding=False)
+    ]
+    if len(bases) != 1 or len(extensions) != 1 or bases == extensions:
+        return None
+    (base,), (extension,) = bases, extensions
+    base_effect, extension_effect = by_id[base.then.to], by_id[extension.then.to]
+    if not _is_punishment(base_effect, data, issue.source_id):
+        return None
+    if cue == "explanation.":
+        first, second = by_id[base.condition.to], by_id[extension.condition.to]
+        if (
+            isinstance(first, All)
+            and isinstance(second, All)
+            and len(second.members) > len(first.members)
+            and tuple(link.anchors for link in first.members)
+            == tuple(link.anchors for link in second.members[: len(first.members)])
+            and isinstance(extension_effect, Effect)
+            and extension_effect.mode == "state"
+            and extension_effect.anchors[0].source_id == issue.source_id
+            and re.match(
+                r"the\s+offender\s+will\s+be\s+punishable\s+under\b",
+                data[
+                    extension_effect.anchors[0].start : extension_effect.anchors[0].end
+                ].decode(),
+                re.I,
+            )
+        ):
+            return base.then.to, extension.then.to
+        return None
+    if not _is_punishment(extension_effect, data, issue.source_id):
+        return None
+    base_tests = _condition_nodes(base, by_id)
+    for key in _condition_nodes(extension, by_id):
+        node = by_id[key]
+        if (
+            isinstance(node, Reference)
+            and node.target
+            and (node.target.to == base.id or node.target.to in base_tests)
+        ):
+            return base.then.to, extension.then.to
+    return None
+
+
+def _is_punishment(node: Node, data: bytes, source_id: str) -> bool:
+    anchor = node.anchors[0]
+    return anchor.source_id == source_id and (
+        isinstance(node, SanctionGroup)
+        or isinstance(node, Effect)
+        and node.mode == "require"
+        and _PUNISHMENT.match(data[anchor.start : anchor.end].decode()) is not None
+    )
+
+
+def _condition_nodes(rule: Conditional, by_id: dict[str, Node]) -> set[str]:
+    keys: set[str] = set()
+    pending = [rule.condition.to]
+    while pending:
+        key = pending.pop()
+        keys.add(key)
+        pending.extend(link.to for _, link in containment(by_id[key]))
+    return keys
 
 
 def _show_unresolved_alternatives(
