@@ -573,11 +573,17 @@ def _show_unresolved_alternatives(
         route_id = f"{issue_id}_route"
         while route_id in nodes:
             route_id = f"n_unresolved_route_{next(suffixes)}"
+        route_anchors: tuple[Anchor, ...] = issue.anchors
+        if wording.endswith(",") and (
+            tail := _shared_alternative_tail(graph, branch, data)
+        ):
+            route_anchors = (*route_anchors, tail)
+            wording = wording[:-1] + " … " + data[tail.start : tail.end].decode()
         label = " ".join(wording.split())
         if len(label) > _CASE_LABEL_LIMIT:
             label = label[: _CASE_LABEL_LIMIT - 1] + "…"
         nodes[route_id] = GraphNode(
-            route_id, issue.id, "unresolved_alternative", label, issue.anchors
+            route_id, issue.id, "unresolved_alternative", label, route_anchors
         )
         nodes[issue_id] = replace(nodes[issue_id], anchors=warning_anchors)
         added.append(
@@ -588,7 +594,7 @@ def _show_unresolved_alternatives(
                 issue.id,
                 "unresolved_alternative",
                 "unresolved alternative",
-                issue.anchors,
+                route_anchors,
             )
         )
         if note:
@@ -610,6 +616,25 @@ def _show_unresolved_alternatives(
         nodes=tuple(nodes.values()),
         edges=(*[replaced_notes.get(edge.id, edge) for edge in graph.edges], *added),
     )
+
+
+def _shared_alternative_tail(
+    graph: DiagramGraph, branch: Anchor, data: bytes
+) -> Anchor | None:
+    # A retained predicate may already cite the object of both alternatives.
+    tails = set()
+    for node in graph.nodes:
+        if node.kind != "atom" or len(node.anchors) != 2:
+            continue
+        lead, tail = node.anchors
+        if (
+            lead.source_id == branch.source_id == tail.source_id
+            and lead.end <= branch.start < branch.end <= tail.start
+            and re.fullmatch(rb"[,\s]*", data[lead.end : branch.start])
+            and not data[branch.end : tail.start].decode().strip()
+        ):
+            tails.add(tail)
+    return next(iter(tails)) if len(tails) == 1 else None
 
 
 def _link_bracketed_scope(
