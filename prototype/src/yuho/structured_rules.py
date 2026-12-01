@@ -404,24 +404,92 @@ _SCOPE_INTERRUPTION = re.compile(
 
 def _sole_ground_denial(graph: _Graph, passage: _Passage) -> list[Test]:
     words = passage.match(
-        r"(?P<parties>(?:As\s+)?between\s+[^,;.\r\n]+?\s+and\s+[^,;.\r\n]+),\s*"
+        r"(?:(?P<parties>(?:As\s+)?between\s+[^,;.\r\n]+?\s+and\s+[^,;.\r\n]+),\s*)?"
         r"(?P<denial>[^,;.\r\n]+?\s+(?:is\s+not\s+to|must\s+not|shall\s+not)"
         r"\s+be\s+denied\s+[^;.\r\n]+?)\s+"
         r"(?P<ground>solely\s+on\s+the\s+ground\s+that\s+[^,;.\r\n]+)\.?"
     )
     if any(
-        _SCOPE_INTERRUPTION.search(words[key].text)
+        _SCOPE_INTERRUPTION.search(words.match[key] or "")
         for key in ("parties", "denial", "ground")
     ):
         raise _Unmatched
+    tests = (
+        graph.group("all", graph.atom(words["parties"]), graph.atom(words["ground"]))
+        if words.match["parties"]
+        else graph.atom(words["ground"])
+    )
+    return [graph.rule(tests, graph.effect("prohibit", words["denial"]))]
+
+
+def _sole_ground_denial_with_preserved_law(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    denial, preservation = _require_sections(sections, "1", "2")
+    words = preservation.match(
+        r"(?P<effect>Nothing\s+in\s+this\s+(?:Part|Division|section)\s+affects\s+"
+        r"the\s+application\s+to\s+[^,;.\r\n]+?\s+of\s+"
+        r"(?P<law>any\s+rule\s+of\s+[^,;.\r\n]+?\s+law\s+governing\s+[^,;.\r\n]+))\."
+    )
+    if _SCOPE_INTERRUPTION.search(words["effect"].text):
+        raise _Unmatched
     return [
-        graph.rule(
-            graph.group(
-                "all", graph.atom(words["parties"]), graph.atom(words["ground"])
-            ),
-            graph.effect("prohibit", words["denial"]),
-        )
+        *_sole_ground_denial(graph, denial),
+        graph.mention(graph.effect("state", words["effect"]), words["law"]),
     ]
+
+
+def _electronic_equivalence_with_corresponding_requirements(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"Where\s+(?P<required>(?P<law>a\s+rule\s+of\s+law)\s+requires\s+the\s+"
+        r"(?P<task>[\w-]+)\s+in\s+any\s+form\s+of\s+(?:a|an)\s+(?P<object>[^,;.\r\n]+)),\s*or\s+"
+        r"(?P<consequences>provides\s+for\s+certain\s+consequences\s+if\s+"
+        r"(?:a|an)\s+(?P=object)\s+is\s+not\s+[\w-]+),\s*"
+        r"(?P<effect>that\s+requirement\s+is\s+(?:met|satisfied)\s+with\s+respect\s+to\s+an\s+"
+        r"electronic\s+(?P<medium>[^,;.\r\n]+?))\s+"
+        r"if\s+(?P<included>the\s+information\s+required\s+for\s+the\s+(?P=task)\s+is\s+included\s+"
+        r"in\s+the\s+electronic\s+(?P=medium))\s+"
+        r"(?P<compliance>(?P<lead>in\s+compliance\s+with\s+the\s+requirements\s+for)\s+"
+        r"(?P<first>[\w -]+?)\s+and\s+(?P<second>[\w -]+?)\s+in\s+"
+        rf"(?P<first_citation>sections\s+{_PROVISION_CITATION})\s+and\s+"
+        rf"(?P<second_citation>{_PROVISION_CITATION})\s+respectively)\."
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(words[key].text)
+        for key in ("required", "effect", "included", "compliance")
+    ):
+        raise _Unmatched
+    law = graph.group(
+        "any",
+        graph.atom(words["required"]),
+        graph.atom(words["law"], words["consequences"]),
+    )
+    conditions = tuple(
+        graph.mention(
+            graph.atom(words["lead"], words[key], words[f"{key}_citation"]),
+            words[f"{key}_citation"],
+        )
+        for key in ("first", "second")
+    )
+    # Cite the entire condition after the equivalence, so an earlier "if"
+    # inside the underlying law does not make this occurrence ambiguous.
+    condition = passage.slice(words.match.end("effect"), words.match.end("included"))
+    scope = graph.group(
+        "all",
+        law,
+        graph.atom(words["included"]),
+        *conditions,
+        wording=(
+            words["required"],
+            words["law"],
+            words["consequences"],
+            condition,
+            words["compliance"],
+        ),
+    )
+    return [graph.rule(scope, graph.effect("state", words["effect"]))]
 
 
 def _seizure_relief_bar(graph: _Graph, passage: _Passage) -> list[Test]:
@@ -16092,6 +16160,7 @@ def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]
 
 
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _sole_ground_denial_with_preserved_law,
     _duty_with_local_requirement,
     _gazette_notice_and_compliance,
     _written_directions_and_emergency_certificate,
@@ -26766,6 +26835,7 @@ def _excluded_sanction_choices(graph: _Graph, passage: _Passage) -> list[Test]:
 
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _sole_ground_denial,
+    _electronic_equivalence_with_corresponding_requirements,
     _seizure_relief_bar,
     _interference_after_production_requirement,
     _standalone_duty_after_conditions,

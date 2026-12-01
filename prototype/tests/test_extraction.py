@@ -236,6 +236,70 @@ def test_certificate_and_directions_keep_the_emergency_citation_local(
     )
 
 
+def test_sole_ground_denial_and_law_preservation_have_separate_effects():
+    criterion = "solely on the ground that it was issued in another jurisdiction"
+    other_law = "any rule of private international law governing a trade document"
+    source = _source(
+        "9.—(1) An electronic record shall not be denied validity "
+        f"{criterion}.\r\n"
+        "(2) Nothing in this Division affects the application to an electronic record "
+        f"of {other_law}."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    denial, preserved = (nodes[key] for key in artifact.roots)
+    assert source.recover_text(denial.condition.anchors[0]) == criterion
+    assert nodes[denial.then.to].mode == "prohibit"
+    assert preserved.mode == "state"
+    (reference,) = preserved.references
+    assert source.recover_text(reference.anchors[0]) == other_law
+    assert nodes[reference.to].resolution == "outside_selection"
+
+
+@pytest.mark.parametrize(
+    ("action", "performed", "object_name", "alternative"),
+    [
+        ("registration", "registered", "trade instrument", "trade instrument"),
+        ("certification", "certified", "licence", "licence"),
+        ("certification", "certified", "licence", "certificate"),
+    ],
+)
+def test_electronic_equivalence_keeps_paired_requirements_bound_to_their_sections(
+    action,
+    performed,
+    object_name,
+    alternative,
+):
+    source = _source(
+        f"Where a rule of law requires the {action} in any form of a {object_name}, "
+        f"or provides for certain consequences if a {alternative} is not {performed}, "
+        "that requirement is satisfied with respect to an electronic record if "
+        f"the information required for the {action} is included in the electronic record "
+        "in compliance with the requirements for writing and verification in sections 6A "
+        "and 8 respectively."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    if object_name != alternative:
+        assert artifact.status in {"ambiguous", "unsupported"}
+        return
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[key] for key in artifact.roots)
+    guard = nodes[rule.condition.to]
+    covered, included, writing, verification = (nodes[key.to] for key in guard.members)
+    assert guard.kind == "all" and covered.kind == "any"
+    assert source.recover_text(included.anchors[0]).endswith(
+        "included in the electronic record"
+    )
+    for node, purpose, citation in (
+        (writing, "writing", "sections 6A"),
+        (verification, "verification", "8"),
+    ):
+        assert source.recover_text(node.anchors[1]) == purpose
+        assert source.recover_text(node.references[0].anchors[0]) == citation
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'
