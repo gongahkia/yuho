@@ -1,9 +1,9 @@
+import re
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
-from itertools import count
-import re
+from itertools import count, pairwise
 
 from .ast import (
     All,
@@ -239,7 +239,46 @@ def _permit_options(
     return options
 
 
+def _conjoined_alternative_at(
+    graph: DiagramGraph, raw: bytes, cue: Anchor
+) -> str | None:
+    if raw[cue.start : cue.end].lower() != b"and":
+        return None
+    kinds = {node.id: node.kind for node in graph.nodes}
+    alternatives = {
+        edge.target
+        for edge in graph.edges
+        if edge.kind == "member"
+        and kinds[edge.source] == "any"
+        and kinds[edge.target] == "all"
+    }
+    members: dict[str, list[GraphEdge]] = defaultdict(list)
+    for edge in graph.edges:
+        if edge.kind == "member" and edge.source in alternatives:
+            members[edge.source].append(edge)
+
+    owners = {
+        owner
+        for owner, edges in members.items()
+        for left, right in pairwise(edges)
+        if any(
+            anchor.source_id == cue.source_id
+            and anchor.end <= cue.start
+            and not raw[anchor.end : cue.start].replace(b",", b"").decode().strip()
+            for anchor in left.anchors
+        )
+        and any(
+            anchor.source_id == cue.source_id
+            and cue.end <= anchor.start
+            and not raw[cue.end : anchor.start].decode().strip()
+            for anchor in right.anchors
+        )
+    }
+    return next(iter(owners)) if len(owners) == 1 else None
+
+
 def _scope_notes(
+    graph: DiagramGraph,
     roots: tuple[Node, ...],
     sources: dict[str, bytes],
     shared: tuple[_SharedConditions, ...],
@@ -327,6 +366,9 @@ def _scope_notes(
             }
             if len(shared_owners) == 1:
                 owners = shared_owners
+        if len(owners) == 1 and len(run) == 1:
+            if branch := _conjoined_alternative_at(graph, data, first):
+                owners = {branch}
         opening_item = False
         if not owners and len(run) == 1:
             if owner := _opening_item_parent(data, first, shared):
@@ -1569,7 +1611,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     if shared:
         reading_view = _share_case_wording(reading_view, sources)
     if graph.status == "partial":
-        notes = _scope_notes(roots, sources, shared, case_ids, by_id)
+        notes = _scope_notes(reading_view, roots, sources, shared, case_ids, by_id)
         opening_penalties = {
             edge.target: wording
             for edge in notes

@@ -15,10 +15,13 @@ from yuho.ast import (
     Node,
     Reference,
 )
+from yuho.extract import ground_proposal, prepare_selection
 from yuho.graph import project, project_for_rendering, source_map
 from yuho.mermaid import to_mermaid
 from yuho.review_compiler import compile_review
 from yuho.review_parser import parse_review
+from yuho.rule_draft import Draft, guarded, leaf
+from yuho.rule_draft import test_group as group_tests
 from yuho.source import Anchor, ingest_source
 from yuho.validate import load_artifact, validate_artifact
 
@@ -298,6 +301,33 @@ def test_scope_note_requires_one_rule_with_adjacent_evidence(
         )
         assert note.anchors == alternative.anchors == branch.anchors
         assert validated.artifact.sources[0].recover_text(note.anchors[0]) == withheld
+
+
+@pytest.mark.parametrize("connective", ["and", "and possibly"])
+def test_scope_note_uses_the_alternative_bracketing_its_connective(connective):
+    first = "If a permit arrives"
+    promise = "a deposit is promised"
+    payment = "a payment is received"
+    receipt = "the clerk must issue a receipt"
+    raw = f"{first} or {promise}, {connective} {payment}, {receipt}.".encode()
+    selection = prepare_selection(ingest_source("selection", raw))
+    draft = Draft()
+    alternative = group_tests(
+        draft, "all", [leaf(draft, promise), leaf(draft, payment)]
+    )
+    tests = group_tests(draft, "any", [leaf(draft, first), alternative])
+    rule = guarded(
+        draft, tests, draft.node("effect", receipt, value="require"), (receipt,)
+    )
+    issue = draft.node(
+        "issue", connective, value="ambiguous", reason="The scope is unresolved."
+    )
+    validated = ground_proposal(selection, draft.proposal(selection, rule, issue))
+    view = project_for_rendering(validated)
+    (note,) = (edge for edge in view.edges if edge.kind == "scope_note")
+    assert note.source == "n_" + (alternative[0] if connective == "and" else rule)
+    assert note.target == "n_" + issue
+    assert view.sources[0].recover_text(note.anchors[0]) == connective
 
 
 def test_unresolved_conduct_is_drawn_next_to_its_supported_alternative():
