@@ -29,6 +29,52 @@ def _source(text):
     return ingest_source("selection", text.encode())
 
 
+@pytest.mark.parametrize(
+    ("parties", "denial", "reason"),
+    [
+        (
+            "As between the issuer and the recipient",
+            "a notice is not to be denied effect, validity or enforceability",
+            "it is delivered electronically",
+        ),
+        (
+            "Between the registrar and the café owner",
+            "an application shall not be denied consideration",
+            "it was submitted on paper",
+        ),
+    ],
+)
+def test_sole_ground_denial_keeps_party_scope_and_reason_together(
+    parties, denial, reason
+):
+    ground = f"solely on the ground that {reason}"
+    source = _source(f"8.\u00a0{parties}, {denial} {ground}.")
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[root] for root in artifact.roots)
+    scope = nodes[rule.condition.to]
+    assert scope.kind == "all"
+    assert [source.recover_text(link.anchors[0]) for link in scope.members] == [
+        parties,
+        ground,
+    ]
+    effect = nodes[rule.then.to]
+    assert effect.mode == "prohibit"
+    assert source.recover_text(effect.anchors[0]) == denial
+
+
+def test_sole_ground_denial_does_not_swallow_a_trailing_exception():
+    source = _source(
+        "As between the issuer and the recipient, a notice is not to be denied effect "
+        "solely on the ground that it is delivered electronically unless a court directs otherwise."
+    )
+    assert extract(source, RulesExtractor()).artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'

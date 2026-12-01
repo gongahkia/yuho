@@ -402,6 +402,28 @@ _SCOPE_INTERRUPTION = re.compile(
 )
 
 
+def _sole_ground_denial(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<parties>(?:As\s+)?between\s+[^,;.\r\n]+?\s+and\s+[^,;.\r\n]+),\s*"
+        r"(?P<denial>[^,;.\r\n]+?\s+(?:is\s+not\s+to|must\s+not|shall\s+not)"
+        r"\s+be\s+denied\s+[^;.\r\n]+?)\s+"
+        r"(?P<ground>solely\s+on\s+the\s+ground\s+that\s+[^,;.\r\n]+)\.?"
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(words[key].text)
+        for key in ("parties", "denial", "ground")
+    ):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all", graph.atom(words["parties"]), graph.atom(words["ground"])
+            ),
+            graph.effect("prohibit", words["denial"]),
+        )
+    ]
+
+
 def _list_with_return(
     passage: _Passage,
 ) -> tuple[_Passage, tuple[_Passage, ...], _Passage, Literal["all", "any"]]:
@@ -26268,6 +26290,7 @@ def _excluded_sanction_choices(graph: _Graph, passage: _Passage) -> list[Test]:
 
 
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
+    _sole_ground_denial,
     _standalone_duty_after_conditions,
     _regulation_attached_prohibition,
     _dishonesty_routes,
