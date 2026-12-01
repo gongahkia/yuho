@@ -477,6 +477,70 @@ def _duty_with_local_requirement(graph: _Graph, sections: _Sections) -> list[Tes
     return [rule, effect]
 
 
+def _payment_routes_and_recovery(graph: _Graph, sections: _Sections) -> list[Test]:
+    permitted, recovery = _require_sections(sections, "1", "2")
+    lead, items, _ = _lettered_list(permitted)
+    protection = lead.match(
+        r"(?P<effect>Nothing\s+in\s+sections?\s+[^,.;]+?\s+operates\s+so\s+as\s+to\s+"
+        r"render\s+unlawful\s+or\s+invalid\s+any\s+payment\s+of\s+[^.;]+?)\s+"
+        r"(?P<ways>in\s+any\s+of\s+the\s+following\s+ways\s*[—–:])"
+    )
+    paid = recovery.match(
+        r"(?P<cue>Where)\s+(?P<test>the\s+[^.;,]+?\s+or\s+part\s+thereof\s+has\s+been\s+paid"
+        r"\s+in\s+any\s+of\s+the\s+ways\s+set\s+out\s+in\s+(?P<cite>subsection\s+\(1\))),\s+"
+        r"(?P<effect>section\s+[^,.]+?\s+does\s+not\s+operate\s+to\s+give\s+a\s+right\s+of\s+"
+        r"recovery\s+of\s+so\s+much\s+of\s+[^.;]+?\s+as\s+has\s+been\s+so\s+paid)\."
+    )
+    # "Any of the following ways" supplies the alternative even without a final "or".
+    join: Literal["or"] | None = (
+        "or" if re.search(r";\s+or\Z", items[-2].text, re.I) else None
+    )
+    routes = _list_wording(items, join=join)
+    if any(
+        not re.match(r"payment\s+(?:into|by|to|through)\b", route.text, re.I)
+        or _SCOPE_INTERRUPTION.search(route.text)
+        for route in routes
+    ):
+        raise _Unmatched
+    alternatives = []
+    for route in routes:
+        bank = re.fullmatch(
+            r"(?P<deposit>payment\s+into\s+an\s+account\s+at\s+a\s+bank\s+[^,;]+),\s+"
+            r"(?P<first>being\s+an\s+account\s+in\s+the\s+name\s+of\s+[^,;]+?)\s+"
+            r"(?P<second>or\s+an\s+account\s+in\s+the\s+name\s+of\s+[^,;]+)",
+            route.text,
+            re.I,
+        )
+        if bank is None:
+            alternatives.append(graph.atom(route))
+            continue
+        parts = _Capture(route, bank)
+        alternatives.append(
+            graph.group(
+                "all",
+                graph.atom(parts["deposit"]),
+                graph.group(
+                    "any", graph.atom(parts["first"]), graph.atom(parts["second"])
+                ),
+            )
+        )
+    choices = graph.group("any", *alternatives, wording=(protection["ways"],))
+    boundary = graph.rule(
+        choices,
+        _external_mentions(
+            graph, graph.effect("state", protection["effect"]), protection["effect"]
+        ),
+    )
+    without_recovery = graph.rule(
+        graph.mention(graph.atom(paid["test"]), paid["cite"], target=choices),
+        _external_mentions(
+            graph, graph.effect("state", paid["effect"]), paid["effect"]
+        ),
+        cue=paid["cue"],
+    )
+    return [boundary, without_recovery]
+
+
 def _numbered_explanations(
     passage: _Passage,
 ) -> tuple[_Passage, list[_Passage]]:
@@ -15055,6 +15119,7 @@ def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]
 
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _duty_with_local_requirement,
+    _payment_routes_and_recovery,
     _sentencing_overlap_limits,
     _numbered_copular_definitions,
     _award_status,

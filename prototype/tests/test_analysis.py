@@ -4621,6 +4621,33 @@ def test_requirement_for_locally_retained_copy_links_to_the_duty():
     assert references["subsection (1)"].target.to == artifact.roots[0]
 
 
+@pytest.mark.parametrize("join", [";", "; or"])
+def test_valid_payment_routes_and_recovery_share_the_same_routes(join):
+    raw = (
+        "71.—(1) Nothing in section 6 or 7 operates so as to render unlawful or invalid "
+        "any payment of a fee in any of the following ways:\n"
+        f"  (a) payment by card{join}\n"
+        "  (b) payment into a designated account.\n"
+        "(2) Where the fee or part thereof has been paid in any of the ways set out "
+        "in subsection (1), section 9 does not operate to give a right of recovery of "
+        "so much of the fee as has been so paid."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    by_id = {node.id: node for node in artifact.nodes}
+    routes, recovery = (by_id[root] for root in artifact.roots)
+    assert isinstance(routes, Conditional) and isinstance(recovery, Conditional)
+    assert isinstance(by_id[routes.condition.to], Any)
+    (local,) = (
+        node
+        for node in artifact.nodes
+        if isinstance(node, Reference) and node.resolution == "local"
+    )
+    assert local.target.to == routes.condition.to
+    assert "so much of the fee as has been so paid" in result.diagram
+
+
 @pytest.mark.parametrize("inserted", [False, True])
 def test_long_physical_subsections_keep_local_references_and_exact_source(inserted):
     parts = ["(1) The clerk must file the café record."]
