@@ -363,10 +363,15 @@ def test_warranty_exception_limits_admission_and_preserves_unknown_suffix(
     nodes = {node.id: node for node in artifact.nodes}
     limited, *issues = (nodes[key] for key in artifact.roots)
     admission = nodes[limited.target.to]
-    (modifier,) = (nodes[link.to] for link in limited.modifiers)
+    (exception,) = limited.modifiers
+    modifier = nodes[exception.to]
     assert modifier.target.to == admission.id
-    assert source.recover_text(modifier.condition.anchors[0]).endswith(
-        f"{category} use"
+    assert limited.target.anchors == admission.anchors
+    assert exception.anchors == modifier.anchors
+    assert tuple(map(source.recover_text, exception.anchors)) == (
+        "Subsection (1) is not applicable",
+        "to establish the existence of any express guarantee in respect of "
+        f"equipment intended for {category} use",
     )
     (reference,) = nodes[admission.then.to].references
     assert source.recover_text(reference.anchors[0]) == act
@@ -400,8 +405,10 @@ def test_gazette_return_limits_duty_to_available_particulars(
     power, duty, limitation = (nodes[key] for key in artifact.roots)
     assert power.mode == "permit" and nodes[duty.then.to].mode == "require"
     (coverage,) = nodes[duty.condition.to].references
-    assert nodes[coverage.to].target.to == power.id
+    target = nodes[coverage.to].target
+    assert target.to == power.id
     assert source.recover_text(coverage.anchors[0]) == f"any such {person}"
+    assert target.anchors == (coverage.anchors[0], power.anchors[0])
     excluded = nodes[limitation.condition.to]
     assert excluded.kind == "not"
     assert source.recover_text(excluded.operand.anchors[0]).endswith(
@@ -449,14 +456,30 @@ def test_direction_power_and_necessary_actions_keep_distinct_citation_targets(
     assert direction.mode == "permit"
     assert source.recover_text(action.condition.anchors[0]) == "where necessary"
     failure, excuse = (nodes[link.to] for link in nodes[offence.condition.to].members)
-    assert [nodes[link.to].target.to for link in failure.references] == [
-        direction.id,
-        action.id,
-    ]
+    directs, requires = (nodes[link.to].target for link in failure.references)
+    assert (directs.to, requires.to) == (direction.id, action.id)
+    assert tuple(map(source.recover_text, directs.anchors)) == (
+        "subsection (1)",
+        f"issue such directions to the {person} as the authorised officer thinks "
+        "appropriate to bring the breach to an end",
+    )
+    assert tuple(map(source.recover_text, requires.anchors)) == (
+        "subsection (1)",
+        f"where necessary, require the {person} to take such action as is "
+        "specified in the direction to remedy the effects and to prevent further breaches",
+    )
     assert excuse.kind == "not"
     assert source.recover_text(excuse.operand.anchors[0]) == "reasonable excuse"
     assert nodes[penalty.then.to].mode == "one_or_more"
     assert source.recover_text(penalty.condition.anchors[0]) == "on conviction"
+    (conviction,) = nodes[penalty.condition.to].references
+    target = nodes[conviction.to].target
+    assert target.to == offence.id
+    assert tuple(map(source.recover_text, target.anchors)) == (
+        "on conviction",
+        f"An {person} who, without reasonable excuse, fails to comply with a "
+        f"direction given to the {person} under subsection (1) shall be guilty of an offence",
+    )
 
 
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():

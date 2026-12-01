@@ -230,6 +230,22 @@ class _Graph:
         evidence = self.evidence(cue)
         return except_when(self.draft, target[0], evidence, test), (evidence,)
 
+    def exceptions(self, target: Test, *cases: tuple[_Passage, Test]) -> Test:
+        modifiers = []
+        for cue, test in cases:
+            link = self.evidence(cue)
+            evidence = (link, *test[1])
+            modifier = self.draft.node("exception", link, excerpts=evidence)
+            self.draft.link(modifier, "exception_when", test[0], *test[1])
+            self.draft.link(modifier, "exception_to", target[0], link)
+            modifiers.append((modifier, evidence))
+        evidence = (*target[1], *(anchor for _, spans in modifiers for anchor in spans))
+        qualified = self.draft.node("qualified", evidence[0], excerpts=evidence)
+        self.draft.link(qualified, "qualifies", target[0], *target[1])
+        for modifier, spans in modifiers:
+            self.draft.link(qualified, "modifier", modifier, *spans)
+        return qualified, evidence
+
     def subject_to(
         self,
         target: Test,
@@ -523,23 +539,12 @@ def _seizure_relief_bar(graph: _Graph, passage: _Passage) -> list[Test]:
         graph.mention(graph.atom(words["seized"]), words["power"]),
     )
     bar = graph.effect("state", words["subject"], words["bar"])
-    exceptions = []
-    for cue, test in (
+    limit = graph.exceptions(
+        bar,
         (words["carveout"], graph.atom(words["remedy"])),
         (words["unless"], graph.negate(words["absence"], graph.atom(words["cause"]))),
-    ):
-        link = graph.evidence(cue)
-        evidence = (link, *test[1])
-        modifier = graph.draft.node("exception", link, excerpts=evidence)
-        graph.draft.link(modifier, "exception_when", test[0], *test[1])
-        graph.draft.link(modifier, "exception_to", bar[0], link)
-        exceptions.append((modifier, evidence))
-    evidence = (*bar[1], *(anchor for _, anchors in exceptions for anchor in anchors))
-    limit = graph.draft.node("qualified", evidence[0], excerpts=evidence)
-    graph.draft.link(limit, "qualifies", bar[0], *bar[1])
-    for modifier, anchors in exceptions:
-        graph.draft.link(limit, "modifier", modifier, *anchors)
-    return [graph.rule(scope, (limit, evidence))]
+    )
+    return [graph.rule(scope, limit)]
 
 
 def _identity_evidence_on_reasonable_belief(
@@ -617,7 +622,7 @@ def _warranty_admission_with_use_exclusion(
         graph.group("all", graph.atom(words["proof"]), graph.atom(words["action"])),
         effect,
     )
-    return [graph.exception(rule, limit["cue"], graph.atom(limit["case"]))]
+    return [graph.exceptions(rule, (limit["cue"], graph.atom(limit["case"])))]
 
 
 def _list_with_return(
@@ -770,7 +775,10 @@ def _gazette_return_with_availability_limit(
         words["prescription"],
     )
     covered = graph.mention(
-        graph.atom(words["covered"]), words["covered"], target=authority
+        graph.atom(words["covered"]),
+        words["covered"],
+        target=authority,
+        target_excerpt=words["power"],
     )
     duty = graph.mention(graph.effect("require", words["duty"]), words["details"])
     no_duty = graph.rule(
@@ -1044,8 +1052,10 @@ def _directions_alongside_notice(graph: _Graph, sections: _Sections) -> list[Tes
         graph.atom(remedial["necessary"]), permission(remedial["action"])
     )
     failure = graph.atom(offence["person"], offence["failure"])
-    for branch in (direction, action):
-        graph.mention(failure, offence["authority"], target=branch)
+    for branch, wording in ((direction, first), (action, second)):
+        graph.mention(
+            failure, offence["authority"], target=branch, target_excerpt=wording
+        )
     finding = graph.rule(
         graph.group(
             "all",
@@ -1055,7 +1065,10 @@ def _directions_alongside_notice(graph: _Graph, sections: _Sections) -> list[Tes
         graph.effect("state", offence["finding"]),
     )
     conviction = graph.mention(
-        graph.atom(offence["conviction"]), offence["conviction"], target=finding
+        graph.atom(offence["conviction"]),
+        offence["conviction"],
+        target=finding,
+        target_excerpt=breach.slice(0, offence.match.end("finding")),
     )
     return [
         direction,
