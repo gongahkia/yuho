@@ -49,7 +49,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v241"
+RULES_VERSION = "yuho.rules-baseline/v242"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -212,12 +212,23 @@ _APPLICATION_GROUND = re.compile(
     r"(upon\s+an\s+application\b[^,]+),\s+if\s+([^,.;]+)", re.IGNORECASE
 )
 _CLASS_GROUND = re.compile(r"in\s+respect\s+of\s+[^,.;]+", re.IGNORECASE)
-_COMPOUNDING_LEAD = re.compile(
+_COMPOUNDING_CAP_LEAD = re.compile(
     r"([^,.;]+?\s+may\s+compound\s+[^,.;]+?)\s+"
-    r"(which\s+is\s+prescribed\s+as\s+a\s+compoundable\s+offence)\s+"
+    r"((?:which|that)\s+is\s+prescribed\s+as\s+a\s+compoundable\s+offence)\s+"
     r"(by\s+collecting\s+from\s+"
-    r"(a\s+person\s+reasonably\s+suspected\s+of\s+having\s+committed\s+the\s+offence)"
+    r"((?:a|the)\s+person\s+reasonably\s+suspected\s+of\s+having\s+committed\s+the\s+offence)"
     r"\s+a\s+sum\s+not\s+exceeding\s+the\s+lower\s+of\s+the\s+following:)",
+    re.IGNORECASE,
+)
+_FIXED_COMPOUNDING_CAP = re.compile(
+    r"(?P<power>(?:the|an?)\s+[^,.;\r\n]+?\s+may\s+compound\s+any\s+(?:such\s+)?"
+    r"offence\s+under\s+(?:this\s+Act|Part\s+\d+[A-Z]*))\s+"
+    r"(?P<eligible>(?:which|that)\s+is\s+prescribed\s+as\s+a\s+compoundable\s+offence"
+    r"|as\s+may\s+be\s+prescribed\s+as\s+being\s+an\s+offence\s+which\s+may\s+be\s+compounded)\s+"
+    r"(?P<collection>by\s+(?:accepting|collecting)\s+from\s+"
+    r"(?P<suspect>(?:a|the)\s+person\s+reasonably\s+suspected\s+of\s+"
+    r"(?:committing|having\s+committed)\s+(?:that|the)\s+offence)"
+    r"\s+a\s+sum\s+not\s+exceeding\s+\$(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?)\.",
     re.IGNORECASE,
 )
 _FINE_FRACTION = re.compile(
@@ -226,9 +237,20 @@ _FINE_FRACTION = re.compile(
 )
 _COMPOUNDING_PAYMENT = re.compile(
     r"(on\s+payment\s+of\s+(the\s+sum\s+of\s+money)),\s+"
-    r"(no\s+further\s+proceedings\s+are\s+to\s+be\s+taken\b[^.;]+)\.",
+    r"(no\s+further\s+proceedings\s+(?:are\s+to|may)\s+be\s+taken\b[^.;]+)\.",
     re.IGNORECASE,
 )
+_COMPOSITION_DEEMING = re.compile(
+    r"(?P<people>The\s+[^,.;\r\n]+(?:,\s+[^,.;\r\n]+)*\s+are),\s+"
+    r"(?P<scope>in\s+relation\s+to\s+their\s+[^.;\r\n]+?\s+of\s+payment\s+of\s+"
+    r"composition\s+sums\s+under\s+this\s+section),\s+"
+    r"(?P<status>deemed\s+to\s+be\s+public\s+officers\s+for\s+the\s+purposes\s+of\s+"
+    r"the\s+(?P<act>[^,.;\r\n]+?\s+Act\s+\d{4})),\s+and\s+"
+    r"(?P<application>(?P<citation>section\s+\d+[A-Z]*\s+of\s+that\s+Act)\s+"
+    r"applies\s+to\s+these\s+persons\s+even\s+though\s+they\s+[^.;\r\n]+)\.",
+    re.IGNORECASE,
+)
+_TRAILING_SECTION_FRAGMENT = re.compile(r"(?<=\.)\r?\n[ \t]*\[[1-9][0-9]{0,3}[A-Z]\Z")
 _LAPSE_LEAD = re.compile(
     r"([^.;\r\n]+?\s+automatically\s+lapses)\s*[—–:]", re.IGNORECASE
 )
@@ -973,10 +995,22 @@ def _extension_alternatives(draft: _Draft, text: str) -> str | None:
 
 
 def _compounding_cap(draft: _Draft, clause: str) -> str | None:
+    if fixed := _FIXED_COMPOUNDING_CAP.fullmatch(clause):
+        prescribed = _leaf(draft, fixed["eligible"])
+        reference = draft.node(
+            "reference", fixed["eligible"], value="outside_selection"
+        )
+        draft.link(prescribed[0], "mentions", reference, fixed["eligible"])
+        guard = _test_group(draft, "all", [prescribed, _leaf(draft, fixed["suspect"])])
+        fixed_evidence = (fixed["power"], fixed["collection"])
+        effect = draft.node(
+            "effect", fixed["power"], value="permit", excerpts=fixed_evidence
+        )
+        return _guarded(draft, guard, effect, fixed_evidence)
     items = _lettered_items(clause)
     if len(items) != 2:
         return None
-    lead = _COMPOUNDING_LEAD.fullmatch(clause[: items[0].start()].strip())
+    lead = _COMPOUNDING_CAP_LEAD.fullmatch(clause[: items[0].start()].strip())
     fraction = clause[items[0].end() : items[1].start()].strip()
     amount = clause[items[1].end() :].strip()
     if (
@@ -1004,6 +1038,17 @@ def _compounding_payment(draft: _Draft, clause: str, cap: str) -> str | None:
     draft.link(reference, "refers_to", cap, amount)
     effect = draft.node("effect", prohibition, value="prohibit")
     return _guarded(draft, guard, effect, (prohibition,))
+
+
+def _composition_deeming(draft: _Draft, clause: str) -> str | None:
+    if not (words := _COMPOSITION_DEEMING.fullmatch(clause)):
+        return None
+    parts = (words["people"], words["status"], words["application"])
+    effect = draft.node("effect", parts[0], value="state", excerpts=parts)
+    for citation in ("act", "citation"):
+        reference = draft.node("reference", words[citation], value="outside_selection")
+        draft.link(effect, "mentions", reference, words[citation])
+    return _guarded(draft, _leaf(draft, words["scope"]), effect, parts)
 
 
 def _lapsing_rule(draft: _Draft, clause: str) -> str | None:
@@ -1809,6 +1854,12 @@ def _link_numbered_citations(
     present: set[str],
     section: str,
 ) -> None:
+    explicit = {
+        (link.owner, wording.segment, wording.excerpt)
+        for link in draft.links
+        if link.role == "mentions"
+        for wording in link.evidence
+    }
     for node in tuple(draft.nodes):
         if node.kind not in {"atom", "effect"}:
             continue
@@ -1863,7 +1914,10 @@ def _link_numbered_citations(
                 cite = _mention_evidence(
                     selection, evidence, phrase, offset=end - len(phrase)
                 )
-                if cite.excerpt == phrase:
+                if (
+                    cite.excerpt == phrase
+                    and (node.id, cite.segment, phrase) not in explicit
+                ):
                     reference = _reference(
                         draft, cite, label, sections, section, present=present
                     )
@@ -1973,7 +2027,8 @@ def _scoped_proposal(
     if not subsection_limit and (period := _period_rules(draft, text, subsections)):
         roots = period
     elif not subsections:
-        roots = _introduced_definitions(draft, text)
+        cap = _compounding_cap(draft, text)
+        roots = [cap] if cap else _introduced_definitions(draft, text)
         if not roots:
             draft = _Draft()
             roots = _offence_punishment(draft, text)
@@ -2002,10 +2057,13 @@ def _scoped_proposal(
         present = {item[1].upper() for item in subsections}
         regulation_definitions = []
         previous_cap: str | None = None
+        caps = 0
         bounds = [item.start() for item in subsections[1:]] + [len(text)]
         for item, end in zip(subsections, bounds, strict=True):
             clause = text[item.end() : end].strip()
             if not clause or len(clause.removesuffix(".")) > MAX_RULE_CHARACTERS:
+                return None
+            if caps > 1 and _COMPOUNDING_PAYMENT.fullmatch(clause):
                 return None
             payment = (
                 _compounding_payment(draft, clause, previous_cap)
@@ -2013,6 +2071,7 @@ def _scoped_proposal(
                 else None
             )
             previous_cap = _compounding_cap(draft, clause)
+            caps += previous_cap is not None
             if root := (
                 payment
                 or previous_cap
@@ -2068,6 +2127,11 @@ def _scoped_proposal(
             if extension := _extension_alternatives(draft, clause):
                 sections[item[1]] = extension
                 roots.append(extension)
+                retained.append(clause)
+                continue
+            if deeming := _composition_deeming(draft, clause):
+                sections[item[1]] = deeming
+                roots.append(deeming)
                 retained.append(clause)
                 continue
             node_count, link_count = len(draft.nodes), len(draft.links)
@@ -2516,6 +2580,33 @@ def _schedule_proposal(selection: Selection) -> ExtractionProposal | None:
     return proposal if _unique_evidence(proposal, selection) else None
 
 
+def _before_trailing_section_fragment(
+    selection: Selection, operative: str
+) -> ExtractionProposal | None:
+    match = _TRAILING_SECTION_FRAGMENT.search(operative.rstrip())
+    if match is None:
+        return None
+    body = operative[: match.start()]
+    wording = body.removeprefix("\ufeff").strip()
+    heading = _SECTION.match(wording)
+    if not complete_subsections(wording[heading.end() :] if heading else wording):
+        return None
+    proposal = _scoped_proposal(selection, wording) or propose_structured(
+        selection, text=body
+    )
+    if proposal is None or all(node.kind == "issue" for node in proposal.nodes):
+        return None
+    draft = _Draft(nodes=list(proposal.nodes), links=list(proposal.links))
+    issue = draft.node(
+        "issue",
+        match[0].strip(),
+        value="unsupported",
+        reason="The isolated trailing bracket fragment has no settled meaning in this selection.",
+    )
+    combined = draft.proposal(selection, *proposal.roots, issue)
+    return combined if _unique_evidence(combined, selection) else None
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         source = selection.source
@@ -2571,6 +2662,10 @@ class RulesExtractor:
             structured := propose_structured(selection, text=operative)
         ):
             return structured
+        elif within_limit and (
+            before_fragment := _before_trailing_section_fragment(selection, operative)
+        ):
+            return before_fragment
         elif (
             not within_limit
             and (not groups or prefix is not None)

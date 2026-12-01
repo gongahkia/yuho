@@ -4499,6 +4499,82 @@ def test_no_offence_rules_abstain_on_unhandled_grounds(grounds):
     assert artifact.status in {"ambiguous", "unsupported"}
 
 
+@pytest.mark.parametrize(
+    ("eligibility", "means", "offence"),
+    [
+        (
+            "that is prescribed as a compoundable offence",
+            "collecting",
+            "having committed the offence",
+        ),
+        (
+            "as may be prescribed as being an offence which may be compounded",
+            "accepting",
+            "committing that offence",
+        ),
+    ],
+)
+def test_fixed_compounding_cap_retains_scope_and_prescription(
+    eligibility, means, offence
+):
+    cap = f"by {means} from a person reasonably suspected of {offence} a sum not exceeding $2,750."
+    data = f"7. The Inspector may compound any offence under this Act {eligibility} {cap}".encode()
+    artifact = analyze(data).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == data
+    by_id = {node.id: node for node in artifact.nodes}
+    (rule,) = (by_id[root] for root in artifact.roots)
+    assert isinstance(rule, Conditional)
+    guard = by_id[rule.condition.to]
+    assert isinstance(guard, All)
+    assert [
+        source.recover_text(by_id[link.to].anchors[0]) for link in guard.members
+    ] == [eligibility, f"a person reasonably suspected of {offence}"]
+    effect = by_id[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "permit"
+    assert source.recover_text(effect.anchors[-1]) == cap[:-1]
+    (reference,) = (node for node in artifact.nodes if isinstance(node, Reference))
+    assert reference.resolution == "outside_selection"
+    assert source.recover_text(reference.anchors[0]) == eligibility
+
+
+def test_composition_payment_and_financial_scope_survive_trailing_fragment():
+    data = (
+        "8.—(1) The registrar may compound any offence under this Act that is prescribed "
+        "as a compoundable offence by collecting from the person reasonably suspected "
+        "of having committed the offence a sum not exceeding the lower of the following:\r\n"
+        "  (a) one third of the maximum fine for that offence;\r\n"
+        "  (b) $3,000.\r\n"
+        "(2) On payment of the sum of money, no further proceedings may be taken against "
+        "that person for that offence.\r\n"
+        "(3) The agents of the Board are, in relation to their collection and enforcement "
+        "of payment of composition sums under this section, deemed to be public officers "
+        "for the purposes of the Public Finance Act 2011, and section 8 of that Act applies "
+        "to these persons even though they do not hold public office.\r\n"
+        "  [5B"
+    ).encode()
+    artifact = analyze(data).validated.artifact
+    assert artifact.status == "partial"
+    (source,) = artifact.sources
+    assert source.original_bytes() == data
+    by_id = {node.id: node for node in artifact.nodes}
+    permission, payment, deeming, issue = (by_id[root] for root in artifact.roots)
+    assert isinstance(permission, Conditional) and isinstance(payment, Conditional)
+    assert isinstance(deeming, Conditional)
+    assert source.recover_text(deeming.condition.anchors[0]).startswith(
+        "in relation to their collection"
+    )
+    references = {
+        source.recover_text(node.anchors[0]): node
+        for node in artifact.nodes
+        if isinstance(node, Reference)
+    }
+    assert references["the sum of money"].target.to == permission.id
+    assert references["section 8 of that Act"].resolution == "outside_selection"
+    assert isinstance(issue, Issue) and source.recover_text(issue.anchors[0]) == "[5B"
+
+
 @pytest.mark.parametrize("inserted", [False, True])
 def test_long_physical_subsections_keep_local_references_and_exact_source(inserted):
     parts = ["(1) The clerk must file the café record."]
