@@ -599,6 +599,48 @@ def test_shared_conditions_require_identical_source_ranges():
     assert project_for_rendering(validated) == original
 
 
+def test_cited_rules_reuse_a_shared_test_without_merging_their_destinations():
+    common = "The officer issues written notice"
+    raw = (
+        f"{common}. The premises are open. The hearing is public. "
+        "May make a compliance direction. May give an emergency direction. "
+        "Apply to the first direction or the second direction."
+    ).encode()
+    selection = prepare_selection(ingest_source("selection", raw))
+    draft = Draft()
+    branches = []
+    for criterion, consequence in (
+        ("The premises are open", "May make a compliance direction"),
+        ("The hearing is public", "May give an emergency direction"),
+    ):
+        tests = group_tests(draft, "all", [leaf(draft, common), leaf(draft, criterion)])
+        effect = draft.node("effect", consequence, value="permit")
+        branches.append(guarded(draft, tests, effect, (consequence,)))
+    dependency = draft.node(
+        "effect", "Apply to the first direction or the second direction", value="state"
+    )
+    for target, wording in zip(
+        branches, ("the first direction", "the second direction"), strict=True
+    ):
+        ref = draft.node("reference", wording, value="local")
+        draft.link(dependency, "mentions", ref, wording)
+        draft.link(ref, "refers_to", target, wording)
+    validated = ground_proposal(
+        selection, draft.proposal(selection, *branches, dependency)
+    )
+    original = project(validated)
+    view = project_for_rendering(validated)
+    assert len([node for node in original.nodes if node.label == common]) == 2
+    (shared,) = [node for node in view.nodes if node.label == common]
+    incoming = [edge for edge in view.edges if edge.target == shared.id]
+    assert len(incoming) == 2 and all(edge.kind == "member" for edge in incoming)
+    assert all(edge.anchors == shared.anchors for edge in incoming)
+    citations = [edge for edge in view.edges if edge.kind == "refers_to"]
+    assert citations == [edge for edge in original.edges if edge.kind == "refers_to"]
+    assert [edge.target for edge in citations] == [f"n_{key}" for key in branches]
+    assert view.roots == original.roots
+
+
 def test_vehicle_punishment_and_licence_discretion_share_one_guard():
     raw = (
         "63.—(1) Whoever voluntarily assists in concealing or disposing of or making away "

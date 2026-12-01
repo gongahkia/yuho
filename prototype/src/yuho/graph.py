@@ -1223,23 +1223,29 @@ def _share_conditions(
                 )
                 edges[then.id] = replace(then, source=target)
 
-    # Qualified rules keep their separate modifier and effect links. Reuse the
-    # same displayed test when those rules cite identical source evidence.
-    repeated: dict[_GuardKey, str] = {}
+    # Keep the separate rules when they have modifiers or are citation targets.
+    # Their repeated tests can still use the same displayed evidence.
+    repeated: dict[tuple[bool, _GuardKey], str] = {}
     reused = False
     for root in roots:
-        if not isinstance(root, Qualified) or not isinstance(
-            rule := by_id[root.target.to], Conditional
+        qualified = isinstance(root, Qualified)
+        guarded_rule = by_id[root.target.to] if isinstance(root, Qualified) else root
+        if not isinstance(guarded_rule, Conditional):
+            continue
+        if not qualified and (
+            guarded_rule.id not in cited
+            or guarded_rule.id in case_ids
+            or isinstance(by_id[guarded_rule.then.to], SanctionGroup)
         ):
             continue
-        guard = by_id[rule.condition.to]
+        guard = by_id[guarded_rule.condition.to]
         if not isinstance(guard, All):
             continue
         members = (edge for edge in outgoing[f"n_{guard.id}"] if edge.kind == "member")
         for test, member in zip(guard.members, members, strict=True):
             if has_citation(test.to):
                 continue
-            key = (test.anchors, test_key(test.to))
+            key = (qualified, (test.anchors, test_key(test.to)))
             canonical_target = repeated.setdefault(key, member.target)
             if canonical_target != member.target:
                 edges[member.id] = replace(member, target=canonical_target)
