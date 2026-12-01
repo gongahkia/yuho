@@ -1,0 +1,146 @@
+"""Ownership of the lead-in and qualifications in coordinated statutory actions."""
+
+import pytest
+from yuho.analysis import analyze
+from yuho.validate import load_artifact
+
+
+def compile_text(text):
+    result = analyze(text.encode())
+    ast = load_artifact(result.validated.artifact.model_dump_json().encode()).artifact
+    raw = ast.sources[0].original_bytes()
+    assert raw == text.encode()
+    return ast, {n.id: n for n in ast.nodes}
+
+
+def quotes(text, item):
+    raw = text.encode()
+    return [raw[a.start : a.end].decode() for a in item.anchors]
+
+
+@pytest.mark.parametrize("gap", ["\n  ", " ", "\r\n  "])
+def test_leadin_with_branch_local_trigger(gap):
+    text = (
+        "41.—(2)\u00a0 Subject to the written direction of the Board, the officer may —"
+        + gap
+        + "(a) retain the café’s notice; and"
+        + gap
+        + "(b) when the seal is broken, return the café’s notice."
+    )
+    ast, nodes = compile_text(text)
+    assert ast.status == "interpreted"
+    first, second = (nodes[k] for k in ast.roots)
+    for root in (first, second):
+        modifier = nodes[root.modifiers[0].to]
+        assert quotes(text, nodes[modifier.reference.to]) == [
+            "the written direction of the Board"
+        ]
+        assert nodes[modifier.reference.to].resolution == "outside_selection"
+    effect = nodes[first.target.to]
+    guarded = nodes[second.target.to]
+    assert quotes(text, effect) == ["the officer may", "retain the café’s notice"]
+    assert quotes(text, nodes[guarded.condition.to]) == ["when the seal is broken"]
+    assert quotes(text, nodes[guarded.then.to]) == [
+        "the officer may",
+        "return the café’s notice",
+    ]
+    assert effect.mode == nodes[guarded.then.to].mode == "permit"
+    assert quotes(text, first.target)[-1] == "retain the café’s notice"
+    assert quotes(text, second.target)[-1] == "return the café’s notice"
+
+
+@pytest.mark.parametrize("gap", ["\n  ", " "])
+def test_repeated_action_is_bound_to_its_own_paragraph(gap):
+    text = (
+        "If the file is sealed, the clerk must —"
+        + gap
+        + "(a) if notified, sign the copy; and"
+        + gap
+        + "(b) unless excused, sign the copy."
+    )
+    ast, nodes = compile_text(text)
+    assert ast.status == "interpreted"
+    first, second = (nodes[k] for k in ast.roots)
+    group = nodes[first.condition.to]
+    assert [quotes(text, nodes[m.to]) for m in group.members] == [
+        ["If the file is sealed"],
+        ["if notified"],
+    ]
+    guard = nodes[second.target.to]
+    exception = nodes[second.modifiers[0].to]
+    assert exception.target.to == guard.id
+    assert quotes(text, nodes[exception.condition.to]) == ["excused"]
+    assert quotes(text, nodes[guard.condition.to]) == ["If the file is sealed"]
+    a, b = (nodes[r.then.to] for r in (first, guard))
+    assert a.mode == b.mode == "require"
+    assert [n.anchors[-1].start for n in (a, b)] == [
+        text.encode().find(b"sign the copy"),
+        text.encode().rfind(b"sign the copy"),
+    ]
+
+
+def test_closing_condition_needs_scope_evidence():
+    text = "The registrar must —\r\n  (a) retain the notice; and\r\n  (b) file a copy,\r\nif the seal is broken."
+    ast, nodes = compile_text(text)
+    assert ast.status == "interpreted"
+    assert [quotes(text, nodes[nodes[r].condition.to]) for r in ast.roots] == [
+        ["if the seal is broken"]
+    ] * 2
+    flat = " ".join(text.split())
+    ast, nodes = compile_text(flat)
+    assert ast.status == "ambiguous"
+    (issue,) = nodes.values()
+    assert "last paragraph or the whole list" in issue.reason
+    assert quotes(flat, issue) == [flat]
+
+
+def test_reported_event_and_purpose_are_branch_local():
+    text = "The inspector may —\n  (a) retain the permit; and\n  (b) inspect the books for the purpose of verifying the payments."
+    ast, nodes = compile_text(text)
+    first, second = (nodes[r] for r in ast.roots)
+    assert first.kind == "effect"
+    assert quotes(text, nodes[second.condition.to]) == [
+        "for the purpose of verifying the payments"
+    ]
+    assert quotes(text, nodes[second.then.to])[-1] == "inspect the books"
+
+
+@pytest.mark.parametrize(
+    ("prefix", "cite", "resolution"),
+    [
+        ("7.—(2) ", "subsection (1)", "outside_selection"),
+        ("", "section 7", "unresolved"),
+    ],
+)
+def test_priority_preserves_the_cited_authority(prefix, cite, resolution):
+    text = (
+        prefix
+        + f"Subject to {cite}, the clerk must — (a) retain the notice; and (b) file the order."
+    )
+    ast, nodes = compile_text(text)
+    assert ast.status == "interpreted"
+    refs = [n for n in nodes.values() if n.kind == "reference"]
+    assert len(refs) == 2
+    assert all(n.resolution == resolution and quotes(text, n) == [cite] for n in refs)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The clerk must — (a) file a copy; or (b) keep the original.",
+        "The clerk must not — (a) file a copy; and (b) keep the original.",
+        "The clerk may — (a) keep a copy; and (c) file the original.",
+        "The clerk may — (a) keep a copy; and (b) if duly notified, the registrar shall return it.",
+        "The clerk may — (a) determine if the seal is broken; and (b) file a report.",
+        "The clerk may — (a) keep a copy; and (b) return the.",
+        "The clerk may — (a) as soon as possible; and (b) within seven days.",
+        "The clerk may — (a) keep a copy; and (b) file a notice. The register must also be signed.",
+        "The clerk may —\n  (a) sign the copy; and\n    (b) file the original.",
+        "The clerk may — (a) retain the notice; and (b) file the copy if the seal is broken.",
+        "The clerk must — (a) report payments received for the purpose of education; and (b) return the records.",
+        "The clerk may — (a) keep a copy; and (b) file the original, with the written approval of the Board.",
+    ],
+)
+def test_incomplete_or_ambiguous_authority_stays_withheld(text):
+    ast, _ = compile_text(text)
+    assert ast.status in {"ambiguous", "unsupported"}

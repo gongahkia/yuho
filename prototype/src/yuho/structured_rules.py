@@ -2,11 +2,12 @@
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
 from functools import partial
 from typing import Literal, cast
 
+from . import coordinated
 from .ast import SanctionGroupMode
+from .citations import citation_mentions
 from .diagnostics import CompilerError
 from .enrich import (
     ADDITIONAL_SANCTION_CHOICE,
@@ -61,6 +62,9 @@ from .layout import (
     subsection_body_end,
 )
 from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
+from .rule_passage import Capture as _Capture
+from .rule_passage import Passage as _Passage
+from .rule_passage import Unmatched as _Unmatched
 from .source import Source
 
 _HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
@@ -80,40 +84,6 @@ _EXPLANATION = re.compile(
     r"^[^\S\r\n]*Explanation[^\S\r\n]+([1-9]\d*)\.[—–][^\S\r\n]*",
     re.IGNORECASE | re.MULTILINE,
 )
-
-
-class _Unmatched(Exception):
-    """A phrase or its exact occurrence did not match this rule."""
-
-
-@dataclass(frozen=True, slots=True)
-class _Passage:
-    start: int
-    text: str
-
-    def slice(self, start: int, end: int | None = None) -> "_Passage":
-        text = self.text[start:end]
-        return _Passage(
-            self.start + start + len(text) - len(text.lstrip()), text.strip()
-        )
-
-    def match(self, pattern: str) -> "_Capture":
-        match = re.fullmatch(pattern, self.text, re.IGNORECASE)
-        if match is None:
-            raise _Unmatched
-        return _Capture(self, match)
-
-
-@dataclass(frozen=True, slots=True)
-class _Capture:
-    passage: _Passage
-    match: re.Match[str]
-
-    def __getitem__(self, group: str | int) -> _Passage:
-        start, end = self.match.span(group)
-        if start < 0 or start == end:
-            raise _Unmatched
-        return self.passage.slice(start, end)
 
 
 class _Graph:
@@ -253,11 +223,19 @@ class _Graph:
         citation: _Passage,
         *,
         restriction: Test | None = None,
+        unresolved: bool = False,
+        branch: _Passage | None = None,
     ) -> Test:
         evidence = self.evidence(cue)
         cite = self.evidence(citation)
         reference = self.draft.node(
-            "reference", cite, value="local" if restriction else "outside_selection"
+            "reference",
+            cite,
+            value="local"
+            if restriction
+            else "unresolved"
+            if unresolved
+            else "outside_selection",
         )
         if restriction:
             self.draft.link(reference, "refers_to", restriction[0], cite)
@@ -265,7 +243,8 @@ class _Graph:
         qualified = self.draft.node("qualified", evidence)
         self.draft.link(modifier, "subject_to", reference, cite)
         self.draft.link(qualified, "modifier", modifier, evidence)
-        self.draft.link(qualified, "qualifies", target[0], evidence)
+        scope = (evidence, self.evidence(branch)) if branch else (evidence,)
+        self.draft.link(qualified, "qualifies", target[0], *scope)
         return qualified, (evidence,)
 
     def definition(
@@ -27313,6 +27292,115 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
 )
 
 
+def _coordinated_actions(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    """Inherit the exact actor and modal only across a complete conjunction."""
+    marks = list(_LETTER.finditer(passage.text)) or inline_paragraphs(passage.text)
+    if not 2 <= len(marks) <= MAX_SCOPE_BLOCKS:
+        raise _Unmatched
+    labels = tuple(chr(ord("a") + i) for i in range(len(marks)))
+    opening, items, indent = _list_parts(passage, labels)
+    match = coordinated.lead_match(opening.text)
+    if not match:
+        raise _Unmatched
+    head = _Capture(opening, match)
+    shared = [head[key] for key in ("before", "after") if match[key]]
+
+    # A closing clause below the paragraph indentation has list-wide scope.
+    # Retain that distinction when the same words arrive as a flattened paste.
+    closing = re.fullmatch(
+        r"(?P<body>[^;:.\r\n]+),(?:[^\S\r\n]*\r?\n)(?P<indent>[ \t]*)"
+        r"(?P<condition>(?:if|when|unless)\s+[^,;:.\r\n]+)\.",
+        items[-1].text,
+        re.I,
+    )
+    if closing:
+        _require_dedent(indent, closing["indent"])
+        tail = _Capture(items[-1], closing)
+        if not coordinated.valid_condition(tail["condition"].text):
+            raise _Unmatched
+        shared.append(tail["condition"])
+        wording = _list_wording((*items[:-1], tail["body"]), join="and", final="")
+    else:
+        wording = _list_wording(items, join="and")
+
+    metadata = graph.source.metadata
+    heading = _HEADING.match(graph.source.text.lstrip("\ufeff \t\r\n"))
+    section = heading["section"] if heading else ""
+
+    def unresolved(label: str) -> bool:
+        if label.startswith("("):
+            if subsection and label.startswith(f"({subsection})"):
+                raise _Unmatched
+            return subsection is None
+        if section and label == section:
+            raise _Unmatched
+        return not label or (not section and label[0].isdigit())
+
+    def citations(part: _Passage) -> list[tuple[int, str, str]]:
+        return citation_mentions(
+            part.text, section, metadata.statute if metadata else None
+        )
+
+    def mentions(owner: Test, part: _Passage) -> Test:
+        for end, phrase, label in citations(part):
+            graph.mention(
+                owner, part.slice(end - len(phrase), end), unresolved=unresolved(label)
+            )
+        return owner
+
+    try:
+        branches = coordinated.branches(
+            wording, shared, inline=not any(c in passage.text for c in "\r\n")
+        )
+    except coordinated.AttachmentAmbiguity:
+        return [
+            graph.ambiguity(
+                passage,
+                "The final qualification could govern the last paragraph or the whole list.",
+            )
+        ]
+    roots = []
+    for action, conditions in branches:
+        effect = graph.effect(
+            "permit" if match["modal"].casefold() == "may" else "require",
+            head["power"],
+            action,
+        )
+        rule = mentions(mentions(effect, head["power"]), action)
+        guards, modifiers = [], []
+        for scope in conditions:
+            target = coordinated.qualification_target(scope.text)
+            if target or re.match(r"unless\b", scope.text, re.I):
+                modifiers.append((scope, target))
+            else:
+                guards.append(mentions(graph.atom(scope), scope))
+        if guards:
+            rule = graph.rule(
+                guards[0] if len(guards) == 1 else graph.group("all", *guards), rule
+            )
+        for scope, target in modifiers:
+            if target:
+                referent = scope.slice(*target.span("target"))
+                named = citations(referent)
+                if named and (len(named) != 1 or named[0][1] != referent.text):
+                    raise _Unmatched
+                rule = graph.subject_to(
+                    rule,
+                    scope,
+                    referent,
+                    unresolved=bool(named and unresolved(named[0][2])),
+                    branch=action,
+                )
+            else:
+                rule = graph.exception(
+                    rule, scope, mentions(graph.atom(scope.slice(len("unless"))), scope)
+                )
+        roots.append(rule)
+    return roots
+
+
 def propose_structured(
     selection: Selection,
     *,
@@ -27389,6 +27477,18 @@ def propose_structured(
             RULE_LOG.info("Selected %s", recognise.func.__name__)
             return proposal
         RULE_LOG.info("Grounding declined %s", recognise.func.__name__)
+    if not fragment and not bounded_sections and len(sections) <= 1:
+        graph.draft = Draft()
+        label = next(iter(sections), None)
+        try:
+            roots = _coordinated_actions(
+                graph, sections[label] if label else passage, label
+            )
+        except _Unmatched:
+            return None
+        if proposal := _grounded_structured(selection, graph, roots):
+            RULE_LOG.info("Selected _coordinated_actions")
+            return proposal
     return None
 
 

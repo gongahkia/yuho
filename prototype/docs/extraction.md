@@ -70,6 +70,12 @@ Rules v32 recognize a dishonesty classification with a shared lead and two lette
 
 Rules v33 recognize a taking-by-movement clause with intent and movement as separate cumulative tests. Numbered explanations remain separately anchored statements. The rule length check uses a shorter prefix when a complete terminal illustration block can be identified. Grounding v21 restricts its qualifier check to that prefix only when every material anchor ends before the illustration block. The source digest, offsets and retained bytes still describe the full selection.
 
+### Shared modal over lettered actions
+
+The coordinated-action rule accepts a complete provision or a single selected subsection with an affirmative actor and modal, consecutive lettered actions and an explicit final conjunction. Each effect cites the original actor and modal plus the action in its own paragraph. A condition in the opening governs every action. An opening authority such as “subject to the written direction of the Board” qualifies each branch. A condition introducing one paragraph governs only that paragraph.
+
+A comma and a closing line dedented from the lettered actions can establish a shared condition. Flattening that closing line into the last paragraph can leave two plausible owners. The compiler then withholds the list and names the attachment question. A disjunction of required actions, a negated shared modal, nested lists and unrecognized action forms are outside this rule. See the grammar in [coordinated.py](../src/yuho/coordinated.py) and the [ownership tests](../tests/test_coordinated_actions.py).
+
 ## OpenAI adapter and offline tests
 
 The optional `openai` extra supplies the official SDK. `OpenAIExtractor` receives a caller-provided SDK client and model. The `extract` command exposes rules and replay. The adapter uses Responses Structured Outputs with the compact proposal schema and the packaged [versioned prompt](../src/yuho/extraction-prompt-v5.txt). Prompt v5 cites both the opening exception clause and the proviso heading on every exception link they govern and connects explicit local overrides to affected limits. The adapter passes selections as data, provides no tools, requests `store=false`, caps the source payload at 16 KiB and output at 4,096 tokens, and sets a 15-second SDK timeout. SDK retries default to zero and can be explicitly raised to one for transient errors. Refusals, incomplete responses, malformed outputs and grounding errors do not trigger a repair request.
