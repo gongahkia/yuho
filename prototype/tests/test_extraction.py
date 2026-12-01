@@ -157,6 +157,32 @@ def test_document_interference_shares_demand_and_scopes_fault(item, fault, secon
     assert source.recover_text(sentencing.condition.anchors[0]) == "on conviction"
 
 
+@pytest.mark.parametrize(
+    ("subject", "actor"), [("employer", "Commissioner"), ("licensee", "Registrar")]
+)
+def test_gazette_power_and_covered_persons_duty_have_distinct_actors(subject, actor):
+    timing = "at such time and in such form as may be specified in the notification"
+    particulars = "such information about changes of address as may be specified in the notification"
+    source = _source(
+        f"12.—(1)\u00a0The {actor} may, by notification in the Gazette, require any {subject}, "
+        f"or any {subject} in a class of {subject}s, to furnish to the {actor}, {timing}, {particulars}.\r\n"
+        f"(2) Every {subject} to whom the notification applies must comply with every requirement "
+        f"in the notification concerning the furnishing to the {actor} of information about changes of address."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    notice, duty = (nodes[root] for root in artifact.roots)
+    assert notice.mode == "permit"
+    assert nodes[duty.then.to].mode == "require"
+    assert [source.recover_text(a) for a in notice.references[0].anchors] == [
+        timing,
+        particulars,
+    ]
+    coverage = nodes[duty.condition.to]
+    assert nodes[coverage.references[0].to].target.to == notice.id
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'

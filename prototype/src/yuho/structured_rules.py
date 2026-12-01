@@ -556,6 +556,36 @@ def _duty_with_local_requirement(graph: _Graph, sections: _Sections) -> list[Tes
     return [rule, effect]
 
 
+def _gazette_notice_and_compliance(graph: _Graph, sections: _Sections) -> list[Test]:
+    first, second = _require_sections(sections, "1", "2")
+    power = first.match(
+        r"(?P<power>The\s+[^,;.\r\n]+?\s+may,\s*by\s+notification\s+in\s+the\s+Gazette,\s*"
+        r"require\s+any\s+(?P<class>[\w '-]+?),\s*or\s+any\s+(?P=class)\s+in\s+a\s+class\s+of\s+"
+        r"[^,;.\r\n]+?,\s*to\s+furnish\s+to\s+[^,;.\r\n]+?,\s*"
+        r"(?P<schedule>at\s+such\s+time\s+and\s+in\s+such\s+form\s+as\s+may\s+be\s+specified\s+"
+        r"in\s+the\s+notification),\s*(?P<details>such\s+information\s+[^,;.\r\n]+?"
+        r"\s+as\s+may\s+be\s+specified\s+in\s+the\s+notification))\."
+    )
+    duty = second.match(
+        rf"(?P<applies>Every\s+{re.escape(power['class'].text)}\s+to\s+whom\s+"
+        r"(?P<notification>the\s+notification\s+applies))\s+"
+        r"(?P<duty>must\s+comply\s+with\s+(?P<contents>every\s+requirement\s+in\s+the\s+notification)"
+        r"\s+concerning\s+the\s+furnishing\s+[^,;.\r\n]+)\."
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(part.text) for part in (power["power"], duty["duty"])
+    ):
+        raise _Unmatched
+    authority = graph.mention(
+        graph.effect("permit", power["power"]), power["schedule"], power["details"]
+    )
+    covered = graph.mention(
+        graph.atom(duty["applies"]), duty["notification"], target=authority
+    )
+    compliance = graph.mention(graph.effect("require", duty["duty"]), duty["contents"])
+    return [authority, graph.rule(covered, compliance)]
+
+
 def _payment_routes_and_recovery(graph: _Graph, sections: _Sections) -> list[Test]:
     permitted, recovery = _require_sections(sections, "1", "2")
     lead, items, _ = _lettered_list(permitted)
@@ -15709,6 +15739,7 @@ def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]
 
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _duty_with_local_requirement,
+    _gazette_notice_and_compliance,
     _payment_routes_and_recovery,
     _failure_to_comply_defences,
     _false_information_delivery_routes,
