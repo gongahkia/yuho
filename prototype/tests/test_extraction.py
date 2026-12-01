@@ -122,6 +122,41 @@ def test_seizure_relief_carveouts_modify_the_same_bar(
     assert source.recover_text(lack_of_cause.condition.anchors[0]) == cause
 
 
+@pytest.mark.parametrize(
+    ("item", "fault", "second_item"),
+    [
+        ("document", "intentionally or recklessly", "document"),
+        ("written record", "knowingly", "written record"),
+        ("document", "intentionally", "unrelated record"),
+    ],
+)
+def test_document_interference_shares_demand_and_scopes_fault(item, fault, second_item):
+    raw = (
+        f"Any person who, having been required to submit a {item} under section 11 or 12 —\r\n"
+        f"  (a) {fault} destroys the {item}; or\r\n"
+        f"  (b) causes or permits the destruction of the {second_item},\r\n"
+        "shall be guilty of an offence and shall be liable on conviction to a fine "
+        "not exceeding $2,500 or to imprisonment for a term not exceeding 6 months or to both."
+    )
+    source = _source(raw)
+    artifact = extract(source, RulesExtractor()).artifact
+    if second_item != item:
+        assert artifact.status in {"ambiguous", "unsupported"}
+        return
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    offence, sentencing = (nodes[root] for root in artifact.roots)
+    demand, routes = (nodes[link.to] for link in nodes[offence.condition.to].members)
+    assert source.recover_text(demand.references[0].anchors[0]) == "section 11 or 12"
+    assert routes.kind == "any"
+    direct, indirect = (nodes[link.to] for link in routes.members)
+    assert source.recover_text(direct.members[0].anchors[0]) == fault
+    assert source.recover_text(indirect.references[0].anchors[0]) == "causes or permits"
+    assert nodes[indirect.references[0].to].resolution == "outside_selection"
+    assert nodes[sentencing.then.to].kind == "sanction_group"
+    assert source.recover_text(sentencing.condition.anchors[0]) == "on conviction"
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'

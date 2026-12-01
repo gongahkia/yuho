@@ -648,6 +648,53 @@ _SECTION_LIST = (
 )
 
 
+def _interference_after_production_requirement(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    lead, conduct, tail, mode = _list_with_return(passage)
+    if mode != "any" or len(conduct) != 2:
+        raise _Unmatched
+    opening = lead.match(
+        r"(?:A|Any)\s+person\s+who,\s*(?P<demand>having\s+been\s+required\s+to\s+"
+        r"(?:produce|submit|deliver)\s+(?:a|an)\s+(?P<item>[\w ’'-]+?)"
+        rf"\s+under\s+(?P<authority>{_SECTION_LIST}))\s*[—–:]"
+    )
+    item = re.escape(opening["item"].text)
+    direct = conduct[0].match(
+        r"(?P<fault>(?:intentionally|knowingly)(?:\s+or\s+recklessly)?|recklessly)\s+"
+        rf"(?P<act>[^.;\r\n]+?\s+(?:the|that)\s+{item})"
+    )
+    indirect = conduct[1].match(
+        rf"(?P<fault>causes\s+or\s+(?:permits|allows))\s+[^.;\r\n]+?\s+of\s+(?:the|that)\s+{item}"
+    )
+    direct_scope = re.sub(
+        r"\bor\s+otherwise\s+disposes\s+of\b", "", conduct[0].text, flags=re.IGNORECASE
+    )
+    if _SCOPE_INTERRUPTION.search(direct_scope) or _SCOPE_INTERRUPTION.search(
+        conduct[1].text
+    ):
+        raise _Unmatched
+    closing = tail.match(
+        rf"(?P<finding>{_GUILTY_OF_OFFENCE})\s+and\s+{_FINE_OR_CUSTODY}\."
+    )
+    demand = graph.mention(graph.atom(opening["demand"]), opening["authority"])
+    own_act = graph.group(
+        "all",
+        graph.atom(direct["fault"]),
+        graph.atom(direct["act"]),
+        wording=(conduct[0],),
+    )
+    other_act = graph.mention(graph.atom(conduct[1]), indirect["fault"])
+    offence = graph.rule(
+        graph.group("all", demand, graph.group("any", own_act, other_act)),
+        graph.effect("state", closing["finding"]),
+    )
+    convicted = graph.mention(
+        graph.atom(closing["conviction"]), closing["conviction"], target=offence
+    )
+    return [offence, graph.rule(convicted, _fine_or_custody(graph, closing))]
+
+
 def _failure_to_comply_defences(graph: _Graph, sections: _Sections) -> list[Test]:
     base, production, information, safeguard = _require_sections(
         sections, "1", "2", "3", "4"
@@ -26334,6 +26381,7 @@ def _excluded_sanction_choices(graph: _Graph, passage: _Passage) -> list[Test]:
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _sole_ground_denial,
     _seizure_relief_bar,
+    _interference_after_production_requirement,
     _standalone_duty_after_conditions,
     _regulation_attached_prohibition,
     _dishonesty_routes,
