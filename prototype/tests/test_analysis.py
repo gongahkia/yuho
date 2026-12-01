@@ -4723,6 +4723,75 @@ def test_direct_and_onward_information_routes_share_only_the_conviction_penalty(
     assert links == [direct.id, indirect.id]
 
 
+def test_record_defects_are_deemed_a_failure_of_making_and_keeping():
+    raw = (
+        "29.—(1) An operator must make, and keep for the period prescribed "
+        "(called in this section the ledger period), ledgers containing the prescribed particulars for —\n"
+        "  (a) every member; and\n"
+        "  (b) every former member.\n"
+        "(2) An operator must ensure that a ledger made and kept under subsection (1) is, "
+        "during the ledger period prescribed for the ledger, readily accessible to the member.\n"
+        "(3) An operator is taken to have failed to comply with subsection (1) if the operator "
+        "makes or keeps a ledger that is incomplete or inaccurate, whether or not the operator "
+        "knew that the ledger was incomplete or inaccurate.\n"
+        "(4) Different ledger periods may be prescribed for different classes of members, "
+        "and for different types of ledgers.\n"
+        '(5) In this section, "ledger", for a member, means an account of the member’s activity.'
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    by_id = {node.id: node for node in artifact.nodes}
+    make_keep, period, access, defect, _, term = (
+        by_id[node] for node in artifact.roots
+    )
+    assert isinstance(access, Conditional) and isinstance(defect, Conditional)
+    assert isinstance(period, Definition) and isinstance(term, Definition)
+    effect = by_id[defect.then.to]
+    assert isinstance(effect, Effect)
+    (ref,) = (by_id[link.to] for link in effect.references)
+    assert isinstance(ref, Reference) and ref.target.to == make_keep.id
+    assert "whether or not the operator knew" in result.diagram
+
+
+def test_notice_lists_inserted_allegations_and_attaches_pay_duty_to_issuance():
+    raw = (
+        "83.—(1) An inspector may issue a compliance notice to an operator requiring "
+        "the operator to pay an administrative penalty of the prescribed amount, for —\n"
+        "  (a) each occasion of an alleged failure to file a return under section 7;\n"
+        "  (aa) each occasion of an alleged failure to comply with any requirement, "
+        "in a notification under section 6 that applies to the operator, concerning "
+        "the furnishing of information about one record; or\n"
+        "  (b) each occasion of an alleged provision by the operator of inaccurate "
+        "particulars to the inspector, inadvertently or without intent to mislead.\n"
+        "(2) A compliance notice must —\n"
+        "  (a) specify the amount; and\n"
+        "  (b) specify the date.\n"
+        "(3) Different amounts of administrative penalty may be prescribed for different contraventions.\n"
+        "(4) Any operator who is issued a compliance notice under subsection (1) must pay "
+        "the amount to the inspector within the time, in such mode of payment and at such "
+        "place as is specified in that notice."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    by_id = {node.id: node for node in artifact.nodes}
+    grant, *_, pay = (by_id[node] for node in artifact.roots)
+    assert isinstance(grant, Conditional) and isinstance(pay, Conditional)
+    grounds = by_id[grant.condition.to]
+    assert isinstance(grounds, Any) and len(grounds.members) == 3
+    assert "concerning the furnishing of information about one record" in result.diagram
+    assert "without intent to mislead" in result.diagram
+    (local,) = (
+        node
+        for node in artifact.nodes
+        if isinstance(node, Reference) and node.resolution == "local"
+    )
+    assert local.target.to == grant.id
+
+
 @pytest.mark.parametrize("inserted", [False, True])
 def test_long_physical_subsections_keep_local_references_and_exact_source(inserted):
     parts = ["(1) The clerk must file the café record."]

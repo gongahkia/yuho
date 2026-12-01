@@ -713,6 +713,180 @@ def _false_information_delivery_routes(
     return [first_route, second_route, penalty]
 
 
+def _record_creation_retention_and_access(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    base, access, noncompliance, discretion, glossary = _require_sections(
+        sections, "1", "2", "3", "4", "5"
+    )
+    lead, recipients, _ = _lettered_list(base)
+    duties = lead.match(
+        rf"(?P<make>(?P<actor>{_DUTY_SUBJECT})\s+must\s+make),\s+"
+        r"(?P<keep>and\s+keep\s+for\s+(?P<period>the\s+period\s+prescribed))"
+        r"\s+\(called\s+in\s+this\s+section\s+(?P<name>the\s+[^()]+?\s+period)\),\s+"
+        r"(?P<object>[^.;]+?\s+containing\s+(?P<particulars>the\s+prescribed\s+particulars)\s+for)\s*[—–:]"
+    )
+    _list_wording(recipients, join="and")
+    if any(_SCOPE_INTERRUPTION.search(part.text) for part in recipients):
+        raise _Unmatched
+    retain = graph.effect(
+        "require", duties["make"], duties["keep"], duties["object"], *recipients
+    )
+    graph.mention(retain, duties["period"])
+    graph.mention(retain, duties["particulars"])
+    period = graph.definition(duties["name"], duties["name"], duties["period"])
+
+    read = access.match(
+        rf"(?P<duty>{re.escape(duties['actor'].text)}\s+must\s+ensure\s+that)\s+"
+        r"(?P<record>[^.;,]+?\s+made\s+and\s+kept\s+under\s+(?P<cite>subsection\s+\(1\)))"
+        rf"\s+is,\s+(?P<when>during\s+(?P<named>{re.escape(duties['name'].text)})\s+"
+        r"prescribed\s+for\s+[^.;,]+),\s+(?P<accessible>readily\s+accessible\s+to\s+[^.;]+)\."
+    )
+    readable = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(read["record"]), read["cite"], target=retain),
+            graph.mention(graph.atom(read["when"]), read["named"], target=period),
+        ),
+        graph.effect("require", read["duty"], read["accessible"]),
+    )
+    defect = noncompliance.match(
+        rf"(?P<finding>{re.escape(duties['actor'].text)}\s+is\s+taken\s+to\s+have\s+failed\s+to\s+"
+        r"comply\s+with\s+(?P<cite>subsection\s+\(1\)))\s+(?P<if>if)\s+"
+        r"(?P<failure>[^.;,]+?\s+makes\s+or\s+keeps\s+[^.;,]+?\s+that\s+is\s+incomplete\s+or\s+inaccurate),\s+"
+        r"(?P<knowledge>whether\s+or\s+not\s+[^.;]+?\s+knew\s+[^.;]+)\."
+    )
+    deemed = graph.rule(
+        graph.atom(defect["failure"]),
+        graph.mention(
+            graph.effect("state", defect["finding"], defect["knowledge"]),
+            defect["cite"],
+            target=retain,
+        ),
+        cue=defect["if"],
+    )
+    varying = discretion.match(
+        r"(?P<effect>Different\s+[^.;]+?\s+periods\s+may\s+be\s+prescribed\s+"
+        r"for\s+different\s+classes\s+of\s+[^.;]+?),\s+and\s+"
+        r"(?P<types>for\s+different\s+types\s+of\s+[^.;]+)\."
+    )
+    variability = graph.effect("permit", varying["effect"], varying["types"])
+    name = glossary.match(
+        r'In\s+this\s+section,\s*(?P<term>“[^”\r\n]+”|"[^"\r\n]+"),\s+'
+        r"(?P<scope>for\s+[^,.;]+),\s+(?P<means>means)\s+(?P<body>[^.;]+)\."
+    )
+    return [
+        retain,
+        period,
+        readable,
+        deemed,
+        variability,
+        graph.definition(name["means"], name["term"], name["scope"], name["body"]),
+    ]
+
+
+def _notice_ground(graph: _Graph, part: _Passage) -> Test:
+    def cited(wording: _Passage) -> Test:
+        return _external_mentions(graph, graph.atom(wording), wording)
+
+    if match := re.fullmatch(
+        r"(?P<failure>each\s+occasion\s+of\s+an\s+alleged\s+failure\s+"
+        r"(?:by\s+[^,]+?\s+)?to\s+comply\s+with\s+any\s+requirement),\s+"
+        rf"(?P<notification>in\s+a\s+notification\s+under\s+section\s+{_PROVISION_CITATION}"
+        r"\s+that\s+applies\s+to\s+[^,]+),\s+"
+        r"(?P<particulars>concerning\s+the\s+furnishing\s+[^,]+)",
+        part.text,
+        re.I,
+    ):
+        terms = _Capture(part, match)
+        return graph.group(
+            "all",
+            *(cited(terms[key]) for key in ("failure", "notification", "particulars")),
+        )
+    if match := re.fullmatch(
+        r"(?P<breach>each\s+occasion\s+of\s+an\s+alleged\s+contravention),\s+"
+        rf"(?P<regulation>of\s+any\s+provision\s+of\s+any\s+regulations\s+mentioned\s+in\s+section\s+{_PROVISION_CITATION}),\s+"
+        r"(?P<prescribed>that\s+the\s+[^,]+?\s+has\s+prescribed\s+under\s+section\s+[^,]+),\s+"
+        r"(?P<actor>by\s+the\s+[^,]+)",
+        part.text,
+        re.I,
+    ):
+        terms = _Capture(part, match)
+        return graph.group(
+            "all",
+            graph.atom(terms["breach"], terms["actor"]),
+            cited(terms["regulation"]),
+            cited(terms["prescribed"]),
+        )
+    if match := re.fullmatch(
+        r"(?P<incorrect>each\s+occasion\s+of\s+an\s+alleged\s+provision\s+[^,]+?\s+of\s+"
+        r"inaccurate\s+[^,]+),\s+(?P<inadvertent>inadvertently)\s+or\s+"
+        r"(?P<fault>without\s+intent\s+to\s+[^,]+)",
+        part.text,
+        re.I,
+    ):
+        terms = _Capture(part, match)
+        return graph.group(
+            "all",
+            cited(terms["incorrect"]),
+            graph.group(
+                "any", graph.atom(terms["inadvertent"]), graph.atom(terms["fault"])
+            ),
+        )
+    return cited(part)
+
+
+def _notice_for_alleged_occasions(graph: _Graph, sections: _Sections) -> list[Test]:
+    grant, contents, discretion, compliance = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    lead, items, _, _ = _regulatory_list_with_insertions(grant)
+    power = lead.match(
+        rf"(?P<effect>{_DUTY_SUBJECT}\s+may\s+issue\s+a\s+"
+        r"(?P<notice>[\w -]+?\s+notice)\s+to\s+an?\s+[\w -]+?\s+requiring\s+"
+        r"[^.;]+?\s+to\s+pay\s+an\s+administrative\s+penalty\s+of\s+"
+        r"(?P<amount>the\s+prescribed\s+amount)),\s+(?P<cue>for)\s*[—–:]"
+    )
+    grounds = _list_wording(items, join="or")
+    if any(
+        not re.match(r"each\s+occasion\s+of\s+an?\s+alleged\s+", part.text, re.I)
+        or _SCOPE_INTERRUPTION.search(part.text)
+        for part in grounds
+    ):
+        raise _Unmatched
+    authorised = graph.rule(
+        graph.group("any", *(_notice_ground(graph, part) for part in grounds)),
+        graph.mention(graph.effect("permit", power["effect"]), power["amount"]),
+        cue=power["cue"],
+    )
+    intro, details, _ = _lettered_list(contents)
+    notice = re.escape(power["notice"].text)
+    header = intro.match(rf"(?P<duty>A\s+{notice}\s+must)\s*[—–:]")
+    fields = _list_wording(details, join="and")
+    if any(_SCOPE_INTERRUPTION.search(field.text) for field in fields):
+        raise _Unmatched
+    particulars = [graph.effect("require", header["duty"], field) for field in fields]
+    specified = discretion.match(
+        r"(?P<effect>Different\s+amounts\s+of\s+administrative\s+penalty\s+"
+        r"(?P<prescribed>may\s+be\s+prescribed)\s+for\s+[^.;]+)\."
+    )
+    can_vary = graph.effect("permit", specified["effect"])
+    obligation = compliance.match(
+        rf"(?P<issue>Any\s+[\w -]+?\s+who\s+is\s+issued\s+a\s+{notice}\s+"
+        r"under\s+(?P<cite>subsection\s+\(1\)))\s+"
+        r"(?P<body>must\s+pay\s+[^.,;]+?)\s+"
+        r"(?P<terms>within\s+the\s+time,\s+in\s+such\s+mode\s+of\s+payment\s+and\s+"
+        r"at\s+such\s+place\s+as\s+is\s+specified\s+in\s+that\s+notice)\."
+    )
+    must_pay = graph.rule(
+        graph.mention(
+            graph.atom(obligation["issue"]), obligation["cite"], target=authorised
+        ),
+        graph.effect("require", obligation["body"], obligation["terms"]),
+    )
+    return [authorised, *particulars, can_vary, must_pay]
+
+
 def _numbered_explanations(
     passage: _Passage,
 ) -> tuple[_Passage, list[_Passage]]:
@@ -15294,6 +15468,8 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _payment_routes_and_recovery,
     _failure_to_comply_defences,
     _false_information_delivery_routes,
+    _record_creation_retention_and_access,
+    _notice_for_alleged_occasions,
     _sentencing_overlap_limits,
     _numbered_copular_definitions,
     _award_status,
