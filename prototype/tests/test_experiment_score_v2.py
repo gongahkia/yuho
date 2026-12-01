@@ -6,7 +6,9 @@ import pytest
 from yuho.experiment_score_v2 import compare
 from yuho.experiment_score_v3 import compare as compare_v3
 from yuho.experiment_score_v4 import compare as compare_v4
-from yuho.extract import ReplayExtractor, extract
+from yuho.experiment_score_v5 import compare as compare_v5
+from yuho.extract import ReplayExtractor, extract, ground_proposal, prepare_selection
+from yuho.rule_draft import Draft
 from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
 from yuho.validate import load_artifact
@@ -220,6 +222,73 @@ def test_v4_distinguishes_sibling_modifiers_by_their_anchored_citations():
     drifted = compare_v4(gold, load_artifact(json.dumps(document).encode()))
     assert drifted["exact_match"] is False
     assert "external_reference" in drifted["critical_errors"]
+
+
+@pytest.fixture
+def repeated_citations():
+    issue = "The registrar issues a notice"
+    withdraw = "The inspector withdraws a notice"
+    citation = "either decision"
+    requirement = f"The clerk must record {citation}"
+    source = ingest_source("selection", f"{issue}. {withdraw}. {requirement}.".encode())
+    selection = prepare_selection(source)
+    draft = Draft()
+    decisions = [
+        draft.node("effect", wording, value="state") for wording in (issue, withdraw)
+    ]
+    duty = draft.node("effect", requirement, value="require")
+    for decision in decisions:
+        link = draft.node("reference", citation, value="local")
+        draft.link(duty, "mentions", link, citation)
+        draft.link(link, "refers_to", decision, citation)
+    return ground_proposal(selection, draft.proposal(selection, *decisions, duty))
+
+
+def test_v5_aligns_identical_citations_to_their_respective_destinations(
+    repeated_citations,
+):
+    document = repeated_citations.artifact.model_dump(mode="json")
+    document["nodes"].reverse()
+    document["roots"].reverse()
+    actual = load_artifact(json.dumps(document).encode())
+
+    assert compare_v4(repeated_citations, actual)["topology_match"] is None
+    score = compare_v5(repeated_citations, actual)
+    assert (
+        score["exact_match"]
+        is score["topology_match"]
+        is score["evidence_match"]
+        is True
+    )
+
+
+def test_v5_rejects_a_repeated_citation_to_the_wrong_destination(repeated_citations):
+    document = repeated_citations.artifact.model_dump(mode="json")
+    first, second = (node for node in document["nodes"] if node["kind"] == "reference")
+    second["target"]["to"] = first["target"]["to"]
+    actual = load_artifact(json.dumps(document).encode())
+
+    score = compare_v5(repeated_citations, actual)
+    assert score["exact_match"] is False
+    assert score["topology_match"] is None
+    assert "attachment" in score["legacy_v1"]["critical_errors"]
+    assert compare_v5(actual, actual)["topology_match"] is None
+
+
+def test_v5_still_checks_anchors_on_aligned_citation_links(repeated_citations):
+    document = repeated_citations.artifact.model_dump(mode="json")
+    first = next(node for node in document["nodes"] if node["kind"] == "reference")
+    # Drop the word "decision" from the target edge's evidence only.
+    first["target"]["anchors"][0]["end"] -= len(" decision")
+    actual = load_artifact(json.dumps(document).encode())
+
+    score = compare_v5(repeated_citations, actual)
+    assert score["topology_match"] is True
+    assert score["exact_match"] is score["evidence_match"] is False
+    assert (
+        score["differences"]["source_evidence"]["links"][0]["reference_link"][1]
+        == "refers_to"
+    )
 
 
 @pytest.mark.parametrize("status", ["ambiguous", "unsupported"])

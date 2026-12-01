@@ -102,6 +102,11 @@ This covers two modifiers sharing a heading but owning different citations.
 The scorer still checks every node and link after alignment. The v3
 comparator remains available for archived runs.
 
+V5 pairs repeated local citations when both cite the same span under an
+aligned owner and have uniquely matching destinations already aligned by
+the scorer. It still compares the evidence on every paired node and link.
+The v4 comparator remains available for archived runs.
+
 `topology_match` and `evidence_match` can be null if the relevant comparison
 is incomplete. Evidence compares original anchor groupings on paired nodes
 and links, including definition terms and meanings. V2 emits ranges as

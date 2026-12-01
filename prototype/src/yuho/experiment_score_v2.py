@@ -5,7 +5,7 @@ from collections.abc import Callable
 from functools import cache
 from typing import Any
 
-from .ast import Definition, Node, containment, cross_links
+from .ast import Definition, Node, Reference, containment, cross_links
 from .experiment_inputs import layout_key
 from .experiment_score import compare as compare_v1
 from .experiment_score import differences as differences_v1
@@ -71,6 +71,16 @@ def _covers(wider: Ranges, narrower: Ranges) -> bool:
     )
 
 
+def _unique_pairs(candidates: list[tuple[str, str]]) -> dict[str, str]:
+    ref_counts = Counter(left for left, _ in candidates)
+    pred_counts = Counter(right for _, right in candidates)
+    return {
+        left: right
+        for left, right in candidates
+        if ref_counts[left] == pred_counts[right] == 1
+    }
+
+
 def _align(
     expected: dict[str, Node],
     actual: dict[str, Node],
@@ -101,13 +111,7 @@ def _align(
                 )
             )
         ]
-        left_counts = Counter(left for left, _ in candidates)
-        right_counts = Counter(right for _, right in candidates)
-        pairs.update(
-            (left, right)
-            for left, right in candidates
-            if left_counts[left] == right_counts[right] == 1
-        )
+        pairs.update(_unique_pairs(candidates))
     return pairs
 
 
@@ -119,6 +123,7 @@ def _align_contained_occurrences(
     prediction_ranges: dict[str, Ranges],
     *,
     align_siblings: bool = False,
+    align_local_references: bool = False,
 ) -> None:
     def relations(
         nodes: dict[str, Node],
@@ -181,27 +186,31 @@ def _align_contained_occurrences(
                     and (_covers(source, target) or _covers(target, source))
                 ):
                     candidates.append((left, right))
-        ref_counts = Counter(left for left, _ in candidates)
-        pred_counts = Counter(right for _, right in candidates)
-        found = {
-            left: right
-            for left, right in candidates
-            if ref_counts[left] == pred_counts[right] == 1
-        }
+        found = _unique_pairs(candidates)
         if not found and align_siblings:
             # A shared scope can contain several same-kind modifiers at the same bytes.
-            exact = [
-                (left, right)
-                for left, right in candidates
-                if signature(True, left) == signature(False, right)
-            ]
-            left_counts = Counter(left for left, _ in exact)
-            right_counts = Counter(right for _, right in exact)
-            found = {
-                left: right
-                for left, right in exact
-                if left_counts[left] == right_counts[right] == 1
-            }
+            found = _unique_pairs(
+                [
+                    (left, right)
+                    for left, right in candidates
+                    if signature(True, left) == signature(False, right)
+                ]
+            )
+        if not found and align_local_references:
+            # Reference candidates already share a paired owner and owning role.
+            # Use established destination pairs to distinguish the same citation span.
+            found = _unique_pairs(
+                [
+                    (left, right)
+                    for left, right in candidates
+                    if isinstance(ref := expected[left], Reference)
+                    and isinstance(pred := actual[right], Reference)
+                    and ref.target is not None
+                    and pred.target is not None
+                    and reference_ranges[left] == prediction_ranges[right]
+                    and pairs.get(ref.target.to) == pred.target.to
+                ]
+            )
         if not found:
             return
         pairs.update(found)
@@ -238,6 +247,7 @@ def compare(
     *,
     align_containment: bool = False,
     align_siblings: bool = False,
+    align_local_references: bool = False,
 ) -> dict[str, Any]:
     legacy = compare_v1(meaning(gold) if gold is not None else None, meaning(actual))
     if gold is None:
@@ -270,6 +280,7 @@ def compare(
             ref_ranges,
             pred_ranges,
             align_siblings=align_siblings,
+            align_local_references=align_local_references,
         )
     reverse = {right: left for left, right in pairs.items()}
 
