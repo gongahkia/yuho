@@ -70,7 +70,13 @@ _CASE_PUNISHABLE = re.compile(
     re.I | re.S,
 )
 _CITATION_NUMBER = r"[1-9]\d{0,3}[A-Z]*(?:\([0-9A-Z]+\))*"
-_SECTION_REFERENCE = re.compile(rf"section\s+{_CITATION_NUMBER}", re.I)
+_SECTION_REFERENCE = re.compile(
+    rf"sections?\s+{_CITATION_NUMBER}"
+    rf"(?:\s+to\s+{_CITATION_NUMBER}|"
+    rf"(?:\s*,\s*{_CITATION_NUMBER})*(?:\s*,?\s+(?:or|and)\s+{_CITATION_NUMBER})?)",
+    re.I,
+)
+_CHAPTER_REFERENCE = re.compile(r"(?:this chapter|chapter\s+[1-9]\d{0,3}[A-Z]*)", re.I)
 _CITATION_PREFIX = re.compile(
     rf"\bsections?\s+(?:{_CITATION_NUMBER}(?:\s*,\s*|\s+(?:or|and)\s+))*\Z",
     re.I,
@@ -1356,7 +1362,12 @@ def _dependency_caption(
     if len(fragments) == 1:
         (phrase,) = fragments
         (anchor,) = reference.anchors
-        citation = phrase if _SECTION_REFERENCE.fullmatch(phrase) else None
+        citation = (
+            phrase
+            if _SECTION_REFERENCE.fullmatch(phrase)
+            or _CHAPTER_REFERENCE.fullmatch(phrase)
+            else None
+        )
         if re.fullmatch(_CITATION_NUMBER, phrase, re.I):
             data = sources[anchor.source_id]
             line_start = data.rfind(b"\n", 0, anchor.start) + 1
@@ -1364,7 +1375,8 @@ def _dependency_caption(
                 citation = f"section {phrase}"
         if citation:
             suffix = " for the exclusion" if is_exclusion else ""
-            return f"Check {citation}{suffix}"
+            if len(citation) + len(suffix) + len("Check ") <= _LABEL_LIMIT:
+                return f"Check {citation}{suffix}"
         if phrase.casefold() in {"good faith", "in good faith"}:
             return "Check the meaning of ‘good faith’"
         if _OFFENCE_PUNISHMENT.search(phrase):

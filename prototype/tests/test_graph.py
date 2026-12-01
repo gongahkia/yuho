@@ -147,6 +147,51 @@ def test_dependency_without_a_citation_cue_retain_context(raw_artifact):
 
 
 @pytest.mark.parametrize(
+    ("phrase", "caption"),
+    [
+        ("sections 2A\r\n to 10(2)", "Check sections 2A to 10(2)"),
+        ("section 121, 121A, 121B or 121C", "Check section 121, 121A, 121B or 121C"),
+        ("sections 125, 126, and 127", "Check sections 125, 126, and 127"),
+        ("sections 24", "Check sections 24"),
+        ("this Chapter", "Check this Chapter"),
+        ("Chapter 16", "Check Chapter 16"),
+        ("section 4 of that Act", "More context needed: section 4 of that Act"),
+        (
+            "section 2 of having possession",
+            "More context needed: section 2 of having possession",
+        ),
+    ],
+)
+def test_dependency_caption_names_explicit_citations(raw_artifact, phrase, caption):
+    data = raw_artifact("reference")
+    source = data["sources"][0]
+    source["text"] = source["text"].replace("section 4", phrase)
+    source["sha256"] = sha256(source["text"].encode()).hexdigest()
+    qualified, effect, limit, reference = data["nodes"]
+    stop = reference["anchors"][0]["end"]
+    delta = len(phrase.encode()) - len("section 4")
+    for entry in (
+        qualified,
+        qualified["target"],
+        *qualified["modifiers"],
+        effect,
+        limit,
+        limit["reference"],
+        reference,
+    ):
+        for anchor in entry["anchors"]:
+            for boundary in ("start", "end"):
+                if anchor[boundary] >= stop:
+                    anchor[boundary] += delta
+    validated = load_artifact(json.dumps(data).encode())
+    graph = project_for_rendering(validated)
+    citation = graph.nodes[-1]
+    assert graph.sources[0].recover_text(citation.anchors[0]) == phrase
+    assert citation.label == caption
+    assert graph.edges == project(validated).edges
+
+
+@pytest.mark.parametrize(
     ("term", "expected"), [("permit id", True), ("permit id card", False)]
 )
 def test_withheld_definition_attaches_only_to_the_exact_unresolved_term(
