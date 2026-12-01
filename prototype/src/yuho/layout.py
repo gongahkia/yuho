@@ -188,10 +188,6 @@ def dispersal_context(text: str) -> DispersalContext | None:
             definition = start
         elif limit is None and _SENTENCING_LIMIT_START.match(trimmed, heading.end()):
             limit = start
-        else:
-            return None
-    if punishment is None and definition is None:
-        return None
     return DispersalContext(
         offset + offence.start(1),
         punishment,

@@ -1691,6 +1691,7 @@ def test_dispersal_explanation_links_only_to_the_exact_cited_provision(referral_
     assert "3 years" in source.recover_text(target.then.anchors[0])
     assert any(isinstance(node, Issue) for node in model.nodes)
     wrong = analyze(raw.replace(b"37. Whoever", b"38. Whoever")).validated.artifact
+    assert wrong.status == "partial"
     assert not any(
         isinstance(node, Reference) and node.resolution == "local"
         for node in wrong.nodes
@@ -1777,6 +1778,46 @@ def test_dispersal_explanation_links_definition_and_punishment_separately():
     }
     assert refs["section 34"].resolution == "local"
     assert refs["section 37"].resolution == "outside_selection"
+
+
+@pytest.mark.parametrize("bad_piece", ["heading", "wording", "sentencing"])
+def test_dispersal_context_keeps_supported_provisions_with_a_bad_companion(bad_piece):
+    offence, punishment = _dispersal_explanation_text(), _cited_dispersal_text()
+    definition, limit = _unlawful_assembly_definition_text(), _sentencing_limit_text()
+    if bad_piece == "heading":
+        punishment = punishment.replace(b"37.", b"38.", 1)
+    elif bad_piece == "wording":
+        punishment = punishment.replace(b"knowing that", b"even when unaware that")
+    else:
+        limit = limit.replace(b"more severe punishment", b"more severe restraint")
+    raw = b"\r\n\r\n".join((offence, limit, punishment, definition))
+    result = analyze(raw)
+    model = result.validated.artifact
+    assert model.status == "partial" and model.sources[0].original_bytes() == raw
+    source = model.sources[0]
+    refs = {
+        source.recover_text(node.anchors[0]): node
+        for node in model.nodes
+        if isinstance(node, Reference)
+    }
+    assert refs["section 34"].resolution == "local"
+    assert refs["section 37"].resolution == (
+        "local" if bad_piece == "sentencing" else "outside_selection"
+    )
+    (unsupported,) = [
+        node
+        for node in model.nodes
+        if isinstance(node, Issue) and node.status == "unsupported"
+    ]
+    expected = (
+        limit.split(b"\r\nIllustrations")[0]
+        if bad_piece == "sentencing"
+        else punishment
+    )
+    assert source.recover_bytes(unsupported.anchors[0]) == expected
+    assert any(
+        edge["kind"] == "sentencing_context" for edge in result.source_map["edges"]
+    ) == (bad_piece != "sentencing")
 
 
 def test_harm_and_risk_consent_protect_different_reasons_under_shared_limits():

@@ -26007,6 +26007,17 @@ def _context_bodies(
     return bodies
 
 
+def _withhold_context(graph: _Graph, start: int, body: _Passage, reason: str) -> Test:
+    # Include the complete numbered provision, including its heading.
+    evidence = graph.evidence(
+        _Passage(0, graph.source.text).slice(start, body.start + len(body.text))
+    )
+    return (
+        graph.draft.node("issue", evidence, value="unsupported", reason=reason),
+        (evidence,),
+    )
+
+
 def propose_sentencing_context(
     selection: Selection, groups: tuple[IllustrationGroup, ...]
 ) -> ExtractionProposal | None:
@@ -26038,21 +26049,15 @@ def propose_sentencing_context(
         del graph.draft.nodes[nodes:]
         del graph.draft.links[links:]
     try:
-        # Withhold the complete numbered provision, including its heading.
-        evidence = graph.evidence(
-            _Passage(0, selection.source.text).slice(
-                starts[1], offence.start + len(offence.text)
-            )
+        unavailable = _withhold_context(
+            graph,
+            starts[1],
+            offence,
+            "The sentencing limits are grounded. The other provision has no supported rule in this paired selection.",
         )
     except _Unmatched:
         return None
-    unavailable = graph.draft.node(
-        "issue",
-        evidence,
-        value="unsupported",
-        reason="The sentencing limits are grounded. The other provision has no supported rule in this paired selection.",
-    )
-    return _grounded_structured(selection, graph, [*caps, (unavailable, (evidence,))])
+    return _grounded_structured(selection, graph, [*caps, unavailable])
 
 
 def propose_dispersal_context(
@@ -26063,27 +26068,55 @@ def propose_dispersal_context(
     graph = _Graph(selection)
     try:
         bodies = _context_bodies(selection.source, context.starts, groups)
-        referred = definition = None
-        supporting: list[Test] = []
-        if context.punishment is not None:
-            target = bodies[context.punishment]
-            (penalty,) = _unlawful_assembly_dispersal(graph, target)
-            referred = penalty, target
-            supporting.append(penalty)
-        if context.definition is not None:
-            target = bodies[context.definition]
-            definitions = _assembly_by_listed_common_object(graph, target)
-            definition = definitions[0], target
-            supporting.extend(definitions)
+        supporting: dict[int, list[Test]] = {}
+        for start in (context.punishment, context.definition, context.limit):
+            if start is None:
+                continue
+            body = bodies[start]
+            node_count, link_count = len(graph.draft.nodes), len(graph.draft.links)
+            try:
+                if start == context.punishment:
+                    supporting[start] = _unlawful_assembly_dispersal(graph, body)
+                elif start == context.definition:
+                    supporting[start] = _assembly_by_listed_common_object(graph, body)
+                else:
+                    supporting[start] = _sentencing_overlap_limits(
+                        graph, _subsections(body)
+                    )
+            except _Unmatched:
+                del graph.draft.nodes[node_count:]
+                del graph.draft.links[link_count:]
+
+        def reference(start: int | None) -> tuple[Test, _Passage] | None:
+            if start is not None and start in supporting:
+                return supporting[start][0], bodies[start]
+            return None
+
         offences = _assembly_after_dispersal_command(
-            graph, bodies[context.offence], referred=referred, definition=definition
+            graph,
+            bodies[context.offence],
+            referred=reference(context.punishment),
+            definition=reference(context.definition),
         )
-        limits = (
-            _sentencing_overlap_limits(graph, _subsections(bodies[context.limit]))
-            if context.limit is not None
-            else []
+        withheld = [
+            _withhold_context(
+                graph,
+                start,
+                body,
+                "This supporting provision has no grounded rule in the selection. Check its section number and complete wording.",
+            )
+            for start, body in bodies.items()
+            if start != context.offence and start not in supporting
+        ]
+        return _grounded_structured(
+            selection,
+            graph,
+            [
+                *offences,
+                *(rule for rules in supporting.values() for rule in rules),
+                *withheld,
+            ],
         )
-        return _grounded_structured(selection, graph, [*offences, *supporting, *limits])
     except _Unmatched:
         return None
 
