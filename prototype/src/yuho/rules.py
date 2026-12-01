@@ -49,7 +49,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v231"
+RULES_VERSION = "yuho.rules-baseline/v232"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.

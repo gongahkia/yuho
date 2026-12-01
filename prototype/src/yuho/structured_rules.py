@@ -25981,24 +25981,37 @@ def propose_sentencing_context(
         limit, offence = _context_bodies(selection.source, starts, groups)
     except _Unmatched:
         return None
-    for recognise in (
-        _assembly_after_dispersal_command,
-        _assembly_engagement_penalty_tiers,
-    ):
-        graph = _Graph(selection)
-        try:
-            rules = recognise(graph, offence)
-            caps = _sentencing_overlap_limits(graph, _subsections(limit))
-        except _Unmatched:
-            continue
-        return _grounded_structured(selection, graph, [*rules, *caps])
     graph = _Graph(selection)
     try:
-        rules = _cheating_inducement_penalties(graph, _subsections(offence))
         caps = _sentencing_overlap_limits(graph, _subsections(limit))
     except _Unmatched:
         return None
-    return _grounded_structured(selection, graph, [*rules, *caps])
+    nodes, links = len(graph.draft.nodes), len(graph.draft.links)
+    for recognise in (
+        partial(_assembly_after_dispersal_command, graph, offence),
+        partial(_assembly_engagement_penalty_tiers, graph, offence),
+        partial(_cheating_inducement_penalties, graph, _subsections(offence)),
+    ):
+        try:
+            if proposal := _grounded_structured(
+                selection, graph, [*recognise(), *caps]
+            ):
+                return proposal
+        except _Unmatched:
+            pass
+        del graph.draft.nodes[nodes:]
+        del graph.draft.links[links:]
+    try:
+        evidence = graph.evidence(offence)
+    except _Unmatched:
+        return None
+    unavailable = graph.draft.node(
+        "issue",
+        evidence,
+        value="unsupported",
+        reason="The sentencing limits are grounded. The other provision has no supported rule in this paired selection.",
+    )
+    return _grounded_structured(selection, graph, [*caps, (unavailable, (evidence,))])
 
 
 def propose_dispersal_context(
