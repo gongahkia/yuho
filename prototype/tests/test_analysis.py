@@ -4575,6 +4575,52 @@ def test_composition_payment_and_financial_scope_survive_trailing_fragment():
     assert isinstance(issue, Issue) and source.recover_text(issue.anchors[0]) == "[5B"
 
 
+@pytest.mark.parametrize(("join", "group"), [("and", All), ("or", Any)])
+def test_listed_conditions_share_a_dedented_duty(join, group):
+    raw = (
+        "52A. Where an operator —\r\n"
+        f"  (a) receives a request under section 19(2); {join}\r\n"
+        "  (b) has a copy of the café record,\r\n"
+        "the operator must, without undue delay, store the record."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    by_id = {node.id: node for node in artifact.nodes}
+    (rule,) = (by_id[root] for root in artifact.roots)
+    assert isinstance(rule, Conditional)
+    assert isinstance(by_id[rule.condition.to], group)
+    assert len(by_id[rule.condition.to].members) == 2
+    effect = by_id[rule.then.to]
+    assert source.recover_text(effect.anchors[0]).endswith("store the record")
+    flattened = raw.replace(b"\r\nthe operator must", b"\r\n  the operator must")
+    assert analyze(flattened).validated.artifact.status != "interpreted"
+
+
+def test_requirement_for_locally_retained_copy_links_to_the_duty():
+    raw = (
+        "8.—(1) Where —\n"
+        "  (a) a viewer requests a record under section 19; and\n"
+        "  (b) the custodian refuses the request,\n"
+        "the custodian must hold a copy for the prescribed period.\n"
+        "(2) The custodian must ensure that the copy it holds for the purposes of "
+        "subsection (1) is a legible reproduction."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    references = {
+        source.recover_text(node.anchors[0]): node
+        for node in artifact.nodes
+        if isinstance(node, Reference)
+    }
+    assert references["section 19"].resolution == "outside_selection"
+    assert references["the prescribed period"].resolution == "outside_selection"
+    assert references["subsection (1)"].target.to == artifact.roots[0]
+
+
 @pytest.mark.parametrize("inserted", [False, True])
 def test_long_physical_subsections_keep_local_references_and_exact_source(inserted):
     parts = ["(1) The clerk must file the café record."]

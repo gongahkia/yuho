@@ -393,6 +393,90 @@ def _require_dedent(parent: str, actual: str) -> None:
         raise _Unmatched
 
 
+_DUTY_SUBJECT = r"(?:the|an?)\s+[A-Za-z][\w ’'-]*?"
+_SCOPE_INTERRUPTION = re.compile(
+    r"\b(?:unless|except|despite|notwithstanding|provided\s+that|subject\s+to|"
+    r"however|otherwise|where|if|only\s+when)\b",
+    re.I,
+)
+
+
+def _list_with_return(
+    passage: _Passage,
+) -> tuple[_Passage, tuple[_Passage, ...], _Passage, Literal["all", "any"]]:
+    lead, items, indent = _lettered_list(passage)
+    last = items[-1].match(
+        r"(?P<condition>[^.\r\n]+?),"
+        + _LINE_GAP
+        + r"(?P<indent>[ \t]*)(?P<tail>\S[^.\r\n]+\.)"
+    )
+    _require_dedent(indent, last.match["indent"])
+    if re.search(r";\s+and\Z", items[-2].text, re.I):
+        join: Literal["and", "or"] = "and"
+    else:
+        join = "or"
+    conditions = _list_wording((*items[:-1], last["condition"]), join=join, final="")
+    return lead, conditions, last["tail"], "all" if join == "and" else "any"
+
+
+def _duty_after_conditions(graph: _Graph, passage: _Passage) -> tuple[Test, _Passage]:
+    lead, conditions, closing, mode = _list_with_return(passage)
+    scope = lead.match(rf"(?P<cue>Where)(?:\s+(?P<subject>{_DUTY_SUBJECT}))?\s*[—–:]")
+    duty = closing.match(
+        rf"(?P<effect>(?P<actor>{_DUTY_SUBJECT})\s+(?:must|shall)\s*[, ]"
+        r"\s*[^.\r\n;]+)\."
+    )
+    if any(_SCOPE_INTERRUPTION.search(part.text) for part in (*conditions, closing)):
+        raise _Unmatched
+    if scope.match["subject"] and (
+        scope.match["subject"].casefold().split()[1:]
+        != duty["actor"].text.casefold().split()[1:]
+    ):
+        raise _Unmatched
+    if scope.match["subject"] and any(
+        re.match(
+            r"(?:is|has|does|uses|fails|makes|holds|gives|receives|keeps|provides)\s+",
+            part.text,
+            re.I,
+        )
+        is None
+        for part in conditions
+    ):
+        raise _Unmatched
+    tests = tuple(
+        _external_mentions(graph, graph.atom(part), part) for part in conditions
+    )
+    effect = graph.effect("require", duty["effect"])
+    for match in re.finditer(
+        r"\bthe\s+prescribed\s+(?:period|time)\b", duty["effect"].text, re.I
+    ):
+        graph.mention(effect, duty["effect"].slice(*match.span()))
+    return graph.rule(graph.group(mode, *tests), effect, cue=scope["cue"]), duty[
+        "actor"
+    ]
+
+
+def _standalone_duty_after_conditions(graph: _Graph, passage: _Passage) -> list[Test]:
+    rule, _ = _duty_after_conditions(graph, passage)
+    return [rule]
+
+
+def _duty_with_local_requirement(graph: _Graph, sections: _Sections) -> list[Test]:
+    main, requirement = _require_sections(sections, "1", "2")
+    rule, actor = _duty_after_conditions(graph, main)
+    detail = requirement.match(
+        rf"(?P<body>{re.escape(actor.text)}\s+must\s+ensure\s+that\s+[^.;]+?\s+"
+        r"for\s+the\s+purposes\s+of\s+(?P<cite>subsection\s+\(1\))\s+"
+        r"is\s+[^.;]+)\."
+    )
+    if _SCOPE_INTERRUPTION.search(detail["body"].text):
+        raise _Unmatched
+    effect = graph.mention(
+        graph.effect("require", detail["body"]), detail["cite"], target=rule
+    )
+    return [rule, effect]
+
+
 def _numbered_explanations(
     passage: _Passage,
 ) -> tuple[_Passage, list[_Passage]]:
@@ -14970,6 +15054,7 @@ def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]
 
 
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _duty_with_local_requirement,
     _sentencing_overlap_limits,
     _numbered_copular_definitions,
     _award_status,
@@ -25634,6 +25719,7 @@ def _excluded_sanction_choices(graph: _Graph, passage: _Passage) -> list[Test]:
 
 
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
+    _standalone_duty_after_conditions,
     _regulation_attached_prohibition,
     _dishonesty_routes,
     _taking_by_movement,
