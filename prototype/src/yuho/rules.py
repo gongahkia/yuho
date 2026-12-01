@@ -49,7 +49,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v256"
+RULES_VERSION = "yuho.rules-baseline/v257"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -250,7 +250,7 @@ _COMPOSITION_DEEMING = re.compile(
     r"applies\s+to\s+these\s+persons\s+even\s+though\s+they\s+[^.;\r\n]+)\.",
     re.IGNORECASE,
 )
-_TRAILING_SECTION_FRAGMENT = re.compile(r"(?<=\.)\r?\n[ \t]*\[[1-9][0-9]{0,3}[A-Z]\Z")
+_TRAILING_SECTION_FRAGMENT = re.compile(r"(?<=\.)\r?\n[ \t]*\[[1-9][0-9]{0,3}[A-Z]?\Z")
 _LAPSE_LEAD = re.compile(
     r"([^.;\r\n]+?\s+automatically\s+lapses)\s*[—–:]", re.IGNORECASE
 )

@@ -300,6 +300,79 @@ def test_electronic_equivalence_keeps_paired_requirements_bound_to_their_section
         assert source.recover_text(node.references[0].anchors[0]) == citation
 
 
+@pytest.mark.parametrize(
+    ("officer", "believes", "practice"),
+    [
+        ("investigation officer", "investigation officer", "an unfair practice"),
+        ("inspector", "inspector", "a prohibited practice"),
+        ("inspector", "registrar", "a prohibited practice"),
+    ],
+)
+def test_identity_request_limits_additional_details_to_individuals(
+    officer, believes, practice
+):
+    source = _source(
+        f"An {officer} may require any person whom the {believes} reasonably believes "
+        f"to have engaged in {practice} or to have knowingly aided an operator to engage in {practice}, "
+        f"to furnish any evidence establishing, to the satisfaction of the {officer}, the person’s "
+        "identity and, where the person is an individual, the person’s date of birth."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    if officer != believes:
+        assert artifact.status in {"ambiguous", "unsupported"}
+        return
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    identity, details = (nodes[key] for key in artifact.roots)
+    criteria = nodes[identity.condition.to]
+    assert criteria.kind == "any"
+    assert all(
+        "reasonably believes" in source.recover_text(nodes[link.to].anchors[0])
+        for link in criteria.members
+    )
+    extra = nodes[details.condition.to]
+    assert extra.kind == "all" and nodes[extra.members[0].to].kind == "any"
+    assert (
+        source.recover_text(extra.members[1].anchors[0])
+        == "where the person is an individual"
+    )
+    assert (
+        source.recover_text(nodes[details.then.to].anchors[-1])
+        == "the person’s date of birth"
+    )
+
+
+@pytest.mark.parametrize(
+    ("category", "fragment"),
+    [("business", ""), ("industrial", "\r\n  [15")],
+)
+def test_warranty_exception_limits_admission_and_preserves_unknown_suffix(
+    category, fragment
+):
+    act = "sections 8 and 12A of the Evidence Act 1901"
+    source = _source(
+        f"29.—(1) Despite {act}, parol or extrinsic evidence establishing the existence of "
+        "an express guarantee is admissible in any action relating to a service contract "
+        "even though it contradicts the written contract.\r\n"
+        "(2) Subsection (1) is not applicable to establish the existence of any express "
+        f"guarantee in respect of equipment intended for {category} use.{fragment}"
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == ("partial" if fragment else "interpreted")
+    nodes = {node.id: node for node in artifact.nodes}
+    limited, *issues = (nodes[key] for key in artifact.roots)
+    admission = nodes[limited.target.to]
+    (modifier,) = (nodes[link.to] for link in limited.modifiers)
+    assert modifier.target.to == admission.id
+    assert source.recover_text(modifier.condition.anchors[0]).endswith(
+        f"{category} use"
+    )
+    (reference,) = nodes[admission.then.to].references
+    assert source.recover_text(reference.anchors[0]) == act
+    if fragment:
+        assert len(issues) == 1 and source.recover_text(issues[0].anchors[0]) == "[15"
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'

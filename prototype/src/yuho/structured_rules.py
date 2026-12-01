@@ -534,6 +534,84 @@ def _seizure_relief_bar(graph: _Graph, passage: _Passage) -> list[Test]:
     return [graph.rule(scope, (limit, evidence))]
 
 
+def _identity_evidence_on_reasonable_belief(
+    graph: _Graph, passage: _Passage
+) -> list[Test]:
+    words = passage.match(
+        r"(?P<power>An?\s+(?P<officer>[\w -]+?)\s+may\s+require\s+any\s+person)\s+"
+        r"(?P<belief>whom\s+the\s+(?P=officer)\s+reasonably\s+believes)\s+"
+        r"(?P<direct>to\s+have\s+engaged\s+in\s+(?P<practice>[^,;.\r\n]+?))\s+or\s+"
+        r"(?P<assistance>to\s+have\s+knowingly\s+[^.;\r\n]+?\s+to\s+engage\s+in\s+(?P=practice)),\s*"
+        r"(?P<evidence>to\s+furnish\s+any\s+evidence\s+establishing,\s*"
+        r"to\s+the\s+satisfaction\s+of\s+the\s+(?P=officer)),\s*"
+        r"(?P<identity>the\s+person[’']s\s+identity)\s+and,\s*"
+        r"(?P<individual>where\s+the\s+person\s+is\s+an\s+individual),\s*"
+        r"(?P<details>the\s+person[’']s\s+[^,;.\r\n]+)\."
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(words[key].text)
+        for key in ("direct", "assistance", "details")
+    ):
+        raise _Unmatched
+
+    def reasonable_belief() -> Test:
+        return graph.group(
+            "any",
+            graph.atom(words["belief"], words["direct"]),
+            graph.atom(words["belief"], words["assistance"]),
+            wording=(words["belief"], words["direct"], words["assistance"]),
+        )
+
+    return [
+        graph.rule(
+            reasonable_belief(),
+            graph.effect(
+                "permit", words["power"], words["evidence"], words["identity"]
+            ),
+        ),
+        graph.rule(
+            graph.group("all", reasonable_belief(), graph.atom(words["individual"])),
+            graph.effect("permit", words["power"], words["evidence"], words["details"]),
+        ),
+    ]
+
+
+def _warranty_admission_with_use_exclusion(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    admission, exclusion = _require_sections(sections, "1", "2")
+    words = admission.match(
+        rf"(?P<priority>Despite\s+(?P<citation>sections\s+{_PROVISION_CITATION}\s+and\s+"
+        rf"{_PROVISION_CITATION}\s+of\s+(?:the\s+)?[^,;.\r\n]+?\s+Act\s+\d{{4}})),\s*"
+        r"(?P<proof>parol\s+or\s+extrinsic\s+evidence\s+establishing\s+the\s+existence\s+of\s+"
+        r"an\s+express\s+(?P<warranty>[\w -]+?))\s+(?P<admissible>is\s+admissible)\s+"
+        r"(?P<action>in\s+any\s+action\s+relating\s+to\s+[^,;.\r\n]+?)\s+"
+        r"(?P<permitted>even\s+though\s+it\s+[^.;\r\n]+)\."
+    )
+    limit = exclusion.match(
+        rf"(?P<cue>Subsection\s+\(1\)\s+is\s+not\s+applicable)\s+"
+        rf"(?P<case>to\s+establish\s+the\s+existence\s+of\s+any\s+express\s+"
+        rf"{re.escape(words['warranty'].text)}\s+in\s+respect\s+of\s+[^,;.\r\n]+?"
+        r"\s+intended\s+for\s+[^,;.\r\n]+?\s+use)\."
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(part.text)
+        for part in (words["action"], words["permitted"], limit["case"])
+    ):
+        raise _Unmatched
+    effect = graph.mention(
+        graph.effect(
+            "state", words["priority"], words["admissible"], words["permitted"]
+        ),
+        words["citation"],
+    )
+    rule = graph.rule(
+        graph.group("all", graph.atom(words["proof"]), graph.atom(words["action"])),
+        effect,
+    )
+    return [graph.exception(rule, limit["cue"], graph.atom(limit["case"]))]
+
+
 def _list_with_return(
     passage: _Passage,
 ) -> tuple[_Passage, tuple[_Passage, ...], _Passage, Literal["all", "any"]]:
@@ -16161,6 +16239,7 @@ def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]
 
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _sole_ground_denial_with_preserved_law,
+    _warranty_admission_with_use_exclusion,
     _duty_with_local_requirement,
     _gazette_notice_and_compliance,
     _written_directions_and_emergency_certificate,
@@ -26837,6 +26916,7 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _sole_ground_denial,
     _electronic_equivalence_with_corresponding_requirements,
     _seizure_relief_bar,
+    _identity_evidence_on_reasonable_belief,
     _interference_after_production_requirement,
     _standalone_duty_after_conditions,
     _regulation_attached_prohibition,
