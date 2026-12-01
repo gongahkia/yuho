@@ -45,6 +45,7 @@ _CASE_LABEL_LIMIT = 320
 _LIST_OPENING = re.compile(r"[—–:]\s*\n[^\S\r\n]*\((a|1)\)[^\S\r\n]+\Z")
 _LIST_NEXT = re.compile(r";[^\S\r\n]*\r?\n[^\S\r\n]*\((b|2)\)[^\S\r\n]+")
 _PUNISHMENT = re.compile(r"shall\s+be\s+punished\s+with\b", re.I)
+_OR_IF = re.compile(r"\s*or(?:\s*,)?\s+(?P<condition>if)\b", re.I)
 _LEADING_ROUTE_QUALIFIER = re.compile(r"(?:intentionally|knowingly)\b", re.I)
 _TRAILING_ROUTE_QUALIFIER = re.compile(r"\bas[^\S\r\n]+[a-z][a-z-]*\Z", re.I)
 _CASE_SUBJECT = re.compile(
@@ -316,6 +317,8 @@ def _scope_notes(
             if owner := _opening_item_parent(data, first, shared):
                 opening_item = True
                 owners.add(owner)
+            elif owner := _intervening_case_parent(data, first, shared, by_id):
+                owners.add(owner)
         if len(owners) == 1:
             (owner,) = owners
             notes.extend(
@@ -551,7 +554,7 @@ def _show_unresolved_alternatives(
         if len(candidates) == 1:
             ((parent, qualifier),) = candidates
             warning_anchors = (qualifier, branch)
-        elif not candidates and note and re.match(r"or\s", wording, re.I):
+        elif not candidates and note and re.match(r"or(?:\s|,)", wording, re.I):
             # The scope note already identifies the owner of this express route.
             parent = note.source
             warning_anchors = issue.anchors
@@ -795,6 +798,39 @@ def _opening_item_parent(
         )
     ]
     return parents[0] if len(parents) == 1 else None
+
+
+def _intervening_case_parent(
+    data: bytes,
+    issue: Anchor,
+    shared: tuple[_SharedConditions, ...],
+    by_id: dict[str, Node],
+) -> str | None:
+    wording = data[issue.start : issue.end].decode()
+    following = data[issue.end :].decode()
+    if not _OR_IF.match(wording) or not wording.endswith(";"):
+        return None
+    next_case = _OR_IF.match(following)
+    if next_case is None:
+        return None
+    next_start = issue.end + len(following[: next_case.start("condition")].encode())
+    if not any(
+        anchor.source_id == issue.source_id and anchor.start == next_start
+        for node in by_id.values()
+        if isinstance(node, Conditional)
+        for anchor in node.condition.anchors
+    ):
+        return None
+    owners = {
+        group.node.id
+        for group in shared
+        for rule in group.rules
+        for anchor in rule.then.anchors
+        if anchor.source_id == issue.source_id
+        and anchor.end < issue.start
+        and data[anchor.end : issue.start].decode().strip() == ";"
+    }
+    return next(iter(owners)) if len(owners) == 1 else None
 
 
 def _test_anchors(tests: tuple[Link, ...]) -> tuple[Anchor, ...]:

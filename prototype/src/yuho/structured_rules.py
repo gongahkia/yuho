@@ -20117,8 +20117,9 @@ def _conditional_sentencing_with_intervening_tier(
     capital = r"punishable\s+with\s+death\s+or\s+imprisonment\s+for\s+life"
     wording = passage.match(
         _CONCEALMENT_COMMISSION + rf"(?P<ordinary>{prison}{fraction}\s+{related});\s*"
-        rf"(?P<unresolved>or,?\s+if\s+(?:the|that)\s+offence\s+is\s+{capital},\s*"
-        rf"{prison}{fixed_term},\s*and\s+{extra};)\s*"
+        rf"(?P<intervening>or,?\s+(?P<capital_test>if\s+(?:the|that)\s+offence\s+"
+        rf"(?P<explicit>committed\s+)?is\s+{capital}),\s*"
+        rf"(?P<capital_term>{prison}{fixed_term}),\s*and\s+(?P<capital_fine>{extra});)\s*"
         r"or,?\s+(?P<not_committed>if\s+(?:the|that)\s+offence\s+is\s+not\s+committed),\s*"
         rf"(?P<otherwise>(?P<modal2>shall)\s+{prison}{fraction}(?:\s+part)?\s+{related});\s*"
         rf"(?P<override>or,?\s+(?P<not_committed_capital>if\s+(?:the|that)\s+offence\s+not\s+committed\s+is\s+{capital})),\s*"
@@ -20150,12 +20151,31 @@ def _conditional_sentencing_with_intervening_tier(
 
     initial = schedule("committed", linked_formula("ordinary", wording["modal"]))
     non_committed = schedule("not_committed", linked_formula("otherwise"))
+    if wording.match["explicit"]:
+        # The repeated commission wording ties the fixed term to the first case.
+        initial_routes = [
+            graph.exception(
+                initial, wording["capital_test"], graph.atom(wording["capital_test"])
+            ),
+            schedule(
+                "capital_test",
+                graph.effect("require", wording["modal"], wording["capital_term"]),
+            ),
+            schedule(
+                "capital_test",
+                graph.effect("state", wording["modal"], wording["capital_fine"]),
+            ),
+        ]
+    else:
+        initial_routes = [
+            initial,
+            graph.ambiguity(
+                wording["intervening"],
+                "The fixed term and fine liability are stated. Whether the preceding commission condition applies to them remains unresolved.",
+            ),
+        ]
     return [
-        initial,
-        graph.ambiguity(
-            wording["unresolved"],
-            "This alternative gives a fixed term and fine liability. It does not state whether the preceding commission condition also applies, so its relationship to the relative term is unresolved.",
-        ),
+        *initial_routes,
         graph.exception(
             non_committed,
             wording["override"],

@@ -2535,6 +2535,73 @@ def test_relative_custody_fractions_keep_the_shared_basis_and_fine_choice():
         ]
 
 
+@pytest.mark.parametrize("separator", ["; ", ";\r\n  "])
+def test_intervening_fixed_sentence_requires_explicit_commission(separator):
+    raw = (
+        "51. Whoever, being a public servant, intending to facilitate, or knowing it "
+        "to be likely that she will thereby facilitate, the commission of an offence, "
+        "the commission of which it is her duty as such public servant to prevent, "
+        "voluntarily conceals, by any act or illegal omission, the existence of a design "
+        "to commit such offence, or makes any representation which she knows to be false "
+        "respecting such design, shall, if that offence is committed, be punished with "
+        "imprisonment for a term which may extend to one-third of the longest term "
+        "provided for that offence, or with such fine as is provided for that offence, "
+        f"or with both{separator}"
+        "or, if that offence is punishable with death or imprisonment for life, "
+        "be punished with imprisonment for a term which may extend to 12 years, "
+        f"and also be liable to fine{separator}"
+        "or, if that offence is not committed, shall be punished with imprisonment for "
+        "a term which may extend to one-sixth of the longest term provided for that "
+        f"offence, or with such fine as is provided for the offence, or with both{separator}"
+        "or, if that offence not committed is punishable with death or imprisonment "
+        "for life, be punished with imprisonment for a term which may extend to "
+        "4 years, and also be liable to fine."
+    ).encode()
+    result = analyze(raw)
+    assert result.validated.artifact.status == "partial"
+    nodes = {node["id"]: node for node in result.source_map["nodes"]}
+    (branch,) = [
+        edge
+        for edge in result.source_map["edges"]
+        if edge["kind"] == "unresolved_alternative"
+    ]
+    assert nodes[branch["source"]]["kind"] == "shared_conditions"
+    (span,) = branch["anchors"]
+    excerpt = raw[span["start"] : span["end"]]
+    assert excerpt.startswith(b"or, if that offence is punishable")
+    assert excerpt.endswith(b"and also be liable to fine;")
+    assert b"12 years" in excerpt
+    (note,) = [
+        edge
+        for edge in result.source_map["edges"]
+        if edge["source"] == branch["target"]
+    ]
+    assert note["kind"] == "scope_note" and note["anchors"] == branch["anchors"]
+
+    explicit = raw.replace(
+        b"if that offence is punishable", b"if that offence committed is punishable"
+    )
+    artifact = enrich(analyze(explicit).validated.artifact)
+    assert artifact.status == "interpreted"
+    source = artifact.sources[0]
+    assert source.original_bytes() == explicit
+    ast_nodes = {node.id: node for node in artifact.nodes}
+    for quantity, word in zip(
+        artifact.quantities, ("committed", "not committed"), strict=True
+    ):
+        (rule,) = [
+            node
+            for node in artifact.nodes
+            if isinstance(node, Conditional) and node.then.to == quantity.owner
+        ]
+        guard = ast_nodes[rule.condition.to]
+        assert isinstance(guard, All)
+        assert source.recover_text(guard.members[-1].anchors[0]).startswith(
+            f"if that offence {word} is punishable"
+        )
+    assert [quantity.value for quantity in artifact.quantities] == [12, 4]
+
+
 def test_residual_abetment_applies_both_conditions_to_additional_liability():
     raw = (
         "24. Whoever abets the commission of an offence punishable with death or "
