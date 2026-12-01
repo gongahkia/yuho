@@ -2159,7 +2159,8 @@ def test_residual_sentence_excludes_the_first_conduct_class_under_the_same_offen
     assert source.recover_text(residual.then.anchors[-1]).endswith("14\u00a0years")
 
 
-def test_compounding_exception_applies_to_each_local_gratification_tier():
+@pytest.mark.parametrize("or_gap", [b", or ", b", or\r\n  ", b",\r\n  or "])
+def test_compounding_exception_applies_to_each_local_gratification_tier(or_gap):
     raw = (
         "34B. Whoever gives or causes, or offers or agrees to give or cause, any "
         "gratification to any person, or to restore or cause the restoration of any "
@@ -2179,6 +2180,7 @@ def test_compounding_exception_applies_to_each_local_gratification_tier():
         "Exceptions.—Sections 34A and 34B do not extend to any case in which the offence "
         "may lawfully be compounded."
     ).encode()
+    raw = raw.replace(b", or ", or_gap)
     artifact = analyze(raw).validated.artifact
     assert artifact.status == "partial"
     source = artifact.sources[0]
@@ -2186,7 +2188,9 @@ def test_compounding_exception_applies_to_each_local_gratification_tier():
     nodes = {node.id: node for node in artifact.nodes}
     *rules, withheld = [nodes[root] for root in artifact.roots]
     assert isinstance(withheld, Issue)
-    assert source.recover_text(withheld.anchors[0]).startswith("or to restore")
+    assert " ".join(source.recover_text(withheld.anchors[0]).split()).startswith(
+        "or to restore"
+    )
     assert len(rules) == 5 and all(isinstance(rule, Qualified) for rule in rules)
     for rule in rules:
         (modifier,) = [nodes[link.to] for link in rule.modifiers]

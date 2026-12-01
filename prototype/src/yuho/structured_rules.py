@@ -68,6 +68,10 @@ _LETTER_WITH_INSERTIONS = re.compile(
 _ROMAN = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
 _CAPITAL_LETTER = re.compile(r"^([ \t]*)\(([A-Z])\)[^\S\r\n]+", re.MULTILINE)
 _TWO_PARAGRAPHS = re.compile(r"^([ \t]*)\(([ab])\)[^\S\r\n]+", re.MULTILINE)
+_WRAPPED_COORDINATION = (
+    r",[^\S\r\n]*(?:(?:and|or)[^\S\r\n]*\r?\n[^\S\r\n]*"
+    r"|\r?\n[^\S\r\n]*(?:and|or)[^\S\r\n]+)"
+)
 _EXPLANATION = re.compile(
     r"^[^\S\r\n]*Explanation[^\S\r\n]+([1-9]\d*)\.[—–][^\S\r\n]*",
     re.IGNORECASE | re.MULTILINE,
@@ -351,7 +355,7 @@ def _list_wording(
 ) -> tuple[_Passage, ...]:
     return tuple(
         item.match(
-            r"(?P<body>[^.\r\n]+?)"
+            rf"(?P<body>(?:{_WRAPPED_COORDINATION}|[^.\r\n])+?)"
             + (
                 final
                 if index == len(items) - 1
@@ -1457,7 +1461,8 @@ def _authority_penalty_parts(
 ) -> tuple[_Capture, tuple[_Passage, ...]]:
     lead, categories, _ = _list_parts(passage, ("a", "b"))
     words = lead.match(
-        r"A\s+person\s+who\s*(?P<conduct>[^;\r\n]+?),\s*(?P<modal>shall\s*[—–:])"
+        rf"A\s+person\s+who\s*(?P<conduct>(?:{_WRAPPED_COORDINATION}|[^;\r\n])+?),\s*"
+        r"(?P<modal>shall\s*[—–:])"
     )
     return words, categories
 
@@ -16363,7 +16368,7 @@ def _dangerous_disease_risk_sentence(graph: _Graph, passage: _Passage) -> list[T
     ]
 
 
-_DIRECT_PENALTY = r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;\r\n]+)\."
+_DIRECT_PENALTY = rf"(?P<penalty>shall\s+be\s+punished\s+with\s+(?:{_WRAPPED_COORDINATION}|[^.;\r\n])+)\."
 _DRUG_OR_PREPARATION = r"drug\s+or\s+medical\s+preparation"
 
 
