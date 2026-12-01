@@ -49,7 +49,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v250"
+RULES_VERSION = "yuho.rules-baseline/v251"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2589,7 +2589,8 @@ def _before_trailing_section_fragment(
     body = operative[: match.start()]
     wording = body.removeprefix("\ufeff").strip()
     heading = _SECTION.match(wording)
-    if not complete_subsections(wording[heading.end() :] if heading else wording):
+    operative_body = wording[heading.end() :] if heading else wording
+    if _SUBSECTION.match(operative_body) and not complete_subsections(operative_body):
         return None
     proposal = _scoped_proposal(selection, wording) or propose_structured(
         selection, text=body

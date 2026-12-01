@@ -75,6 +75,53 @@ def test_sole_ground_denial_does_not_swallow_a_trailing_exception():
     }
 
 
+@pytest.mark.parametrize(
+    ("claimant", "seizure", "remedy", "fragment"),
+    [
+        (
+            "No person is",
+            "seized in the exercise or the purported exercise of a power under this Act",
+            "an order for return of the item or payment of its value",
+            "",
+        ),
+        (
+            "No claimant is",
+            "seized in the purported exercise of a power under section 11",
+            "an order for delivery of the record",
+            "\r\n  [15A",
+        ),
+    ],
+)
+def test_seizure_relief_carveouts_modify_the_same_bar(
+    claimant, seizure, remedy, fragment
+):
+    proceedings = "in any proceedings before a court in respect of a café record"
+    cause = "the seizure was effected without reasonable cause"
+    raw = (
+        f"{claimant}, {proceedings} {seizure}, entitled to costs or damages "
+        f"other than {remedy} unless {cause}.{fragment}"
+    )
+    source = _source(raw)
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == ("partial" if fragment else "interpreted")
+    assert artifact.sources[0].original_bytes() == raw.encode()
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    scope = nodes[rule.condition.to]
+    assert [source.recover_text(link.anchors[0]) for link in scope.members] == [
+        proceedings,
+        seizure,
+    ]
+    qualified = nodes[rule.then.to]
+    return_order, lack_of_cause = (nodes[link.to] for link in qualified.modifiers)
+    for exception, cue in ((return_order, "other than"), (lack_of_cause, "unless")):
+        assert exception.target.to == qualified.target.to
+        assert source.recover_text(exception.target.anchors[0]) == cue
+    assert source.recover_text(return_order.condition.anchors[0]) == remedy
+    assert nodes[lack_of_cause.condition.to].kind == "not"
+    assert source.recover_text(lack_of_cause.condition.anchors[0]) == cause
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'

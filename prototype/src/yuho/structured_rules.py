@@ -424,6 +424,48 @@ def _sole_ground_denial(graph: _Graph, passage: _Passage) -> list[Test]:
     ]
 
 
+def _seizure_relief_bar(graph: _Graph, passage: _Passage) -> list[Test]:
+    words = passage.match(
+        r"(?P<subject>No\s+(?:person|claimant|party)\s+is),\s*"
+        r"(?P<proceeding>in\s+(?:any\s+)?proceedings\s+before\s+"
+        r"(?:any|a|the)\s+(?:court|tribunal)\s+in\s+respect\s+of\s+[^.;\r\n]+?)\s+"
+        r"(?P<seized>seized\s+in\s+the\s+(?:exercise\s+or\s+the\s+)?"
+        r"(?:purported\s+)?exercise\s+of\s+(?P<power>[^,;.\r\n]+)),\s*"
+        r"(?P<bar>entitled\s+to\s+[^.;\r\n]+?)\s+"
+        r"(?P<carveout>other\s+than)\s+(?P<remedy>[^.;\r\n]+?)\s+"
+        r"(?P<unless>unless)\s+(?P<absence>the\s+seizure\s+was\s+(?:made|effected)\s+"
+        r"without\s+(?P<cause>[^,;.\r\n]+))\.?"
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(words[key].text)
+        for key in ("proceeding", "seized", "bar", "remedy", "cause")
+    ):
+        raise _Unmatched
+    scope = graph.group(
+        "all",
+        graph.atom(words["proceeding"]),
+        graph.mention(graph.atom(words["seized"]), words["power"]),
+    )
+    bar = graph.effect("state", words["subject"], words["bar"])
+    exceptions = []
+    for cue, test in (
+        (words["carveout"], graph.atom(words["remedy"])),
+        (words["unless"], graph.negate(words["absence"], graph.atom(words["cause"]))),
+    ):
+        link = graph.evidence(cue)
+        evidence = (link, *test[1])
+        modifier = graph.draft.node("exception", link, excerpts=evidence)
+        graph.draft.link(modifier, "exception_when", test[0], *test[1])
+        graph.draft.link(modifier, "exception_to", bar[0], link)
+        exceptions.append((modifier, evidence))
+    evidence = (*bar[1], *(anchor for _, anchors in exceptions for anchor in anchors))
+    limit = graph.draft.node("qualified", evidence[0], excerpts=evidence)
+    graph.draft.link(limit, "qualifies", bar[0], *bar[1])
+    for modifier, anchors in exceptions:
+        graph.draft.link(limit, "modifier", modifier, *anchors)
+    return [graph.rule(scope, (limit, evidence))]
+
+
 def _list_with_return(
     passage: _Passage,
 ) -> tuple[_Passage, tuple[_Passage, ...], _Passage, Literal["all", "any"]]:
@@ -26291,6 +26333,7 @@ def _excluded_sanction_choices(graph: _Graph, passage: _Passage) -> list[Test]:
 
 _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
     _sole_ground_denial,
+    _seizure_relief_bar,
     _standalone_duty_after_conditions,
     _regulation_attached_prohibition,
     _dishonesty_routes,
