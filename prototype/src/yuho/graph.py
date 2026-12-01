@@ -653,6 +653,20 @@ def _link_bracketed_scope(
                 if any(adjacent(node.anchors, before=True) for node in siblings)
                 and any(adjacent(node.anchors, before=False) for node in siblings)
             }
+        if (
+            not owners
+            and re.match(r"or\s", data[withheld.start : withheld.end].decode(), re.I)
+            and any(
+                node.kind == "atom" and adjacent(node.anchors, before=False)
+                for node in graph.nodes
+            )
+        ):
+            owners = {
+                parent
+                for parent, siblings in members.items()
+                if nodes[parent].kind == "any"
+                and any(adjacent(node.anchors, before=True) for node in siblings)
+            }
         if not owners:
             owners = {
                 edge.source
@@ -1045,7 +1059,29 @@ def _share_conditions(
                 )
                 edges[then.id] = replace(then, source=target)
 
-    if not shared:
+    # Qualified rules keep their separate modifier and effect links. Reuse the
+    # same displayed test when those rules cite identical source evidence.
+    repeated: dict[_GuardKey, str] = {}
+    reused = False
+    for root in roots:
+        if not isinstance(root, Qualified) or not isinstance(
+            rule := by_id[root.target.to], Conditional
+        ):
+            continue
+        guard = by_id[rule.condition.to]
+        if not isinstance(guard, All):
+            continue
+        members = (edge for edge in outgoing[f"n_{guard.id}"] if edge.kind == "member")
+        for test, member in zip(guard.members, members, strict=True):
+            if has_citation(test.to):
+                continue
+            key = (test.anchors, test_key(test.to))
+            canonical_target = repeated.setdefault(key, member.target)
+            if canonical_target != member.target:
+                edges[member.id] = replace(member, target=canonical_target)
+                reused = True
+
+    if not shared and not reused:
         return graph, (), {}
 
     visible_roots = tuple(
