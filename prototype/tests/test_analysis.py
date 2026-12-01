@@ -2408,6 +2408,43 @@ def test_residual_resistance_keeps_separate_targets_and_marks_unclear_fault_scop
     (penalty,) = artifact.penalties
     assert penalty.owner == rule.then.to and penalty.choice == "one_or_both"
 
+    for route, completed, custody in (
+        (b"escape", b"escapes", "from any custody in which she is lawfully detained"),
+        (
+            b"rescue",
+            b"rescues",
+            "any other person from any custody in which that person is lawfully detained",
+        ),
+    ):
+        attempt = b"attempts to " + route
+        phrase = completed + b" or " + attempt
+        one = raw.replace(phrase, b"intentionally " + phrase)
+        both = one.replace(b" or " + attempt, b" or\r\n  intentionally " + attempt)
+        assert (
+            sum(isinstance(n, Issue) for n in analyze(one).validated.artifact.nodes)
+            == 2
+        )
+        expanded = analyze(both).validated.artifact
+        assert expanded.status == "partial"
+        assert expanded.sources[0].original_bytes() == both
+        expanded_nodes = {n.id: n for n in expanded.nodes}
+        rule, issue = (expanded_nodes[root] for root in expanded.roots)
+        assert isinstance(rule, Conditional) and isinstance(issue, Issue)
+        scope, actions = (
+            expanded_nodes[member.to]
+            for member in expanded_nodes[rule.condition.to].members
+        )
+        assert len(scope.references) == 2
+        pair = expanded_nodes[actions.members[-1].to]
+        alternatives, place = (expanded_nodes[member.to] for member in pair.members)
+        recover = expanded.sources[0].recover_text
+        assert pair.kind == "all" and alternatives.kind == "any"
+        assert recover(place.anchors[0]) == custody
+        assert [recover(member.anchors[0]) for member in alternatives.members] == [
+            "intentionally " + completed.decode(),
+            "intentionally " + attempt.decode(),
+        ]
+
 
 def test_negligent_escape_preserves_the_public_servants_duty_for_each_category():
     raw = (

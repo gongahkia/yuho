@@ -19576,9 +19576,29 @@ _RESISTANCE_TO_APPREHENSION = (
 )
 _REFLEXIVE = r"(?:himself|herself|themselves)"
 _RESCUE_FROM_CUSTODY = (
-    r"rescues\s+or\s+attempts\s+to\s+rescue\s+any\s+other\s+person\s+from\s+any\s+custody\s+"
-    r"in\s+which\s+that\s+person\s+is\s+lawfully\s+detained"
+    r"(?P<rescue_completed>(?:intentionally\s+)?rescues)\s+or\s+"
+    r"(?P<rescue_attempted>(?:intentionally\s+)?attempts\s+to\s+rescue)\s+"
+    r"(?P<rescue_custody>any\s+other\s+person\s+from\s+any\s+custody\s+"
+    r"in\s+which\s+that\s+person\s+is\s+lawfully\s+detained)"
 )
+
+
+def _explicit_custody_fault(wording: _Capture, route: str) -> bool:
+    return all(
+        wording[f"{route}_{act}"].text.casefold().startswith("intentionally")
+        for act in ("completed", "attempted")
+    )
+
+
+def _custody_actions(
+    graph: _Graph, wording: _Capture, route: str, custody: Test
+) -> Test:
+    actions = graph.group(
+        "any",
+        graph.atom(wording[f"{route}_completed"]),
+        graph.atom(wording[f"{route}_attempted"]),
+    )
+    return graph.group("all", actions, custody)
 
 
 def _apprehension_resistance(
@@ -19603,8 +19623,10 @@ def _self_or_residual_resistance(graph: _Graph, passage: _Passage) -> list[Test]
     sentence = passage.slice(0, marker.start()) if marker else passage
     penalty = r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
     escape = (
-        r"(?P<escape>or\s+escapes\s+or\s+attempts\s+to\s+escape\s+from\s+any\s+custody\s+"
-        rf"in\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+lawfully\s+detained)"
+        r"(?P<escape>or\s+(?P<escape_completed>(?:intentionally\s+)?escapes)\s+or\s+"
+        r"(?P<escape_attempted>(?:intentionally\s+)?attempts\s+to\s+escape)\s+"
+        r"(?P<escape_custody>from\s+any\s+custody\s+"
+        rf"in\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+lawfully\s+detained))"
     )
     if marker:
         wording = sentence.match(
@@ -19612,7 +19634,7 @@ def _self_or_residual_resistance(graph: _Graph, passage: _Passage) -> list[Test]
             r"(?P<offence>for\s+any\s+offence)\s+"
             rf"(?P<charged>with\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:is|are)\s+charged),?\s+or\s+"
             rf"(?P<convicted>of\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:has|have)\s+been\s+convicted),\s*"
-            rf"(?P<full_escape>{escape}\s+for\s+any\s+such\s+offence),\s*{penalty}"
+            rf"(?P<full_escape>{escape}\s+(?P<same_offence>for\s+any\s+such\s+offence)),\s*{penalty}"
         )
         explanation = passage.slice(marker.start()).match(
             rf"{_EXPLANATION_LABEL}(?P<addition>The\s+punishment\s+in\s+(?P<scope>this\s+section)\s+"
@@ -19621,46 +19643,59 @@ def _self_or_residual_resistance(graph: _Graph, passage: _Passage) -> list[Test]
             rf"for\s+the\s+offence\s+with\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:was|were)\s+charged\s+or\s+"
             rf"of\s+which\s+{_COMPARATIVE_PRONOUN}\s+(?:was|were)\s+convicted))\."
         )
-        condition = graph.group(
-            "all",
-            _apprehension_resistance(graph, wording, wording["self"]),
-            graph.group(
-                "any",
-                *(
-                    graph.atom(wording["offence"], wording[status])
-                    for status in ("charged", "convicted")
-                ),
+        resistance = _apprehension_resistance(graph, wording, wording["self"])
+        offence = graph.group(
+            "any",
+            *(
+                graph.atom(wording["offence"], wording[status])
+                for status in ("charged", "convicted")
             ),
         )
+        condition = graph.group("all", resistance, offence)
+        explicit = _explicit_custody_fault(wording, "escape")
+        if explicit:
+            custody = graph.mention(
+                graph.atom(wording["escape_custody"], wording["same_offence"]),
+                wording["same_offence"],
+                target=offence,
+            )
+            condition = graph.group(
+                "any", condition, _custody_actions(graph, wording, "escape", custody)
+            )
         addition = graph.mention(
             graph.effect("state", explanation["addition"]),
             explanation["scope"],
             unresolved=True,
         )
-        notes = [
-            graph.mention(addition, explanation["underlying"]),
-            graph.ambiguity(
-                wording["full_escape"],
-                "It is unclear whether intentionally also qualifies escape or attempted escape.",
-            ),
-        ]
+        notes = [graph.mention(addition, explanation["underlying"])]
+        if not explicit:
+            notes.append(
+                graph.ambiguity(
+                    wording["full_escape"],
+                    "It is unclear whether intentionally also qualifies escape or attempted escape.",
+                )
+            )
     else:
         wording = sentence.match(
             rf"Whoever,\s*{_RESIDUAL_CASE},\s*{_RESISTANCE_TO_APPREHENSION}\s+"
             rf"(?P<self>of\s+{_REFLEXIVE})\s+or\s+(?P<other>of\s+any\s+other\s+person),\s*"
             rf"{escape},\s*(?P<rescue>or\s+{_RESCUE_FROM_CUSTODY}),\s*{penalty}"
         )
-        condition = graph.group(
-            "all",
-            _residual_case(graph, wording),
-            graph.group(
-                "any",
-                *(
-                    _apprehension_resistance(graph, wording, wording[subject])
-                    for subject in ("self", "other")
-                ),
-            ),
-        )
+        residual = _residual_case(graph, wording)
+        conduct = [
+            _apprehension_resistance(graph, wording, wording[subject])
+            for subject in ("self", "other")
+        ]
+        explicit_routes = {
+            route
+            for route in ("escape", "rescue")
+            if _explicit_custody_fault(wording, route)
+        }
+        for route in ("escape", "rescue"):
+            if route in explicit_routes:
+                custody = graph.atom(wording[f"{route}_custody"])
+                conduct.append(_custody_actions(graph, wording, route, custody))
+        condition = graph.group("all", residual, graph.group("any", *conduct))
         notes = [
             graph.ambiguity(
                 wording[route],
@@ -19670,6 +19705,7 @@ def _self_or_residual_resistance(graph: _Graph, passage: _Passage) -> list[Test]
                 ("escape", "escape or attempted escape"),
                 ("rescue", "rescue or attempted rescue"),
             )
+            if route not in explicit_routes
         ]
     if not is_complete_penalty_effect(wording["penalty"].text):
         raise _Unmatched
@@ -19944,6 +19980,7 @@ def _resistance_with_penalty_tiers(graph: _Graph, passage: _Passage) -> list[Tes
     if not is_complete_penalty_effect(basic.text):
         raise _Unmatched
     rules = []
+    explicit = _explicit_custody_fault(base, "rescue")
     charge = r"is\s+charged\s+with\s+or\s+liable\s+to\s+be\s+apprehended\s+for\s+an\s+offence\s+punishable\s+with"
     for item, test in zip(
         tiers,
@@ -19965,19 +20002,28 @@ def _resistance_with_penalty_tiers(graph: _Graph, passage: _Passage) -> list[Tes
         )
 
         def condition() -> Test:
+            resistance = _apprehension_resistance(graph, base, base["person"])
+            if explicit:
+                custody = graph.atom(base["rescue_custody"])
+                resistance = graph.group(
+                    "any", resistance, _custody_actions(graph, base, "rescue", custody)
+                )
             return graph.group(
                 "all",
-                _apprehension_resistance(graph, base, base["person"]),
+                resistance,
                 graph.mention(graph.atom(tier["test"]), tier["test"]),
             )
 
         rules.extend(_separate_sanctions(graph, tier, condition))
+    if not explicit:
+        rules.append(
+            graph.ambiguity(
+                base["rescue"],
+                "It is unclear whether intentionally also qualifies rescue or attempted rescue.",
+            )
+        )
     return [
         *rules,
-        graph.ambiguity(
-            base["rescue"],
-            "It is unclear whether intentionally also qualifies rescue or attempted rescue.",
-        ),
         graph.ambiguity(
             basic,
             "The opening penalty has no separate condition. Its relationship to the later conditional penalties is unresolved.",
