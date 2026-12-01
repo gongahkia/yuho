@@ -89,9 +89,17 @@ def _wrapped_coordination(data: bytes, previous: _Line, line: _Line) -> bool:
     )
 
 
+def _resumed_consent_boundary(source: Source) -> int | None:
+    pair = consent_context_starts(source.text)
+    if pair and pair[0].start > pair[1].start:
+        return len(source.text[: pair[0].start].encode())
+    return None
+
+
 def find_illustrations(source: Source) -> tuple[IllustrationGroup, ...]:
     lines = _lines(source)
     data = source.original_bytes()
+    resumed_consent = _resumed_consent_boundary(source)
     groups = []
     for index, heading in enumerate(lines):
         if not ILLUSTRATION_HEADING.fullmatch(heading.text):
@@ -102,8 +110,10 @@ def find_illustrations(source: Source) -> tuple[IllustrationGroup, ...]:
         labelled = False
         for cursor in range(index + 1, len(lines)):
             line = lines[cursor]
-            if ILLUSTRATION_HEADING.fullmatch(line.text) or illustration_boundary(
-                line.text
+            if (
+                line.anchor.start == resumed_consent
+                or ILLUSTRATION_HEADING.fullmatch(line.text)
+                or illustration_boundary(line.text)
             ):
                 break
             if _REFERENCE_NOTE.fullmatch(line.text) or (
@@ -190,6 +200,7 @@ def interleaved_illustration_spans(
     if not before.endswith("."):
         return ()
     interleaved = False
+    resumed_consent = _resumed_consent_boundary(source)
     next_starts = (*[span.start for span in spans[1:]], len(raw))
     for group, span, next_start in zip(groups, spans, next_starts, strict=True):
         if any(
@@ -202,6 +213,9 @@ def interleaved_illustration_spans(
         following = raw[span.end : next_start].decode()
         continuation = following.strip()
         if continuation:
+            start = span.end + len(
+                following[: len(following) - len(following.lstrip())].encode()
+            )
             lines = continuation.splitlines()
             line = lines[0]
             if len(lines) > 1 and (
@@ -209,14 +223,10 @@ def interleaved_illustration_spans(
                 or exception_subheading(line, lines[1])
             ):
                 line = lines[1].lstrip()
-            if not illustration_boundary(line):
+            if start != resumed_consent and not illustration_boundary(line):
                 return ()
-            if SECTION_HEADING.match(line):
-                pair = consent_context_starts(source.text)
-                start = span.end + len(
-                    following[: len(following) - len(following.lstrip())].encode()
-                )
-                continuations = [pair[0]] if pair and pair[0] > pair[1] else []
+            if start != resumed_consent and SECTION_HEADING.match(line):
+                continuations = []
                 if locations := sentencing_context_starts(source.text):
                     continuations.append(max(locations))
                 if dispersal := dispersal_context(source.text):

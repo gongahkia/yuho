@@ -1500,8 +1500,10 @@ def test_invalidating_consent_keeps_awareness_and_context_on_their_own_routes():
 
 
 @pytest.mark.parametrize("specific_first", [False, True])
+@pytest.mark.parametrize("captions", [False, True])
 def test_consent_limit_requires_matching_citation_and_corroborating_examples(
     specific_first,
+    captions,
 ):
     focused = (
         "61B.—(1) Despite section 44(a)(ii), a consent for the purposes of an act which is "
@@ -1526,6 +1528,12 @@ def test_consent_limit_requires_matching_citation_and_corroborating_examples(
         "  (d) C is mistaken about D’s attributes and not D’s identity. C’s consent is a valid consent."
     ).encode()
     general = _general_consent_text()
+    if captions:
+        general = (
+            "  Consent given under fear or misconception, by person of unsound mind,\r\n"
+            "    etc., and by child\r\n"
+        ).encode() + general
+        focused = b"Consent given under misconception in sexual offences\r\n" + focused
     separator = b"\r\n\r\n"
     parts = (
         (focused + examples, general)
@@ -1545,6 +1553,7 @@ def test_consent_limit_requires_matching_citation_and_corroborating_examples(
         )
         == 4
     )
+    assert "and by child" not in result.illustrations.diagram
     nodes = {node.id: node for node in artifact.nodes}
     citation = next(
         node
@@ -1581,6 +1590,9 @@ def test_consent_limit_requires_matching_citation_and_corroborating_examples(
         raw.replace(b"44(a)(ii)", b"44(a)(i)"),
     ):
         assert analyze(unresolved).validated.artifact.status != "interpreted"
+    if captions:
+        unexpected = raw.replace(b"and by child", b"and an exception applies")
+        assert analyze(unexpected).validated.artifact.status != "interpreted"
 
 
 def _dispersal_explanation_text() -> bytes:

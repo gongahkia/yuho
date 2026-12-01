@@ -52,6 +52,7 @@ from .layout import (
     consent_context_starts,
     dispersal_context,
     exception_subheading,
+    optional_provision_caption,
     schedule_entries,
     sentencing_context_starts,
     subsection_body_end,
@@ -26651,12 +26652,12 @@ def propose_contextual_consent(
     text = source.text
     if not (starts := consent_context_starts(text)):
         return None
-    general_start, specific_start = starts
-    specific_first = specific_start < general_start
-    general_end = len(text) if specific_first else specific_start
-    specific_end = general_start if specific_first else len(text)
+    general_opening, specific_opening = starts
+    specific_first = specific_opening.start < general_opening.start
+    general_end = len(text) if specific_first else specific_opening.start
+    specific_end = general_opening.start if specific_first else len(text)
     if groups:
-        if groups[0].heading.start < len(text[:specific_start].encode()) or (
+        if groups[0].heading.start < len(text[: specific_opening.number].encode()) or (
             specific_first and not interleaved_illustration_spans(source, groups)
         ):
             return None
@@ -26667,8 +26668,8 @@ def propose_contextual_consent(
             return None
         specific_end = len(prefix.decode())
     passage = _Passage(0, text)
-    general = passage.slice(general_start, general_end)
-    specific = passage.slice(specific_start, specific_end)
+    general = passage.slice(general_opening.number, general_end)
+    specific = passage.slice(specific_opening.number, specific_end)
     if any(len(part.text) > MAX_RULE_CHARACTERS for part in (general, specific)):
         return None
     graph = _Graph(selection)
@@ -26885,7 +26886,14 @@ _SCHEDULE_START = re.compile(
     r"(?=Section[^\S\r\n]+4B\(2\)[^\S\r\n]+and[^\S\r\n]+\(3\)[^\S\r\n]*\r?$)",
     re.IGNORECASE | re.MULTILINE,
 )
-_SECTION_4B = re.compile(r"^4B\.[^\S\r\n]*[—–]?[^\S\r\n]*\(1\)", re.MULTILINE)
+_SECTION_4B = re.compile(
+    r"^[^\S\r\n]*"
+    + optional_provision_caption(
+        "Punishment of specified offences with elements occurring in Singapore but others occurring outside Singapore"
+    )
+    + r"(?P<number>4B)\.[^\S\r\n]*[—–]?[^\S\r\n]*\(1\)",
+    re.MULTILINE,
+)
 
 
 def propose_specified_offences(selection: Selection) -> ExtractionProposal | None:
@@ -26904,12 +26912,12 @@ def propose_specified_offences(selection: Selection) -> ExtractionProposal | Non
     elif section_start.start() < schedule_start.start():
         if passage.text[: section_start.start()].strip():
             return None
-        section = passage.slice(section_start.start(), schedule_start.start())
+        section = passage.slice(section_start.start("number"), schedule_start.start())
         schedule = passage.slice(schedule_start.start())
     else:
         if passage.text[: schedule_start.start()].strip():
             return None
-        section = passage.slice(section_start.start())
+        section = passage.slice(section_start.start("number"))
         schedule = passage.slice(schedule_start.start(), section_start.start())
     if section is not None and len(section.text) > MAX_RULE_CHARACTERS:
         return None

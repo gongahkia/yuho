@@ -49,6 +49,14 @@ TRAILING_NUMERIC_FRAGMENT = re.compile(r"(?<=\.)\r?\n[ \t]*\[[0-9]{1,4}\Z")
 _SUBSECTION_HEADING = re.compile(
     r"(?:Other offences by convicts|When (?:theft|extortion) is robbery)"
 )
+
+
+def optional_provision_caption(caption: str) -> str:
+    """Match a known caption on its own line before the numbered provision."""
+    words = r"\s+".join(map(re.escape, caption.split()))
+    return rf"(?:{words}[^\S\r\n]*\r?\n[^\S\r\n]*)?"
+
+
 _SCHEDULE_HEADING = re.compile(
     r"(?:the|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+schedule",
     re.IGNORECASE,
@@ -56,12 +64,16 @@ _SCHEDULE_HEADING = re.compile(
 _SCHEDULE_ROW = re.compile(r"(?P<number>[1-9]\d{0,3}\.)[^\S\r\n]+(?P<body>\S.*)")
 _CONSENT_GENERAL_START = re.compile(
     r"^[^\S\r\n]*"
+    + optional_provision_caption(
+        "Consent given under fear or misconception, by person of unsound mind, etc., and by child"
+    )
     + SECTION_HEADING.pattern
     + r"A\s+consent\s+is\s+not\s+such\s+a\s+consent\b",
     re.I | re.M,
 )
 _CONSENT_FOCUSED_START = re.compile(
     r"^[^\S\r\n]*"
+    + optional_provision_caption("Consent given under misconception in sexual offences")
     + SECTION_HEADING.pattern
     + r"\(1\)[^\S\r\n]+Despite\s+section\s+(?P<cited>\d+[A-Z]*)\(a\)\(ii\),",
     re.I | re.M,
@@ -96,7 +108,17 @@ SENTENCING_CAP_EFFECT = (
 )
 
 
-def consent_context_starts(text: str) -> tuple[int, int] | None:
+@dataclass(frozen=True, slots=True)
+class ProvisionOpening:
+    """Character offsets for the caption or number, and for the number alone."""
+
+    start: int
+    number: int
+
+
+def consent_context_starts(
+    text: str,
+) -> tuple[ProvisionOpening, ProvisionOpening] | None:
     """Locate an expressly cited consent pair, in either source order."""
     trimmed = text.lstrip().removeprefix("\ufeff").lstrip()
     offset = len(text) - len(trimmed)
@@ -110,7 +132,14 @@ def consent_context_starts(text: str) -> tuple[int, int] | None:
         return None
     if general[1].upper() == focused[1].upper():
         return None
-    return offset + general.start(1), offset + focused.start(1)
+
+    def opening(match: re.Match[str]) -> ProvisionOpening:
+        leading = len(match[0]) - len(match[0].lstrip())
+        return ProvisionOpening(
+            offset + match.start() + leading, offset + match.start(1)
+        )
+
+    return opening(general), opening(focused)
 
 
 def _numbered_sections(text: str) -> tuple[int, list[re.Match[str]]]:
