@@ -46,6 +46,10 @@ _LIST_OPENING = re.compile(r"[—–:]\s*\n[^\S\r\n]*\((a|1)\)[^\S\r\n]+\Z")
 _LIST_NEXT = re.compile(r";[^\S\r\n]*\r?\n[^\S\r\n]*\((b|2)\)[^\S\r\n]+")
 _PUNISHMENT = re.compile(r"shall\s+be\s+punished\s+with\b", re.I)
 _OR_IF = re.compile(r"\s*or(?:\s*,)?\s+(?P<condition>if)\b", re.I)
+_QUOTED_DEFINITION = re.compile(
+    r'[“"](?P<term>[^”"\r\n]+)[”"]\s+(?:means|includes|does\s+not\s+include)\b',
+    re.I,
+)
 _LEADING_ROUTE_QUALIFIER = re.compile(r"(?:intentionally|knowingly)\b", re.I)
 _TRAILING_ROUTE_QUALIFIER = re.compile(r"\bas[^\S\r\n]+[a-z][a-z-]*\Z", re.I)
 _CASE_SUBJECT = re.compile(
@@ -604,7 +608,10 @@ def _show_unresolved_alternatives(
 
 
 def _link_bracketed_scope(
-    graph: DiagramGraph, roots: tuple[Node, ...], sources: dict[str, bytes]
+    graph: DiagramGraph,
+    roots: tuple[Node, ...],
+    sources: dict[str, bytes],
+    by_id: dict[str, Node],
 ) -> DiagramGraph:
     # Use the smallest uniquely supported owner of a gap in retained wording.
     nodes = {node.id: node for node in graph.nodes}
@@ -613,6 +620,18 @@ def _link_bracketed_scope(
     for edge in graph.edges:
         if edge.kind == "member" and nodes[edge.target].kind == "atom":
             members[edge.source].append(nodes[edge.target])
+    unresolved: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for node in graph.nodes:
+        if (
+            isinstance(reference := by_id[node.ast_id], Reference)
+            and reference.resolution == "unresolved"
+            and len(reference.anchors) == 1
+        ):
+            (anchor,) = reference.anchors
+            wording = sources[anchor.source_id][anchor.start : anchor.end].decode()
+            unresolved[anchor.source_id, " ".join(wording.casefold().split())].add(
+                node.id
+            )
     notes = []
     for issue in roots:
         if (
@@ -624,6 +643,7 @@ def _link_bracketed_scope(
             continue
         (withheld,) = issue.anchors
         data = sources[withheld.source_id]
+        wording = data[withheld.start : withheld.end].decode()
 
         def adjacent(anchors: tuple[Anchor, ...], *, before: bool) -> bool:
             for anchor in anchors:
@@ -655,7 +675,7 @@ def _link_bracketed_scope(
             }
         if (
             not owners
-            and re.match(r"or\s", data[withheld.start : withheld.end].decode(), re.I)
+            and re.match(r"or\s", wording, re.I)
             and any(
                 node.kind == "atom" and adjacent(node.anchors, before=False)
                 for node in graph.nodes
@@ -681,6 +701,9 @@ def _link_bracketed_scope(
                     for a in edge.anchors
                 )
             }
+        if not owners and (definition := _QUOTED_DEFINITION.match(wording)):
+            term = " ".join(definition["term"].casefold().split())
+            owners = unresolved.get((withheld.source_id, term), set())
         if len(owners) == 1:
             (owner,) = owners
             notes.append(
@@ -1460,7 +1483,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                 for node in reading_view.nodes
             ),
         )
-        reading_view = _link_bracketed_scope(reading_view, roots, sources)
+        reading_view = _link_bracketed_scope(reading_view, roots, sources, by_id)
         reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
         reading_view = _link_sentencing_context(reading_view, roots, by_id)
     return _label_dependencies(reading_view, by_id, sources)

@@ -147,6 +147,50 @@ def test_dependency_without_a_citation_cue_retain_context(raw_artifact):
 
 
 @pytest.mark.parametrize(
+    ("term", "expected"), [("permit id", True), ("permit id card", False)]
+)
+def test_withheld_definition_attaches_only_to_the_exact_unresolved_term(
+    raw_artifact, term, expected
+):
+    data = raw_artifact("reference")
+    source = data["sources"][0]
+    old = source["text"]
+    # Keep the fixture's offsets and add the withheld definition after it.
+    definition = f"“{term}” means a permit."
+    source["text"] = old.replace("section 4", "Permit ID") + "\n" + definition
+    raw = source["text"].encode()
+    source["sha256"] = sha256(raw).hexdigest()
+    reference = data["nodes"][-1]
+    reference["resolution"] = "unresolved"
+    data["status"] = "partial"
+    data["roots"].append("definition_issue")
+    data["nodes"].append(
+        {
+            "id": "definition_issue",
+            "kind": "issue",
+            "status": "ambiguous",
+            "anchors": [
+                {
+                    "source_id": "selection",
+                    "start": len(old.encode()) + 1,
+                    "end": len(raw),
+                }
+            ],
+            "reason": "The scope of the definition is unclear.",
+        }
+    )
+    graph = project_for_rendering(load_artifact(json.dumps(data).encode()))
+    assert [edge for edge in graph.edges if edge.kind == "refers_to"] == []
+    notes = [edge for edge in graph.edges if edge.kind == "scope_note"]
+    assert len(notes) == int(expected)
+    if expected:
+        (note,) = notes
+        assert note.source == f"n_{reference['id']}"
+        assert note.target == "n_definition_issue"
+        assert graph.sources[0].recover_text(note.anchors[0]) == definition
+
+
+@pytest.mark.parametrize(
     ("separator", "overlapping_rules", "expected"),
     [(",", False, 1), (";", False, 0), (",", True, 0)],
 )
