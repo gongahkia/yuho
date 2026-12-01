@@ -144,3 +144,66 @@ def test_priority_preserves_the_cited_authority(prefix, cite, resolution):
 def test_incomplete_or_ambiguous_authority_stays_withheld(text):
     ast, _ = compile_text(text)
     assert ast.status in {"ambiguous", "unsupported"}
+
+
+@pytest.mark.parametrize("gap", ["\r\n  ", " "])
+def test_reporting_verb_keeps_embedded_duties_in_notice_content(gap):
+    head = "A notice under subsection (1) must specify"
+    text = (
+        "(2) "
+        + head
+        + " —"
+        + gap
+        + "(a) the time within which the contractor must complete the repairs; and"
+        + gap
+        + "(b) if a permit is required, that the contractor must obtain it before the inspection."
+    )
+    ast, nodes = compile_text(text)
+    assert ast.status == "interpreted"
+    first, second = (nodes[k] for k in ast.roots)
+    assert quotes(text, first) == [
+        head,
+        "the time within which the contractor must complete the repairs",
+    ]
+    assert quotes(text, nodes[second.then.to]) == [
+        head,
+        "that the contractor must obtain it before the inspection",
+    ]
+    assert quotes(text, nodes[second.condition.to]) == ["if a permit is required"]
+    effects = [n for n in nodes.values() if n.kind == "effect"]
+    assert len(effects) == 2 and all(n.mode == "require" for n in effects)
+
+
+@pytest.mark.parametrize("gap", ["\n  ", " "])
+def test_internal_deadline_does_not_become_a_closing_scope_question(gap):
+    text = (
+        "The inspector must —"
+        + gap
+        + "(a) notify the builder; and"
+        + gap
+        + "(b) carry out, within the time specified in the direction, the additional checks."
+    )
+    ast, nodes = compile_text(text)
+    assert ast.status == "interpreted"
+    first, second = (nodes[k] for k in ast.roots)
+    assert first.kind == second.kind == "effect"
+    assert (
+        quotes(text, second)[-1]
+        == "carry out, within the time specified in the direction, the additional checks"
+    )
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        "the amount, when the order is served.",
+        "the amount when the order is served.",
+        "that the clerk acts if the notice is signed.",
+        "the fee and the inspector must approve it.",
+        "the date; or the fee.",
+    ],
+)
+def test_content_with_unsettled_or_separate_obligations_stays_withheld(ending):
+    text = "The notice must state — (a) the permit number; and (b) " + ending
+    ast, _ = compile_text(text)
+    assert ast.status in {"ambiguous", "unsupported"}

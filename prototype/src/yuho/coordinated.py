@@ -8,8 +8,8 @@ from .rule_passage import Capture, Passage, Unmatched
 # "must not both" and "must do one of" have scope over the combination.
 _LEAD = re.compile(
     r"(?:(?P<before>(?:if|where|when|upon|on|with|subject\s+to)\s+[^,;:.—–]+),\s*)?"
-    r"(?P<power>(?P<subject>(?:the|an?|every|any)\s+[\w’'‑-]+(?:[ \t\u00a0\u202f]+[\w’'‑-]+)*)\s+"
-    r"(?P<modal>may|must|shall))"
+    r"(?P<power>(?P<subject>(?:the|an?|every|any)\s+[\w’'‑-]+(?:[ \t\u00a0\u202f]+(?:[\w’'‑-]+|\(\d+[A-Z]?\)(?:\([a-z]+\))*))*)\s+"
+    r"(?P<modal>may|must|shall)(?:\s+(?P<predicate>specify|state|indicate|record|list|identify|set\s+out))?)"
     r"(?:,\s*(?P<after>(?:subject\s+to|with|upon|on|by|within)\s+[^,;:.—–]+))?"
     r"\s*[—–:]",
     re.IGNORECASE,
@@ -85,7 +85,7 @@ def valid_condition(text: str) -> bool:
         _NESTED_SCOPE.search(rest)
         or _CROSS_BRANCH.search(text)
         or _DANGLING.search(text)
-        or re.search(r"[;:.\r\n]", rest)
+        or re.search(r"[,;:.\r\n]", rest)
     ) and not (
         re.match(r"subject\s+to\b", text, re.IGNORECASE) and not _TARGET.fullmatch(text)
     )
@@ -109,6 +109,28 @@ def _valid_action(text: str) -> bool:
     )
 
 
+def _stated_content(text: str) -> bool:
+    # A modal within an expressly reported proposition or relative clause
+    # belongs to the content of the notice. Keep it under the reporting verb.
+    opening = re.match(r"(?:the|an?|its|that)\s+\w", text, re.IGNORECASE)
+    if not opening or _DANGLING.search(text) or _CROSS_BRANCH.search(text):
+        return False
+    if re.search(
+        r"[;:.—–\r\n]|\b(?:if|when|where|unless|except|otherwise|provided|subject\s+to|but)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return False
+    modal = re.search(r"\b(?:may|shall|must)\b", text, re.IGNORECASE)
+    return modal is None or bool(
+        re.search(
+            r"(?:^that\s|\b(?:in|within|by|for)\s+which\b)",
+            text[: modal.start()],
+            re.IGNORECASE,
+        )
+    )
+
+
 def _embedded_question(action: str, condition: str) -> bool:
     return bool(condition.casefold().startswith("if ") and _QUESTION.match(action))
 
@@ -118,15 +140,22 @@ class AttachmentAmbiguity(Exception):
 
 
 def branches(
-    wording: tuple[Passage, ...], shared: list[Passage], *, inline: bool
+    wording: tuple[Passage, ...],
+    shared: list[Passage],
+    *,
+    inline: bool,
+    stated_content: bool,
 ) -> list[tuple[Passage, list[Passage]]]:
+    valid = _stated_content if stated_content else _valid_action
     branches = []
     for i, branch in enumerate(wording):
         conditions = shared.copy()
         action = branch
-        local = _PREFIX.fullmatch(branch.text) or _SUFFIX.fullmatch(branch.text)
+        local = _PREFIX.fullmatch(branch.text)
+        if not local and not stated_content:
+            local = _SUFFIX.fullmatch(branch.text)
         if i == len(wording) - 1 and re.search(
-            r",\s*(?:with|without|before|after|during|within|in\s+accordance\s+with|subject\s+to)\b",
+            r",\s*(?:if|when|where|unless|with|without|before|after|during|within|in\s+accordance\s+with|subject\s+to)\b[^,;]*$",
             branch.text,
             re.IGNORECASE,
         ):
@@ -149,7 +178,7 @@ def branches(
                 if not _SIMPLE_ACTION_OBJECT.fullmatch(action.text):
                     raise Unmatched
             conditions.append(condition)
-        if not _valid_action(action.text):
+        if not valid(action.text):
             raise Unmatched
         branches.append((action, conditions))
 

@@ -27352,7 +27352,10 @@ def _coordinated_actions(
 
     try:
         branches = coordinated.branches(
-            wording, shared, inline=not any(c in passage.text for c in "\r\n")
+            wording,
+            shared,
+            inline=not any(c in passage.text for c in "\r\n"),
+            stated_content=bool(match["predicate"]),
         )
     except coordinated.AttachmentAmbiguity:
         return [
