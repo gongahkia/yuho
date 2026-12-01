@@ -2369,16 +2369,25 @@ def test_residual_resistance_keeps_separate_targets_and_marks_unclear_fault_scop
     notes = [
         edge for edge in result.source_map["edges"] if edge["kind"] == "scope_note"
     ]
+    branches = [
+        edge
+        for edge in result.source_map["edges"]
+        if edge["kind"] == "unresolved_alternative"
+    ]
+    assert [(edge["source"], edge["ast_id"], edge["anchors"]) for edge in branches] == [
+        (f"n_{rule.id}", issue.id, [issue.anchors[0].model_dump(mode="json")])
+        for issue in (escape, rescue)
+    ]
     assert notes == [
         {
             "id": f"e_{issue.id}_note",
             "ast_id": issue.id,
-            "source": f"n_{rule.id}",
+            "source": branch["target"],
             "target": f"n_{issue.id}",
             "kind": "scope_note",
-            "anchors": [issue.anchors[0].model_dump(mode="json")],
+            "anchors": branch["anchors"],
         }
-        for issue in (escape, rescue)
+        for issue, branch in zip((escape, rescue), branches, strict=True)
     ]
     assert all(
         f'{note["id"]}@-.-|"scope unresolved"|' in result.diagram for note in notes

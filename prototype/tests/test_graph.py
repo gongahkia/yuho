@@ -189,16 +189,25 @@ def test_scope_note_requires_one_rule_with_adjacent_evidence(
     semantic = project(validated)
     display = project_for_rendering(validated)
     assert display.roots == semantic.roots
-    assert display.nodes == semantic.nodes
+    assert display.nodes[: len(semantic.nodes)] == semantic.nodes
     assert display.edges[: len(semantic.edges)] == semantic.edges
-    assert len(display.edges) - len(semantic.edges) == expected
+    assert len(display.nodes) - len(semantic.nodes) == expected
+    assert len(display.edges) - len(semantic.edges) == 2 * expected
     if expected:
-        note = display.edges[-1]
-        assert (note.source, note.target, note.kind) == (
+        note, alternative = display.edges[-2:]
+        branch = display.nodes[-1]
+        assert (branch.kind, branch.label) == ("unresolved_alternative", withheld)
+        assert (alternative.source, alternative.target, alternative.kind) == (
             "n_rule",
+            branch.id,
+            "unresolved_alternative",
+        )
+        assert (note.source, note.target, note.kind) == (
+            branch.id,
             "n_scope_issue",
             "scope_note",
         )
+        assert note.anchors == alternative.anchors == branch.anchors
         assert validated.artifact.sources[0].recover_text(note.anchors[0]) == withheld
 
 
@@ -434,7 +443,9 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
         ("n_private", "n_public_shared"),
     ]
     attempt, opening = [edge for edge in view.edges if edge.kind == "scope_note"]
-    assert (attempt.source, attempt.target) == (heading.id, "n_attempt")
+    (route,) = [edge for edge in view.edges if edge.kind == "unresolved_alternative"]
+    assert (route.source, route.target) == (heading.id, attempt.source)
+    assert attempt.target == "n_attempt" and route.anchors == attempt.anchors
     assert source.recover_text(attempt.anchors[0]) == "or attempts to obstruct it"
     assert (opening.source, opening.target, opening.label) == (
         heading.id,

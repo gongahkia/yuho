@@ -547,9 +547,16 @@ def _show_unresolved_alternatives(
                         ),
                     )
                 )
-        if len(candidates) != 1:
+        warning_anchors: tuple[Anchor, ...]
+        if len(candidates) == 1:
+            ((parent, qualifier),) = candidates
+            warning_anchors = (qualifier, branch)
+        elif not candidates and note and re.match(r"or\s", wording, re.I):
+            # The scope note already identifies the owner of this express route.
+            parent = note.source
+            warning_anchors = issue.anchors
+        else:
             continue
-        ((parent, qualifier),) = candidates
         issue_id = f"n_{issue.id}"
         route_id = f"{issue_id}_route"
         while route_id in nodes:
@@ -560,7 +567,7 @@ def _show_unresolved_alternatives(
         nodes[route_id] = GraphNode(
             route_id, issue.id, "unresolved_alternative", label, issue.anchors
         )
-        nodes[issue_id] = replace(nodes[issue_id], anchors=(qualifier, branch))
+        nodes[issue_id] = replace(nodes[issue_id], anchors=warning_anchors)
         added.append(
             GraphEdge(
                 f"e_{issue.id}_route",
@@ -1381,8 +1388,8 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                 for node in reading_view.nodes
             ),
         )
-        reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
         reading_view = _link_bracketed_scope(reading_view, roots, sources)
+        reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
         reading_view = _link_sentencing_context(reading_view, roots, by_id)
     return _label_dependencies(reading_view, by_id, sources)
 
