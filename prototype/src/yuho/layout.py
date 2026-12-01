@@ -71,6 +71,16 @@ _SENTENCING_LIMIT_START = re.compile(
     r"\(1\)\s+Where\s+anything\s+which\s+is\s+an\s+offence\s+is\s+made\s+up\s+of\s+parts\b",
     re.I,
 )
+_DISPERSAL_OFFENCE_START = re.compile(
+    r"Whoever\s+knowingly\s+joins\s+or\s+continues\s+in\s+any\s+assembly\b", re.I
+)
+_UNLAWFUL_DISPERSAL_START = re.compile(
+    r"Whoever\s+joins\s+or\s+continues\s+in\s+an\s+unlawful\s+assembly\b", re.I
+)
+_REFERRED_DISPERSAL_PENALTY = re.compile(
+    r"the\s+offender\s+will\s+be\s+punishable\s+under\s+section\s+(\d+[A-Z]*)\.",
+    re.I,
+)
 SENTENCING_CAP_EFFECT = (
     r"the\s+person\s+who\s+committed\s+the\s+offence\s+(?:must|shall)\s+not\s+be\s+punished\s+with\s+"
     r"a\s+more\s+severe\s+punishment\s+than\s+the\s+court\s+which\s+tries\s+(?:the\s+person|him|her|them)\s+"
@@ -95,26 +105,55 @@ def consent_context_starts(text: str) -> tuple[int, int] | None:
     return offset + general.start(1), offset + focused.start(1)
 
 
-def sentencing_context_starts(text: str) -> tuple[int, int] | None:
-    """Find a numbered sentencing limit beside one other numbered provision."""
-    # The quick probe avoids scanning ordinary selections for numbered headings.
-    if not _SENTENCING_LIMIT_START.search(text):
-        return None
+def _numbered_pair(text: str) -> tuple[int, re.Match[str], re.Match[str]] | None:
     trimmed = text.lstrip().removeprefix("\ufeff").lstrip()
-    offset = len(text) - len(trimmed)
     headings = list(_NUMBERED_LINE.finditer(trimmed))
     if len(headings) != 2 or headings[0].start() != 0:
         return None
     first, second = headings
     if first[1] == second[1]:
         return None
+    return len(text) - len(trimmed), first, second
+
+
+def sentencing_context_starts(text: str) -> tuple[int, int] | None:
+    """Find a numbered sentencing limit beside one other numbered provision."""
+    if not _SENTENCING_LIMIT_START.search(text) or not (pair := _numbered_pair(text)):
+        return None
+    offset, first, second = pair
+    trimmed = first.string
     limits = [
-        _SENTENCING_LIMIT_START.match(trimmed, heading.end()) for heading in headings
+        _SENTENCING_LIMIT_START.match(trimmed, heading.end())
+        for heading in (first, second)
     ]
     if bool(limits[0]) == bool(limits[1]):
         return None
     limit, offence = (first, second) if limits[0] else (second, first)
     return offset + limit.start(1), offset + offence.start(1)
+
+
+def dispersal_context_starts(text: str) -> tuple[int, int] | None:
+    """Find the offence and the provision explicitly cited by its explanation."""
+    if not _REFERRED_DISPERSAL_PENALTY.search(text) or not (
+        pair := _numbered_pair(text)
+    ):
+        return None
+    offset, first, second = pair
+    trimmed = first.string
+    for referring, target in ((first, second), (second, first)):
+        end = target.start() if referring is first else len(trimmed)
+        if (
+            _DISPERSAL_OFFENCE_START.match(trimmed, referring.end())
+            and _UNLAWFUL_DISPERSAL_START.match(trimmed, target.end())
+            and (
+                cite := _REFERRED_DISPERSAL_PENALTY.search(
+                    trimmed, referring.end(), end
+                )
+            )
+            and cite[1].upper() == target[1].upper()
+        ):
+            return offset + referring.start(1), offset + target.start(1)
+    return None
 
 
 @dataclass(frozen=True, slots=True)

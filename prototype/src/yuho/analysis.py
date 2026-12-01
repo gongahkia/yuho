@@ -18,7 +18,11 @@ from .illustrations import (
     prefix_before_illustrations,
     render_illustrations,
 )
-from .layout import consent_context_starts, sentencing_context_starts
+from .layout import (
+    consent_context_starts,
+    dispersal_context_starts,
+    sentencing_context_starts,
+)
 from .mermaid import to_mermaid
 from .rules import RULES_VERSION, RulesExtractor
 from .source import Anchor, Source, SourceMetadata, ingest_source
@@ -40,6 +44,7 @@ def analyze(data: bytes, *, metadata: SourceMetadata | None = None) -> Analysis:
         not groups
         or consent_context_starts(source.text)
         or sentencing_context_starts(source.text)
+        or dispersal_context_starts(source.text)
     ):
         validated = extract(source, RulesExtractor())
     elif (prefix := prefix_before_illustrations(source, groups)) is None:

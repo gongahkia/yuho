@@ -50,6 +50,7 @@ from .layout import (
     TRAILING_NUMERIC_FRAGMENT,
     complete_subsections,
     consent_context_starts,
+    dispersal_context_starts,
     exception_subheading,
     schedule_entries,
     sentencing_context_starts,
@@ -21534,7 +21535,9 @@ def _harbouring_assembly_recruits(graph: _Graph, passage: _Passage) -> list[Test
     ]
 
 
-def _assembly_after_dispersal_command(graph: _Graph, passage: _Passage) -> list[Test]:
+def _assembly_after_dispersal_command(
+    graph: _Graph, passage: _Passage, *, referred: tuple[Test, _Passage] | None = None
+) -> list[Test]:
     sentence, explanation = _split_unnumbered_tail(passage, r"Explanation\.[—–]")
     words = sentence.match(
         r"Whoever\s+(?P<knowing>knowingly)\s+(?P<joins>joins)\s+or\s+(?P<continues>continues\s+in)\s+"
@@ -21574,7 +21577,10 @@ def _assembly_after_dispersal_command(graph: _Graph, passage: _Passage) -> list[
             ),
         ),
         graph.mention(
-            graph.effect("state", alternative["alternate"]), alternative["punishment"]
+            graph.effect("state", alternative["alternate"]),
+            alternative["punishment"],
+            target=referred[0] if referred else None,
+            target_excerpt=referred[1] if referred else None,
         ),
         cue=alternative["if"],
     )
@@ -25993,6 +25999,44 @@ def propose_sentencing_context(
     except _Unmatched:
         return None
     return _grounded_structured(selection, graph, [*rules, *caps])
+
+
+def propose_dispersal_context(
+    selection: Selection, groups: tuple[IllustrationGroup, ...]
+) -> ExtractionProposal | None:
+    if not (starts := dispersal_context_starts(selection.source.text)):
+        return None
+    graph = _Graph(selection)
+    try:
+        referral, target = _context_bodies(selection.source, starts, groups)
+        elements = target.match(
+            r"\bWhoever\s+(?P<join>joins)\s+or\s+(?P<continue>continues)\s+"
+            r"(?P<assembly>in\s+an\s+unlawful\s+assembly),\s*"
+            r"(?P<notice>knowing\s+that\s+such\s+unlawful\s+assembly\s+has\s+been\s+"
+            r"commanded\s+in\s+the\s+manner\s+prescribed\s+by\s+law\s+to\s+disperse),\s*"
+            r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+        )
+        if not is_complete_penalty_effect(elements["penalty"].text):
+            return None
+        referred = graph.rule(
+            graph.group(
+                "all",
+                graph.group(
+                    "any",
+                    graph.atom(elements["join"], elements["assembly"]),
+                    graph.atom(elements["continue"], elements["assembly"]),
+                ),
+                graph.atom(elements["notice"]),
+            ),
+            graph.effect("require", elements["penalty"]),
+            wording=target,
+        )
+        offences = _assembly_after_dispersal_command(
+            graph, referral, referred=(referred, target)
+        )
+        return _grounded_structured(selection, graph, [*offences, referred])
+    except _Unmatched:
+        return None
 
 
 _SCHEDULE_START = re.compile(

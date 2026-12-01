@@ -1582,9 +1582,8 @@ def test_consent_limit_requires_matching_citation_and_corroborating_examples(
         assert analyze(unresolved).validated.artifact.status != "interpreted"
 
 
-@pytest.mark.parametrize("limit_first", [False, True])
-def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
-    offence = (
+def _dispersal_explanation_text() -> bytes:
+    return (
         "67. Whoever knowingly joins or continues in any assembly of 6 or more persons "
         "likely to cause a disturbance of the public peace, after such assembly has been "
         "lawfully commanded to disperse, shall be punished with imprisonment for a term "
@@ -1592,6 +1591,11 @@ def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
         "Explanation.— If the assembly is an unlawful assembly within the meaning of "
         "section 34, the offender will be punishable under section 37."
     ).encode()
+
+
+@pytest.mark.parametrize("limit_first", [False, True])
+def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
+    offence = _dispersal_explanation_text()
     limit = (
         "85A.—(1) Where anything which is an offence is made up of parts, any of which "
         "parts is itself an offence, the person who committed the offence shall not be "
@@ -1631,6 +1635,44 @@ def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
     assert "sentencing limit if applicable" in result.diagram
     assert not any(
         e["kind"] == "sentencing_context" for e in analyze(offence).source_map["edges"]
+    )
+
+
+@pytest.mark.parametrize("referral_first", [True, False])
+def test_dispersal_explanation_links_only_to_the_exact_cited_provision(referral_first):
+    general = _dispersal_explanation_text()
+    referred = (
+        b"37. Whoever joins or continues in an unlawful assembly, knowing that such "
+        b"unlawful assembly has been commanded in the manner prescribed by law to "
+        b"disperse, shall be punished with imprisonment for a term which may extend "
+        b"to 3 years, or with fine, or with both."
+    )
+    raw = b"\r\n\r\n".join(
+        (general, referred) if referral_first else (referred, general)
+    )
+    model = analyze(raw).validated.artifact
+    assert model.status == "partial" and model.sources[0].original_bytes() == raw
+    source = model.sources[0]
+    nodes = {node.id: node for node in model.nodes}
+    citation = next(
+        node
+        for node in model.nodes
+        if isinstance(node, Reference)
+        and source.recover_text(node.anchors[0]) == "section 37"
+    )
+    assert citation.resolution == "local" and citation.target
+    target = nodes[citation.target.to]
+    assert isinstance(target, Conditional)
+    assert (
+        "knowing that such unlawful assembly has been commanded"
+        in source.recover_text(target.condition.anchors[-1])
+    )
+    assert "3 years" in source.recover_text(target.then.anchors[0])
+    assert any(isinstance(node, Issue) for node in model.nodes)
+    wrong = analyze(raw.replace(b"37. Whoever", b"38. Whoever")).validated.artifact
+    assert not any(
+        isinstance(node, Reference) and node.resolution == "local"
+        for node in wrong.nodes
     )
 
 
