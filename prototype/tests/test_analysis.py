@@ -4573,6 +4573,10 @@ def test_composition_payment_and_financial_scope_survive_trailing_fragment():
     assert references["the sum of money"].target.to == permission.id
     assert references["section 8 of that Act"].resolution == "outside_selection"
     assert isinstance(issue, Issue) and source.recover_text(issue.anchors[0]) == "[5B"
+    assert (
+        "not exceeding the lower of one third of the maximum fine"
+        in analyze(data).diagram
+    )
 
 
 @pytest.mark.parametrize(("join", "group"), [("and", All), ("or", Any)])

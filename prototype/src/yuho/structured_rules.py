@@ -443,9 +443,19 @@ def _duty_after_conditions(graph: _Graph, passage: _Passage) -> tuple[Test, _Pas
         for part in conditions
     ):
         raise _Unmatched
-    tests = tuple(
-        _external_mentions(graph, graph.atom(part), part) for part in conditions
-    )
+    tests = []
+    for part in conditions:
+        possession = re.search(
+            r"\bthat\s+is\s+in\s+the\s+possession\s+or\s+under\s+the\s+control\s+of\s+[^,;]+\Z",
+            part.text,
+            re.I,
+        )
+        pieces = (
+            (part.slice(0, possession.start()), part.slice(possession.start()))
+            if possession
+            else (part,)
+        )
+        tests.append(_external_mentions(graph, graph.atom(*pieces), part))
     effect = graph.effect("require", duty["effect"])
     for match in re.finditer(
         r"\bthe\s+prescribed\s+(?:period|time)\b", duty["effect"].text, re.I
@@ -466,13 +476,17 @@ def _duty_with_local_requirement(graph: _Graph, sections: _Sections) -> list[Tes
     rule, actor = _duty_after_conditions(graph, main)
     detail = requirement.match(
         rf"(?P<body>{re.escape(actor.text)}\s+must\s+ensure\s+that\s+[^.;]+?\s+"
-        r"for\s+the\s+purposes\s+of\s+(?P<cite>subsection\s+\(1\))\s+"
-        r"is\s+[^.;]+)\."
+        r"for\s+the\s+purposes\s+of\s+(?P<cite>subsection\s+\(1\)))\s+"
+        r"(?P<standard>is\s+[^.;]+)\."
     )
-    if _SCOPE_INTERRUPTION.search(detail["body"].text):
+    if any(
+        _SCOPE_INTERRUPTION.search(detail[key].text) for key in ("body", "standard")
+    ):
         raise _Unmatched
     effect = graph.mention(
-        graph.effect("require", detail["body"]), detail["cite"], target=rule
+        graph.effect("require", detail["body"], detail["standard"]),
+        detail["cite"],
+        target=rule,
     )
     return [rule, effect]
 
@@ -915,7 +929,14 @@ def _electronic_retention_equivalence(graph: _Graph, sections: _Sections) -> lis
         r"(?P<authority>specified\s+by\s+the\s+public\s+agency\s+which\s+has\s+supervision\s+over\s+[^.;]+?)\s+"
         r"(?P<comply>are\s+complied\s+with)"
     )
-    retained_information = graph.atom(info["origin"], info["keep"])
+    origin = info["origin"]
+    timing = re.search(r"\bwhen\s+it\s+was\s+sent\s+or\s+received\Z", origin.text, re.I)
+    identity_parts = (
+        (origin.slice(0, timing.start()), origin.slice(timing.start()))
+        if timing
+        else (origin,)
+    )
+    retained_information = graph.atom(*identity_parts, info["keep"])
     all_conditions = graph.group(
         "all",
         graph.atom(access),

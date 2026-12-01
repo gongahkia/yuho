@@ -1488,7 +1488,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
             heading_id,
             first.reference.id,
             "scope",
-            _effect_caption("permit", opening, sources),
+            _source_caption("permit", opening, sources),
             opening,
         )
         for option, tail in zip(options, tails, strict=True):
@@ -1530,7 +1530,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                 index = node.anchors.index(focus)
                 node = replace(
                     node,
-                    label=_effect_caption(
+                    label=_source_caption(
                         "" if parent_id in heading_refs else effect.mode,
                         subject,
                         sources,
@@ -1539,8 +1539,10 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                 )
             elif len(node.anchors) > 1 and node.label.endswith("…"):
                 node = replace(
-                    node, label=_effect_caption(effect.mode, node.anchors, sources)
+                    node, label=_source_caption(effect.mode, node.anchors, sources)
                 )
+        elif node.kind == "atom" and len(node.anchors) > 1 and node.label.endswith("…"):
+            node = replace(node, label=_source_caption("", node.anchors, sources))
         nodes.append(node)
     edges = tuple(
         replacement
@@ -1606,13 +1608,29 @@ def _shared_opening(options: list[_PermitOption]) -> tuple[Anchor, ...]:
     return tuple(opening)
 
 
-def _effect_caption(
+def _source_caption(
     mode: str, anchors: tuple[Anchor, ...], sources: dict[str, bytes]
 ) -> str:
     parts = [
         " ".join(sources[anchor.source_id][anchor.start : anchor.end].decode().split())
         for anchor in anchors
     ]
+    if (
+        mode == "permit"
+        and len(parts) == 4
+        and re.search(r"\bmay compound\b", parts[0], re.I)
+    ):
+        lower = re.search(
+            r"\bnot exceeding the lower of(?= the following:$)", parts[1], re.I
+        )
+        if lower:
+            # The suspect's description is already a condition in the diagram.
+            return (
+                "PERMIT: "
+                + " … ".join(
+                    (parts[0], lower[0] + " " + parts[2] + " and " + parts[3])
+                )[: _CASE_LABEL_LIMIT - len("PERMIT: ")]
+            )
     prefix = f"{mode.upper()}: " if mode else ""
     separator = " … "
     room = _LABEL_LIMIT - len(prefix) - len(separator) * (len(parts) - 1)
