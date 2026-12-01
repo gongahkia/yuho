@@ -27315,6 +27315,7 @@ def _coordinated_actions(
         items[-1].text,
         re.I,
     )
+    alternatives = False
     if closing:
         _require_dedent(indent, closing["indent"])
         tail = _Capture(items[-1], closing)
@@ -27323,7 +27324,13 @@ def _coordinated_actions(
         shared.append(tail["condition"])
         wording = _list_wording((*items[:-1], tail["body"]), join="and", final="")
     else:
-        wording = _list_wording(items, join="and")
+        try:
+            wording = _list_wording(items, join="and")
+        except _Unmatched:
+            # An explicit alternative can still have a doubtful final scope.
+            # Independent statement roots would lose the choice itself.
+            wording = _list_wording(items, join="or")
+            alternatives = True
 
     metadata = graph.source.metadata
     heading = _HEADING.match(graph.source.text.lstrip("\ufeff \t\r\n"))
@@ -27364,6 +27371,8 @@ def _coordinated_actions(
                 "The final qualification could govern the last paragraph or the whole list.",
             )
         ]
+    if alternatives:
+        raise _Unmatched
     roots = []
     for action, conditions in branches:
         effect = graph.effect(

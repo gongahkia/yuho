@@ -207,3 +207,46 @@ def test_content_with_unsettled_or_separate_obligations_stays_withheld(ending):
     text = "The notice must state — (a) the permit number; and (b) " + ending
     ast, _ = compile_text(text)
     assert ast.status in {"ambiguous", "unsupported"}
+
+
+def test_unfamiliar_transitive_actions_inherit_only_their_own_conditions():
+    s = "After completion of the inventory, the conservator must — (a) laminate the label; and (b) if the tray is dry, emboss its cover."
+    ast, nodes = compile_text(s)
+    assert ast.status == "interpreted"
+    a, b = (nodes[k] for k in ast.roots)
+    assert quotes(s, nodes[a.condition.to]) == ["After completion of the inventory"]
+    assert [quotes(s, nodes[m.to])[0] for m in nodes[b.condition.to].members] == [
+        "After completion of the inventory",
+        "if the tray is dry",
+    ]
+    assert quotes(s, nodes[a.then.to]) == ["the conservator must", "laminate the label"]
+    assert quotes(s, nodes[b.then.to]) == ["the conservator must", "emboss its cover"]
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    [
+        "under the ledger",
+        "pending the licence",
+        "quickly the cover",
+        "although the order applies",
+        "near the deposit",
+        "following the inspection",
+        "because the cabinet is occupied",
+        "was the custodian",
+        "varnishes the cabinet",
+    ],
+)
+def test_an_article_after_a_fragment_does_not_make_it_an_action(fragment):
+    ast, _ = compile_text(
+        f"The clerk may — (a) varnish the cabinet; and (b) {fragment}."
+    )
+    assert ast.status in {"unsupported", "ambiguous"}
+
+
+def test_uncertain_disjunctive_attachment_preserves_the_choice():
+    s = "The curator may — (a) polish the frame; or (b) varnish its cover, after the inspector consents."
+    ast, nodes = compile_text(s)
+    assert ast.status == "ambiguous"
+    (issue,) = nodes.values()
+    assert "last paragraph or the whole list" in issue.reason

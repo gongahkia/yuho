@@ -7,7 +7,7 @@ from .rule_passage import Capture, Passage, Unmatched
 # Only an affirmative modal can distribute over this list. For example,
 # "must not both" and "must do one of" have scope over the combination.
 _LEAD = re.compile(
-    r"(?:(?P<before>(?:if|where|when|upon|on|with|subject\s+to)\s+[^,;:.—–]+),\s*)?"
+    r"(?:(?P<before>(?:if|where|when|before|after|while|during|upon|on|with|subject\s+to)\s+[^,;:.—–]+),\s*)?"
     r"(?P<power>(?P<subject>(?:the|an?|every|any)\s+[\w’'‑-]+(?:[ \t\u00a0\u202f]+(?:[\w’'‑-]+|\(\d+[A-Z]?\)(?:\([a-z]+\))*))*)\s+"
     r"(?P<modal>may|must|shall)(?:\s+(?P<predicate>specify|state|indicate|record|list|identify|set\s+out))?)"
     r"(?:,\s*(?P<after>(?:subject\s+to|with|upon|on|by|within)\s+[^,;:.—–]+))?"
@@ -24,8 +24,7 @@ _NESTED_SCOPE = re.compile(
     r"notwithstanding|subject\s+to|but|must|shall|may)\b",
     re.IGNORECASE,
 )
-# A paragraph must start with an action. Noun lists and subordinate fragments
-# cannot complete a modal as independent powers or duties.
+# These familiar predicates may take a bare object, a particle or a complement.
 _ACTION = re.compile(
     r"(?:accept|allow|amend|appoint|apply|approve|arrange|assess|authorise|be|cancel|"
     r"carry|certify|collect|conduct|consider|deliver|determine|direct|disclose|"
@@ -36,7 +35,39 @@ _ACTION = re.compile(
     r"sign|specify|state|submit|supply|suspend|take|transfer|vary|withdraw)\s+\S",
     re.IGNORECASE,
 )
-_CUE = r"(?:if|when|unless|for\s+the\s+purposes?\s+of|within|during)"
+# After a shared modal, a lexical head followed by a determiner and an
+# object supplies a verb phrase without assigning a meaning to the verb.
+_TRANSITIVE = re.compile(
+    r"(?P<head>[a-z]+)\s+(?:the|an?|any|its|their|his|her|our|this|these|those|such)\s+[^\W_]",
+    re.IGNORECASE,
+)
+_NON_VERBAL_HEADS = frozenset(
+    "a about above across after against all along although amid among an and another any around as at "
+    "also am are aslant because been before behind below beneath beside besides between beyond both but by can concerning could despite did do does down "
+    "during each either even every except following for from given had has have he her here his how however if in is "
+    "inside instead into it its lest like near neither nor not of off on once only onto or other "
+    "otherwise out outside over past pending per prior regarding since so than that the their them "
+    "then there these they this those though through throughout till to together toward towards "
+    "under underneath unless until unto up upon versus via was were what will would when whenever where whereas whereby "
+    "wherever whether which while whilst who whoever whom whose with within without yet".split()
+)
+
+
+def _has_predicate(text: str) -> bool:
+    if _ACTION.match(text):
+        return True
+    phrase = _TRANSITIVE.match(text)
+    if not phrase:
+        return False
+    head = phrase["head"].casefold()
+    return (
+        head not in _NON_VERBAL_HEADS
+        and not head.endswith(("ed", "ing", "ly"))
+        and (not head.endswith("s") or head.endswith("ss"))
+    )
+
+
+_CUE = r"(?:if|where|when|before|after|while|unless|on\s+(?:the|an?)\s+application\s+of|for\s+the\s+purposes?\s+of|within|during)"
 _SUFFIX_CUE = r"(?:if|when|unless|for\s+the\s+purposes?\s+of)"
 _PREFIX = re.compile(
     rf"(?P<condition>{_CUE}\s+[^,;:.—–]+?)\s*[,—–]\s*(?P<action>.+)", re.I
@@ -97,7 +128,7 @@ def qualification_target(text: str) -> re.Match[str] | None:
 
 def _valid_action(text: str) -> bool:
     return bool(
-        _ACTION.match(text)
+        _has_predicate(text)
         and not (
             _NESTED_SCOPE.search(text)
             or _CROSS_BRANCH.search(text)
