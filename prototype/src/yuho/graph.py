@@ -21,6 +21,7 @@ from .ast import (
     containment,
     cross_links,
 )
+from .layout import SENTENCING_CAP_EFFECT, sentencing_context_starts
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
 
@@ -672,6 +673,56 @@ def _link_bracketed_scope(
     return replace(graph, edges=(*graph.edges, *notes))
 
 
+def _link_sentencing_context(
+    graph: DiagramGraph, roots: tuple[Node, ...], by_id: dict[str, Node]
+) -> DiagramGraph:
+    if len(graph.sources) != 1:
+        return graph
+    (source,) = graph.sources
+    if not (starts := sentencing_context_starts(source.text)):
+        return graph
+    boundary = len(source.text[: max(starts)].encode())
+    limit_first = starts[0] < starts[1]
+    visible = {node.id for node in graph.nodes}
+    limits = [
+        rule
+        for rule in roots
+        if isinstance(rule, Conditional)
+        and isinstance(effect := by_id[rule.then.to], Effect)
+        and effect.mode == "prohibit"
+        and f"n_{rule.id}" in visible
+        and len(effect.anchors) == 1
+        and (effect.anchors[0].start < boundary) == limit_first
+        and re.fullmatch(
+            SENTENCING_CAP_EFFECT, source.recover_text(effect.anchors[0]), re.I
+        )
+    ]
+    if len(limits) != 1:
+        return graph
+    (limit,) = limits
+    notes = Counter(
+        edge.ast_id
+        for edge in graph.edges
+        if edge.kind == "scope_note"
+        and edge.label == "relationship unresolved"
+        and (edge.anchors[0].start < boundary) != limit_first
+    )
+    edges = tuple(
+        GraphEdge(
+            f"e_{issue}_sentencing",
+            f"n_{issue}",
+            f"n_{limit.id}",
+            limit.id,
+            "sentencing_context",
+            "sentencing limit if applicable",
+            limit.then.anchors,
+        )
+        for issue, occurrences in notes.items()
+        if occurrences == 2
+    )
+    return replace(graph, edges=(*graph.edges, *edges))
+
+
 def _cited_penalty(branch: Conditional, by_id: dict[str, Node]) -> Link | None:
     guard = by_id[branch.condition.to]
     tests = guard.members if isinstance(guard, All) else (branch.condition,)
@@ -1320,6 +1371,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         )
         reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
         reading_view = _link_bracketed_scope(reading_view, roots, sources)
+        reading_view = _link_sentencing_context(reading_view, roots, by_id)
     return _label_dependencies(reading_view, by_id, sources)
 
 

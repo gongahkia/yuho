@@ -10,6 +10,7 @@ from .layout import (
     consent_context_starts,
     exception_subheading,
     illustration_boundary,
+    sentencing_context_starts,
     subsection_subheading,
 )
 from .mermaid import escape_label
@@ -189,13 +190,16 @@ def interleaved_illustration_spans(
                 return ()
             if SECTION_HEADING.match(line):
                 pair = consent_context_starts(source.text)
+                sentencing = sentencing_context_starts(source.text)
                 start = span.end + len(
                     following[: len(following) - len(following.lstrip())].encode()
                 )
-                if (
-                    not pair
-                    or pair[0] < pair[1]
-                    or len(source.text[: pair[0]].encode()) != start
+                continuations = [pair[0]] if pair and pair[0] > pair[1] else []
+                if sentencing:
+                    continuations.append(max(sentencing))
+                if not any(
+                    len(source.text[:index].encode()) == start
+                    for index in continuations
                 ):
                     return ()
             interleaved = True

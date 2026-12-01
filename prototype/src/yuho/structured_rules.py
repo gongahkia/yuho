@@ -46,11 +46,13 @@ from .layout import (
     NUMBERED_EXCEPTION,
     ORDINAL_EXCEPTION,
     ORDINAL_EXCEPTION_NAMES,
+    SENTENCING_CAP_EFFECT,
     TRAILING_NUMERIC_FRAGMENT,
     complete_subsections,
     consent_context_starts,
     exception_subheading,
     schedule_entries,
+    sentencing_context_starts,
     subsection_body_end,
 )
 from .rule_draft import Draft, Test, except_when, guarded, test_group
@@ -14922,7 +14924,47 @@ _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
 )
 
 
+def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]:
+    components, overlap = _require_sections(sections, "1", "2")
+    parts = components.match(
+        r"Where\s+(?P<composed>anything\s+which\s+is\s+an\s+offence\s+is\s+made\s+up\s+of\s+parts),\s*"
+        r"(?P<part>any\s+of\s+which\s+parts\s+is\s+itself\s+an\s+offence),\s*"
+        r"(?P<limit>the\s+person\s+who\s+committed\s+the\s+offence\s+(?:must|shall)\s+not\s+be\s+punished\s+"
+        r"with\s+the\s+punishment\s+of\s+more\s+than\s+one\s+of\s+such\s+offences)\s+"
+        r"(?P<unless>unless)\s+(?P<express>it\s+is\s+expressly\s+provided)\."
+    )
+    lead, (separate, combined), _ = _list_parts(overlap, ("a", "b"))
+    cue = lead.match(r"(?P<where>Where)\s*[—–:]")["where"]
+    definitions = separate.match(
+        r"(?P<condition>anything\s+is\s+an\s+offence\s+falling\s+within\s+(?:2|two)\s+or\s+more\s+separate\s+"
+        r"definitions\s+of\s+any\s+law\s+in\s+force\s+for\s+the\s+time\s+being\s+by\s+which\s+offences\s+"
+        r"are\s+defined\s+or\s+punished);\s*or"
+    )
+    acts = combined.match(
+        r"(?P<condition>several\s+acts,\s*of\s+which\s+one\s+or\s+more\s+than\s+one\s+would\s+by\s+itself\s+"
+        r"or\s+themselves\s+constitute\s+an\s+offence,\s*constitute\s+when\s+combined\s+a\s+different\s+offence),"
+        rf"\s+(?P<cap>{SENTENCING_CAP_EFFECT})\."
+    )
+    single = graph.rule(
+        graph.group("all", graph.atom(parts["composed"]), graph.atom(parts["part"])),
+        graph.effect("prohibit", parts["limit"]),
+    )
+    return [
+        graph.exception(single, parts["unless"], graph.atom(parts["express"])),
+        graph.rule(
+            graph.group(
+                "any",
+                graph.atom(definitions["condition"]),
+                graph.atom(acts["condition"]),
+            ),
+            graph.effect("prohibit", acts["cap"]),
+            cue=cue,
+        ),
+    ]
+
+
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _sentencing_overlap_limits,
     _numbered_copular_definitions,
     _award_status,
     _marriage_licensing,
@@ -25895,6 +25937,62 @@ def propose_contextual_consent(
         return _grounded_structured(selection, graph, roots)
     except _Unmatched:
         return None
+
+
+def _context_bodies(
+    source: Source, starts: tuple[int, int], groups: tuple[IllustrationGroup, ...]
+) -> tuple[_Passage, _Passage]:
+    text = source.text
+    boundary = max(starts)
+    if groups and any(g.heading.start < len(text[:boundary].encode()) for g in groups):
+        if not interleaved_illustration_spans(source, groups):
+            raise _Unmatched
+    raw = _Passage(0, text)
+    bodies = []
+    for start in starts:
+        end = len(text) if start == boundary else boundary
+        start_byte, end_byte = len(text[:start].encode()), len(text[:end].encode())
+        appendix = tuple(g for g in groups if start_byte <= g.heading.start < end_byte)
+        if appendix:
+            prefix = prefix_before_illustrations(source, appendix, end=end_byte)
+            if prefix is None:
+                raise _Unmatched
+            end = len(prefix.decode())
+        section = raw.slice(start, end)
+        body = section.slice(_provision_body(section.text).start)
+        if len(body.text) > MAX_RULE_CHARACTERS:
+            raise _Unmatched
+        bodies.append(body)
+    return bodies[0], bodies[1]
+
+
+def propose_sentencing_context(
+    selection: Selection, groups: tuple[IllustrationGroup, ...]
+) -> ExtractionProposal | None:
+    if not (starts := sentencing_context_starts(selection.source.text)):
+        return None
+    try:
+        limit, offence = _context_bodies(selection.source, starts, groups)
+    except _Unmatched:
+        return None
+    for recognise in (
+        _assembly_after_dispersal_command,
+        _assembly_engagement_penalty_tiers,
+    ):
+        graph = _Graph(selection)
+        try:
+            rules = recognise(graph, offence)
+            caps = _sentencing_overlap_limits(graph, _subsections(limit))
+        except _Unmatched:
+            continue
+        return _grounded_structured(selection, graph, [*rules, *caps])
+    graph = _Graph(selection)
+    try:
+        rules = _cheating_inducement_penalties(graph, _subsections(offence))
+        caps = _sentencing_overlap_limits(graph, _subsections(limit))
+    except _Unmatched:
+        return None
+    return _grounded_structured(selection, graph, [*rules, *caps])
 
 
 _SCHEDULE_START = re.compile(

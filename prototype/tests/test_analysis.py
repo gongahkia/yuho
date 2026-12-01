@@ -1582,6 +1582,58 @@ def test_consent_limit_requires_matching_citation_and_corroborating_examples(
         assert analyze(unresolved).validated.artifact.status != "interpreted"
 
 
+@pytest.mark.parametrize("limit_first", [False, True])
+def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
+    offence = (
+        "67. Whoever knowingly joins or continues in any assembly of 6 or more persons "
+        "likely to cause a disturbance of the public peace, after such assembly has been "
+        "lawfully commanded to disperse, shall be punished with imprisonment for a term "
+        "which may extend to 2 years, or with fine, or with both.\r\n"
+        "Explanation.— If the assembly is an unlawful assembly within the meaning of "
+        "section 34, the offender will be punishable under section 37."
+    ).encode()
+    limit = (
+        "85A.—(1) Where anything which is an offence is made up of parts, any of which "
+        "parts is itself an offence, the person who committed the offence shall not be "
+        "punished with the punishment of more than one of such offences unless it is "
+        "expressly provided.\r\n"
+        "(2) Where —\r\n"
+        "  (a) anything is an offence falling within two or more separate definitions "
+        "of any law in force for the time being by which offences are defined or punished; or\r\n"
+        "  (b) several acts, of which one or more than one would by itself or themselves "
+        "constitute an offence, constitute when combined a different offence,\r\n"
+        "the person who committed the offence shall not be punished with a more severe "
+        "punishment than the court which tries her could award for any one of such offences.\r\n"
+        "Illustrations\r\n"
+        "  (a) If both allegations relate to one act, C considers the sentencing limit."
+    ).encode()
+    assert analyze(limit).validated.artifact.status == "interpreted"
+    raw = b"\r\n\r\n".join((limit, offence) if limit_first else (offence, limit))
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial" and artifact.sources[0].original_bytes() == raw
+    assert result.illustrations is not None
+    nodes = {node.id: node for node in artifact.nodes}
+    case, reference, issue, qualified, cap = (nodes[key] for key in artifact.roots)
+    assert isinstance(case, Conditional) and isinstance(reference, Conditional)
+    assert isinstance(issue, Issue) and isinstance(qualified, Qualified)
+    assert isinstance(cap, Conditional)
+    predicates = nodes[cap.condition.to]
+    assert isinstance(predicates, Any) and len(predicates.members) == 2
+    penalty = nodes[cap.then.to]
+    assert isinstance(penalty, Effect) and penalty.mode == "prohibit"
+    (link,) = [
+        edge
+        for edge in result.source_map["edges"]
+        if edge["kind"] == "sentencing_context"
+    ]
+    assert (link["source"], link["target"]) == (f"n_{issue.id}", f"n_{cap.id}")
+    assert "sentencing limit if applicable" in result.diagram
+    assert not any(
+        e["kind"] == "sentencing_context" for e in analyze(offence).source_map["edges"]
+    )
+
+
 def test_harm_and_risk_consent_protect_different_reasons_under_shared_limits():
     raw = (
         "61. Nothing, which is not intended to cause death or grievous hurt, and which "

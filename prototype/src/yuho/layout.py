@@ -66,6 +66,16 @@ _CONSENT_FOCUSED_START = re.compile(
     + r"\(1\)[^\S\r\n]+Despite\s+section\s+(?P<cited>\d+[A-Z]*)\(a\)\(ii\),",
     re.I | re.M,
 )
+_NUMBERED_LINE = re.compile(r"^[^\S\r\n]*" + SECTION_HEADING.pattern, re.M)
+_SENTENCING_LIMIT_START = re.compile(
+    r"\(1\)\s+Where\s+anything\s+which\s+is\s+an\s+offence\s+is\s+made\s+up\s+of\s+parts\b",
+    re.I,
+)
+SENTENCING_CAP_EFFECT = (
+    r"the\s+person\s+who\s+committed\s+the\s+offence\s+(?:must|shall)\s+not\s+be\s+punished\s+with\s+"
+    r"a\s+more\s+severe\s+punishment\s+than\s+the\s+court\s+which\s+tries\s+(?:the\s+person|him|her|them)\s+"
+    r"could\s+award\s+for\s+any\s+one\s+of\s+such\s+offences"
+)
 
 
 def consent_context_starts(text: str) -> tuple[int, int] | None:
@@ -83,6 +93,28 @@ def consent_context_starts(text: str) -> tuple[int, int] | None:
     if general[1].upper() == focused[1].upper():
         return None
     return offset + general.start(1), offset + focused.start(1)
+
+
+def sentencing_context_starts(text: str) -> tuple[int, int] | None:
+    """Find a numbered sentencing limit beside one other numbered provision."""
+    # The quick probe avoids scanning ordinary selections for numbered headings.
+    if not _SENTENCING_LIMIT_START.search(text):
+        return None
+    trimmed = text.lstrip().removeprefix("\ufeff").lstrip()
+    offset = len(text) - len(trimmed)
+    headings = list(_NUMBERED_LINE.finditer(trimmed))
+    if len(headings) != 2 or headings[0].start() != 0:
+        return None
+    first, second = headings
+    if first[1] == second[1]:
+        return None
+    limits = [
+        _SENTENCING_LIMIT_START.match(trimmed, heading.end()) for heading in headings
+    ]
+    if bool(limits[0]) == bool(limits[1]):
+        return None
+    limit, offence = (first, second) if limits[0] else (second, first)
+    return offset + limit.start(1), offset + offence.start(1)
 
 
 @dataclass(frozen=True, slots=True)

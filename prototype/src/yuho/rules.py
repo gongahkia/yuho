@@ -43,11 +43,12 @@ from .rule_draft import test_group as _test_group
 from .source import Anchor
 from .structured_rules import (
     propose_contextual_consent,
+    propose_sentencing_context,
     propose_specified_offences,
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v229"
+RULES_VERSION = "yuho.rules-baseline/v230"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2523,7 +2524,9 @@ class RulesExtractor:
         if schedule := _schedule_proposal(selection):
             return schedule
         groups = find_illustrations(source)
-        if context := propose_contextual_consent(selection, groups):
+        if context := propose_contextual_consent(
+            selection, groups
+        ) or propose_sentencing_context(selection, groups):
             return context
         prefix = prefix_before_illustrations(source, groups) if groups else None
         if (
