@@ -599,21 +599,31 @@ def test_shared_conditions_require_identical_source_ranges():
     assert project_for_rendering(validated) == original
 
 
-def test_cited_rules_reuse_a_shared_test_without_merging_their_destinations():
+@pytest.mark.parametrize("condition_has_local_reference", [False, True])
+def test_cited_rules_reuse_a_shared_test_without_merging_their_destinations(
+    condition_has_local_reference,
+):
     common = "The officer issues written notice"
     raw = (
         f"{common}. The premises are open. The hearing is public. "
         "May make a compliance direction. May give an emergency direction. "
-        "Apply to the first direction or the second direction."
+        "Apply to the first direction or the second direction. The register identifies the issuer."
     ).encode()
     selection = prepare_selection(ingest_source("selection", raw))
     draft = Draft()
+    entry = draft.node("effect", "The register identifies the issuer", value="state")
     branches = []
     for criterion, consequence in (
         ("The premises are open", "May make a compliance direction"),
         ("The hearing is public", "May give an emergency direction"),
     ):
-        tests = group_tests(draft, "all", [leaf(draft, common), leaf(draft, criterion)])
+        notice = leaf(draft, common)
+        if condition_has_local_reference:
+            citation = "The officer"
+            ref = draft.node("reference", citation, value="local")
+            draft.link(notice[0], "mentions", ref, citation)
+            draft.link(ref, "refers_to", entry, citation)
+        tests = group_tests(draft, "all", [notice, leaf(draft, criterion)])
         effect = draft.node("effect", consequence, value="permit")
         branches.append(guarded(draft, tests, effect, (consequence,)))
     dependency = draft.node(
@@ -626,19 +636,22 @@ def test_cited_rules_reuse_a_shared_test_without_merging_their_destinations():
         draft.link(dependency, "mentions", ref, wording)
         draft.link(ref, "refers_to", target, wording)
     validated = ground_proposal(
-        selection, draft.proposal(selection, *branches, dependency)
+        selection, draft.proposal(selection, entry, *branches, dependency)
     )
     original = project(validated)
     view = project_for_rendering(validated)
     assert len([node for node in original.nodes if node.label == common]) == 2
+    citations = [edge for edge in view.edges if edge.kind == "refers_to"]
+    assert citations == [edge for edge in original.edges if edge.kind == "refers_to"]
+    assert view.roots == original.roots
+    if condition_has_local_reference:
+        assert view.edges == original.edges
+        return
     (shared,) = [node for node in view.nodes if node.label == common]
     incoming = [edge for edge in view.edges if edge.target == shared.id]
     assert len(incoming) == 2 and all(edge.kind == "member" for edge in incoming)
     assert all(edge.anchors == shared.anchors for edge in incoming)
-    citations = [edge for edge in view.edges if edge.kind == "refers_to"]
-    assert citations == [edge for edge in original.edges if edge.kind == "refers_to"]
     assert [edge.target for edge in citations] == [f"n_{key}" for key in branches]
-    assert view.roots == original.roots
 
 
 def test_vehicle_punishment_and_licence_discretion_share_one_guard():

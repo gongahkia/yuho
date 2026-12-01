@@ -1245,6 +1245,12 @@ def _share_conditions(
         for test, member in zip(guard.members, members, strict=True):
             if has_citation(test.to):
                 continue
+            condition = by_id[test.to]
+            if not qualified and (
+                not isinstance(condition, Atom)
+                or any(cross_links(by_id[link.to]) for link in condition.references)
+            ):
+                continue
             key = (qualified, (test.anchors, test_key(test.to)))
             canonical_target = repeated.setdefault(key, member.target)
             if canonical_target != member.target:
