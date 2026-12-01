@@ -1732,6 +1732,53 @@ def test_dispersal_citation_and_sentencing_limit_compose(order):
     )
 
 
+def _unlawful_assembly_definition_text() -> bytes:
+    return (
+        "34. An assembly of 6 or more persons is designated an “unlawful assembly”, "
+        "if the common object of the persons composing that assembly is —\r\n"
+        "  (a) to resist the execution of any legal process; or\r\n"
+        "  (b) to commit an offence.\r\n"
+        "Explanation.— An assembly which was not unlawful when it assembled may "
+        "subsequently become an unlawful assembly."
+    ).encode()
+
+
+def test_dispersal_explanation_links_definition_and_punishment_separately():
+    definition = _unlawful_assembly_definition_text()
+    punishment = _cited_dispersal_text()
+    raw = b"\r\n\r\n".join(
+        (
+            punishment,
+            _sentencing_limit_text(),
+            definition,
+            _dispersal_explanation_text(),
+        )
+    )
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial" and artifact.sources[0].original_bytes() == raw
+    source = artifact.sources[0]
+    citations = {
+        source.recover_text(node.anchors[0]): node.target
+        for node in artifact.nodes
+        if isinstance(node, Reference) and node.target
+    }
+    assert source.recover_bytes(citations["section 34"].anchors[-1]) == definition[4:]
+    assert source.recover_bytes(citations["section 37"].anchors[-1]) == punishment[4:]
+    assert citations["section 34"].to != citations["section 37"].to
+    assert "sentencing limit if applicable" in result.diagram
+
+    without_punishment = analyze(definition + b"\n\n" + _dispersal_explanation_text())
+    n = without_punishment.validated.artifact
+    refs = {
+        n.sources[0].recover_text(node.anchors[0]): node
+        for node in n.nodes
+        if isinstance(node, Reference)
+    }
+    assert refs["section 34"].resolution == "local"
+    assert refs["section 37"].resolution == "outside_selection"
+
+
 def test_harm_and_risk_consent_protect_different_reasons_under_shared_limits():
     raw = (
         "61. Nothing, which is not intended to cause death or grievous hurt, and which "

@@ -81,6 +81,14 @@ _REFERRED_DISPERSAL_PENALTY = re.compile(
     r"the\s+offender\s+will\s+be\s+punishable\s+under\s+section\s+(\d+[A-Z]*)\.",
     re.I,
 )
+_ASSEMBLY_DEFINITION_START = re.compile(
+    r'An\s+assembly\s+of\s+\d+\s+or\s+more\s+persons\s+is\s+designated\s+an\s+[“"]unlawful\s+assembly[”"]',
+    re.I,
+)
+_REFERRED_ASSEMBLY_DEFINITION = re.compile(
+    r"unlawful\s+assembly\s+within\s+the\s+meaning\s+of\s+section\s+(\d+[A-Z]*),",
+    re.I,
+)
 SENTENCING_CAP_EFFECT = (
     r"the\s+person\s+who\s+committed\s+the\s+offence\s+(?:must|shall)\s+not\s+be\s+punished\s+with\s+"
     r"a\s+more\s+severe\s+punishment\s+than\s+the\s+court\s+which\s+tries\s+(?:the\s+person|him|her|them)\s+"
@@ -138,7 +146,8 @@ def sentencing_context_starts(text: str) -> tuple[int, int] | None:
 @dataclass(frozen=True, slots=True)
 class DispersalContext:
     offence: int
-    punishment: int
+    punishment: int | None
+    definition: int | None
     limit: int | None
     starts: tuple[int, ...]
 
@@ -148,7 +157,7 @@ def dispersal_context(text: str) -> DispersalContext | None:
     if not _REFERRED_DISPERSAL_PENALTY.search(text):
         return None
     offset, headings = _numbered_sections(text)
-    if not 2 <= len(headings) <= 3:
+    if not 2 <= len(headings) <= 4:
         return None
     trimmed = headings[0].string
     referring = [
@@ -161,9 +170,10 @@ def dispersal_context(text: str) -> DispersalContext | None:
     ((index, offence),) = referring
     end = headings[index + 1].start() if index + 1 < len(headings) else len(trimmed)
     cite = _REFERRED_DISPERSAL_PENALTY.search(trimmed, offence.end(), end)
-    if cite is None:
+    definition_cite = _REFERRED_ASSEMBLY_DEFINITION.search(trimmed, offence.end(), end)
+    if cite is None or definition_cite is None:
         return None
-    punishment = limit = None
+    punishment = definition = limit = None
     for heading in headings:
         if heading is offence:
             continue
@@ -172,15 +182,20 @@ def dispersal_context(text: str) -> DispersalContext | None:
             trimmed, heading.end()
         ):
             punishment = start
+        elif heading[1].upper() == definition_cite[
+            1
+        ].upper() and _ASSEMBLY_DEFINITION_START.match(trimmed, heading.end()):
+            definition = start
         elif limit is None and _SENTENCING_LIMIT_START.match(trimmed, heading.end()):
             limit = start
         else:
             return None
-    if punishment is None:
+    if punishment is None and definition is None:
         return None
     return DispersalContext(
         offset + offence.start(1),
         punishment,
+        definition,
         limit,
         tuple(offset + heading.start(1) for heading in headings),
     )

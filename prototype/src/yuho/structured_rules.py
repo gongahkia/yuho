@@ -21536,7 +21536,11 @@ def _harbouring_assembly_recruits(graph: _Graph, passage: _Passage) -> list[Test
 
 
 def _assembly_after_dispersal_command(
-    graph: _Graph, passage: _Passage, *, referred: tuple[Test, _Passage] | None = None
+    graph: _Graph,
+    passage: _Passage,
+    *,
+    referred: tuple[Test, _Passage] | None = None,
+    definition: tuple[Test, _Passage] | None = None,
 ) -> list[Test]:
     sentence, explanation = _split_unnumbered_tail(passage, r"Explanation\.[—–]")
     words = sentence.match(
@@ -21573,7 +21577,10 @@ def _assembly_after_dispersal_command(
             "all",
             *conditions(),
             graph.mention(
-                graph.atom(alternative["unlawful"]), alternative["definition"]
+                graph.atom(alternative["unlawful"]),
+                alternative["definition"],
+                target=definition[0] if definition else None,
+                target_excerpt=definition[1] if definition else None,
             ),
         ),
         graph.mention(
@@ -21591,6 +21598,33 @@ def _assembly_after_dispersal_command(
             alternative["label"],
             "The explanation identifies a punishment elsewhere. Its relationship to the penalty stated in this provision remains unresolved.",
         ),
+    ]
+
+
+def _unlawful_assembly_dispersal(graph: _Graph, passage: _Passage) -> list[Test]:
+    elements = passage.match(
+        r"Whoever\s+(?P<join>joins)\s+or\s+(?P<continue>continues)\s+"
+        r"(?P<assembly>in\s+an\s+unlawful\s+assembly),\s*"
+        r"(?P<notice>knowing\s+that\s+such\s+unlawful\s+assembly\s+has\s+been\s+"
+        r"commanded\s+in\s+the\s+manner\s+prescribed\s+by\s+law\s+to\s+disperse),\s*"
+        r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
+    )
+    if not is_complete_penalty_effect(elements["penalty"].text):
+        raise _Unmatched
+    return [
+        graph.rule(
+            graph.group(
+                "all",
+                graph.group(
+                    "any",
+                    graph.atom(elements["join"], elements["assembly"]),
+                    graph.atom(elements["continue"], elements["assembly"]),
+                ),
+                graph.atom(elements["notice"]),
+            ),
+            graph.effect("require", elements["penalty"]),
+            wording=passage,
+        )
     ]
 
 
@@ -26029,38 +26063,27 @@ def propose_dispersal_context(
     graph = _Graph(selection)
     try:
         bodies = _context_bodies(selection.source, context.starts, groups)
-        referral, target = bodies[context.offence], bodies[context.punishment]
-        elements = target.match(
-            r"\bWhoever\s+(?P<join>joins)\s+or\s+(?P<continue>continues)\s+"
-            r"(?P<assembly>in\s+an\s+unlawful\s+assembly),\s*"
-            r"(?P<notice>knowing\s+that\s+such\s+unlawful\s+assembly\s+has\s+been\s+"
-            r"commanded\s+in\s+the\s+manner\s+prescribed\s+by\s+law\s+to\s+disperse),\s*"
-            r"(?P<penalty>shall\s+be\s+punished\s+with\s+[^.;!?]+)\."
-        )
-        if not is_complete_penalty_effect(elements["penalty"].text):
-            return None
-        referred = graph.rule(
-            graph.group(
-                "all",
-                graph.group(
-                    "any",
-                    graph.atom(elements["join"], elements["assembly"]),
-                    graph.atom(elements["continue"], elements["assembly"]),
-                ),
-                graph.atom(elements["notice"]),
-            ),
-            graph.effect("require", elements["penalty"]),
-            wording=target,
-        )
+        referred = definition = None
+        supporting: list[Test] = []
+        if context.punishment is not None:
+            target = bodies[context.punishment]
+            (penalty,) = _unlawful_assembly_dispersal(graph, target)
+            referred = penalty, target
+            supporting.append(penalty)
+        if context.definition is not None:
+            target = bodies[context.definition]
+            definitions = _assembly_by_listed_common_object(graph, target)
+            definition = definitions[0], target
+            supporting.extend(definitions)
         offences = _assembly_after_dispersal_command(
-            graph, referral, referred=(referred, target)
+            graph, bodies[context.offence], referred=referred, definition=definition
         )
         limits = (
             _sentencing_overlap_limits(graph, _subsections(bodies[context.limit]))
             if context.limit is not None
             else []
         )
-        return _grounded_structured(selection, graph, [*offences, referred, *limits])
+        return _grounded_structured(selection, graph, [*offences, *supporting, *limits])
     except _Unmatched:
         return None
 
