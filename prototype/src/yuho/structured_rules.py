@@ -15706,7 +15706,279 @@ def _limits_on_enhanced_sentences(graph: _Graph, sections: _Sections) -> list[Te
     ]
 
 
+_REVIEW_OFFICER = r"authori[sz]ed\s+officer"
+_PRESCRIBED_PERIOD = r"within\s+the\s+prescribed\s+period"
+_APPEAL_CITATIONS = r"(?P<direct>subsection\s+\(1\)\(b\))\s+or\s+(?P<later>\(4\))"
+
+
+def _notice_review_entry(
+    graph: _Graph, passage: _Passage
+) -> tuple[Test, Test, Test, str]:
+    lead, paragraphs, _ = _list_parts(passage, ("a", "b"))
+    opening = lead.match(
+        rf"(?P<notice>Any\s+employer\s+who\s+is\s+issued\s+a\s+contravention\s+notice\s+by\s+"
+        rf"an\s+{_REVIEW_OFFICER}\s+under\s+(?P<citation>section\s+{_PROVISION_CITATION})\s+"
+        rf"\(called\s+in\s+this\s+section\s+the\s+initial\s+{_REVIEW_OFFICER}\))\s+"
+        r"(?P<permission>may)\s*[—–:]"
+    )
+    reconsider, appeal = _list_wording(paragraphs, join="or")
+    internal = reconsider.match(
+        rf"(?P<period>{_PRESCRIBED_PERIOD})\s+and\s+(?P<procedure>in\s+accordance\s+with\s+"
+        r"the\s+prescribed\s+procedure),\s*(?P<request>request\s+for\s+an\s+internal\s+"
+        rf"reconsideration\s+of\s+the\s+contravention\s+notice\s+by\s+another\s+{_REVIEW_OFFICER})"
+        rf"\s+\(called\s+in\s+this\s+section\s+the\s+reviewing\s+{_REVIEW_OFFICER}\)"
+    )
+    direct = appeal.match(
+        rf"(?P<period>{_PRESCRIBED_PERIOD})\s+\(and\s+(?P<without>despite\s+not\s+requesting\s+"
+        r"for\s+an\s+internal\s+reconsideration)\),\s*(?P<appeal>appeal\s+to\s+"
+        r"(?P<court>the\s+[^,;.\r\n]+?))\s+which\s+(?P<afresh>may\s+hear\s+and\s+determine\s+the\s+matter\s+afresh)"
+    )
+
+    request = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(opening["notice"]), opening["citation"]),
+            graph.mention(graph.atom(internal["period"]), internal["period"]),
+            graph.mention(graph.atom(internal["procedure"]), internal["procedure"]),
+        ),
+        graph.effect("permit", opening["permission"], internal["request"]),
+    )
+    immediate_appeal = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(opening["notice"]), opening["citation"]),
+            graph.mention(graph.atom(direct["period"]), direct["period"]),
+        ),
+        graph.effect(
+            "permit", opening["permission"], direct["appeal"], direct["without"]
+        ),
+    )
+    rehearing = graph.rule(
+        graph.mention(
+            graph.atom(direct["appeal"]), direct["appeal"], target=immediate_appeal
+        ),
+        graph.effect("permit", direct["court"], direct["afresh"]),
+    )
+    court = r"\s+".join(re.escape(word) for word in direct["court"].text.split())
+    return request, immediate_appeal, rehearing, court
+
+
+def _notice_review_decisions(
+    graph: _Graph,
+    independence: _Passage,
+    outcomes: _Passage,
+    further: _Passage,
+    court: str,
+) -> tuple[Test, Test, Test, Test]:
+    role = independence.match(
+        rf"(?P<review>A\s+reviewing\s+{_REVIEW_OFFICER}\s+reconsidering\s+a\s+contravention\s+"
+        rf"notice\s+issued\s+to\s+an\s+employer)\s+(?P<limit>must\s+not\s+be\s+subordinate\s+"
+        rf"to\s+the\s+initial\s+{_REVIEW_OFFICER}\s+who\s+issued\s+the\s+contravention\s+notice)\."
+    )
+    lead, options, _ = _list_parts(outcomes, ("a", "b"))
+    decision = lead.match(
+        rf"(?P<actor>A\s+reviewing\s+{_REVIEW_OFFICER}\s+may),\s*"
+        rf"(?P<after>after\s+reconsidering\s+the\s+issue\s+of\s+a\s+contravention\s+notice\s+"
+        rf"by\s+the\s+initial\s+{_REVIEW_OFFICER})\s*[—–:]"
+    )
+    confirmed, cancelled = _list_wording(options, join="or")
+    confirmed.match(
+        rf"confirm\s+the\s+contravention\s+notice\s+issued\s+by\s+the\s+initial\s+{_REVIEW_OFFICER}"
+    )
+    cancelled.match(r"cancel\s+the\s+contravention\s+notice")
+    aggrieved = further.match(
+        rf"(?P<condition>Any\s+employer\s+who\s+is\s+aggrieved\s+by\s+the\s+reviewing\s+"
+        rf"{_REVIEW_OFFICER}[’']s\s+decision\s+under\s+(?P<citation>subsection\s+\(3\)\(a\)))\s+"
+        rf"(?P<appeal>may,\s*(?P<period>{_PRESCRIBED_PERIOD}),\s*appeal\s+to\s+{court}"
+        r"\s+which\s+may\s+hear\s+and\s+determine\s+the\s+matter\s+afresh)\."
+    )
+    limit = graph.rule(
+        graph.atom(role["review"]), graph.effect("prohibit", role["limit"])
+    )
+    confirm = graph.effect("permit", decision["actor"], confirmed)
+    cancel = graph.effect("permit", decision["actor"], cancelled)
+    confirmation = graph.rule(graph.atom(decision["after"]), confirm)
+    cancellation = graph.rule(graph.atom(decision["after"]), cancel)
+    later_appeal = graph.rule(
+        graph.mention(
+            graph.atom(aggrieved["condition"]),
+            aggrieved["citation"],
+            target=confirm,
+            target_excerpt=confirmed,
+        ),
+        graph.mention(graph.effect("permit", aggrieved["appeal"]), aggrieved["period"]),
+    )
+    return limit, confirmation, cancellation, later_appeal
+
+
+def _notice_review_payment_stays(
+    graph: _Graph, passage: _Passage, request: Test, direct: Test, later: Test
+) -> tuple[Test, Test]:
+    lead, options, _ = _list_parts(passage, ("a", "b"))
+    shared = lead.match(
+        r"The\s+(?P<subject>enforcement\s+of\s+the\s+payment)\s+of\s+any\s+"
+        r"(?P<penalty>administrative\s+penalty\s+required\s+by\s+a\s+contravention\s+notice)"
+        rf"\s+to\s+be\s+paid\s+under\s+(?P<authority>section\s+{_SECTION_NUMBER})\s+"
+        r"(?P<effect>is\s+stayed)\s*[—–:]"
+    )
+    reconsidering, appealing = _list_wording(options, join="or")
+    reconsideration = reconsidering.match(
+        r"(?P<condition>if\s+a\s+request\s+for\s+internal\s+reconsideration\s+under\s+"
+        r"(?P<citation>subsection\s+\(1\)\(a\))\s+is\s+made),\s*"
+        r"(?P<end>until\s+after\s+the\s+reconsideration\s+is\s+completed)"
+    )
+    appeal = appealing.match(
+        rf"(?P<condition>if\s+an\s+appeal\s+under\s+{_APPEAL_CITATIONS}\s+is\s+filed),\s*"
+        r"(?P<end>until\s+after\s+the\s+appeal\s+is\s+completed)"
+    )
+
+    def stayed(words: _Capture) -> Test:
+        return graph.mention(
+            graph.effect(
+                "state",
+                shared["subject"],
+                shared["penalty"],
+                shared["effect"],
+                words["end"],
+            ),
+            shared["authority"],
+        )
+
+    request_filed = graph.mention(
+        graph.atom(reconsideration["condition"]),
+        reconsideration["citation"],
+        target=request,
+    )
+    appeal_filed = graph.atom(appeal["condition"])
+    graph.mention(appeal_filed, appeal["direct"], target=direct)
+    graph.mention(appeal_filed, appeal["later"], target=later)
+    return graph.rule(request_filed, stayed(reconsideration)), graph.rule(
+        appeal_filed, stayed(appeal)
+    )
+
+
+def _notice_review_enforcement(
+    graph: _Graph,
+    passage: _Passage,
+    request: Test,
+    direct: Test,
+    later: Test,
+    court: str,
+) -> tuple[Test, Test]:
+    lead, branches, tail, mode = _list_with_return(passage)
+    if mode != "any" or len(branches) != 3:
+        raise _Unmatched
+    opening = lead.match(
+        r"In\s+relation\s+to\s+(?P<notice>a\s+contravention\s+notice\s+issued\s+to\s+an\s+"
+        rf"employer\s+under\s+(?P<authority>section\s+{_PROVISION_CITATION})),\s*(?P<where>where)\s*[—–:]"
+    )
+    dismissal = branches[0].match(
+        rf"(?P<appeal>an\s+appeal\s+to\s+{court}\s+has\s+been\s+filed\s+under\s+{_APPEAL_CITATIONS})"
+        r"\s+and\s+(?P<dismissed>the\s+appeal\s+is\s+dismissed)"
+    )
+    deadlines = branches[1].match(
+        r"(?P<internal>(?P<period>the\s+prescribed\s+period)\s+for\s+requesting\s+an\s+internal\s+"
+        r"reconsideration\s+under\s+(?P<request>subsection\s+\(1\)\(a\))\s+has\s+lapsed\s+without\s+such\s+"
+        r"request\s+made),\s+and\s+(?P<direct>(?P<direct_period>the\s+prescribed\s+period)\s+"
+        rf"for\s+filing\s+an\s+appeal\s+to\s+{court}\s+under\s+"
+        r"(?P<direct_cite>subsection\s+\(1\)\(b\))\s+has\s+lapsed\s+and\s+no\s+appeal\s+is\s+filed)"
+    )
+    last = branches[2].match(
+        rf"(?P<period>the\s+prescribed\s+period)\s+for\s+filing\s+an\s+appeal\s+to\s+{court}"
+        r"\s+under\s+(?P<citation>subsection\s+\(4\))\s+has\s+lapsed\s+and\s+no\s+appeal\s+is\s+filed"
+    )
+    permission = tail.match(
+        r"(?P<notice>the\s+contravention\s+notice\s+may),\s+by\s+(?P<permission>permission\s+of\s+a\s+"
+        r"District\s+Court),\s*(?P<enforce>be\s+enforced\s+against\s+the\s+employer\s+in\s+"
+        r"the\s+same\s+manner\s+as\s+a\s+judgment\s+of\s+the\s+District\s+Court),\s+and\s+"
+        r"(?P<given>where\s+permission\s+is\s+so\s+given),\s*"
+        r"(?P<judgment>judgment\s+may\s+be\s+entered\s+in\s+terms\s+of\s+that\s+contravention\s+notice)\."
+    )
+    filed = graph.atom(dismissal["appeal"])
+    graph.mention(filed, dismissal["direct"], target=direct)
+    graph.mention(filed, dismissal["later"], target=later)
+    dismissed = graph.group("all", filed, graph.atom(dismissal["dismissed"]))
+
+    def lapsed(part: _Passage, period: _Passage, cited: _Passage, target: Test) -> Test:
+        node = graph.mention(graph.atom(part), period)
+        return graph.mention(node, cited, target=target)
+
+    initial = graph.group(
+        "all",
+        lapsed(
+            deadlines["internal"], deadlines["period"], deadlines["request"], request
+        ),
+        lapsed(
+            deadlines["direct"],
+            deadlines["direct_period"],
+            deadlines["direct_cite"],
+            direct,
+        ),
+    )
+    subsequent = lapsed(branches[2], last["period"], last["citation"], later)
+    court_permission = graph.atom(permission["permission"])
+    enforcement = graph.rule(
+        graph.group(
+            "all",
+            graph.mention(graph.atom(opening["notice"]), opening["authority"]),
+            graph.group("any", dismissed, initial, subsequent),
+            court_permission,
+        ),
+        graph.effect("permit", permission["notice"], permission["enforce"]),
+        cue=opening["where"],
+    )
+    judgment = graph.rule(
+        graph.mention(
+            graph.atom(permission["given"]),
+            permission["given"],
+            target=enforcement,
+            target_excerpt=permission["permission"],
+        ),
+        graph.effect("permit", permission["judgment"]),
+    )
+    return enforcement, judgment
+
+
+def _review_of_contravention_notice(graph: _Graph, sections: _Sections) -> list[Test]:
+    entry, independence, outcomes, further, procedure, stays, collection, waiver = (
+        _require_sections(sections, "1", "2", "3", "4", "5", "6", "7", "8")
+    )
+    request, direct, rehearing, court = _notice_review_entry(graph, entry)
+    independent, confirmation, cancellation, later = _notice_review_decisions(
+        graph, independence, outcomes, further, court
+    )
+    court_rules = procedure.match(
+        rf"The\s+procedure\s+governing\s+(?P<appeal>any\s+such\s+appeal)\s+to\s+{court}"
+        r"\s+is\s+as\s+provided\s+in\s+the\s+(?P<rules>Rules\s+of\s+Court)\."
+    )
+    procedure_rule = graph.mention(
+        graph.effect("state", procedure.slice(0, -1)), court_rules["rules"]
+    )
+    graph.mention(procedure_rule, court_rules["appeal"], target=direct)
+    graph.mention(procedure_rule, court_rules["appeal"], target=later)
+    relief = waiver.match(
+        rf"(?P<effect>The\s+initial\s+{_REVIEW_OFFICER}\s+may,\s*in\s+any\s+case\s+in\s+which\s+"
+        rf"the\s+initial\s+{_REVIEW_OFFICER}\s+thinks\s+fit,\s*waive,\s+remit\s+or\s+refund\s+"
+        r"in\s+whole\s+or\s+in\s+part\s+any\s+administrative\s+penalty\s+paid\s+or\s+required\s+"
+        rf"to\s+be\s+paid\s+under\s+(?P<authority>section\s+{_SECTION_NUMBER}))\."
+    )
+    return [
+        request,
+        direct,
+        rehearing,
+        independent,
+        confirmation,
+        cancellation,
+        later,
+        procedure_rule,
+        *_notice_review_payment_stays(graph, stays, request, direct, later),
+        *_notice_review_enforcement(graph, collection, request, direct, later, court),
+        graph.mention(graph.effect("permit", relief["effect"]), relief["authority"]),
+    ]
+
+
 _LONG_RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
+    _review_of_contravention_notice,
     _death_in_same_household,
     _group_offence_causing_death,
     _failure_to_protect_penalty,
