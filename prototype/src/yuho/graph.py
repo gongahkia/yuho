@@ -21,7 +21,12 @@ from .ast import (
     containment,
     cross_links,
 )
-from .layout import SENTENCING_CAP_EFFECT, dispersal_context, sentencing_context_starts
+from .layout import (
+    SENTENCING_CAP_EFFECT,
+    dispersal_context,
+    schedule_entries,
+    sentencing_context_starts,
+)
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
 
@@ -704,6 +709,31 @@ def _link_bracketed_scope(
         if not owners and (definition := _QUOTED_DEFINITION.match(wording)):
             term = " ".join(definition["term"].casefold().split())
             owners = unresolved.get((withheld.source_id, term), set())
+        if not owners and re.search(
+            r"\bWhoever\s*\Z", data[: withheld.start].decode(), re.I
+        ):
+            # An initial withheld predicate can share the object that follows it.
+            owners = {
+                parent
+                for parent, siblings in members.items()
+                if nodes[parent].kind == "any"
+                and len(siblings) > 1
+                and all(adjacent(node.anchors, before=False) for node in siblings)
+            }
+        if not owners and (entries := schedule_entries(data.decode())):
+            # Keep a warning about the schedule's heading on the schedule itself.
+            heading_end = len(data.split(b"\n", 1)[0])
+            if heading_end <= withheld.start < withheld.end <= entries[0].start:
+                owners = {
+                    node.id
+                    for node in graph.nodes
+                    if node.kind == "effect"
+                    and any(
+                        anchor.source_id == withheld.source_id
+                        and anchor.end <= heading_end
+                        for anchor in node.anchors
+                    )
+                }
         if len(owners) == 1:
             (owner,) = owners
             notes.append(

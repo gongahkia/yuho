@@ -3904,7 +3904,8 @@ def test_schedule_links_available_rows_and_leaves_section_dependencies_open():
         "1. A café licence offence under section 1.\r\n"
         "2. A records offence under sections 2 and 3.\r\n"
     ).encode()
-    artifact = analyze(raw).validated.artifact
+    result = analyze(raw)
+    artifact = result.validated.artifact
     assert artifact.status == "partial"
     (source,) = artifact.sources
     assert source.original_bytes() == raw
@@ -3924,6 +3925,11 @@ def test_schedule_links_available_rows_and_leaves_section_dependencies_open():
         == "A café licence offence under section 1.".encode()
     )
     assert definitions.resolution == amendment.resolution == "outside_selection"
+    (note,) = [
+        edge for edge in result.source_map["edges"] if edge["kind"] == "scope_note"
+    ]
+    assert (note["source"], note["target"]) == (f"n_{heading.id}", f"n_{issue.id}")
+    assert note["anchors"] == [issue.anchors[0].model_dump(mode="json")]
 
 
 @pytest.mark.parametrize(
