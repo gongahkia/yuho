@@ -1238,6 +1238,8 @@ def test_missing_qualifier_is_detected_even_with_broad_statement_anchor():
         "The signature must meet the specified requirements (including, if applicable, a requirement for security).",
         "The penalty is for the offence which would have been committed if the facts had differed.",
         "The person may rely on a defence that would be available to the association if it were charged.",
+        "The person is, under a law relating to extradition,\r\n or otherwise, liable to detention.",
+        "Under a law relating to extradition, or\n otherwise, liable persons must file a record.",
         "The salary excludes any allowance however described.",
         "Members may participate whether as an officer of the union or otherwise.",
         "The order does not affect any rights the owner may otherwise have.",
@@ -1323,6 +1325,16 @@ def test_trailing_if_requires_the_written_alternative_list():
         ),
         (
             "The applicant must sign the record, or otherwise, the registrar must refuse it.",
+            None,
+            "otherwise",
+        ),
+        (
+            "The person is, under a law relating to extradition,\n\n or otherwise, liable to detention.",
+            None,
+            "otherwise",
+        ),
+        (
+            "The applicant must sign the record, or\r\n otherwise, the registrar must refuse it.",
             None,
             "otherwise",
         ),

@@ -48,7 +48,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v62"
+GROUNDING_VERSION = "yuho.source-grounding/v63"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -703,7 +703,8 @@ _EMBEDDED_CUES = tuple(
         ),
         r"\bwould be available to the \w+(?: \w+){0,4} (?P<cue>if) it were charged\b",
         r"\beven (?P<cue>if) that person does not live in that household\b",
-        r"\brelating to extradition, or (?P<cue>otherwise), liable\b",
+        r"\brelating to extradition,[^\S\r\n]*(?:\r?\n[^\S\r\n]*)?or"
+        r"(?:[^\S\r\n]+|[^\S\r\n]*\r?\n[^\S\r\n]*)(?P<cue>otherwise), liable\b",
         r"\bhas (?P<cue>otherwise) ceased to exist\b",
         r"\bcase may be\), (?P<cue>if) any(?=[.;,)]|$)",
         r"\bconditions\s+or\s+obligations\s+(?P<cue>subject\s+to)\s+which\s+"
