@@ -290,11 +290,14 @@ def test_unresolved_conduct_is_drawn_next_to_its_supported_alternative():
     assert f'{route.id}@-.-|"unresolved alternative"|' in to_mermaid(view)
 
 
-def test_scope_warning_stays_on_the_atom_spanning_a_withheld_clause():
+@pytest.mark.parametrize("connector", [b"or", b"\r\n  OR"])
+def test_withheld_clause_exposes_the_connective_outside_its_span(connector):
     validated = analyze(
         b"57. Whoever falsely personates another, and in such assumed character "
         b"makes any admission or statement, or confesses judgment, or causes any "
-        b"process to be issued, or becomes bail or security, or does any other act "
+        b"process to be issued, or becomes bail or security, "
+        + connector
+        + b" does any other act "
         b"in any suit or criminal prosecution, shall be punished with imprisonment "
         b"for a term which may extend to 2 years, or with fine, or with both."
     ).validated
@@ -303,15 +306,17 @@ def test_scope_warning_stays_on_the_atom_spanning_a_withheld_clause():
     assert view.status == "partial" and view.roots == native.roots
     assert view.edges[: len(native.edges)] == native.edges
     (note,) = [edge for edge in view.edges if edge.kind == "scope_note"]
+    (route,) = [edge for edge in view.edges if edge.kind == "unresolved_alternative"]
     nodes = {node.id: node for node in view.nodes}
-    atom = nodes[note.source]
+    atom = nodes[route.source]
     assert atom.kind == "atom"
     assert atom.label.startswith("in such assumed character")
-    assert (
-        view.sources[0]
-        .recover_text(note.anchors[0])
-        .endswith("becomes bail or security")
-    )
+    assert route.target == note.source
+    branch, disjunction = map(view.sources[0].recover_text, route.anchors)
+    assert branch.endswith("becomes bail or security")
+    assert nodes[route.target].label == branch
+    assert disjunction == connector.decode().strip()
+    assert route.anchors[:1] == note.anchors
     assert nodes[note.target].anchors == note.anchors
 
 

@@ -560,10 +560,22 @@ def _show_unresolved_alternatives(
                     )
                 )
         warning_anchors: tuple[Anchor, ...]
+        connective = None
         if len(candidates) == 1:
             ((parent, qualifier),) = candidates
             warning_anchors = (qualifier, branch)
-        elif not candidates and note and re.match(r"or(?:\s|,)", wording, re.I):
+        elif (
+            not candidates
+            and note
+            and (
+                re.match(r"or(?:\s|,)", wording, re.I)
+                or (
+                    connective := _bracketed_disjunction(
+                        nodes[note.source], branch, data
+                    )
+                )
+            )
+        ):
             # The scope note already identifies the owner of this express route.
             parent = note.source
             warning_anchors = issue.anchors
@@ -573,7 +585,9 @@ def _show_unresolved_alternatives(
         route_id = f"{issue_id}_route"
         while route_id in nodes:
             route_id = f"n_unresolved_route_{next(suffixes)}"
-        route_anchors: tuple[Anchor, ...] = issue.anchors
+        route_anchors: tuple[Anchor, ...] = (
+            (branch, connective) if connective else issue.anchors
+        )
         if wording.endswith(",") and (
             tail := _shared_alternative_tail(graph, branch, data)
         ):
@@ -616,6 +630,30 @@ def _show_unresolved_alternatives(
         nodes=tuple(nodes.values()),
         edges=(*[replaced_notes.get(edge.id, edge) for edge in graph.edges], *added),
     )
+
+
+def _bracketed_disjunction(
+    owner: GraphNode, branch: Anchor, data: bytes
+) -> Anchor | None:
+    if owner.kind not in {"all", "any", "atom"}:
+        return None
+    spans = [a for a in owner.anchors if a.source_id == branch.source_id]
+    before = max((a.end for a in spans if a.end <= branch.start), default=-1)
+    after = min((a.start for a in spans if a.start >= branch.end), default=-1)
+    if before < 0 or after < 0:
+        return None
+    gaps = []
+    for start, end in ((before, branch.start), (branch.end, after)):
+        text = data[start:end].decode()
+        match = re.fullmatch(r"\s*,?\s*(?:(or)\s+)?", text, re.I)
+        if match is None:
+            return None
+        if match[1]:
+            offset = start + len(text[: match.start(1)].encode())
+            gaps.append(
+                Anchor(source_id=branch.source_id, start=offset, end=offset + 2)
+            )
+    return gaps[0] if gaps else None
 
 
 def _shared_alternative_tail(
