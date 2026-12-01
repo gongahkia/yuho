@@ -26002,7 +26002,12 @@ def propose_sentencing_context(
         del graph.draft.nodes[nodes:]
         del graph.draft.links[links:]
     try:
-        evidence = graph.evidence(offence)
+        # Withhold the complete numbered provision, including its heading.
+        evidence = graph.evidence(
+            _Passage(0, selection.source.text).slice(
+                starts[1], offence.start + len(offence.text)
+            )
+        )
     except _Unmatched:
         return None
     unavailable = graph.draft.node(

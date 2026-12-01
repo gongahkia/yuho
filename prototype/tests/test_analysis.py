@@ -1636,16 +1636,14 @@ def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
     assert not any(
         e["kind"] == "sentencing_context" for e in analyze(offence).source_map["edges"]
     )
-    other = b"68. A contract applies unless the agreement is cancelled in a specified manner."
+    other = "68.\u00a0A contract applies unless the agreement is cancelled in a specified manner.".encode()
     raw = b"\r\n\r\n".join((limit, other) if limit_first else (other, limit))
     fallback = analyze(raw)
     model = fallback.validated.artifact
     assert model.status == "partial" and model.sources[0].original_bytes() == raw
     (unavailable,) = [node for node in model.nodes if isinstance(node, Issue)]
     assert unavailable.status == "unsupported"
-    assert "the agreement is cancelled" in model.sources[0].recover_text(
-        unavailable.anchors[0]
-    )
+    assert model.sources[0].recover_bytes(unavailable.anchors[0]) == other
     assert any(
         isinstance(node, Effect) and node.mode == "prohibit" for node in model.nodes
     )
