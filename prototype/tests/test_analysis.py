@@ -4648,6 +4648,81 @@ def test_valid_payment_routes_and_recovery_share_the_same_routes(join):
     assert "so much of the fee as has been so paid" in result.diagram
 
 
+def test_failure_to_comply_defences_keep_proof_and_conviction_separate():
+    raw = (
+        "7.—(1) Any person who fails to comply with a requirement imposed on her under "
+        "section 8A or 9 shall be guilty of an offence and shall be liable on conviction "
+        "to a fine not exceeding $1,500 or to imprisonment for a term not exceeding "
+        "2 years or to both.\n"
+        "(2) If a person is charged with an offence under subsection (1) in respect "
+        "of a requirement to produce a document, it is a defence for the person to prove that —\n"
+        "  (a) the recorder held the original; and\n"
+        "  (b) the person could not obtain a copy.\n"
+        "(3) If a person is charged with an offence under subsection (1) in respect of a requirement —\n"
+        "  (a) to file an index; or\n"
+        "  (b) to certify a record,\n"
+        "it is a defence for the person to prove that the person had a reasonable "
+        "excuse for failing to comply with the requirement.\n"
+        "(4) Failure to comply with a requirement imposed under section 8A or 9 is "
+        "not an offence if the person imposing the requirement has failed to act "
+        "in accordance with that section."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    by_id = {node.id: node for node in artifact.nodes}
+    offence, document, information, sentence = (by_id[root] for root in artifact.roots)
+    assert isinstance(offence, Qualified)
+    assert isinstance(document, Conditional) and isinstance(information, Conditional)
+    production_proof = by_id[document.then.to]
+    assert isinstance(production_proof, Conditional)
+    assert isinstance(by_id[production_proof.condition.to], All)
+    assert isinstance(sentence, Conditional)
+    sanctions = by_id[sentence.then.to]
+    assert isinstance(sanctions, SanctionGroup) and sanctions.mode == "one_or_more"
+    assert "not exceeding $1,500" in result.diagram
+    assert "not exceeding 2 years" in result.diagram
+    different_scope = raw.replace(b"under section 8A or 9 is", b"under section 8A is")
+    assert analyze(different_scope).validated.artifact.status != "interpreted"
+
+
+def test_direct_and_onward_information_routes_share_only_the_conviction_penalty():
+    fault = (
+        "knowing the information to be false or misleading in a material particular "
+        "or being reckless as to whether the information is false or misleading in a material particular"
+    )
+    raw = (
+        "51.—(1) A person who provides information to the inspector under section 8B "
+        f"in connection with an audit, {fault} shall be guilty of an offence.\n"
+        "(2) A person who provides information that is false or misleading in a material "
+        "particular to another person —\n"
+        "  (a) knowing that the information is to be used for the purpose of providing "
+        "information to the registrar in connection with any duty imposed by this Act; and\n"
+        f"  (b) {fault},\n"
+        "shall be guilty of an offence.\n"
+        "(3) A person who is guilty of an offence under subsection (1) or (2) shall be "
+        "liable on conviction to a fine not exceeding $6,000 or to imprisonment for a "
+        "term not exceeding 7 months or to both."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    by_id = {node.id: node for node in artifact.nodes}
+    direct, indirect, conviction = (by_id[root] for root in artifact.roots)
+    assert all(isinstance(rule, Conditional) for rule in (direct, indirect, conviction))
+    onward_scope = by_id[indirect.condition.to]
+    assert isinstance(onward_scope, All)
+    pieces = [source.recover_text(link.anchors[0]) for link in onward_scope.members]
+    assert any("is to be used for the purpose" in text for text in pieces)
+    assert any("to another person" in text for text in pieces)
+    links = [
+        node.target.to
+        for node in artifact.nodes
+        if isinstance(node, Reference) and node.resolution == "local"
+    ]
+    assert links == [direct.id, indirect.id]
+
+
 @pytest.mark.parametrize("inserted", [False, True])
 def test_long_physical_subsections_keep_local_references_and_exact_source(inserted):
     parts = ["(1) The clerk must file the café record."]

@@ -220,7 +220,10 @@ def _sanction_group_matches_source(
     if lead and not (
         all_liabilities
         and re.fullmatch(
-            r"shall\s+(?:also|on\s+conviction)\s+be\s+liable\s+to\s+", lead, re.I
+            r"shall\s+(?:(?:also|on\s+conviction)\s+be\s+liable|"
+            r"be\s+liable\s+on\s+conviction)\s+to\s+",
+            lead,
+            re.I,
         )
     ):
         return False

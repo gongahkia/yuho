@@ -541,6 +541,178 @@ def _payment_routes_and_recovery(graph: _Graph, sections: _Sections) -> list[Tes
     return [boundary, without_recovery]
 
 
+_GUILTY_OF_OFFENCE = r"shall\s+be\s+guilty\s+of\s+an\s+offence"
+_FINE_OR_CUSTODY = (
+    r"(?P<penalty>shall\s+be\s+liable\s+(?P<conviction>on\s+conviction)\s+to\s+"
+    r"(?P<fine>a\s+fine\s+not\s+exceeding\s+\$(?:\d{1,3}(?:,\d{3})+|\d+))\s+or\s+to\s+"
+    r"(?P<custody>imprisonment\s+for\s+a\s+term\s+not\s+exceeding\s+\d+\s+(?:months?|years?))"
+    r"\s+or\s+to\s+both)"
+)
+
+
+def _fine_or_custody(graph: _Graph, words: _Capture) -> Test:
+    return graph.sanction_group(
+        "one_or_more",
+        words["penalty"],
+        graph.effect("state", words["fine"]),
+        graph.effect("state", words["custody"]),
+    )
+
+
+_FAILURE_CHARGE = (
+    r"(?P<cue>If)\s+(?P<charge>a\s+person\s+is\s+charged\s+with\s+an\s+offence\s+under\s+"
+    r"(?P<citation>subsection\s+\(1\)))\s+(?P<requirement>in\s+respect\s+of\s+a\s+requirement)"
+)
+_PROVE_DEFENCE = r"it\s+is\s+a\s+defence\s+for\s+the\s+person\s+to\s+prove\s+that"
+_SECTION_LIST = (
+    rf"sections?\s+{_PROVISION_CITATION}(?:(?:,\s*|\s+or\s+){_PROVISION_CITATION})*"
+)
+
+
+def _failure_to_comply_defences(graph: _Graph, sections: _Sections) -> list[Test]:
+    base, production, information, safeguard = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    words = base.match(
+        rf"(?P<act>Any\s+person\s+who\s+fails\s+to\s+comply\s+with\s+a\s+requirement\s+"
+        rf"imposed\s+on\s+(?:the\s+person|him|her)\s+under\s+(?P<sections>{_SECTION_LIST}))\s+"
+        rf"(?P<finding>{_GUILTY_OF_OFFENCE})\s+and\s+{_FINE_OR_CUSTODY}\."
+    )
+    limit = safeguard.match(
+        rf"Failure\s+to\s+comply\s+with\s+a\s+requirement\s+imposed\s+under\s+"
+        rf"(?P<sections>{_SECTION_LIST})\s+(?P<cue>is\s+not\s+an\s+offence)\s+(?P<if>if)\s+"
+        r"(?P<condition>the\s+person\s+imposing\s+the\s+requirement\s+has\s+failed\s+to\s+act\s+"
+        r"in\s+accordance\s+with\s+that\s+section)\."
+    )
+    if re.sub(r"\s+", "", words["sections"].text.casefold()) != re.sub(
+        r"\s+", "", limit["sections"].text.casefold()
+    ):
+        raise _Unmatched
+    base_offence = graph.rule(
+        graph.mention(graph.atom(words["act"]), words["sections"]),
+        graph.effect("state", words["finding"]),
+    )
+    excluded, evidence = graph.atom(limit["condition"])
+    offence = graph.exception(
+        base_offence, limit["cue"], (excluded, (graph.evidence(limit["if"]), *evidence))
+    )
+    convicted = graph.mention(
+        graph.atom(words["conviction"]), words["conviction"], target=offence
+    )
+    penalty = graph.rule(convicted, _fine_or_custody(graph, words))
+
+    lead, items, _ = _lettered_list(production)
+    produce = lead.match(
+        rf"{_FAILURE_CHARGE}\s+(?P<document>to\s+produce\s+a\s+document),\s+"
+        rf"(?P<defence>{_PROVE_DEFENCE})\s*[—–:]"
+    )
+    production_tests = _list_wording(items, join="and")
+    info, requests, closing, mode = _list_with_return(information)
+    if mode != "any":
+        raise _Unmatched
+    charge = info.match(rf"{_FAILURE_CHARGE}\s*[—–:]")
+    excuse = closing.match(
+        rf"(?P<defence>{_PROVE_DEFENCE})\s+(?P<excuse>the\s+person\s+had\s+a\s+"
+        r"reasonable\s+excuse\s+for\s+failing\s+to\s+comply\s+with\s+the\s+requirement)\."
+    )
+    doc_charge = graph.mention(
+        graph.atom(produce["charge"], produce["requirement"], produce["document"]),
+        produce["citation"],
+        target=offence,
+    )
+    doc_defence = graph.rule(
+        doc_charge,
+        graph.rule(
+            graph.group("all", *(graph.atom(part) for part in production_tests)),
+            graph.effect("state", produce["defence"]),
+        ),
+        cue=produce["cue"],
+    )
+    info_charge = graph.mention(
+        graph.atom(charge["charge"], charge["requirement"]),
+        charge["citation"],
+        target=offence,
+    )
+    info_defence = graph.rule(
+        graph.group(
+            "all", info_charge, graph.group("any", *(graph.atom(r) for r in requests))
+        ),
+        graph.effect("state", excuse["defence"], excuse["excuse"]),
+        cue=charge["cue"],
+    )
+    return [offence, doc_defence, info_defence, penalty]
+
+
+_MATERIAL_FAULT = (
+    r"(?P<knowledge>knowing\s+the\s+information\s+to\s+be\s+"
+    r"(?P<defect>false\s+or\s+misleading\s+in\s+a\s+material\s+particular)),?\s+or\s+"
+    r"(?P<recklessness>being\s+reckless\s+as\s+to\s+whether\s+the\s+information\s+is\s+(?P=defect))"
+)
+
+
+def _material_fault(graph: _Graph, words: _Capture) -> Test:
+    return graph.group(
+        "any", graph.atom(words["knowledge"]), graph.atom(words["recklessness"])
+    )
+
+
+def _false_information_delivery_routes(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    first, second, sentence = _require_sections(sections, "1", "2", "3")
+    direct = first.match(
+        r"(?P<provides>(?:Any|A)\s+person\s+who\s+provides\s+information\s+to\s+[^.;]+?)\s+"
+        r"(?P<connection>in\s+connection\s+with\s+[^.;]+?),\s*"
+        rf"{_MATERIAL_FAULT}\s+(?P<finding>{_GUILTY_OF_OFFENCE})\."
+    )
+    lead, tests, tail, mode = _list_with_return(second)
+    if mode != "all" or len(tests) != 2:
+        raise _Unmatched
+    indirect = lead.match(
+        rf"(?P<provides>A\s+person\s+who\s+provides\s+information\s+that\s+is\s+"
+        rf"{re.escape(direct['defect'].text)}\s+to\s+another\s+person)\s*[—–:]"
+    )
+    onward = tests[0].match(
+        r"(?P<knowing>knowing\s+that\s+the\s+information\s+is\s+to\s+be\s+used\s+for\s+the\s+"
+        r"purpose\s+of\s+providing\s+information\s+to\s+[^.;]+?)\s+"
+        r"(?P<connection>in\s+connection\s+with\s+any\s+(?:function|duty)\s+[^.;]+)"
+    )
+    fault = tests[1].match(_MATERIAL_FAULT)
+    finding = tail.match(rf"(?P<finding>{_GUILTY_OF_OFFENCE})\.")
+    conviction = sentence.match(
+        r"(?P<scope>A\s+person\s+who\s+is\s+guilty\s+of\s+an\s+offence\s+under\s+"
+        rf"(?P<first>subsection\s+\(1\))\s+(?P<second>or\s+\(2\)))\s+{_FINE_OR_CUSTODY}\."
+    )
+    first_route = graph.rule(
+        graph.group(
+            "all",
+            *(
+                _external_mentions(graph, graph.atom(direct[key]), direct[key])
+                for key in ("provides", "connection")
+            ),
+            _material_fault(graph, direct),
+        ),
+        graph.effect("state", direct["finding"]),
+    )
+    onward_knowledge = graph.atom(onward["knowing"], onward["connection"])
+    for key in ("knowing", "connection"):
+        _external_mentions(graph, onward_knowledge, onward[key])
+    second_route = graph.rule(
+        graph.group(
+            "all",
+            graph.atom(indirect["provides"]),
+            onward_knowledge,
+            _material_fault(graph, fault),
+        ),
+        graph.effect("state", finding["finding"]),
+    )
+    convicted = graph.atom(conviction["scope"], conviction["conviction"])
+    graph.mention(convicted, conviction["first"], target=first_route)
+    graph.mention(convicted, conviction["second"], target=second_route)
+    penalty = graph.rule(convicted, _fine_or_custody(graph, conviction))
+    return [first_route, second_route, penalty]
+
+
 def _numbered_explanations(
     passage: _Passage,
 ) -> tuple[_Passage, list[_Passage]]:
@@ -15120,6 +15292,8 @@ def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _duty_with_local_requirement,
     _payment_routes_and_recovery,
+    _failure_to_comply_defences,
+    _false_information_delivery_routes,
     _sentencing_overlap_limits,
     _numbered_copular_definitions,
     _award_status,
