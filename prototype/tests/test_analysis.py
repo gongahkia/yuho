@@ -1,5 +1,6 @@
 import json
 from hashlib import sha256
+from itertools import permutations
 from zipfile import ZipFile
 
 import pytest
@@ -1593,10 +1594,8 @@ def _dispersal_explanation_text() -> bytes:
     ).encode()
 
 
-@pytest.mark.parametrize("limit_first", [False, True])
-def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
-    offence = _dispersal_explanation_text()
-    limit = (
+def _sentencing_limit_text() -> bytes:
+    return (
         "85A.—(1) Where anything which is an offence is made up of parts, any of which "
         "parts is itself an offence, the person who committed the offence shall not be "
         "punished with the punishment of more than one of such offences unless it is "
@@ -1611,6 +1610,11 @@ def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
         "Illustrations\r\n"
         "  (a) If both allegations relate to one act, C considers the sentencing limit."
     ).encode()
+
+
+@pytest.mark.parametrize("limit_first", [False, True])
+def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
+    offence, limit = _dispersal_explanation_text(), _sentencing_limit_text()
     assert analyze(limit).validated.artifact.status == "interpreted"
     raw = b"\r\n\r\n".join((limit, offence) if limit_first else (offence, limit))
     result = analyze(raw)
@@ -1652,15 +1656,18 @@ def test_sentencing_limits_remain_conditional_with_offence_context(limit_first):
     )
 
 
-@pytest.mark.parametrize("referral_first", [True, False])
-def test_dispersal_explanation_links_only_to_the_exact_cited_provision(referral_first):
-    general = _dispersal_explanation_text()
-    referred = (
+def _cited_dispersal_text() -> bytes:
+    return (
         b"37. Whoever joins or continues in an unlawful assembly, knowing that such "
         b"unlawful assembly has been commanded in the manner prescribed by law to "
         b"disperse, shall be punished with imprisonment for a term which may extend "
         b"to 3 years, or with fine, or with both."
     )
+
+
+@pytest.mark.parametrize("referral_first", [True, False])
+def test_dispersal_explanation_links_only_to_the_exact_cited_provision(referral_first):
+    general, referred = _dispersal_explanation_text(), _cited_dispersal_text()
     raw = b"\r\n\r\n".join(
         (general, referred) if referral_first else (referred, general)
     )
@@ -1687,6 +1694,41 @@ def test_dispersal_explanation_links_only_to_the_exact_cited_provision(referral_
     assert not any(
         isinstance(node, Reference) and node.resolution == "local"
         for node in wrong.nodes
+    )
+
+
+@pytest.mark.parametrize("order", tuple(permutations(range(3))))
+def test_dispersal_citation_and_sentencing_limit_compose(order):
+    sections = (
+        _dispersal_explanation_text(),
+        _cited_dispersal_text(),
+        _sentencing_limit_text(),
+    )
+    raw = b"\r\n\r\n".join(sections[i] for i in order)
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial" and artifact.sources[0].original_bytes() == raw
+    mapping = result.source_map
+    (citation,) = [edge for edge in mapping["edges"] if edge["kind"] == "refers_to"]
+    (limit,) = [
+        edge for edge in mapping["edges"] if edge["kind"] == "sentencing_context"
+    ]
+    assert [raw[span["start"] : span["end"]] for span in citation["anchors"]] == [
+        b"section 37",
+        sections[1].split(b"37. ", 1)[1],
+    ]
+    assert (
+        b"more severe punishment"
+        in raw[limit["anchors"][0]["start"] : limit["anchors"][0]["end"]]
+    )
+    assert any(
+        edge["kind"] == "scope_note" and edge["target"] == limit["source"]
+        for edge in mapping["edges"]
+    )
+    assert result.illustrations is not None
+    assert (
+        sum(n["kind"] == "example" for n in result.illustrations.source_map["nodes"])
+        == 1
     )
 
 

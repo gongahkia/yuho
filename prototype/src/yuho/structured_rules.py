@@ -50,7 +50,7 @@ from .layout import (
     TRAILING_NUMERIC_FRAGMENT,
     complete_subsections,
     consent_context_starts,
-    dispersal_context_starts,
+    dispersal_context,
     exception_subheading,
     schedule_entries,
     sentencing_context_starts,
@@ -25946,17 +25946,18 @@ def propose_contextual_consent(
 
 
 def _context_bodies(
-    source: Source, starts: tuple[int, int], groups: tuple[IllustrationGroup, ...]
-) -> tuple[_Passage, _Passage]:
+    source: Source, starts: tuple[int, ...], groups: tuple[IllustrationGroup, ...]
+) -> dict[int, _Passage]:
     text = source.text
-    boundary = max(starts)
-    if groups and any(g.heading.start < len(text[:boundary].encode()) for g in groups):
+    ordered = sorted(starts)
+    if groups and any(
+        g.heading.start < len(text[: ordered[-1]].encode()) for g in groups
+    ):
         if not interleaved_illustration_spans(source, groups):
             raise _Unmatched
     raw = _Passage(0, text)
-    bodies = []
-    for start in starts:
-        end = len(text) if start == boundary else boundary
+    bodies = {}
+    for start, end in zip(ordered, (*ordered[1:], len(text)), strict=True):
         start_byte, end_byte = len(text[:start].encode()), len(text[:end].encode())
         appendix = tuple(g for g in groups if start_byte <= g.heading.start < end_byte)
         if appendix:
@@ -25968,8 +25969,8 @@ def _context_bodies(
         body = section.slice(_provision_body(section.text).start)
         if len(body.text) > MAX_RULE_CHARACTERS:
             raise _Unmatched
-        bodies.append(body)
-    return bodies[0], bodies[1]
+        bodies[start] = body
+    return bodies
 
 
 def propose_sentencing_context(
@@ -25978,7 +25979,8 @@ def propose_sentencing_context(
     if not (starts := sentencing_context_starts(selection.source.text)):
         return None
     try:
-        limit, offence = _context_bodies(selection.source, starts, groups)
+        bodies = _context_bodies(selection.source, starts, groups)
+        limit, offence = (bodies[start] for start in starts)
     except _Unmatched:
         return None
     graph = _Graph(selection)
@@ -26022,11 +26024,12 @@ def propose_sentencing_context(
 def propose_dispersal_context(
     selection: Selection, groups: tuple[IllustrationGroup, ...]
 ) -> ExtractionProposal | None:
-    if not (starts := dispersal_context_starts(selection.source.text)):
+    if not (context := dispersal_context(selection.source.text)):
         return None
     graph = _Graph(selection)
     try:
-        referral, target = _context_bodies(selection.source, starts, groups)
+        bodies = _context_bodies(selection.source, context.starts, groups)
+        referral, target = bodies[context.offence], bodies[context.punishment]
         elements = target.match(
             r"\bWhoever\s+(?P<join>joins)\s+or\s+(?P<continue>continues)\s+"
             r"(?P<assembly>in\s+an\s+unlawful\s+assembly),\s*"
@@ -26052,7 +26055,12 @@ def propose_dispersal_context(
         offences = _assembly_after_dispersal_command(
             graph, referral, referred=(referred, target)
         )
-        return _grounded_structured(selection, graph, [*offences, referred])
+        limits = (
+            _sentencing_overlap_limits(graph, _subsections(bodies[context.limit]))
+            if context.limit is not None
+            else []
+        )
+        return _grounded_structured(selection, graph, [*offences, referred, *limits])
     except _Unmatched:
         return None
 

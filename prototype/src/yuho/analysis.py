@@ -20,7 +20,7 @@ from .illustrations import (
 )
 from .layout import (
     consent_context_starts,
-    dispersal_context_starts,
+    dispersal_context,
     sentencing_context_starts,
 )
 from .mermaid import to_mermaid
@@ -44,7 +44,7 @@ def analyze(data: bytes, *, metadata: SourceMetadata | None = None) -> Analysis:
         not groups
         or consent_context_starts(source.text)
         or sentencing_context_starts(source.text)
-        or dispersal_context_starts(source.text)
+        or dispersal_context(source.text)
     ):
         validated = extract(source, RulesExtractor())
     elif (prefix := prefix_before_illustrations(source, groups)) is None:

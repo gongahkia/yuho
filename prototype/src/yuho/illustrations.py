@@ -8,7 +8,7 @@ from .layout import (
     ILLUSTRATION_HEADING,
     SECTION_HEADING,
     consent_context_starts,
-    dispersal_context_starts,
+    dispersal_context,
     exception_subheading,
     illustration_boundary,
     sentencing_context_starts,
@@ -195,9 +195,10 @@ def interleaved_illustration_spans(
                     following[: len(following) - len(following.lstrip())].encode()
                 )
                 continuations = [pair[0]] if pair and pair[0] > pair[1] else []
-                for supporting in (sentencing_context_starts, dispersal_context_starts):
-                    if locations := supporting(source.text):
-                        continuations.append(max(locations))
+                if locations := sentencing_context_starts(source.text):
+                    continuations.append(max(locations))
+                if dispersal := dispersal_context(source.text):
+                    continuations.extend(dispersal.starts[1:])
                 if not any(
                     len(source.text[:index].encode()) == start
                     for index in continuations

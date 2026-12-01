@@ -21,7 +21,7 @@ from .ast import (
     containment,
     cross_links,
 )
-from .layout import SENTENCING_CAP_EFFECT, sentencing_context_starts
+from .layout import SENTENCING_CAP_EFFECT, dispersal_context, sentencing_context_starts
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
 
@@ -679,10 +679,22 @@ def _link_sentencing_context(
     if len(graph.sources) != 1:
         return graph
     (source,) = graph.sources
-    if not (starts := sentencing_context_starts(source.text)):
+    text = source.text
+    if (dispersal := dispersal_context(text)) and dispersal.limit is not None:
+        limit_start, offence_start = dispersal.limit, dispersal.offence
+        starts = dispersal.starts
+    elif paired := sentencing_context_starts(text):
+        limit_start, offence_start = paired
+        starts = paired
+    else:
         return graph
-    boundary = len(source.text[: max(starts)].encode())
-    limit_first = starts[0] < starts[1]
+
+    def bounds(start: int) -> tuple[int, int]:
+        end = min((offset for offset in starts if offset > start), default=len(text))
+        return len(text[:start].encode()), len(text[:end].encode())
+
+    limit_left, limit_right = bounds(limit_start)
+    offence_left, offence_right = bounds(offence_start)
     visible = {node.id for node in graph.nodes}
     limits = [
         rule
@@ -692,7 +704,7 @@ def _link_sentencing_context(
         and effect.mode == "prohibit"
         and f"n_{rule.id}" in visible
         and len(effect.anchors) == 1
-        and (effect.anchors[0].start < boundary) == limit_first
+        and limit_left <= effect.anchors[0].start < effect.anchors[0].end <= limit_right
         and re.fullmatch(
             SENTENCING_CAP_EFFECT, source.recover_text(effect.anchors[0]), re.I
         )
@@ -705,7 +717,7 @@ def _link_sentencing_context(
         for edge in graph.edges
         if edge.kind == "scope_note"
         and edge.label == "relationship unresolved"
-        and (edge.anchors[0].start < boundary) != limit_first
+        and offence_left <= edge.anchors[0].start < edge.anchors[0].end <= offence_right
     )
     edges = tuple(
         GraphEdge(

@@ -105,22 +105,25 @@ def consent_context_starts(text: str) -> tuple[int, int] | None:
     return offset + general.start(1), offset + focused.start(1)
 
 
-def _numbered_pair(text: str) -> tuple[int, re.Match[str], re.Match[str]] | None:
+def _numbered_sections(text: str) -> tuple[int, list[re.Match[str]]]:
     trimmed = text.lstrip().removeprefix("\ufeff").lstrip()
     headings = list(_NUMBERED_LINE.finditer(trimmed))
-    if len(headings) != 2 or headings[0].start() != 0:
-        return None
-    first, second = headings
-    if first[1] == second[1]:
-        return None
-    return len(text) - len(trimmed), first, second
+    if headings and (
+        headings[0].start() != 0
+        or len({heading[1].upper() for heading in headings}) != len(headings)
+    ):
+        return 0, []
+    return len(text) - len(trimmed), headings
 
 
 def sentencing_context_starts(text: str) -> tuple[int, int] | None:
     """Find a numbered sentencing limit beside one other numbered provision."""
-    if not _SENTENCING_LIMIT_START.search(text) or not (pair := _numbered_pair(text)):
+    if not _SENTENCING_LIMIT_START.search(text):
         return None
-    offset, first, second = pair
+    offset, headings = _numbered_sections(text)
+    if len(headings) != 2:
+        return None
+    first, second = headings
     trimmed = first.string
     limits = [
         _SENTENCING_LIMIT_START.match(trimmed, heading.end())
@@ -132,28 +135,55 @@ def sentencing_context_starts(text: str) -> tuple[int, int] | None:
     return offset + limit.start(1), offset + offence.start(1)
 
 
-def dispersal_context_starts(text: str) -> tuple[int, int] | None:
-    """Find the offence and the provision explicitly cited by its explanation."""
-    if not _REFERRED_DISPERSAL_PENALTY.search(text) or not (
-        pair := _numbered_pair(text)
-    ):
+@dataclass(frozen=True, slots=True)
+class DispersalContext:
+    offence: int
+    punishment: int
+    limit: int | None
+    starts: tuple[int, ...]
+
+
+def dispersal_context(text: str) -> DispersalContext | None:
+    """Find the expressly cited punishment and any supplied sentencing limit."""
+    if not _REFERRED_DISPERSAL_PENALTY.search(text):
         return None
-    offset, first, second = pair
-    trimmed = first.string
-    for referring, target in ((first, second), (second, first)):
-        end = target.start() if referring is first else len(trimmed)
-        if (
-            _DISPERSAL_OFFENCE_START.match(trimmed, referring.end())
-            and _UNLAWFUL_DISPERSAL_START.match(trimmed, target.end())
-            and (
-                cite := _REFERRED_DISPERSAL_PENALTY.search(
-                    trimmed, referring.end(), end
-                )
-            )
-            and cite[1].upper() == target[1].upper()
+    offset, headings = _numbered_sections(text)
+    if not 2 <= len(headings) <= 3:
+        return None
+    trimmed = headings[0].string
+    referring = [
+        (index, heading)
+        for index, heading in enumerate(headings)
+        if _DISPERSAL_OFFENCE_START.match(trimmed, heading.end())
+    ]
+    if len(referring) != 1:
+        return None
+    ((index, offence),) = referring
+    end = headings[index + 1].start() if index + 1 < len(headings) else len(trimmed)
+    cite = _REFERRED_DISPERSAL_PENALTY.search(trimmed, offence.end(), end)
+    if cite is None:
+        return None
+    punishment = limit = None
+    for heading in headings:
+        if heading is offence:
+            continue
+        start = offset + heading.start(1)
+        if heading[1].upper() == cite[1].upper() and _UNLAWFUL_DISPERSAL_START.match(
+            trimmed, heading.end()
         ):
-            return offset + referring.start(1), offset + target.start(1)
-    return None
+            punishment = start
+        elif limit is None and _SENTENCING_LIMIT_START.match(trimmed, heading.end()):
+            limit = start
+        else:
+            return None
+    if punishment is None:
+        return None
+    return DispersalContext(
+        offset + offence.start(1),
+        punishment,
+        limit,
+        tuple(offset + heading.start(1) for heading in headings),
+    )
 
 
 @dataclass(frozen=True, slots=True)
