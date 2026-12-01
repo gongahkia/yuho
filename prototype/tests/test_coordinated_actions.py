@@ -91,7 +91,7 @@ def test_closing_condition_needs_scope_evidence():
     assert ast.status == "ambiguous"
     (issue,) = nodes.values()
     assert "last paragraph or the whole list" in issue.reason
-    assert quotes(flat, issue) == [flat]
+    assert quotes(flat, issue) == ["if the seal is broken", flat]
 
 
 def test_reported_event_and_purpose_are_branch_local():
@@ -250,3 +250,105 @@ def test_uncertain_disjunctive_attachment_preserves_the_choice():
     assert ast.status == "ambiguous"
     (issue,) = nodes.values()
     assert "last paragraph or the whole list" in issue.reason
+
+
+@pytest.mark.parametrize("gap", ["\r\n  ", " "])
+@pytest.mark.parametrize(
+    "actor",
+    [
+        "A custodian who holds the café permit under this section",
+        "A custodian whose licence is current under this section",
+        "The custodian on whom a notice is served under this section",
+    ],
+)
+def test_restrictive_actor_on_every_effect_and_reference(gap, actor):
+    head = actor + "\u00a0must"
+    s = f"7.—(2) {head} —{gap}(a) sign the entry; and{gap}(b) if notified, sign the entry."
+    ast, nodes = compile_text(s)
+    assert ast.status == "interpreted"
+    first, second = (nodes[r] for r in ast.roots)
+    assert first.kind == "effect"
+    assert quotes(s, nodes[second.condition.to]) == ["if notified"]
+    for effect in (first, nodes[second.then.to]):
+        assert quotes(s, effect) == [head, "sign the entry"]
+        (link,) = effect.references
+        ref = nodes[link.to]
+        assert quotes(s, ref) == quotes(s, link) == ["this section"]
+        assert ref.resolution == "outside_selection"
+    assert first.anchors[-1].end < nodes[second.then.to].anchors[-1].start
+
+
+def test_long_action_preserves_the_visible_qualified_actor():
+    actor = "A holder of a licence for the operation of a café who has received the written notice from the registrar must"
+    action = "submit the complete register together with the records of all the inspections of the premises carried out during the previous financial year"
+    result = analyze(f"{actor} — (a) {action}; and (b) retain the original.".encode())
+    effects = [n for n in result.source_map["nodes"] if n["kind"] == "effect"]
+    assert len(effects) == 2
+    assert effects[0]["label"] == f"REQUIRE: {actor} … {action}"
+    assert actor in effects[1]["label"]
+
+
+@pytest.mark.parametrize("gap", ["\r\n  ", " "])
+def test_unfinished_local_condition_retains_complete_siblings(gap):
+    s = f"The café keeper must —{gap}(a) seal the copy;{gap}(b) if requested, seal the copy; and{gap}(c) if the barometer"
+    ast, nodes = compile_text(s)
+    assert ast.status == "partial"
+    first, second, issue = (nodes[r] for r in ast.roots)
+    assert first.anchors[-1].start == s.encode().index(b"seal the copy")
+    assert nodes[second.then.to].anchors[-1].start == s.encode().rindex(
+        b"seal the copy"
+    )
+    assert quotes(s, nodes[second.condition.to]) == ["if requested"]
+    assert quotes(s, issue) == ["(c) if the barometer"]
+    assert issue.status == "unsupported" and "no identifiable action" in issue.reason
+
+
+@pytest.mark.parametrize(
+    ("join", "tail"),
+    [
+        ("and", "unless the licence"),
+        ("and", "if both paragraphs"),
+        ("and", "if the preceding duty"),
+        ("and", "if this section applies"),
+        ("or", "if the barometer"),
+        ("and", "sign the original, if the clerk"),
+    ],
+)
+def test_incomplete_list_without_independent_scope_withholds_all(join, tail):
+    s = f"The keeper must — (a) seal the copy; {join} (b) {tail}"
+    ast, nodes = compile_text(s)
+    (issue,) = nodes.values()
+    assert ast.status == "unsupported"
+    assert quotes(s, issue) == [tail, s]
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "The holder who the permit",
+        "The holder whose licence",
+        "The inspector who files a report and the keeper",
+        "The holder who may apply",
+    ],
+)
+def test_unsupported_actor_warning_identifies_the_lead(subject):
+    s = f"{subject} must — (a) sign the entry; and (b) file the copy."
+    ast, nodes = compile_text(s)
+    (issue,) = nodes.values()
+    assert ast.status == "unsupported"
+    assert quotes(s, issue) == [subject, s]
+    assert "single shared actor" in issue.reason
+
+
+def test_specifying_a_form_stays_inside_the_submission():
+    action = "submit a record in such form and manner as the registrar may specify"
+    s = f"The holder who receives a permit must — (a) sign the record; and (b) {action}."
+    ast, nodes = compile_text(s)
+    assert ast.status == "interpreted"
+    assert len(nodes) == 2
+    assert quotes(s, nodes[ast.roots[1]])[-1] == action
+    s = s.replace("a record in", "a record and the clerk must seal it in")
+    ast, nodes = compile_text(s)
+    assert ast.status == "unsupported"
+    (issue,) = nodes.values()
+    assert "clerk must seal it" in quotes(s, issue)[0]

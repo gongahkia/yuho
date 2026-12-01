@@ -60,6 +60,7 @@ from .layout import (
     schedule_entries,
     sentencing_context_starts,
     subsection_body_end,
+    unfinished_paragraph,
 )
 from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
 from .rule_passage import Capture as _Capture
@@ -267,10 +268,15 @@ class _Graph:
         return node, (evidence,)
 
     def ambiguity(self, passage: _Passage, reason: str) -> Test:
-        evidence = self.evidence(passage)
-        return self.draft.node("issue", evidence, value="ambiguous", reason=reason), (
-            evidence,
-        )
+        return self.issue("ambiguous", reason, passage)
+
+    def issue(
+        self, status: Literal["unsupported", "ambiguous"], reason: str, *parts: _Passage
+    ) -> Test:
+        evidence = tuple(map(self.evidence, parts))
+        return self.draft.node(
+            "issue", evidence[0], value=status, reason=reason, excerpts=evidence
+        ), evidence
 
 
 def _provision_body(text: str) -> _Passage:
@@ -313,10 +319,12 @@ def _list_parts(
     *,
     marker: re.Pattern[str] = _LETTER,
     nested: bool = False,
+    marks: list[re.Match[str]] | None = None,
 ) -> tuple[_Passage, tuple[_Passage, ...], str]:
-    marks = list(marker.finditer(passage.text))
-    if not marks and marker is _LETTER and not nested:
-        marks = inline_paragraphs(passage.text)
+    if marks is None:
+        marks = list(marker.finditer(passage.text))
+        if not marks and marker is _LETTER and not nested:
+            marks = inline_paragraphs(passage.text)
     if not marks:
         raise _Unmatched
     indent = marks[0][1]
@@ -27295,14 +27303,47 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
 def _coordinated_actions(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
-    """Inherit the exact actor and modal only across a complete conjunction."""
-    marks = list(_LETTER.finditer(passage.text)) or inline_paragraphs(passage.text)
+    """Distribute an affirmative modal over independently grounded conjuncts."""
+    marks = list(_LETTER.finditer(passage.text)) or inline_paragraphs(
+        passage.text, allow_fragment=True
+    )
     if not 2 <= len(marks) <= MAX_SCOPE_BLOCKS:
         raise _Unmatched
     labels = tuple(chr(ord("a") + i) for i in range(len(marks)))
-    opening, items, indent = _list_parts(passage, labels)
-    match = coordinated.lead_match(opening.text)
+    opening = passage.slice(0, marks[0].start())
+    modal_ending = re.search(r"\b(?:may|must|shall)\s*[—–:]$", opening.text, re.I)
+    try:
+        opening, items, indent = _list_parts(passage, labels, marks=marks)
+    except _Unmatched:
+        if modal_ending:
+            misplaced = next(
+                mark
+                for mark, label in zip(marks, labels, strict=True)
+                if mark[2] != label or mark[1] != marks[0][1]
+            )
+            return [
+                graph.issue(
+                    "unsupported",
+                    "The grammar cannot establish one consecutive list of sibling paragraphs.",
+                    passage.slice(misplaced.start(2) - 1, misplaced.end(2) + 1),
+                    passage,
+                )
+            ]
+        raise
+    try:
+        match = coordinated.lead_match(opening)
+    except coordinated.UnsupportedBranch as error:
+        return [graph.issue("unsupported", error.reason, error.wording, passage)]
     if not match:
+        if modal_ending:
+            return [
+                graph.issue(
+                    "unsupported",
+                    "The grammar cannot separate the shared actor from the qualifications in this lead-in.",
+                    opening,
+                    passage,
+                )
+            ]
         raise _Unmatched
     head = _Capture(opening, match)
     shared = [head[key] for key in ("before", "after") if match[key]]
@@ -27316,7 +27357,21 @@ def _coordinated_actions(
         re.I,
     )
     alternatives = False
-    if closing:
+    unfinished = unfinished_paragraph(passage.text)
+    withheld = None
+    if unfinished and unfinished.start("marker") == marks[-1].start(2) - 1:
+        withheld = passage.slice(unfinished.start("marker"))
+        wording = _list_wording(items[:-1], final=r";\s*and")
+    elif not passage.text.endswith("."):
+        return [
+            graph.issue(
+                "unsupported",
+                "The final paragraph is incomplete. Its scope cannot be established from this selection.",
+                items[-1],
+                passage,
+            )
+        ]
+    elif closing:
         _require_dedent(indent, closing["indent"])
         tail = _Capture(items[-1], closing)
         if not coordinated.valid_condition(tail["condition"].text):
@@ -27355,6 +27410,12 @@ def _coordinated_actions(
             graph.mention(
                 owner, part.slice(end - len(phrase), end), unresolved=unresolved(label)
             )
+        for recall in re.finditer(r"\bunder\s+(this\s+section)\b", part.text, re.I):
+            graph.mention(
+                owner,
+                part.slice(*recall.span(1)),
+                unresolved=not (section and subsection),
+            )
         return owner
 
     try:
@@ -27363,16 +27424,28 @@ def _coordinated_actions(
             shared,
             inline=not any(c in passage.text for c in "\r\n"),
             stated_content=bool(match["predicate"]),
+            truncated=withheld is not None,
         )
-    except coordinated.AttachmentAmbiguity:
+    except coordinated.AttachmentAmbiguity as error:
         return [
-            graph.ambiguity(
-                passage,
+            graph.issue(
+                "ambiguous",
                 "The final qualification could govern the last paragraph or the whole list.",
+                error.qualifier,
+                passage,
             )
         ]
+    except coordinated.UnsupportedBranch as error:
+        return [graph.issue("unsupported", error.reason, error.wording, passage)]
     if alternatives:
-        raise _Unmatched
+        return [
+            graph.issue(
+                "unsupported",
+                "These paragraphs state alternatives. The grammar cannot distribute the shared modal across this choice.",
+                items[-2],
+                passage,
+            )
+        ]
     roots = []
     for action, conditions in branches:
         effect = graph.effect(
@@ -27410,6 +27483,14 @@ def _coordinated_actions(
                     rule, scope, mentions(graph.atom(scope.slice(len("unless"))), scope)
                 )
         roots.append(rule)
+    if withheld is not None:
+        roots.append(
+            graph.issue(
+                "unsupported",
+                "The final paragraph starts a condition but supplies no identifiable action.",
+                withheld,
+            )
+        )
     return roots
 
 

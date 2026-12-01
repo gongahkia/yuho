@@ -33,7 +33,7 @@ from .illustrations import (
     prefix_before_illustrations,
     terminal_illustration_prefix,
 )
-from .layout import MAX_RULE_CHARACTERS, inline_scope_spans
+from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
 from .modal import EMBEDDED_QUESTION, effect_mode, independent_modal_sentences
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .validate import (
@@ -52,7 +52,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v64"
+GROUNDING_VERSION = "yuho.source-grounding/v65"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1281,6 +1281,34 @@ def _concessive_if_offsets(
     return offsets
 
 
+def _unfinished_sibling_boundaries(source: Source, nodes: dict[str, Node]) -> list[int]:
+    """Confirm that an earlier effect ends where the missing conjunct starts."""
+    tail = unfinished_paragraph(source.text)
+    if not tail:
+        return []
+    stop = len(source.text[: tail.start()].encode())
+    previous = chr(ord(tail["label"]) - 1)
+    raw = source.original_bytes()
+    for node in nodes.values():
+        if (
+            not isinstance(node, Effect)
+            or node.mode not in {"permit", "require"}
+            or len(node.anchors) != 2
+        ):
+            continue
+        lead, action = node.anchors
+        if (
+            lead.source_id == action.source_id == source.id
+            and action.end == stop
+            and re.search(
+                rf"(?:^|\s)\({previous}\)\s+[^;]*\Z",
+                raw[lead.end : action.start].decode(),
+            )
+        ):
+            return [len(source.text[: tail.start("marker")].encode())]
+    return []
+
+
 def _check_qualifiers(
     result: ValidatedArtifact,
     evidence: dict[str, list[Anchor]],
@@ -1392,10 +1420,10 @@ def _check_qualifiers(
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
     partial_boundaries = boundaries
     if result.artifact.status == "partial":
-        # The second finding has its own condition at these verified boundaries.
         partial_boundaries = sorted(
             {
                 *boundaries,
+                *_unfinished_sibling_boundaries(source, nodes),
                 *_intervening_sentence_boundaries(source, nodes),
                 *(
                     anchor.end + 1

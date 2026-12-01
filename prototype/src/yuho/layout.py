@@ -41,6 +41,19 @@ _INLINE_SUBSECTION = re.compile(r"(?:\A|(?<=\.)[^\S\r\n]+)\((\d+)\)[^\S\r\n]+")
 # The empty group has the same position as the physical marker's indentation.
 _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
+_UNFINISHED_PARAGRAPH = re.compile(
+    r";[^\S\r\n]*and(?=\s)(?:[^\S\r\n]*\r?\n)?[^\S\r\n]*(?P<marker>\((?P<label>[b-z])\))"
+    r"[^\S\r\n]+(?:if|when|where)[^\S\r\n]+(?P<condition>[\w’'‑-]+(?:[^\S\r\n]+[\w’'‑-]+)*)"
+    r",?\s*\Z",
+    re.I,
+)
+_WIDER_SCOPE = re.compile(
+    r"\b(?:both|either|each|all|preceding|previous|former|latter|foregoing|above|"
+    r"paragraphs?|duties|obligations?|requirements?|subsections?|sections?|provisions?|"
+    r"rule|list|conditions?|appl(?:y|ies)|proviso|"
+    r"unless|except|provided|otherwise|and|or|must|may|shall)\b",
+    re.I,
+)
 _LINE_BREAK = re.compile(r"[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]")
 _SUBSECTION_LABEL = re.compile(r"([1-9][0-9]{0,3})([A-Z]?)")
 DELETED_SUBSECTION = re.compile(
@@ -351,8 +364,18 @@ def inline_subsections(text: str) -> list[re.Match[str]]:
     return markers
 
 
-def inline_paragraphs(text: str) -> list[re.Match[str]]:
-    if _LINE_BREAK.search(text) or not text.endswith("."):
+def unfinished_paragraph(text: str) -> re.Match[str] | None:
+    """A final conjunct starts its own condition and contains no consequent."""
+    tail = _UNFINISHED_PARAGRAPH.search(text)
+    if tail and not _WIDER_SCOPE.search(tail["condition"]):
+        return tail
+    return None
+
+
+def inline_paragraphs(
+    text: str, *, allow_fragment: bool = False
+) -> list[re.Match[str]]:
+    if _LINE_BREAK.search(text) or not (allow_fragment or text.endswith(".")):
         return []
     markers = []
     for marker in _INLINE_PARAGRAPH.finditer(text):
@@ -394,7 +417,10 @@ def inline_scope_spans(text: str) -> Iterator[tuple[int, int]]:
     for start, stop in parts:
         if sections:
             yield start, stop
-        paragraphs = inline_paragraphs(text[start:stop].rstrip())
+        body = text[start:stop].rstrip()
+        paragraphs = inline_paragraphs(
+            body, allow_fragment=unfinished_paragraph(body) is not None
+        )
         if paragraphs:
             yield start, start + paragraphs[0].start()
             ends = [*(marker.start() for marker in paragraphs[1:]), stop - start]

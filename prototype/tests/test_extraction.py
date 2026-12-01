@@ -2192,6 +2192,27 @@ def test_partial_cannot_keep_duty_and_withhold_its_qualifier(separator, remainde
         _replay(text, _payload(text, [effect, issue], roots=["duty", "gap"]))
 
 
+@pytest.mark.parametrize(
+    ("label", "earlier_action", "tail"),
+    [
+        ("c", "seal the copy", "if the bell"),
+        ("b", "seal the copy", "if both paragraphs"),
+        ("b", "seal", "if the bell"),
+    ],
+)
+def test_unfinished_sibling_needs_adjacent_evidence_and_a_local_condition(
+    label, earlier_action, tail
+):
+    ending = f"({label}) {tail}"
+    text = f"The keeper must — (a) seal the copy; and {ending}"
+    effect = _proposed_node("duty", "effect", "The keeper must", value="require")
+    effect["evidence"].append({"segment": "s0", "excerpt": earlier_action})
+    issue = _proposed_node("gap", "issue", ending, value="unsupported")
+    issue["reason"] = "The final paragraph is incomplete."
+    with pytest.raises(CompilerError, match="WITHHELD_QUALIFIER_SCOPE"):
+        _replay(text, _payload(text, [effect, issue], roots=["duty", "gap"]))
+
+
 def test_offline_replay_is_reproducible_with_complete_withholding():
     original = (FIXTURES / "partial.txt").read_bytes()
     data = (FIXTURES / "partial.proposal.json").read_bytes()

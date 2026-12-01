@@ -2,22 +2,38 @@
 
 import re
 
-from .rule_passage import Capture, Passage, Unmatched
+from .rule_passage import Capture, Passage
 
 # Only an affirmative modal can distribute over this list. For example,
 # "must not both" and "must do one of" have scope over the combination.
+_POWER = re.compile(
+    r"(?P<subject>(?:the|an?|every|any)\s+[\w’'‑-]+(?:[ \t\u00a0\u202f]+(?:[\w’'‑-]+|\(\d+[A-Z]?\)(?:\([a-z]+\))*))*)\s+"
+    r"(?P<modal>may|must|shall)(?:\s+(?P<predicate>specify|state|indicate|record|list|identify|set\s+out))?",
+    re.I,
+)
 _LEAD = re.compile(
     r"(?:(?P<before>(?:if|where|when|before|after|while|during|upon|on|with|subject\s+to)\s+[^,;:.—–]+),\s*)?"
-    r"(?P<power>(?P<subject>(?:the|an?|every|any)\s+[\w’'‑-]+(?:[ \t\u00a0\u202f]+(?:[\w’'‑-]+|\(\d+[A-Z]?\)(?:\([a-z]+\))*))*)\s+"
-    r"(?P<modal>may|must|shall)(?:\s+(?P<predicate>specify|state|indicate|record|list|identify|set\s+out))?)"
+    rf"(?P<power>{_POWER.pattern})"
     r"(?:,\s*(?P<after>(?:subject\s+to|with|upon|on|by|within)\s+[^,;:.—–]+))?"
     r"\s*[—–:]",
     re.IGNORECASE,
 )
 _UNSAFE_SUBJECT = re.compile(
     r"\b(?:if|unless|except|otherwise|where|when|subject|only|either|neither|no|not|"
-    r"must|shall|may|and|or|but|that|which|who|then|before|after|provided)\b",
+    r"must|shall|may|and|or|but|that|which|who|whose|whom|then|before|after|provided)\b",
     re.IGNORECASE,
+)
+_RELATIVE = re.compile(r"\b(?:(?:on|to|by)\s+whom|whose|who|which|that)\b", re.I)
+_FINITE = r"(?:is|are|was|were|has|have|holds?|applies|receives?|makes?|files?)"
+_RELATIVE_PREDICATE = re.compile(rf"{_FINITE}\s+\S", re.I)
+_NOMINAL_PREDICATE = re.compile(
+    rf"(?:(?:the|an?)\s+)?(?:[\w’'‑-]+\s+){{1,4}}{_FINITE}\s+\S", re.I
+)
+# This embedded permission describes the required form of the submission.
+_FORM_SPECIFICATION = re.compile(
+    r"\bin\s+such\s+form\s+and\s+manner\s+as\s+the\s+"
+    r"(?:[\w‑-]+\s+){1,8}(?P<modal>may)\s+(?:specify|prescribe)\Z",
+    re.I,
 )
 _NESTED_SCOPE = re.compile(
     r"\b(?:if|when|where|unless|except|otherwise|however|provided|despite|"
@@ -100,10 +116,42 @@ _DANGLING = re.compile(
 )
 
 
-def lead_match(text: str) -> re.Match[str] | None:
-    lead = _LEAD.fullmatch(text)
-    if not lead or _UNSAFE_SUBJECT.search(lead["subject"]):
+def _restricted_actor(subject: str) -> bool:
+    relative = _RELATIVE.search(subject)
+    if not relative:
+        return False
+    noun = subject[: relative.start()].strip()
+    clause = subject[relative.end() :].strip()
+    if (
+        len(noun.split()) < 2
+        or _UNSAFE_SUBJECT.search(noun)
+        or _UNSAFE_SUBJECT.search(clause)
+    ):
+        return False
+    predicate = (
+        _RELATIVE_PREDICATE
+        if relative[0].casefold() in {"who", "which", "that"}
+        else _NOMINAL_PREDICATE
+    )
+    return bool(predicate.match(clause) and not _DANGLING.search(clause))
+
+
+def restricted_power(text: str) -> re.Match[str] | None:
+    power = _POWER.fullmatch(text)
+    return power if power and _restricted_actor(power["subject"]) else None
+
+
+def lead_match(opening: Passage) -> re.Match[str] | None:
+    lead = _LEAD.fullmatch(opening.text)
+    if not lead:
         return None
+    if _UNSAFE_SUBJECT.search(lead["subject"]) and not _restricted_actor(
+        lead["subject"]
+    ):
+        raise UnsupportedBranch(
+            opening.slice(*lead.span("subject")),
+            "The grammar cannot establish a single shared actor for these paragraphs.",
+        )
     for scope in (lead["before"], lead["after"]):
         if scope and not valid_condition(scope):
             return None
@@ -127,10 +175,13 @@ def qualification_target(text: str) -> re.Match[str] | None:
 
 
 def _valid_action(text: str) -> bool:
+    form = _FORM_SPECIFICATION.search(text)
+    # Check all the wording except the single modal in the proved relative.
+    scope = text[: form.start("modal")] if form else text
     return bool(
         _has_predicate(text)
         and not (
-            _NESTED_SCOPE.search(text)
+            _NESTED_SCOPE.search(scope)
             or _CROSS_BRANCH.search(text)
             or _DANGLING.search(text)
         )
@@ -169,6 +220,15 @@ def _embedded_question(action: str, condition: str) -> bool:
 class AttachmentAmbiguity(Exception):
     """The final qualifier has two plausible scopes in this list."""
 
+    def __init__(self, qualifier: Passage) -> None:
+        self.qualifier = qualifier
+
+
+class UnsupportedBranch(Exception):
+    def __init__(self, wording: Passage, reason: str) -> None:
+        self.wording = wording
+        self.reason = reason
+
 
 def branches(
     wording: tuple[Passage, ...],
@@ -176,6 +236,7 @@ def branches(
     *,
     inline: bool,
     stated_content: bool,
+    truncated: bool = False,
 ) -> list[tuple[Passage, list[Passage]]]:
     valid = _stated_content if stated_content else _valid_action
     branches = []
@@ -185,32 +246,47 @@ def branches(
         local = _PREFIX.fullmatch(branch.text)
         if not local and not stated_content:
             local = _SUFFIX.fullmatch(branch.text)
-        if i == len(wording) - 1 and re.search(
-            r",\s*(?:if|when|where|unless|with|without|before|after|during|within|in\s+accordance\s+with|subject\s+to)\b[^,;]*$",
-            branch.text,
-            re.IGNORECASE,
+        final = i == len(wording) - 1 and not truncated
+        if final and (
+            tail := re.search(
+                r",\s*((?:if|when|where|unless|with|without|before|after|during|within|in\s+accordance\s+with|subject\s+to)\b[^,;]*)$",
+                branch.text,
+                re.IGNORECASE,
+            )
         ):
-            raise AttachmentAmbiguity
+            raise AttachmentAmbiguity(branch.slice(*tail.span(1)))
         if local:
             parts = Capture(branch, local)
             action, condition = parts["action"], parts["condition"]
             if not valid_condition(condition.text):
-                raise Unmatched
+                raise UnsupportedBranch(
+                    condition,
+                    "The grammar cannot separate the conditions in this paragraph.",
+                )
             if local.start("condition") > local.start("action"):
                 if _embedded_question(action.text, condition.text):
-                    raise Unmatched
+                    raise UnsupportedBranch(
+                        branch,
+                        "The grammar cannot separate a question inside the action from a condition on the paragraph.",
+                    )
                 conditional = re.match(
                     r"(?:if|unless|when)\b", condition.text, re.IGNORECASE
                 )
-                if i == len(wording) - 1 and (
+                if final and (
                     conditional or inline or local["separator"].startswith(",")
                 ):
-                    raise AttachmentAmbiguity
+                    raise AttachmentAmbiguity(condition)
                 if not _SIMPLE_ACTION_OBJECT.fullmatch(action.text):
-                    raise Unmatched
+                    raise UnsupportedBranch(
+                        branch,
+                        "The grammar cannot establish which words the trailing qualification modifies.",
+                    )
             conditions.append(condition)
         if not valid(action.text):
-            raise Unmatched
+            raise UnsupportedBranch(
+                action,
+                "The grammar cannot identify the complete action or stated content in this paragraph.",
+            )
         branches.append((action, conditions))
 
     return branches

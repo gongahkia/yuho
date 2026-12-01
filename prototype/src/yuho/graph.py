@@ -21,6 +21,7 @@ from .ast import (
     containment,
     cross_links,
 )
+from .coordinated import restricted_power
 from .layout import (
     SENTENCING_CAP_EFFECT,
     dispersal_context,
@@ -1736,6 +1737,20 @@ def _source_caption(
             parts[1] = lower[0]
     prefix = f"{mode.upper()}: " if mode else ""
     separator = " … "
+    if len(parts) == 2 and (power := restricted_power(parts[0])):
+        # A clipped actor can make a duty look universal. Keep the qualification visible.
+        caption = prefix + separator.join(parts)
+        if (
+            len(caption) > _CASE_LABEL_LIMIT
+            and len(prefix + parts[0] + separator) > _CASE_LABEL_LIMIT - 48
+        ):
+            predicate = parts[0][power.start("modal") :]
+            caption = (
+                f"{prefix}[qualified actor in source] {predicate}{separator}{parts[1]}"
+            )
+        if len(caption) <= _CASE_LABEL_LIMIT:
+            return caption
+        return caption[: _CASE_LABEL_LIMIT - 1].rsplit(" ", 1)[0] + "…"
     room = _LABEL_LIMIT - len(prefix) - len(separator) * (len(parts) - 1)
     if room < len(parts):
         return (prefix + separator.join(parts))[: _LABEL_LIMIT - 1] + "…"
