@@ -1542,7 +1542,10 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
                     node, label=_source_caption(effect.mode, node.anchors, sources)
                 )
         elif node.kind == "atom" and len(node.anchors) > 1 and node.label.endswith("…"):
-            node = replace(node, label=_source_caption("", node.anchors, sources))
+            # Retain the visible opening and use the longer case budget for later evidence.
+            node = replace(
+                node, label=_label(by_id[node.ast_id], sources, _CASE_LABEL_LIMIT)
+            )
         nodes.append(node)
     edges = tuple(
         replacement
@@ -1625,12 +1628,10 @@ def _source_caption(
         )
         if lower:
             # The suspect's description is already a condition in the diagram.
-            return (
-                "PERMIT: "
-                + " … ".join(
-                    (parts[0], lower[0] + " " + parts[2] + " and " + parts[3])
-                )[: _CASE_LABEL_LIMIT - len("PERMIT: ")]
-            )
+            caption = f"PERMIT: {parts[0]} … {lower[0]} {parts[2]} and {parts[3]}"
+            if len(caption) <= _CASE_LABEL_LIMIT:
+                return caption
+            parts[1] = lower[0]
     prefix = f"{mode.upper()}: " if mode else ""
     separator = " … "
     room = _LABEL_LIMIT - len(prefix) - len(separator) * (len(parts) - 1)

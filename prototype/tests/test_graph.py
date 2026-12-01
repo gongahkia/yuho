@@ -905,3 +905,24 @@ def test_reading_view_keeps_the_substantive_penalty_limit_in_a_long_label():
     ]
     assert penalty.label.endswith(terms)
     assert len(penalty.label) <= 160
+
+
+def test_reading_view_keeps_the_opening_qualifier_when_showing_trailing_evidence():
+    raw = (
+        "Where —\n"
+        "  (a) the inspector, after reviewing the reports received from the registrar "
+        "and reviewing the delivery index, did not examine the annex that is in the "
+        "possession or under the control of the operator; and\n"
+        "  (b) the inspection ends,\n"
+        "the inspector must submit a report."
+    ).encode()
+    result = analyze(raw)
+    assert result.validated.artifact.status == "interpreted"
+    base = project(result.validated)
+    rendered = project_for_rendering(result.validated)
+    (opening,) = (n for n in base.nodes if n.label.startswith("the inspector,"))
+    (displayed,) = (n for n in rendered.nodes if n.id == opening.id)
+    assert "did not examine" in displayed.label
+    assert displayed.label.endswith("under the control of the operator")
+    assert displayed.label.startswith(opening.label.removesuffix("…"))
+    assert displayed.anchors == opening.anchors
