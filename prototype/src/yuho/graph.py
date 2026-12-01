@@ -1493,6 +1493,42 @@ def _label_dependencies(
     return replace(graph, nodes=tuple(labelled))
 
 
+def _share_local_citations(graph: DiagramGraph) -> DiagramGraph:
+    nodes = {node.id: node for node in graph.nodes}
+    destinations = {
+        edge.source: edge.target for edge in graph.edges if edge.kind == "refers_to"
+    }
+    mentions: dict[tuple[str, tuple[Anchor, ...], tuple[Anchor, ...]], list[GraphEdge]]
+    mentions = defaultdict(list)
+    for edge in graph.edges:
+        if edge.kind == "mentions" and edge.target in destinations:
+            mentions[edge.source, nodes[edge.target].anchors, edge.anchors].append(edge)
+
+    shared: dict[str, str] = {}
+    redundant: set[str] = set()
+    for group in mentions.values():
+        if len(group) < 2 or len({destinations[edge.target] for edge in group}) != len(
+            group
+        ):
+            continue
+        first, *others = group
+        for edge in others:
+            shared[edge.target] = first.target
+            redundant.add(edge.id)
+    if not shared:
+        return graph
+
+    return replace(
+        graph,
+        nodes=tuple(node for node in graph.nodes if node.id not in shared),
+        edges=tuple(
+            replace(edge, source=shared[edge.source]) if edge.source in shared else edge
+            for edge in graph.edges
+            if edge.id not in redundant
+        ),
+    )
+
+
 def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     graph = project(validated)
     artifact = validated.artifact
@@ -1650,7 +1686,7 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         reading_view = _link_bracketed_scope(reading_view, roots, sources, by_id)
         reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
         reading_view = _link_sentencing_context(reading_view, roots, by_id)
-    return _label_dependencies(reading_view, by_id, sources)
+    return _label_dependencies(_share_local_citations(reading_view), by_id, sources)
 
 
 def _shared_opening(options: list[_PermitOption]) -> tuple[Anchor, ...]:

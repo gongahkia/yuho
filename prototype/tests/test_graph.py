@@ -488,9 +488,11 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
             kind="reference",
             resolution="local",
             anchors=citation,
-            target=Link(to=f"{key}_conduct", anchors=citation),
+            target=Link(to=f"{key}_conduct", anchors=(*citation, span(passage))),
         )
-        for key in ("fine", "private")[:cited_occurrences]
+        for key, passage in (("fine", public_case), ("private", private_case))[
+            :cited_occurrences
+        ]
     )
     nodes.extend(refs)
     nodes.append(
@@ -514,15 +516,26 @@ def test_shared_conditions_render_once_without_losing_citation_targets(
     )
     original = project(validated)
     view = project_for_rendering(validated)
-    assert [edge for edge in view.edges if edge.kind == "refers_to"] == [
-        edge for edge in original.edges if edge.kind == "refers_to"
+    original_links = [edge for edge in original.edges if edge.kind == "refers_to"]
+    visible_links = [edge for edge in view.edges if edge.kind == "refers_to"]
+    assert [(e.id, e.ast_id, e.target, e.anchors) for e in visible_links] == [
+        (e.id, e.ast_id, e.target, e.anchors) for e in original_links
     ]
     if cited_occurrences == 2:
-        assert view.edges == original.edges and view.roots == original.roots
+        assert view.roots == original.roots
+        assert [e.source for e in visible_links] == ["n_reference_fine"] * 2
+        assert tuple(source.recover_text(e.anchors[-1]) for e in visible_links) == (
+            public_case,
+            private_case,
+        )
+        (mention,) = [e for e in view.edges if e.source == "n_reader"]
+        assert mention.target == "n_reference_fine" and mention.anchors == citation
+        assert len(view.edges) == len(original.edges) - 1
         assert [(n.id, n.anchors) for n in view.nodes] == [
-            (n.id, n.anchors) for n in original.nodes
+            (n.id, n.anchors) for n in original.nodes if n.id != "n_reference_private"
         ]
         return
+    assert visible_links == original_links
     (heading,) = [node for node in view.nodes if node.kind == "shared_conditions"]
     assert heading.id != "n_public_shared"
     assert [
@@ -959,7 +972,14 @@ def test_reading_view_shows_shared_regulatory_power_before_distinct_options():
         }
     )
     display = project_for_rendering(validate_artifact(with_second_link))
-    assert any(node.ast_id == extra.id for node in display.nodes)
+    assert [
+        (edge.ast_id, edge.target)
+        for edge in display.edges
+        if edge.source == f"n_{ref.id}" and edge.kind == "refers_to"
+    ] == [
+        (ref.id, f"n_{ref.target.to}"),
+        (extra.id, f"n_{artifact.roots[0]}"),
+    ]
     assert not any(
         edge.kind == "scope" and edge.target == scopes[0].target
         for edge in display.edges
