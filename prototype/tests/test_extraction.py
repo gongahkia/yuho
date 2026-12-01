@@ -183,6 +183,59 @@ def test_gazette_power_and_covered_persons_duty_have_distinct_actors(subject, ac
     assert nodes[coverage.references[0].to].target.to == notice.id
 
 
+@pytest.mark.parametrize(
+    ("event", "actor", "proof_branch"),
+    [
+        ("a public emergency", "Controller", "b"),
+        ("an emergency outage", "Registrar", "b"),
+        ("a public emergency", "Controller", "a"),
+    ],
+)
+def test_certificate_and_directions_keep_the_emergency_citation_local(
+    event,
+    actor,
+    proof_branch,
+):
+    source = _source(
+        f"12.—(1) The {actor} may, by written notice, direct any designated person —\n"
+        "  (a) to take such measures as are specified in the notice if they are necessary "
+        "to ensure compliance with this Part; or\n"
+        f"  (b) to cooperate with agencies as the {actor} thinks necessary in the case of {event}.\n"
+        "(2) Any person who fails to comply with any direction specified in a notice issued "
+        "under subsection (1) shall be guilty of an offence and shall be liable on conviction "
+        "to a fine not exceeding $9,000 or to imprisonment for a term not exceeding 6 months or to both.\n"
+        f"(3) If any doubt arises as to the existence of {event} for the purposes of subsection (1)({proof_branch}), "
+        "a certificate signed by the Minister delivered to the designated person is conclusive "
+        "evidence of the matters stated in the certificate."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    if proof_branch != "b":
+        assert artifact.status in {"ambiguous", "unsupported"}
+        return
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    compliance, emergency, offence, _, certificate = (
+        nodes[key] for key in artifact.roots
+    )
+    assert [
+        nodes[link.to].target.to for link in nodes[offence.condition.to].references
+    ] == [
+        compliance.id,
+        emergency.id,
+    ]
+    guard = nodes[certificate.condition.to]
+    doubt, signed, delivered = (nodes[link.to] for link in guard.members)
+    assert guard.kind == "all"
+    assert nodes[doubt.references[0].to].target.to == emergency.id
+    assert (
+        source.recover_text(signed.anchors[0]) == "a certificate signed by the Minister"
+    )
+    assert (
+        source.recover_text(delivered.anchors[0])
+        == "delivered to the designated person"
+    )
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'

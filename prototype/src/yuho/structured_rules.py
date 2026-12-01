@@ -725,6 +725,88 @@ def _interference_after_production_requirement(
     return [offence, graph.rule(convicted, _fine_or_custody(graph, closing))]
 
 
+def _written_directions_and_emergency_certificate(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    power, breach, proof = _require_sections(sections, "1", "2", "3")
+    lead, items, _ = _list_parts(power, ("a", "b"))
+    opening = lead.match(
+        r"(?P<actor>The\s+[^,;.\r\n]+?\s+may),\s*(?P<notice>by\s+written\s+notice,\s*"
+        r"direct\s+(?P<recipient>[^;.\r\n]+?))\s*[—–:]"
+    )
+    first, second = _list_wording(items, join="or")
+    measures = first.match(
+        r"(?P<direction>to\s+[^.;\r\n]+?\s+as\s+are\s+specified\s+in\s+the\s+notice)"
+        r"\s+(?P<necessary>if\s+they\s+are\s+necessary\s+to\s+ensure\s+compliance\s+with\s+[^.;\r\n]+)"
+    )
+    cooperation = second.match(
+        r"(?P<direction>to\s+cooperate\s+with\s+[^.;\r\n]+?)\s+"
+        r"(?P<emergency>in\s+the\s+case\s+of\s+(?P<event>(?:a|an)\s+[^,;.\r\n]+))"
+    )
+    failure = breach.match(
+        r"(?P<failure>Any\s+person\s+who\s+fails\s+to\s+comply\s+with\s+any\s+"
+        r"direction\s+specified\s+in\s+a\s+notice\s+issued\s+under\s+"
+        rf"(?P<provision>subsection\s+\(1\)))\s+(?P<finding>{_GUILTY_OF_OFFENCE})\s+"
+        rf"and\s+{_FINE_OR_CUSTODY}\."
+    )
+    certificate = proof.match(
+        r"(?P<doubt>If\s+any\s+doubt\s+arises\s+as\s+to\s+the\s+existence\s+of\s+"
+        rf"{re.escape(cooperation['event'].text)}\s+for\s+the\s+purposes\s+of\s+"
+        r"(?P<provision>subsection\s+\(1\)\(b\))),\s*"
+        r"(?P<signed>a\s+certificate\s+signed\s+by\s+the\s+[^,;.\r\n]+?)\s+"
+        r"(?P<delivery>delivered\s+to\s+the\s+designated\s+person)\s+"
+        r"(?P<effect>is\s+conclusive\s+evidence\s+of\s+the\s+matters\s+stated\s+"
+        r"in\s+the\s+certificate)\."
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(part.text)
+        for part in (
+            opening["recipient"],
+            measures["direction"],
+            cooperation["direction"],
+            cooperation["event"],
+            certificate["signed"],
+        )
+    ):
+        raise _Unmatched
+
+    branches = []
+    for words, condition in (
+        (measures, measures["necessary"]),
+        (cooperation, cooperation["emergency"]),
+    ):
+        notice = graph.mention(graph.atom(opening["notice"]), opening["recipient"])
+        trigger = _external_mentions(graph, graph.atom(condition), condition)
+        branches.append(
+            graph.rule(
+                graph.group("all", notice, trigger),
+                graph.effect("permit", opening["actor"], words["direction"]),
+            )
+        )
+
+    violation = graph.atom(failure["failure"])
+    for branch in branches:
+        graph.mention(violation, failure["provision"], target=branch)
+    offence = graph.rule(violation, graph.effect("state", failure["finding"]))
+    convicted = graph.mention(
+        graph.atom(failure["conviction"]), failure["conviction"], target=offence
+    )
+    sentence = graph.rule(convicted, _fine_or_custody(graph, failure))
+    doubt = graph.mention(
+        graph.atom(certificate["doubt"]), certificate["provision"], target=branches[1]
+    )
+    evidence = graph.rule(
+        graph.group(
+            "all",
+            doubt,
+            graph.atom(certificate["signed"]),
+            graph.atom(certificate["delivery"]),
+        ),
+        graph.effect("state", certificate["effect"]),
+    )
+    return [*branches, offence, sentence, evidence]
+
+
 def _failure_to_comply_defences(graph: _Graph, sections: _Sections) -> list[Test]:
     base, production, information, safeguard = _require_sections(
         sections, "1", "2", "3", "4"
@@ -15740,6 +15822,7 @@ def _sentencing_overlap_limits(graph: _Graph, sections: _Sections) -> list[Test]
 _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _duty_with_local_requirement,
     _gazette_notice_and_compliance,
+    _written_directions_and_emergency_certificate,
     _payment_routes_and_recovery,
     _failure_to_comply_defences,
     _false_information_delivery_routes,
