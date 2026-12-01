@@ -30,6 +30,7 @@ from .extract import (
     clause_segments,
     definition_term_segments,
     ground_proposal,
+    inline_scope_segments,
     interrupted_verb_segments,
     schedule_number_segments,
     shared_citation_segments,
@@ -52,6 +53,8 @@ from .layout import (
     consent_context_starts,
     dispersal_context,
     exception_subheading,
+    inline_paragraphs,
+    inline_subsections,
     optional_provision_caption,
     schedule_entries,
     sentencing_context_starts,
@@ -123,6 +126,7 @@ class _Graph:
             *interrupted_verb_segments(selection),
             *shared_citation_segments(selection),
             *definition_term_segments(selection),
+            *inline_scope_segments(selection),
         ]
         text = selection.source.text
         self.byte_offsets = [0]
@@ -285,6 +289,8 @@ def _provision_body(text: str) -> _Passage:
 
 def _subsections(passage: _Passage) -> dict[str, _Passage]:
     markers = list(_SUBSECTION.finditer(passage.text))
+    if len(markers) < 2:
+        markers = inline_subsections(passage.text) or markers
     if not markers or markers[0].start() != 0:
         return {}
     ends = [*(marker.start() for marker in markers[1:]), len(passage.text)]
@@ -314,6 +320,8 @@ def _list_parts(
     nested: bool = False,
 ) -> tuple[_Passage, tuple[_Passage, ...], str]:
     marks = list(marker.finditer(passage.text))
+    if not marks and marker is _LETTER and not nested:
+        marks = inline_paragraphs(passage.text)
     if not marks:
         raise _Unmatched
     indent = marks[0][1]

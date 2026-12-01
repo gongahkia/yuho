@@ -236,12 +236,13 @@ def test_certificate_and_directions_keep_the_emergency_citation_local(
     )
 
 
-def test_sole_ground_denial_and_law_preservation_have_separate_effects():
+@pytest.mark.parametrize("break_between", ["\r\n", " "])
+def test_sole_ground_denial_and_law_preservation_have_separate_effects(break_between):
     criterion = "solely on the ground that it was issued in another jurisdiction"
     other_law = "any rule of private international law governing a trade document"
     source = _source(
         "9.—(1) An electronic record shall not be denied validity "
-        f"{criterion}.\r\n"
+        f"{criterion}.{break_between}"
         "(2) Nothing in this Division affects the application to an electronic record "
         f"of {other_law}."
     )
@@ -380,13 +381,16 @@ def test_warranty_exception_limits_admission_and_preserves_unknown_suffix(
         ("Registrar", "operator", "any profession, business or work of the person"),
     ],
 )
-def test_gazette_return_limits_duty_to_available_particulars(actor, person, business):
+@pytest.mark.parametrize("break_between", ["\r\n", " "])
+def test_gazette_return_limits_duty_to_available_particulars(
+    actor, person, business, break_between
+):
     source = _source(
         f"12.—(1) The {actor} may, by notification in the Gazette, require any {person} or "
         f"class of {person}s to forward to the {actor} at such time or times as may be specified "
         f"in the notification a return in such form or forms as the {actor} may approve giving the "
         f"particulars and information prescribed therein, and any such {person} must furnish "
-        "the particulars and information so prescribed.\r\n"
+        f"the particulars and information so prescribed.{break_between}"
         "(2) A person is not bound to furnish any particulars or information other than such as "
         f"are accessible to the person in the course of or derivable from {business}."
     )
@@ -416,18 +420,20 @@ def test_gazette_return_limits_duty_to_available_particulars(actor, person, busi
         ("operator", "Instead of", "2"),
     ],
 )
+@pytest.mark.parametrize("break_between", ["\n", " "])
 def test_direction_power_and_necessary_actions_keep_distinct_citation_targets(
     person,
     opening,
     citation,
+    break_between,
 ):
     source = _source(
         f"41.—(1) {opening} or in addition to giving an {person} a contravention notice under "
-        "section 39, an authorised officer may —\n"
+        f"section 39, an authorised officer may —{break_between}"
         f"  (a) issue such directions to the {person} as the authorised officer thinks appropriate "
-        "to bring the breach to an end; and\n"
+        f"to bring the breach to an end; and{break_between}"
         f"  (b) where necessary, require the {person} to take such action as is specified in "
-        "the direction to remedy the effects and to prevent further breaches.\n"
+        f"the direction to remedy the effects and to prevent further breaches.{break_between}"
         f"(2) An {person} who, without reasonable excuse, fails to comply with a direction "
         f"given to the {person} under subsection ({citation}) shall be guilty of an offence "
         "and shall be liable on conviction to a fine not exceeding $3,000 or to imprisonment "
