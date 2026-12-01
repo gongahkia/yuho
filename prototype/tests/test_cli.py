@@ -81,3 +81,15 @@ def test_invalid_inputs_and_io_failures_are_diagnostics(tmp_path):
         result.returncode == 2
         and json.loads(result.stderr)["diagnostics"][0]["code"] == "OUTPUT_EXISTS"
     )
+
+
+def test_rule_trace_keeps_source_and_diagnostics_out_of_the_bundle(tmp_path):
+    source = tmp_path / "source.txt"
+    source.write_text("No person may enter.")
+    quiet = tmp_path / "quiet.zip"
+    traced = tmp_path / "traced.zip"
+    result = run_cli("analyze", source, "--output", quiet)
+    assert result.returncode == 0 and not result.stderr
+    result = run_cli("analyze", source, "--trace-rules", "--output", traced)
+    assert result.returncode == 0 and result.stderr.strip() == "Selected _statement"
+    assert quiet.read_bytes() == traced.read_bytes()

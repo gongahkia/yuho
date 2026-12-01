@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -13,12 +14,15 @@ from .extract import (
     Selection,
 )
 
+RULE_LOG = logging.getLogger("yuho.recognition")
+
 
 @dataclass(slots=True)
 class Draft:
     nodes: list[ProposedNode] = field(default_factory=list)
     links: list[ProposedLink] = field(default_factory=list)
     definition_scopes: dict[str, str | None] = field(default_factory=dict)
+    segment: str = "s0"
 
     def node(
         self,
@@ -38,11 +42,11 @@ class Draft:
             ProposedNode(
                 id=key,
                 kind=kind,
-                evidence=_evidence(*(excerpts or (text,))),
+                evidence=self._evidence(*(excerpts or (text,))),
                 value=value,
                 reason=reason,
-                term=_evidence(*term),
-                meaning=_evidence(*meaning),
+                term=self._evidence(*term),
+                meaning=self._evidence(*meaning),
             )
         )
         return key
@@ -51,7 +55,7 @@ class Draft:
         self, owner: str, role: ProposedRole, to: str, *text: str | Evidence
     ) -> None:
         self.links.append(
-            ProposedLink(owner=owner, role=role, to=to, evidence=_evidence(*text))
+            ProposedLink(owner=owner, role=role, to=to, evidence=self._evidence(*text))
         )
 
     def proposal(self, selection: Selection, *roots: str) -> ExtractionProposal:
@@ -67,14 +71,13 @@ class Draft:
             links=tuple(self.links),
         )
 
-
-def _evidence(*phrases: str | Evidence) -> tuple[Evidence, ...]:
-    return tuple(
-        phrase
-        if isinstance(phrase, Evidence)
-        else Evidence(segment="s0", excerpt=phrase)
-        for phrase in phrases
-    )
+    def _evidence(self, *phrases: str | Evidence) -> tuple[Evidence, ...]:
+        return tuple(
+            phrase
+            if isinstance(phrase, Evidence)
+            else Evidence(segment=self.segment, excerpt=phrase)
+            for phrase in phrases
+        )
 
 
 type Test = tuple[str, tuple[str | Evidence, ...]]

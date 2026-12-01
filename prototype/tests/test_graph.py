@@ -330,13 +330,32 @@ def test_scope_note_uses_the_alternative_bracketing_its_connective(connective):
     assert view.sources[0].recover_text(note.anchors[0]) == connective
 
 
-def test_unresolved_conduct_is_drawn_next_to_its_supported_alternative():
+@pytest.mark.parametrize("space", [" ", "\u00a0"])
+def test_unresolved_conduct_is_drawn_next_to_its_supported_alternative(space):
     raw = (
         "61. Whoever, being aware of facts that make any group a prohibited group, "
-        "intentionally joins that group, or continues in it, is said to be a member of "
+        f"intentionally joins that group,{space}or continues in it, is said to be a member of "
         "a prohibited group."
     ).encode()
     validated = analyze(raw).validated
+    changed = validated.artifact.model_copy(
+        update={
+            "nodes": tuple(
+                n.model_copy(
+                    update={
+                        "reason": "The reach of the requirement of intention is unclear."
+                    }
+                )
+                if isinstance(n, Issue)
+                else n
+                for n in validated.artifact.nodes
+            )
+        }
+    )
+    assert (
+        project_for_rendering(validate_artifact(changed)).edges
+        == project_for_rendering(validated).edges
+    )
     native = project(validated)
     view = project_for_rendering(validated)
     assert view.status == "partial" and view.roots == native.roots
@@ -357,7 +376,7 @@ def test_unresolved_conduct_is_drawn_next_to_its_supported_alternative():
         branch.label == source.recover_text(branch.anchors[0]) == "or continues in it"
     )
     (note,) = [e for e in view.edges if e.source == branch.id]
-    assert note.kind == "scope_note"
+    assert note.kind == "scope_note" and note.anchors == nodes[note.target].anchors
     assert tuple(map(source.recover_text, nodes[note.target].anchors)) == (
         "intentionally",
         "or continues in it",

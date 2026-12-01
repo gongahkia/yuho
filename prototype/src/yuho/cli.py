@@ -1,5 +1,6 @@
 import argparse
 import json
+import logging
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -12,6 +13,7 @@ from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
 from .review_compiler import compile_review
 from .review_parser import parse_review
+from .rule_draft import RULE_LOG
 from .rules import RulesExtractor
 from .source import MAX_SOURCE_BYTES, SourceMetadata, ingest_source
 from .sso import MAX_HTML_BYTES, parse_capture, publish_capture
@@ -105,6 +107,11 @@ def main(argv: list[str] | None = None) -> int:
     analysis = commands.add_parser(
         "analyze", help="create a complete offline analysis bundle"
     )
+    analysis.add_argument(
+        "--trace-rules",
+        action="store_true",
+        help="write recognition decisions to stderr",
+    )
     analysis.add_argument("input", help="raw UTF-8 file or - for stdin")
     analysis.add_argument(
         "--provision", help="known provision label for an excerpt, such as 175A(10)"
@@ -164,7 +171,17 @@ def main(argv: list[str] | None = None) -> int:
             metadata = (
                 SourceMetadata(provision=args.provision) if args.provision else None
             )
-            bundle = analyze(_read_source(args.input), metadata=metadata)
+            level = RULE_LOG.level
+            handler = logging.StreamHandler(sys.stderr)
+            if args.trace_rules:
+                RULE_LOG.setLevel(logging.INFO)
+                RULE_LOG.addHandler(handler)
+            try:
+                bundle = analyze(_read_source(args.input), metadata=metadata)
+            finally:
+                if args.trace_rules:
+                    RULE_LOG.removeHandler(handler)
+                    RULE_LOG.setLevel(level)
             publish_bundle(args.output, bundle)
             sys.stdout.write(
                 _json(

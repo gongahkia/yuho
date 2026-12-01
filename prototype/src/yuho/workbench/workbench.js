@@ -22,7 +22,9 @@ const excerpt = document.querySelector("#excerpt");
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const renderer = window.mermaid;
+const maxDiagramLength = 50000;
 renderer?.initialize({
+  maxTextSize: maxDiagramLength,
   startOnLoad: false,
   securityLevel: "strict",
   htmlLabels: false,
@@ -47,6 +49,7 @@ let rawText = editor.value;
 let displayText = editor.value;
 let requestNumber = 0;
 let pending;
+let pendingEdit;
 let result;
 
 function display(value) {
@@ -98,6 +101,7 @@ function resetResult() {
 }
 
 function textChanged() {
+  pendingEdit = undefined;
   displayText = editor.value;
   requestNumber += 1;
   pending?.abort();
@@ -116,23 +120,41 @@ editor.addEventListener("paste", (event) => {
   textChanged();
 });
 
+editor.addEventListener("beforeinput", (event) => {
+  pendingEdit = { start: editor.selectionStart, end: editor.selectionEnd, type: event.inputType };
+});
+
 editor.addEventListener("input", () => {
   if (editor.readOnly) return;
-  // Browsers normalize textarea newlines. Keep new edits while retaining original
-  // CR and CRLF bytes for parts of the text outside the edit.
   const next = editor.value;
-  let start = 0;
-  let beforeEnd = displayText.length;
-  let afterEnd = next.length;
-  while (start < beforeEnd && start < afterEnd && displayText[start] === next[start]) {
-    start += 1;
+  if (pendingEdit) {
+    let { start, end, type } = pendingEdit;
+    if (start === end && type?.startsWith("delete")) {
+      const removed = displayText.length - next.length;
+      if (type.endsWith("Backward")) start -= removed;
+      if (type.endsWith("Forward")) end += removed;
+    }
+    const nextEnd = next.length - (displayText.length - end);
+    if (start >= 0 && end <= displayText.length && nextEnd >= start &&
+        next.startsWith(displayText.slice(0, start)) && next.endsWith(displayText.slice(end))) {
+      replaceText(start, end, next.slice(start, nextEnd));
+      textChanged();
+      return;
+    }
   }
-  while (beforeEnd > start && afterEnd > start &&
-         displayText[beforeEnd - 1] === next[afterEnd - 1]) {
-    beforeEnd -= 1;
-    afterEnd -= 1;
+  // Some edits (e.g. history or an autofill) have no reliable target range.
+  // Retain only the prefix/suffix that agree for every possible minimal splice.
+  if (next === displayText) {
+    textChanged();
+    return;
   }
-  replaceText(start, beforeEnd, next.slice(start, afterEnd));
+  let prefix = 0, suffix = 0;
+  const shared = Math.min(displayText.length, next.length);
+  while (prefix < shared && displayText[prefix] === next[prefix]) prefix++;
+  while (suffix < shared && displayText.at(-suffix - 1) === next.at(-suffix - 1)) suffix++;
+  const start = Math.min(prefix, shared - suffix);
+  const keepEnd = Math.min(suffix, shared - prefix);
+  replaceText(start, displayText.length - keepEnd, next.slice(start, next.length - keepEnd));
   textChanged();
 });
 
@@ -223,7 +245,8 @@ function showEvidence(id, highlight = true) {
   }
 }
 
-function bindDiagram(container) {
+function bindDiagram(container, items) {
+  const bound = new Set();
   for (const target of container.querySelectorAll("g.node, path.flowchart-link, g.edgeLabel")) {
     const nodeId = /^flowchart-(n_[A-Za-z0-9_]+)-\d+$/.exec(target.id)?.[1];
     // Mermaid numbers mind-map SVG nodes in their authored order.
@@ -232,8 +255,9 @@ function bindDiagram(container) {
       ? "i_" + index
       : undefined;
     const id = nodeId ?? mindmapId ?? target.getAttribute("data-id") ?? target.id;
-    const item = result.items.get(id);
+    const item = items.get(id);
     if (!item) continue;
+    bound.add(id);
     target.dataset.evidenceId = id;
     target.setAttribute("tabindex", "0");
     target.setAttribute("role", "button");
@@ -247,22 +271,29 @@ function bindDiagram(container) {
       }
     });
   }
+  return bound.size === items.size;
 }
 
 function analyzeRange(offset, end) {
   run("/api/analyze", encoder.encode(rawText.slice(offset, end)), offset);
 }
 
-async function drawDiagram(container, errorField, text, job) {
+async function drawDiagram(container, errorField, text, items, job) {
   if (job !== requestNumber) return;
+  if (text.length > maxDiagramLength) {
+    errorField.textContent = "This diagram exceeds the renderer’s 50,000-character limit. Select an item from the evidence list to read its source.";
+    errorField.hidden = false;
+    return;
+  }
   try {
     if (!renderer) throw new Error("Mermaid is unavailable.");
     const {svg} = await renderer.render(container.id + "-" + job, text);
     if (job !== requestNumber) return;
     container.innerHTML = svg;
-    bindDiagram(container);
+    if (!bindDiagram(container, items)) throw new Error("Incomplete evidence links.");
   } catch {
     if (job !== requestNumber) return;
+    container.replaceChildren();
     errorField.textContent = "The diagram could not be drawn. Source evidence is still available.";
     errorField.hidden = false;
   }
@@ -345,9 +376,9 @@ async function run(path, bytes, offset = 0) {
 
   diagram.hidden = !!payload.illustrations && !["interpreted", "partial"].includes(payload.status);
   illustrations.hidden = !payload.illustrations;
-  if (!diagram.hidden) await drawDiagram(diagram, diagramError, payload.diagram, job);
+  if (!diagram.hidden) await drawDiagram(diagram, diagramError, payload.diagram, items, job);
   if (payload.illustrations) {
-    await drawDiagram(illustrationDiagram, illustrationError, payload.illustrations.diagram, job);
+    await drawDiagram(illustrationDiagram, illustrationError, payload.illustrations.diagram, illustrationItems, job);
   }
 }
 

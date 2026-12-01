@@ -1,0 +1,82 @@
+"""Bounded English modal clauses shared by recognition and source grounding."""
+
+import re
+
+from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
+
+_COMPUTATION_EXCLUSION = re.compile(
+    r"be\s+(?:reckoned|counted|included)\s+in\s+the\s+(?:computation|calculation)\b",
+    re.IGNORECASE,
+)
+MODAL_VERB = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
+_NEGATED_SUBJECT = re.compile(r"(?:no\s+|no[-‑]one\b|nobody\b)", re.IGNORECASE)
+_NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
+QUESTION_VERB = r"(?:determine|ascertain|establish|check|decide|verify|ask|consider|assess|find\s+out)"
+EMBEDDED_QUESTION = re.compile(
+    rf"\b(?P<verb>{QUESTION_VERB}\s+)(?P<cue>if)\b"
+    r"(?P<question>\s+(?:(?:a|an|the|any)\s+)?[\w’'-]+(?:\s+[\w’'-]+){0,3}?\s+"
+    r"(?:is|are|was|were|has|have|can|applies|exists|qualifies))\b",
+    re.I,
+)
+
+
+def effect_mode(subject: str, verb: str, body: str) -> str | None:
+    modal = " ".join(verb.casefold().split())
+    if body.rstrip(".").strip().casefold() in {"be", "have been", "have to", "not"}:
+        return None
+    if _NEGATED_BODY.match(body) or MODAL_VERB.search(body):
+        return None
+    if re.match(r"never\b", body, re.I):
+        return (
+            "prohibit"
+            if modal in {"shall", "must"}
+            and not _NEGATED_SUBJECT.match(subject)
+            and len(body.rstrip(".").split()) > 1
+            else None
+        )
+    if _NEGATED_SUBJECT.match(subject):
+        if modal not in {"shall", "may"} or re.match(
+            r"no\s+(?:more|less|fewer|later|earlier)\b", subject, re.I
+        ):
+            return None
+        return "prohibit"
+    if modal in {"shall not", "must not"}:
+        if re.match(r"only\b", body, re.I):
+            return None
+        return "require" if _COMPUTATION_EXCLUSION.match(body) else "prohibit"
+    return {"must": "require", "shall": "require", "may": "permit"}.get(modal, "state")
+
+
+# A complete selection of independent modal sentences. Exclude references and
+# coordination: either can make a consequence depend on a different clause.
+_NOUN = r"(?:[A-Z]|(?i:nobody|no[-‑]one)|(?i:(?:a|an|the|no)(?:\s+(?!(?:must|may|shall|is|are)\b)[^\W\d_]+){1,4}))"
+SIMPLE_SUBJECT = re.compile(_NOUN)
+_MODAL_SENTENCE = re.compile(
+    rf"(?:\(\d+\)\s+)?(?P<clause>(?:(?i:if)\s+(?P<test>{_NOUN}\s+(?i:is|are)\s+"
+    rf"[^\W\d_]+),\s*)?(?P<effect>(?P<subject>{_NOUN})\s+(?P<verb>(?i:(?:must|shall)\s+not|must|may|shall))\s+"
+    r"(?P<body>[\w’'-]+(?:\s+[\w’'-]+)*)))\.(?=\s|$)"
+)
+_DEPENDENT_WORD = re.compile(
+    r"\b(?:and|or|nor|but|if|unless|except|subject|otherwise|when|where|before|after|"
+    r"provided|only|under|section|subsection|that|such|same|above|below|previous|"
+    r"following|former|latter|it|he|she|they|this|these|those)\b",
+    re.I,
+)
+
+
+def independent_modal_sentences(text: str) -> list[re.Match[str]]:
+    """Return original character spans only when every sentence fits this grammar."""
+    if len(text) > MAX_RULE_CHARACTERS or text.count(".") < 2:
+        return []
+    matches = []
+    pos = 0
+    for match in _MODAL_SENTENCE.finditer(text):
+        if text[pos : match.start()].strip() or _DEPENDENT_WORD.search(match["effect"]):
+            return []
+        matches.append(match)
+        pos = match.end()
+    return (
+        matches
+        if 2 <= len(matches) <= MAX_SCOPE_BLOCKS and not text[pos:].strip()
+        else []
+    )

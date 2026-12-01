@@ -3,6 +3,13 @@ from collections import Counter
 from itertools import pairwise
 from typing import Literal
 
+from .citations import (
+    SECTION_CITATION,
+    SUBSECTION_CITATION,
+    SUBSECTION_ID,
+    citation_mentions,
+    path_citations,
+)
 from .diagnostics import CompilerError
 from .enrich import is_complete_penalty_effect
 from .extract import (
@@ -10,10 +17,12 @@ from .extract import (
     Evidence,
     ExtractionProposal,
     Selection,
+    citation_segments,
     clause_segments,
     ground_proposal,
     inline_scope_segments,
     interrupted_verb_segments,
+    modal_sentence_segments,
 )
 from .illustrations import (
     find_illustrations,
@@ -34,8 +43,16 @@ from .layout import (
 )
 from .layout import NUMBERED_SUBSECTION as _SUBSECTION
 from .layout import SECTION_HEADING as _SECTION
+from .modal import (
+    EMBEDDED_QUESTION,
+    MODAL_VERB,
+    QUESTION_VERB,
+    SIMPLE_SUBJECT,
+    effect_mode,
+    independent_modal_sentences,
+)
+from .rule_draft import RULE_LOG, Test
 from .rule_draft import Draft as _Draft
-from .rule_draft import Test
 from .rule_draft import except_when as _except_when
 from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
@@ -49,7 +66,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v260"
+RULES_VERSION = "yuho.rules-baseline/v261"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -61,7 +78,9 @@ _SCOPE = re.compile(
 _PLAIN_WORDING = r"\w[\w \t\u00a0\u202f'’\-]*"
 _PLAIN = re.compile(_PLAIN_WORDING)
 _WRAPPED_PLAIN = re.compile(rf"{_PLAIN_WORDING}(?:\r?\n[ \t]*{_PLAIN_WORDING})*")
-_EFFECT = re.compile(r"(.+?)\s+(must\s+not|must|may)\s+(.+)", re.I | re.S)
+_EFFECT = re.compile(
+    r"(.+?)\s+((?:must|shall)\s+not|must|shall|may)\s+(.+)", re.I | re.S
+)
 _DEFINITION = re.compile(
     r'("[^"\r\n]+"|“[^”\r\n]+”)\s+(means|includes|excludes)\s+(.+)', re.I
 )
@@ -115,32 +134,6 @@ _QUALIFYING_PHRASE = re.compile(
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _OTHER_INLINE_MARKER = re.compile(r"(?<!\S)\((?:\d+[A-Z]?|[ivx]{2,})\)[^\S\r\n]+")
 _AND_TAIL = re.compile(r";[^\S\r\n]+and$", re.IGNORECASE)
-_SUBSECTION_ID = r"\(\d+[A-Z]?\)"
-_PARAGRAPH_ID = r"\([a-z]+\)"
-_CITATION_PATH = re.compile(
-    rf"{_SUBSECTION_ID}(?:{_PARAGRAPH_ID})*|(?:{_PARAGRAPH_ID})+", re.IGNORECASE
-)
-_CITATION_SIBLINGS = (
-    rf"(?:\s*(?:,|,?\s*\b(?:and|or)\b)\s*(?:{_CITATION_PATH.pattern}))*"
-)
-_SUBSECTION_CITATION = re.compile(
-    rf"\bsubsections?\s+(?P<labels>{_SUBSECTION_ID}(?:{_PARAGRAPH_ID})*{_CITATION_SIBLINGS})",
-    re.IGNORECASE,
-)
-_SECTION_CITATION = re.compile(
-    rf"\bsection\s+(?P<section>\d+[A-Z]*)(?!\w)"
-    rf"(?:(?P<subsection>{_SUBSECTION_ID})(?:{_PARAGRAPH_ID})*{_CITATION_SIBLINGS})?",
-    re.IGNORECASE,
-)
-_SECTION_ALTERNATIVE = re.compile(
-    r"\s+or\s+(\d+[A-Z]*)\b"
-    r"(?=[^\S\r\n]*(?:[,;.)]|$)|[^\S\r\n]+in[^\S\r\n]+respect\b)",
-    re.IGNORECASE,
-)
-_SECTION_ACT = re.compile(
-    r"\s+of\s+(?:(?:the\s+)?([^,.;\r\n()]+?\s+Act\s+\d{4})\b|that\s+Act\b)",
-    re.IGNORECASE,
-)
 _PROVISION_SECTION = re.compile(r"(\d+[A-Z]*)(?=\(|$)", re.IGNORECASE)
 _RELATIVE_SCOPE = re.compile(
     r"\b(?:this\s+section|(?:preceding|previous|following)\s+subsection)\b",
@@ -172,7 +165,7 @@ _CONTINUING_CONDITION = re.compile(
     r"([^,]+),\s+((?:the|his|her|their)\s+[^,]+?\s+remaining\s+[^,]+)", re.IGNORECASE
 )
 _SUBSECTION_EXCLUSION = re.compile(
-    rf"(subsection\s+({_SUBSECTION_ID}))\s+(does\s+not\s+apply\s+to)\s+([^.;\r\n]+)\.",
+    rf"(subsection\s+({SUBSECTION_ID}))\s+(does\s+not\s+apply\s+to)\s+([^.;\r\n]+)\.",
     re.IGNORECASE,
 )
 _ACT_UNDER = re.compile(r"\bunder\s+(?:the\s+)?([A-Z][^.;\r\n]*?\bAct\s+\d{4})$")
@@ -180,7 +173,7 @@ _REGULATIONS_DEFINITION = re.compile(
     r"(?P<permission>[^,.;]+?\s+may\s+make\s+regulations\s+(?:providing\s+for|prescribing)\s+"
     r"(?P<description>[^.;]+)),\s+and\s+(?:an?|the)\s+"
     r'(?P<term>"[^"\r\n]+"|“[^”\r\n]+”)\s+in\s+'
-    rf"(?P<citation>subsection\s+(?P<label>{_SUBSECTION_ID}))\s+"
+    rf"(?P<citation>subsection\s+(?P<label>{SUBSECTION_ID}))\s+"
     r"(?P<cue>means)\s+(?P<meaning>[^.;]+\.)",
     re.IGNORECASE,
 )
@@ -192,9 +185,6 @@ _REBUTTABLE_DIRECTION = re.compile(
     r"(?:where|when)\s+([^,\r\n]+),\s+([^,\r\n]+?\s+is\s+to\s+presume),\s+"
     r"(unless\s+([^,\r\n]+)),\s+(that\s+[^.;\r\n]+\.)",
     re.IGNORECASE,
-)
-_SECTION_RECALL = re.compile(
-    r"\breferred\s+to\s+in\s+(this\s+section)\b", re.IGNORECASE
 )
 _DEADLINE_LEAD = re.compile(
     r"(subject\s+to\s+(this\s+section)\s+and\s+(section\s+(\d+[A-Z]*))),\s+"
@@ -441,7 +431,6 @@ _READING_CASE = re.compile(
 )
 _ROMAN_LABELS = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
 _ROMAN_ITEM = re.compile(r"^([ \t]*)\(([ivx]+)\)[^\S\r\n]+", re.MULTILINE)
-_ACT_REFERENCE = re.compile(r"\bprovision\s+of\s+(this\s+Act)\b", re.IGNORECASE)
 _LIST_EXCEPTION = re.compile(
     r"(?:(In[^\S\r\n]+[^,]+),\s*)?(unless[^\S\r\n]+(.+))", re.IGNORECASE
 )
@@ -501,14 +490,7 @@ _DEFINITION_PURPOSE = re.compile(
     r"(For\s+the\s+purposes\s+of\s+subsection\s+\((\d+[A-Z]?)\),)\s*",
     re.IGNORECASE,
 )
-_COMPUTATION_EXCLUSION = re.compile(
-    r"be\s+(?:reckoned|counted|included)\s+in\s+the\s+(?:computation|calculation)\b",
-    re.IGNORECASE,
-)
 _CONDITIONAL_CUE = re.compile(r"\bif\b", re.IGNORECASE)
-_EMBEDDED_MODAL = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
-_NEGATED_SUBJECT = re.compile(r"no\s+", re.IGNORECASE)
-_NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
 _INTERNAL_STOP = re.compile(r"[.!?](?=\s+\S)")
 _UNSUPPORTED_SCOPE = re.compile(
     r"\b(?:unless|subject\s+to|provided\s+that|except|otherwise|however)\b",
@@ -526,14 +508,29 @@ def _plain(text: str, *, wrapped: bool = False) -> bool:
 
 def _effect(draft: _Draft, text: str, *, wrapped: bool = False) -> str | None:
     parts = _EFFECT.fullmatch(text)
-    if parts is None or not (
-        _plain(parts[1], wrapped=wrapped) and _plain(parts[3], wrapped=wrapped)
+    if parts is None or not _plain(parts[1], wrapped=wrapped):
+        return None
+    if parts[2].casefold().startswith("shall") and not SIMPLE_SUBJECT.fullmatch(
+        parts[1]
     ):
         return None
-    mode = {"must": "require", "must not": "prohibit", "may": "permit"}[
-        " ".join(parts[2].lower().split())
-    ]
-    return draft.node("effect", text, value=mode)
+    if re.match(r"(?:whoever|whosoever)\b", parts[1], re.I):
+        return None
+    body = parts[3]
+    # Mask only the interrogative token for the plain-wording check. The effect
+    # keeps the original bytes, including the complete question and its subject.
+    plain_body = EMBEDDED_QUESTION.sub(r"\g<verb>whether\g<question>", body)
+    plain_body = SECTION_CITATION.sub(
+        "citation", SUBSECTION_CITATION.sub("citation", plain_body)
+    )
+    if not _plain(plain_body, wrapped=wrapped):
+        return None
+    mode = effect_mode(parts[1], parts[2], body)
+    return draft.node("effect", text, value=mode) if mode else None
+
+
+def _mixed_connectives(text: str) -> bool:
+    return len({part.casefold() for part in _CONNECTOR.split(text)[1::2]}) > 1
 
 
 def _test(
@@ -727,6 +724,8 @@ def _unique_evidence(proposal: ExtractionProposal, selection: Selection) -> bool
         for evidence in (*node.evidence, *node.term, *node.meaning)
     ]
     excerpts.extend(evidence for link in proposal.links for evidence in link.evidence)
+    if any(item.segment.startswith("q") for item in excerpts):
+        segments.update((part.id, part.text) for part in citation_segments(selection))
     return all(
         0
         <= segments[item.segment].find(item.excerpt)
@@ -791,9 +790,13 @@ def _scoped_statement(
         text = head
         effect_parts = (head, tail) if tail else (head,)
         tests.append(applicability)
-    elif tests and (
-        trailing := re.fullmatch(r"(.+?)\s+(if[^\S\r\n]+.+)", text, re.IGNORECASE)
+    elif (
+        tests
+        and not EMBEDDED_QUESTION.search(text)
+        and (trailing := re.fullmatch(r"(.+?)\s+(if[^\S\r\n]+.+)", text, re.IGNORECASE))
     ):
+        if re.search(rf"\b{QUESTION_VERB}\Z", trailing[1], re.I):
+            return None
         text = trailing[1]
         effect_parts = (text,)
         tests.append(trailing[2])
@@ -802,26 +805,10 @@ def _scoped_statement(
     if effect is None or any(_UNSUPPORTED_SCOPE.search(part) for part in effect_parts):
         return None
     verb = " ".join(effect["verb"].lower().split())
-    if verb == "may" and _NEGATED_BODY.match(effect["body"]):
-        return None
-    if _EMBEDDED_MODAL.search(effect["body"]):
-        return None
-    mode = {
-        "must not": "prohibit",
-        "shall not": "prohibit",
-        "must": "require",
-        "shall": "require",
-        "may": "permit",
-    }.get(verb, "state")
-    if verb in {"must not", "shall not"} and _COMPUTATION_EXCLUSION.match(
-        effect["body"]
-    ):
-        mode = "require"
     subject = effect["subject"]
-    if _NEGATED_SUBJECT.match(subject):
-        if verb != "shall":
-            return None
-        mode = "prohibit"
+    mode = effect_mode(subject, verb, effect["body"])
+    if mode is None:
+        return None
     if _APPLICABILITY.search(subject) or (
         verb == "is deemed" and len(tests) == shared_tests
     ):
@@ -852,7 +839,8 @@ def _reference(
         target = None
         resolution = (
             "outside_selection"
-            if label.casefold() == "this act" or (section and label.upper() != section)
+            if label.casefold() == "this act"
+            or (section and label and label.upper() != section)
             else "unresolved"
         )
     reference = draft.node("reference", citation, value=resolution)
@@ -945,7 +933,7 @@ def _deadline_alternatives(
     if (
         effect is None
         or effect["verb"].lower() != "must"
-        or _EMBEDDED_MODAL.search(effect["body"])
+        or MODAL_VERB.search(effect["body"])
     ):
         return []
     parsed = []
@@ -1427,7 +1415,7 @@ def _cited_list_subject(lead: str) -> str | None:
         return None
     subject = lead[:-1].rstrip()
     intro = _CITED_LIST_SUBJECT.match(subject)
-    if intro and _SUBSECTION_CITATION.fullmatch(subject, intro.end()):
+    if intro and SUBSECTION_CITATION.fullmatch(subject, intro.end()):
         return subject
     return None
 
@@ -1436,8 +1424,8 @@ def _depends_on_withheld(clause: str, withheld: set[str], section: str) -> bool:
     if _RELATIVE_SCOPE.search(clause):
         return True
     if any(
-        withheld.intersection(re.findall(_SUBSECTION_ID, citation["labels"].upper()))
-        for citation in _SUBSECTION_CITATION.finditer(clause)
+        withheld.intersection(re.findall(SUBSECTION_ID, citation["labels"].upper()))
+        for citation in SUBSECTION_CITATION.finditer(clause)
     ):
         return True
     return any(
@@ -1445,11 +1433,11 @@ def _depends_on_withheld(clause: str, withheld: set[str], section: str) -> bool:
         and citation["subsection"]
         and withheld.intersection(
             re.findall(
-                _SUBSECTION_ID,
+                SUBSECTION_ID,
                 clause[citation.start("subsection") : citation.end()].upper(),
             )
         )
-        for citation in _SECTION_CITATION.finditer(clause)
+        for citation in SECTION_CITATION.finditer(clause)
     )
 
 
@@ -1476,7 +1464,7 @@ def _prescribed_requirements(
         required = _REQUIRED_ITEM.fullmatch(requirement)
         if (
             required is None
-            or _EMBEDDED_MODAL.search(required[1])
+            or MODAL_VERB.search(required[1])
             or _CONDITIONAL_CUE.search(requirement)
             or _UNSUPPORTED_SCOPE.search(requirement)
         ):
@@ -1560,7 +1548,7 @@ def _paragraphs(
                     or _INTERNAL_STOP.search(clause)
                     or _UNSUPPORTED_SCOPE.search(clause)
                     or _CONDITIONAL_CUE.search(clause)
-                    or _EMBEDDED_MODAL.search(prohibition[2][len("shall be") :])
+                    or MODAL_VERB.search(prohibition[2][len("shall be") :])
                 ):
                     return []
                 consequence_parts = (subject, prohibition[2])
@@ -1663,7 +1651,7 @@ def _regulation_and_definition(
     passive = _PASSIVE_PROCESS_MODAL.search(description)
     if any(
         passive is None or occurrence.start() != passive.start("modal")
-        for occurrence in _EMBEDDED_MODAL.finditer(description)
+        for occurrence in MODAL_VERB.finditer(description)
     ):
         return None
     regulations = draft.node("effect", match["permission"], value="permit")
@@ -1716,25 +1704,6 @@ def _mention_evidence(
     return owner
 
 
-def _path_citations(
-    text: str, start: int, labels: int, end: int
-) -> list[tuple[int, str, str]]:
-    citations = []
-    path = ""
-    for i, token in enumerate(_CITATION_PATH.finditer(text, labels, end)):
-        if token[0][1].isdigit():
-            path = token[0]
-        else:
-            # A lettered shorthand inherits the preceding subsection path.
-            parent = path.rsplit("(", 1)[0]
-            if not parent:
-                continue
-            path = parent + token[0]
-        phrase = text[start : token.end()] if i == 0 else token[0]
-        citations.append((token.end(), phrase, path))
-    return citations
-
-
 def _reading_class_test(
     draft: _Draft,
     wording: str,
@@ -1743,10 +1712,10 @@ def _reading_class_test(
     present: set[str],
     section: str,
 ) -> Test | None:
-    citation = _SUBSECTION_CITATION.search(wording)
+    citation = SUBSECTION_CITATION.search(wording)
     if citation is None or citation.end() != len(wording):
         return _leaf(draft, wording)
-    paths = _path_citations(
+    paths = path_citations(
         wording, citation.start(), citation.start("labels"), citation.end()
     )
     if len(paths) <= 1:
@@ -1847,81 +1816,48 @@ def _reference_replacements(
     return roots
 
 
-def _link_numbered_citations(
+def _link_citations(
     draft: _Draft,
     selection: Selection,
     sections: dict[str, str],
-    present: set[str],
+    present: set[str] | None,
     section: str,
-) -> None:
+) -> bool:
+    statute = selection.source.metadata.statute if selection.source.metadata else None
     explicit = {
         (link.owner, wording.segment, wording.excerpt)
         for link in draft.links
         if link.role == "mentions"
         for wording in link.evidence
     }
+    extended = None
     for node in tuple(draft.nodes):
         if node.kind not in {"atom", "effect"}:
             continue
         for evidence in node.evidence:
-            text = evidence.excerpt
-            citations = []
-            named_authority = None
-            for match in _SUBSECTION_CITATION.finditer(text):
-                citations.extend(
-                    _path_citations(
-                        text, match.start(), match.start("labels"), match.end()
-                    )
-                )
-            for match in _SECTION_CITATION.finditer(text):
-                label = match["section"]
-                if not match["subsection"]:
-                    if authority := _SECTION_ACT.match(text, match.end()):
-                        if authority[1]:
-                            named_authority = authority[1]
-                            citations.append((match.end(), match[0], named_authority))
-                            citations.append(
-                                (authority.end(1), named_authority, named_authority)
-                            )
-                        else:
-                            citations.append(
-                                (
-                                    authority.end(),
-                                    text[match.start() : authority.end()],
-                                    named_authority or section,
-                                )
-                            )
-                    else:
-                        citations.append((match.end(), match[0], label))
-                        if other := _SECTION_ALTERNATIVE.match(text, match.end()):
-                            citations.append((other.end(1), other[1], other[1]))
-                    continue
-                for end, phrase, path in _path_citations(
-                    text, match.start(), match.start("subsection"), match.end()
-                ):
-                    citations.append(
-                        (end, phrase, path if label.upper() == section else label)
-                    )
-            citations.extend(
-                (match.end(), match[1], section)
-                for match in _SECTION_RECALL.finditer(text)
-            )
-            citations.extend(
-                (match.end(), match[1], "this Act")
-                for match in _ACT_REFERENCE.finditer(text)
-            )
-            for end, phrase, label in sorted(citations):
+            for end, phrase, label in citation_mentions(
+                evidence.excerpt, section, statute
+            ):
                 cite = _mention_evidence(
                     selection, evidence, phrase, offset=end - len(phrase)
                 )
-                if (
-                    cite.excerpt == phrase
-                    and (node.id, cite.segment, phrase) not in explicit
-                ):
+                if cite.excerpt != phrase:
+                    if extended is None:
+                        extended = Selection(
+                            selection.source,
+                            (*selection.segments, *citation_segments(selection)),
+                        )
+                    cite = _mention_evidence(
+                        extended, evidence, phrase, offset=end - len(phrase)
+                    )
+                    if cite.excerpt != phrase:
+                        return False
+                if (node.id, cite.segment, phrase) not in explicit:
                     reference = _reference(
                         draft, cite, label, sections, section, present=present
                     )
                     draft.link(node.id, "mentions", reference, cite)
+    return True
 
 
 def _link_defined_terms(
@@ -2000,6 +1936,13 @@ def _link_defined_terms(
             draft.link(reference, "refers_to", ident, mention)
 
 
+def _section_from_metadata(selection: Selection) -> str:
+    metadata = selection.source.metadata
+    if metadata and (number := _PROVISION_SECTION.match(metadata.provision or "")):
+        return number[1].upper()
+    return ""
+
+
 def _scoped_proposal(
     selection: Selection, text: str, *, subsection_limit: bool = False
 ) -> ExtractionProposal | None:
@@ -2013,12 +1956,9 @@ def _scoped_proposal(
         ),
     )
     heading = _SECTION.match(text)
-    section = heading[1].upper() if heading else ""
+    section = heading[1].upper() if heading else _section_from_metadata(selection)
     if heading:
         text = text[heading.end() :]
-    elif metadata := selection.source.metadata:
-        if provision := _PROVISION_SECTION.match(metadata.provision or ""):
-            section = provision[1].upper()
     subsections = list(_SUBSECTION.finditer(text))
     if len(subsections) <= 1 and (marked_subsections := inline_subsections(text)):
         subsections = marked_subsections
@@ -2110,7 +2050,9 @@ def _scoped_proposal(
                         "reference", authority[1], value="outside_selection"
                     )
                     draft.link(condition[0], "mentions", act, authority[1])
-                roots[roots.index(target)] = _except_when(draft, target, cue, condition)
+                qualified = _except_when(draft, target, cue, condition)
+                roots[roots.index(target)] = qualified
+                sections[label[1:-1].upper()] = qualified
                 retained.append(clause)
                 continue
             if inline := _regulation_and_definition(draft, clause):
@@ -2180,6 +2122,18 @@ def _scoped_proposal(
                             sections[item[1]] = children[0]
                     roots.extend(children)
                     continue
+                leading = _LEADING_TEST_BODY.fullmatch(clause)
+                if leading and _mixed_connectives(leading[1]):
+                    withheld.add(f"({item[1]})")
+                    roots.append(
+                        draft.node(
+                            "issue",
+                            text[item.start() : end].strip(),
+                            value="ambiguous",
+                            reason="The condition uses both ‘and’ and ‘or’ without establishing their grouping.",
+                        )
+                    )
+                    continue
                 definitions: list[str] = []
                 root = _scoped_statement(draft, clause, [], definitions)
                 if root is None:
@@ -2204,7 +2158,8 @@ def _scoped_proposal(
                 link = draft.node("reference", alias, value="local")
                 draft.link(definition, "mentions", link, alias)
                 draft.link(link, "refers_to", regulations, alias)
-        _link_numbered_citations(draft, selection, sections, present, section)
+        if not _link_citations(draft, selection, sections, present, section):
+            return None
     else:
         return None
     if not roots:
@@ -2220,7 +2175,12 @@ def _scoped_proposal(
     except CompilerError as error:
         if all(
             diagnostic.code
-            in {"UNACCOUNTED_QUALIFIER", "WITHHELD_QUALIFIER_SCOPE", "RESOURCE_LIMIT"}
+            in {
+                "EVIDENCE_CLAUSE",
+                "UNACCOUNTED_QUALIFIER",
+                "WITHHELD_QUALIFIER_SCOPE",
+                "RESOURCE_LIMIT",
+            }
             for diagnostic in error.diagnostics
         ):
             return None
@@ -2388,9 +2348,10 @@ def _independent_subsection_partial(
     evidence = Selection(
         selection.source, (*selection.segments, *clause_segments(selection))
     )
-    _link_numbered_citations(
+    if not _link_citations(
         draft, evidence, sections, {label[1:-1] for label in clauses}, section
-    )
+    ):
+        return None
     proposal = draft.proposal(evidence, *roots)
     return proposal if _unique_evidence(proposal, evidence) else None
 
@@ -2518,6 +2479,7 @@ def _segmented_proposal(
                 diagnostic.code
                 not in {
                     "ILLUSTRATION_EVIDENCE",
+                    "EVIDENCE_CLAUSE",
                     "UNACCOUNTED_QUALIFIER",
                     "WITHHELD_QUALIFIER_SCOPE",
                     "RESOURCE_LIMIT",
@@ -2608,21 +2570,60 @@ def _before_trailing_section_fragment(
     return combined if _unique_evidence(combined, selection) else None
 
 
+def _independent_statements(
+    selection: Selection, wording: str
+) -> ExtractionProposal | None:
+    sentences = independent_modal_sentences(wording)
+    if not sentences or any(
+        sentence.start() != sentence.start("clause") for sentence in sentences
+    ):
+        return None  # numbered clauses already have their own scope and reference pass
+    draft = _Draft()
+    roots = []
+    segments = modal_sentence_segments(selection)
+    if len(segments) != len(sentences):
+        return None
+    for sentence, segment in zip(sentences, segments, strict=True):
+        draft.segment = segment.id
+        node_count, link_count = len(draft.nodes), len(draft.links)
+        root = _statement(draft, sentence["clause"])
+        if root is None:
+            del draft.nodes[node_count:]
+            del draft.links[link_count:]
+            root = draft.node(
+                "issue",
+                sentence[0],
+                value="ambiguous" if _AMBIGUOUS.search(sentence[0]) else "unsupported",
+                reason="The wording of this duty could not be resolved.",
+            )
+        roots.append(root)
+    proposal = draft.proposal(selection, *roots)
+    return (
+        proposal
+        if _unique_evidence(proposal, Selection(selection.source, segments))
+        else None
+    )
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         source = selection.source
         original = source.text
         if specified_offences := propose_specified_offences(selection):
+            RULE_LOG.info("Selected propose_specified_offences")
             return specified_offences
         if schedule := _schedule_proposal(selection):
+            RULE_LOG.info("Selected _schedule_proposal")
             return schedule
         groups = find_illustrations(source)
-        if context := (
-            propose_contextual_consent(selection, groups)
-            or propose_sentencing_context(selection, groups)
-            or propose_dispersal_context(selection, groups)
+        for recognize in (
+            propose_contextual_consent,
+            propose_sentencing_context,
+            propose_dispersal_context,
         ):
-            return context
+            if context := recognize(selection, groups):
+                RULE_LOG.info("Selected %s", recognize.__name__)
+                return context
         prefix = prefix_before_illustrations(source, groups) if groups else None
         if (
             groups
@@ -2630,6 +2631,7 @@ class RulesExtractor:
             and (spans := interleaved_illustration_spans(source, groups))
         ):
             if segmented := _segmented_proposal(selection, original, spans):
+                RULE_LOG.info("Selected _segmented_proposal")
                 return segmented
             draft = _Draft()
             issue = draft.node(
@@ -2650,14 +2652,24 @@ class RulesExtractor:
         within_limit = len(text) <= MAX_RULE_CHARACTERS
         root = _statement(draft, text) if within_limit else None
         if root is not None:
+            linked = _link_citations(
+                draft, selection, {}, None, _section_from_metadata(selection)
+            )
             proposal = draft.proposal(selection, root)
-            if _unique_evidence(proposal, selection):
+            if linked and _unique_evidence(proposal, selection):
+                RULE_LOG.info("Selected _statement")
                 return proposal
             status, reason = (
                 "ambiguous",
                 "A supporting phrase repeats in the selection.",
             )
+        elif within_limit and (
+            independent := _independent_statements(selection, wording)
+        ):
+            RULE_LOG.info("Selected _independent_statements")
+            return independent
         elif within_limit and (scoped := _scoped_proposal(selection, wording)):
+            RULE_LOG.info("Selected _scoped_proposal")
             return scoped
         elif within_limit and (
             structured := propose_structured(selection, text=operative)
@@ -2666,17 +2678,16 @@ class RulesExtractor:
         elif within_limit and (
             before_fragment := _before_trailing_section_fragment(selection, operative)
         ):
+            RULE_LOG.info("Selected _before_trailing_section_fragment")
             return before_fragment
         elif (
             not within_limit
             and (not groups or prefix is not None)
             and (segmented := _segmented_proposal(selection, operative))
         ):
+            RULE_LOG.info("Selected _segmented_proposal")
             return segmented
-        elif within_limit and (
-            _AMBIGUOUS.search(text)
-            or len({part.lower() for part in _CONNECTOR.split(text)[1::2]}) > 1
-        ):
+        elif within_limit and (_AMBIGUOUS.search(text) or _mixed_connectives(text)):
             status, reason = (
                 "ambiguous",
                 "The deterministic rules cannot resolve the scope of this wording.",
@@ -2687,5 +2698,6 @@ class RulesExtractor:
                 "The selection falls outside the deterministic extraction patterns.",
             )
         draft = _Draft()
+        RULE_LOG.info("Withheld selection (%s)", status)
         root = draft.node("issue", original, value=status, reason=reason)
         return draft.proposal(selection, root)

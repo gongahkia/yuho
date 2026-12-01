@@ -556,6 +556,17 @@ def _show_unresolved_alternatives(
         and (atom := nodes[edge.target]).kind == "atom"
         and len(atom.anchors) == 1
     ]
+    guard_parents = {
+        edge.target: edge.source
+        for edge in graph.edges
+        if edge.kind in {"when", "member", "shared_test"}
+    }
+
+    def belongs_to(parent: str, owner: str) -> bool:
+        while parent != owner and parent in guard_parents:
+            parent = guard_parents[parent]
+        return parent == owner
+
     added: list[GraphEdge] = []
     replaced_notes: dict[str, GraphEdge] = {}
     suffixes = count(len(nodes))
@@ -569,11 +580,12 @@ def _show_unresolved_alternatives(
         (branch,) = issue.anchors
         data = sources[branch.source_id]
         wording = data[branch.start : branch.end].decode()
-        reason = " ".join(issue.reason.casefold().split())
         note = existing_notes.get(issue.id)
         candidates = set()
         for parent, neighbour in members:
-            if neighbour.source_id != branch.source_id:
+            if neighbour.source_id != branch.source_id or (
+                note and not belongs_to(parent, note.source)
+            ):
                 continue
             clause = data[neighbour.start : neighbour.end].decode()
             cue = None
@@ -581,21 +593,19 @@ def _show_unresolved_alternatives(
                 note is not None
                 and re.match(r"or\s", wording, re.I)
                 and neighbour.end <= branch.start
-                and re.fullmatch(rb"[,\s]*", data[neighbour.end : branch.start])
+                and re.fullmatch(r"[,\s]*", data[neighbour.end : branch.start].decode())
             ):
                 cue = _LEADING_ROUTE_QUALIFIER.match(clause)
             elif (
                 nodes[parent].kind == "any"
                 and branch.end <= neighbour.start
                 and re.fullmatch(
-                    rb",\s*or\s+", data[branch.end : neighbour.start], re.I
+                    r",\s*or\s+", data[branch.end : neighbour.start].decode(), re.I
                 )
             ):
                 cue = _TRAILING_ROUTE_QUALIFIER.search(clause)
-            # The source also has to contain the qualifier named by the issue.
-            if cue and re.search(
-                rf"\b{re.escape(' '.join(cue[0].casefold().split()))}\b", reason
-            ):
+            # Only a unique adjacent, explicitly qualified member can own this route.
+            if cue:
                 start = neighbour.start + len(clause[: cue.start()].encode())
                 candidates.add(
                     (
@@ -660,7 +670,9 @@ def _show_unresolved_alternatives(
             )
         )
         if note:
-            replaced_notes[note.id] = replace(note, source=route_id)
+            replaced_notes[note.id] = replace(
+                note, source=route_id, anchors=warning_anchors
+            )
         else:
             added.append(
                 GraphEdge(
@@ -670,7 +682,7 @@ def _show_unresolved_alternatives(
                     issue.id,
                     "scope_note",
                     "scope unresolved",
-                    issue.anchors,
+                    warning_anchors,
                 )
             )
     return replace(

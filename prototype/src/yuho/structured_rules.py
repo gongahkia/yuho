@@ -60,7 +60,7 @@ from .layout import (
     sentencing_context_starts,
     subsection_body_end,
 )
-from .rule_draft import Draft, Test, except_when, guarded, test_group
+from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
 from .source import Source
 
 _HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
@@ -12916,7 +12916,7 @@ def _age_and_spouse_sentencing(
         r"(?P<penalty>be\s+punished\s+with\s+[^.;\r\n]+)"
     )
     standard = default.match(
-        r"in\s+any\s+other\s+case,\s*(?P<penalty>be\s+punished\s+with\s+[^.;\r\n]+)"
+        r"(?P<other>in\s+any\s+other\s+case),\s*(?P<penalty>be\s+punished\s+with\s+[^.;\r\n]+)"
     )
     for tier in (raised, standard):
         if not is_complete_penalty_effect(
@@ -12930,7 +12930,9 @@ def _age_and_spouse_sentencing(
         graph.effect("require", words["modal"], raised["penalty"]),
     )
     lower = graph.effect("require", words["modal"], standard["penalty"])
-    graph.draft.link(higher[0], "otherwise", lower[0], *lower[1])
+    graph.draft.link(
+        higher[0], "otherwise", lower[0], graph.evidence(standard["other"]), *lower[1]
+    )
     guilt = _link_offence_routes(
         graph, graph.atom(words["regime"]), words["scope"], qualified
     )
@@ -13366,7 +13368,7 @@ def _fraudulent_consent_to_touching(graph: _Graph, sections: _Sections) -> list[
     )
     _require_dedent(indent, last.match["indent"])
     ordinary = lower.match(
-        r"in\s+any\s+other\s+case,\s*(?P<penalty>be\s+punished\s+on\s+conviction\s+with\s+(?P<terms>[^;.\r\n]+))\."
+        r"(?P<other>in\s+any\s+other\s+case),\s*(?P<penalty>be\s+punished\s+on\s+conviction\s+with\s+(?P<terms>[^;.\r\n]+))\."
     )
     if not is_complete_penalty_effect(
         "shall be punished with " + ordinary["terms"].text
@@ -13383,7 +13385,13 @@ def _fraudulent_consent_to_touching(graph: _Graph, sections: _Sections) -> list[
         _combined_sanctions(graph, last["terms"]),
     )
     default = graph.effect("require", result["shall"], ordinary["penalty"])
-    graph.draft.link(elevated[0], "otherwise", default[0], *default[1])
+    graph.draft.link(
+        elevated[0],
+        "otherwise",
+        default[0],
+        graph.evidence(ordinary["other"]),
+        *default[1],
+    )
     sentence = graph.rule(
         graph.group(
             "all",
@@ -14450,6 +14458,7 @@ def _recording_offence_penalties(
                 graph, graph.atom(choice["guilty"]), choice["scope"], verdicts
             ),
             graph.atom(choice["age"]),
+            graph.atom(choice["sentence_conviction"]),
         ),
         graph.sanction_group(
             "all_of", choice["combination"], *_prison_and_fine_or_caning(graph, choice)
@@ -27327,6 +27336,7 @@ def propose_structured(
             pass
         else:
             if proposal := _grounded_structured(selection, graph, roots):
+                RULE_LOG.info("Selected _defamation_with_named_exceptions")
                 return proposal
     if not fragment and NUMBERED_EXCEPTION.search(passage.text):
         graph = _Graph(selection)
@@ -27339,6 +27349,7 @@ def propose_structured(
             pass
         else:
             if proposal := _grounded_structured(selection, graph, roots):
+                RULE_LOG.info("Selected _classification_with_numbered_exceptions")
                 return proposal
     sections = _subsections(passage)
     # Illustration masking keeps offsets by leaving blank lines in the rule text.
@@ -27375,7 +27386,9 @@ def propose_structured(
         except _Unmatched:
             continue
         if proposal := _grounded_structured(selection, graph, roots):
+            RULE_LOG.info("Selected %s", recognise.func.__name__)
             return proposal
+        RULE_LOG.info("Grounding declined %s", recognise.func.__name__)
     return None
 
 
@@ -27805,7 +27818,12 @@ def _grounded_structured(
     except CompilerError as error:
         if all(
             d.code
-            in {"UNACCOUNTED_QUALIFIER", "WITHHELD_QUALIFIER_SCOPE", "RESOURCE_LIMIT"}
+            in {
+                "EVIDENCE_CLAUSE",
+                "UNACCOUNTED_QUALIFIER",
+                "WITHHELD_QUALIFIER_SCOPE",
+                "RESOURCE_LIMIT",
+            }
             for d in error.diagnostics
         ):
             return None

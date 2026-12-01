@@ -1,6 +1,6 @@
 # Compiler foundation
 
-Yuho validates a manually authored interpretation of exact UTF-8 bytes and projects it into a Mermaid flowchart with a source map. The validator checks the artifact's schema and internal consistency. A legally incorrect interpretation can still satisfy those checks.
+Yuho takes raw statutory English and produces a validated semantic AST, a Mermaid reading view and a map back to the original UTF-8 bytes. A selection can yield an interpretation, a partial result or a source-linked reason for abstaining. The same validator accepts saved and manually authored artifacts. Legal fidelity requires independent review.
 
 ## Local use
 
@@ -25,14 +25,27 @@ For pasted text or a complete offline analysis archive, see the [offline analysi
 | Pass | Boundary |
 | --- | --- |
 | Source | `source.ingest_source` decodes UTF-8 without newline or Unicode normalization. The immutable `Source` retains text, a digest and optional metadata. `recover_bytes` and `recover_text` operate on half-open byte ranges. |
-| Decode | `validate.load_artifact` checks size, JSON structure, duplicate keys, version and strict tagged types. `Artifact.model_json_schema()` exports the Pydantic schema. |
+| Segment and recognize | `extract.prepare_selection` supplies the original text and bounded, source-addressable segments. `rules.RulesExtractor` proposes nodes and links. Numbering, punctuation, indentation and the boundaries of illustrations can supply scope evidence. |
+| Ground | `extract.ground_proposal` resolves quotations to exact occurrences and checks the source digest. It validates the resulting AST and checks qualifier coverage and the ownership of simple independent duties. |
+| Decode saved AST | `validate.load_artifact` checks size, JSON structure, duplicate keys, version and strict tagged types. `Artifact.model_json_schema()` exports the Pydantic schema. |
 | Validate | `validate.validate_artifact` checks typed records for source evidence, ownership, cycles, limits and interpretation contracts. Most independent errors are collected. Missing prerequisite structure and resource limits stop the relevant work. |
 | Project | `graph.project` visits containment in declared root and operand order. Cross links become edges without expanding their targets. `graph.project_for_rendering` groups permits with a sole local reference and an exact shared opening under a common permission or a shared opening card. `graph.source_map` records the originating AST node and evidence for every emitted item. |
 | Serialize | `mermaid.to_mermaid` emits a flowchart with escaped labels, safe IDs and native edge IDs. Shared permissions lead into options that stack beside them. Dotted lines distinguish citations in that layout. Labels are capped at 160 characters, with the complete byte ranges in the map. |
 
 The Mermaid view makes guard and consequence roles explicit. For example, a conditional has a `when` edge and a `then` edge. The chart gets an `otherwise` edge only when that relationship is supplied in the AST. An exception points to its exact target. An external reference is shown as an external reference, without an invented expansion.
 
-The AST and graph are separate because a rendering choice should not change the interpretation. The projection is currently close to a one-to-one mapping. There is no need for an optimizer, a separate legal IR or an execution engine. The graph carries source records by reference for map generation. The serialized map has source IDs, digests and optional metadata. Recover exact text from the original artifact with a matching digest.
+The AST and graph are separate because a rendering choice should not change the interpretation. The native projection preserves AST topology. The product reading view can group shared conditions, combine repeated citations with distinct local destinations and attach a warning to an unresolved alternative. Inspect the product map to see which ranges a reader opens. The graph carries source records by reference for map generation. The serialized map has source IDs, digests and optional metadata. Recover exact text from the original artifact with a matching digest.
+
+
+## Tracing a raw-text rule
+
+Run `yuho analyze selection.txt --trace-rules --output selection.zip` to see the selected recognizer on stderr. Structured candidates must match the complete passage and pass grounding. A trace can include a structured family inside the enclosing segmented pass. The ZIP contains the same artifacts as ordinary analysis. Scope decisions can be inspected in three places.
+
+1. Follow the named recognizer into its captures. Find the condition, consequence or exception constructed from each operative phrase. For a repeated phrase, check which occurrence the evidence names.
+2. Follow the owning link in the validated AST. For independent simple modal sentences, grounding requires an effect and any express guard within the same sentence, or an issue covering the clause. A reference can point to another rule. A matching number in a different named Act supplies insufficient evidence for a local target.
+3. Open the corresponding node and edge in the product source map. The reading view can group shared tests and show unresolved alternatives. Its warning owner follows the supported guard and adjacent source wording. Illustrations have their own map.
+
+When extending a drafting family, exercise the positive example and a neighbouring example that changes just one scope cue, citation authority or layout boundary. Assert the owning relationship and its recovered UTF-8 text in the reading view. The private product regressions read saved source bytes when `YUHO_REPLAY_BUNDLES` points to the Penal Code bundle directory. Frozen comparisons continue to use their reviewed AST references.
 
 ## Indentation in IF/THEN review notation
 

@@ -16,10 +16,11 @@ from yuho.extract import (
     prepare_selection,
 )
 from yuho.graph import project, source_map
-from yuho.layout import MAX_RULE_CHARACTERS
+from yuho.layout import MAX_RULE_CHARACTERS, exception_subheading
 from yuho.mermaid import to_mermaid
+from yuho.rule_draft import Draft
 from yuho.rules import RulesExtractor
-from yuho.source import ingest_source
+from yuho.source import SourceMetadata, ingest_source
 from yuho.validate import load_artifact
 
 FIXTURES = Path(__file__).with_name("fixtures") / "extraction"
@@ -2327,3 +2328,219 @@ def test_cli_extraction_failure_has_no_output(
         and json.loads(run.stderr)["diagnostics"][0]["code"] == code
     )
     assert not artifact.exists()
+
+
+@pytest.mark.parametrize(
+    ("wording", "mode"),
+    [
+        ("No person may enter.", "prohibit"),
+        ("If a permit is valid, no person may enter.", "prohibit"),
+        ("No clerk shall enter unless a permit is valid.", "prohibit"),
+        ("A person may enter.", "permit"),
+        ("No person may not enter.", None),
+        ("Nobody may enter.", "prohibit"),
+        ("No-one shall enter.", "prohibit"),
+        ("A clerk must never enter.", "prohibit"),
+        ("A clerk may never enter.", None),
+        ("A clerk must be.", None),
+        ("No fewer than two clerks may enter.", None),
+    ],
+)
+def test_effect_polarity_and_completeness(wording, mode):
+    artifact = extract(_source(wording), RulesExtractor()).artifact
+    assert [n.mode for n in artifact.nodes if n.kind == "effect"] == (
+        [mode] if mode else []
+    )
+
+
+@pytest.mark.parametrize(
+    "question", ["determine if", "determine whether", "ascertain if"]
+)
+def test_embedded_question_stays_with_the_duty(question):
+    action = f"the clerk must {question} the fee is due"
+    source = _source(f"(1) If a form is filed, {action}.\r\n(2) A guard must wait.")
+    artifact = extract(source, RulesExtractor()).artifact
+    nodes = {n.id: n for n in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert nodes[rule.condition.to].kind == "atom"
+    assert source.recover_text(nodes[rule.then.to].anchors[0]).rstrip(".") == action
+
+
+def test_unsettled_condition_retains_only_the_independent_duty():
+    first = "(1) If A is open or B is open and C is shut, a clerk must file."
+    source = _source(first + "\r\n(2) A guard must wait.")
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "partial"
+    issue, duty = artifact.nodes
+    assert issue.kind == "issue" and source.recover_text(issue.anchors[0]) == first
+    assert (
+        duty.kind == "effect"
+        and source.recover_text(duty.anchors[0]) == "A guard must wait"
+    )
+    dependent = _source(first + "\n(2) A guard must comply with subsection (1).")
+    assert extract(dependent, RulesExtractor()).artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        "section 8(1) of the Records Act 2010",
+        "section 8(1) of the Records Act",
+        "subsection (1) of section 8 of the Records Act 2010",
+        "section 8(1) of that Act",
+    ],
+)
+def test_an_authority_qualifies_the_entire_citation(citation):
+    raw = f"8.—(1) A café clerk must file.\r\n(2) A clerk must obey {citation}."
+    source = _source(raw)
+    artifact = extract(source, RulesExtractor()).artifact
+    (ref,) = (n for n in artifact.nodes if n.kind == "reference")
+    assert ref.target is None and source.recover_text(ref.anchors[0]) == citation
+    if citation.endswith("Records Act 2010"):
+        same = ingest_source(
+            "selection", raw.encode(), SourceMetadata(statute="Records Act 2010")
+        )
+        matched = extract(same, RulesExtractor()).artifact
+        (local,) = (n for n in matched.nodes if n.kind == "reference")
+        assert local.target.to == matched.roots[0]
+
+
+def test_subsection_reference_reaches_the_effective_rule_after_exclusion():
+    source = _source(
+        "(1) A clerk must file.\n(2) Subsection (1) does not apply to minors.\n(3) A person must comply with subsection (1)."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    nodes = {n.id: n for n in artifact.nodes}
+    qualified, later = (nodes[root] for root in artifact.roots)
+    ref = nodes[later.references[0].to]
+    assert qualified.kind == "qualified" and ref.target.to == qualified.id
+    assert nodes[qualified.target.to].kind == "effect"
+
+
+def test_standalone_citation_opens_its_exact_occurrence():
+    source = _source("A café clerk must obey section\u00a08.")
+    artifact = extract(source, RulesExtractor()).artifact
+    (ref,) = (n for n in artifact.nodes if n.kind == "reference")
+    assert source.recover_text(ref.anchors[0]) == "section\u00a08"
+    assert ref.resolution == "unresolved"
+    identified = ingest_source(
+        "selection", source.original_bytes(), SourceMetadata(provision="11")
+    )
+    (external,) = (
+        n
+        for n in extract(identified, RulesExtractor()).artifact.nodes
+        if n.kind == "reference"
+    )
+    assert external.resolution == "outside_selection"
+
+
+@pytest.mark.parametrize("gap", [" ", "\r\n", "\u00a0"])
+def test_independent_duties_ground_repeated_actions_in_their_own_sentences(gap):
+    text = f"If A is open, a café clerk must wait.{gap}If C is shut, a café clerk must wait."
+    source = _source(text)
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    checked = ground_proposal(selection, proposal).artifact
+    effects = [n for n in checked.nodes if n.kind == "effect"]
+    assert len(effects) == 2
+    assert effects[0].anchors[0].end < effects[1].anchors[0].start
+    assert all(
+        source.recover_text(e.anchors[0]) == "a café clerk must wait" for e in effects
+    )
+    # Both excerpts and all AST types remain valid when the targets are exchanged.
+    swapped = {effects[0].id: effects[1].id, effects[1].id: effects[0].id}
+    links = tuple(
+        link.model_copy(update={"to": swapped[link.to]})
+        if link.role == "then"
+        else link
+        for link in proposal.links
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_CLAUSE"):
+        ground_proposal(selection, proposal.model_copy(update={"links": links}))
+
+
+def test_grounding_requires_a_second_duty_or_an_issue_covering_it():
+    selection = prepare_selection(_source("B must wait. D must file."))
+    draft = Draft()
+    first = draft.node("effect", "B must wait", value="require")
+    with pytest.raises(CompilerError, match="EVIDENCE_CLAUSE"):
+        ground_proposal(selection, draft.proposal(selection, first))
+    issue = draft.node(
+        "issue",
+        "D must file",
+        value="unsupported",
+        reason="The filing duty remains unresolved.",
+    )
+    assert (
+        ground_proposal(
+            selection, draft.proposal(selection, first, issue)
+        ).artifact.status
+        == "partial"
+    )
+
+
+def test_ordinal_exception_captions_require_the_known_heading_and_ordinal():
+    second = "Second Exception.—The rule does not apply."
+    assert exception_subheading("Public\u00a0conduct of public servants", second)
+    assert not exception_subheading(
+        "Public conduct of public servants", second.replace("Second", "First")
+    )
+    for extra in [
+        "Every clerk must file notice.",
+        "Every clerk must file notice",
+        "Public conduct of public servants who must file",
+    ]:
+        assert not exception_subheading(extra, second)
+
+
+def test_repeated_citations_link_both_occurrences_in_one_clause():
+    source = _source(
+        "(1) A café clerk must file.\r\n(2) A guard must obey subsection (1) and record subsection (1)."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    refs = [n for n in artifact.nodes if n.kind == "reference"]
+    assert len(refs) == 2
+    assert refs[0].anchors[0].end < refs[1].anchors[0].start
+    assert all(
+        source.recover_text(ref.anchors[0]) == "subsection (1)"
+        and ref.target.to == artifact.roots[0]
+        for ref in refs
+    )
+
+
+def test_ambiguous_independent_duty_does_not_withhold_its_neighbour():
+    source = _source("A guard may not enter. A clerk shall wait.")
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "partial"
+    issue, effect = artifact.nodes
+    assert (
+        issue.kind == "issue"
+        and source.recover_text(issue.anchors[0]) == "A guard may not enter."
+    )
+    assert effect.mode == "require"
+
+
+def test_grounding_rejects_inverted_modal_in_an_independent_clause():
+    selection = prepare_selection(_source("No clerk may enter. A guard must wait."))
+    proposal = RulesExtractor().propose(selection)
+    first, *others = proposal.nodes
+    assert first.value == "prohibit"
+    changed = proposal.model_copy(
+        update={"nodes": (first.model_copy(update={"value": "permit"}), *others)}
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_CLAUSE"):
+        ground_proposal(selection, changed)
+
+
+def test_two_explicit_subsection_paths_do_not_invent_a_local_destination():
+    citation = "subsection (1) of section 8(2)"
+    source = _source(f"8.—(1) A clerk must file.\n(2) A guard must obey {citation}.")
+    artifact = extract(source, RulesExtractor()).artifact
+    (ref,) = (node for node in artifact.nodes if node.kind == "reference")
+    assert (
+        ref.resolution == "unresolved"
+        and source.recover_text(ref.anchors[0]) == citation
+    )

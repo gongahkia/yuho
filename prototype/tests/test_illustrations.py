@@ -5,7 +5,6 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
-
 from yuho.analysis import analyze, render_analysis
 from yuho.ast import (
     All,
@@ -23,7 +22,6 @@ from yuho.extract import Evidence, ground_proposal, prepare_selection
 from yuho.rules import RulesExtractor
 from yuho.source import Anchor
 from yuho.validate import load_artifact
-
 
 RULE = "The clerk must issue the café permit."
 FIRST_SUBSECTION = f"71.—(1) {RULE}\r\n"

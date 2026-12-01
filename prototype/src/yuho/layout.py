@@ -12,18 +12,19 @@ NUMBERED_EXCEPTION = re.compile(
     r"[—–][^\S\r\n]*",
     re.IGNORECASE | re.MULTILINE,
 )
-ORDINAL_EXCEPTION_NAMES = (
-    "first",
-    "second",
-    "third",
-    "fourth",
-    "fifth",
-    "sixth",
-    "seventh",
-    "eighth",
-    "ninth",
-    "tenth",
-)
+_EXCEPTION_CAPTIONS = {
+    "first": "imputation of any truth which the public good requires to be made or published",
+    "second": "public conduct of public servants",
+    "third": "conduct of any person touching any public question",
+    "fourth": "publication of reports of proceedings of courts of justice, etc.",
+    "fifth": "merits of case decided in a court of justice; or conduct of witnesses and others concerned therein",
+    "sixth": "merits of a public performance",
+    "seventh": "censure passed in good faith by a person having lawful authority over another",
+    "eighth": "accusation preferred in good faith to a duly authorised person",
+    "ninth": "imputation made in good faith by a person for the protection of his interests",
+    "tenth": "caution intended for the good of the person to whom it is conveyed or for the public good",
+}
+ORDINAL_EXCEPTION_NAMES = tuple(_EXCEPTION_CAPTIONS)
 ORDINAL_EXCEPTION = re.compile(
     rf"^[^\S\r\n]*(?P<label>(?P<ordinal>{'|'.join(ORDINAL_EXCEPTION_NAMES)})[^\S\r\n]+Exception\.)[—–][^\S\r\n]*",
     re.IGNORECASE | re.MULTILINE,
@@ -279,11 +280,10 @@ def subsection_subheading(line: str, following: str) -> bool:
 
 def exception_subheading(line: str, following: str) -> bool:
     """Recognize a descriptive heading immediately before a labelled exception."""
-    if ORDINAL_EXCEPTION.match(following.lstrip()):
+    if ordinal := ORDINAL_EXCEPTION.match(following.lstrip()):
         return (
-            8 <= len(line) <= 180
-            and line[0].isupper()
-            and not illustration_boundary(line)
+            " ".join(line.casefold().split())
+            == _EXCEPTION_CAPTIONS[ordinal["ordinal"].casefold()]
         )
     if not line.casefold().startswith("when "):
         return False

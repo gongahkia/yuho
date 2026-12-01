@@ -3,12 +3,10 @@ from hashlib import sha256
 from zipfile import ZipFile
 
 import pytest
-
 from yuho.analysis import analyze
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.sso import parse_capture
-
 
 CAPTURE = """
 <!-- saved from url=(0042)https://sso.agc.gov.sg/Act/Fictional -->

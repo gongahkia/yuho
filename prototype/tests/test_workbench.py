@@ -1,12 +1,14 @@
 import json
+import os
+import subprocess
 from hashlib import sha256
 from http.client import HTTPConnection
+from pathlib import Path
 from threading import Thread
 
 import pytest
-
 from yuho.ast import Artifact, Effect, Link, Reference
-from yuho.source import Anchor, MAX_SOURCE_BYTES, SourceMetadata, ingest_source
+from yuho.source import MAX_SOURCE_BYTES, Anchor, SourceMetadata, ingest_source
 from yuho.validate import MAX_ARTIFACT_BYTES
 from yuho.workbench import create_server
 
@@ -189,3 +191,15 @@ def test_workbench_rejects_invalid_requests(
     response = workbench.getresponse()
     assert response.status == status
     assert json.loads(response.read())["diagnostics"][0]["message"]
+
+
+def test_workbench_edit_ranges_and_render_failures():
+    prefix = os.environ.get("YUHO_MERMAID_TEST_PREFIX")
+    if prefix is None:
+        pytest.skip("Set YUHO_MERMAID_TEST_PREFIX for the local jsdom installation.")
+    subprocess.run(
+        ["node", Path(__file__).with_name("check_workbench.mjs"), prefix],
+        check=True,
+        capture_output=True,
+        text=True,
+    )

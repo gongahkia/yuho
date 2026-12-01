@@ -18,19 +18,23 @@ from .ast import (
     Definition,
     Effect,
     ExceptionModifier,
+    Issue,
     Node,
     Not,
     Qualified,
     SubjectTo,
 )
+from .citations import citation_mentions
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import ADDITIONAL_SANCTION_CHOICE
 from .illustrations import (
     find_illustrations,
     interleaved_illustration_spans,
     prefix_before_illustrations,
+    terminal_illustration_prefix,
 )
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans
+from .modal import EMBEDDED_QUESTION, effect_mode, independent_modal_sentences
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .validate import (
     MAX_ANCHORS,
@@ -48,7 +52,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v63"
+GROUNDING_VERSION = "yuho.source-grounding/v64"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -179,6 +183,34 @@ def prepare_selection(source: Source) -> Selection:
             segments.append(Segment(f"s{len(segments)}", offset, line))
         offset += len(line.encode("utf-8"))
     return Selection(source, tuple(segments))
+
+
+def citation_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Give identical citation spellings independent addresses in a short selection."""
+    text = selection.source.text
+    if len(text) > MAX_RULE_CHARACTERS:
+        return ()
+    slices: list[Segment] = []
+    for end, phrase, _ in citation_mentions(text, "", None):
+        start = len(text[: end - len(phrase)].encode())
+        slices.append(Segment(f"q{len(slices) + 1}", start, phrase))
+        if len(slices) == MAX_SEGMENTS:
+            break
+    return tuple(slices)
+
+
+def modal_sentence_segments(selection: Selection) -> tuple[Segment, ...]:
+    text = selection.source.text
+    sentences = independent_modal_sentences(text)
+    if (
+        not sentences
+        and (prefix := terminal_illustration_prefix(selection.source)) is not None
+    ):
+        sentences = independent_modal_sentences(prefix.decode())
+    return tuple(
+        Segment(f"t{index}", len(text[: sentence.start()].encode()), sentence[0])
+        for index, sentence in enumerate(sentences, 1)
+    )
 
 
 def clause_segments(selection: Selection) -> tuple[Segment, ...]:
@@ -449,7 +481,7 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cdjmnr])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnqrt])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
@@ -457,7 +489,9 @@ def ground_proposal(
                     "j": shared_citation_segments,
                     "m": interrupted_verb_segments,
                     "n": inline_scope_segments,
+                    "q": citation_segments,
                     "r": schedule_number_segments,
+                    "t": modal_sentence_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
@@ -618,6 +652,89 @@ def ground_proposal(
         )
     _check_qualifiers(result, relation_evidence, material)
     return result
+
+
+def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> None:
+    """Exact quotations can still omit a duty or connect it to another guard."""
+    sentences = independent_modal_sentences(source.text)
+    if not sentences:
+        return
+    nodes = {node.id: node for node in result.artifact.nodes}
+    roots = [nodes[key] for key in result.artifact.roots]
+    raw = source.original_bytes()
+
+    def byte_span(match: re.Match[str], group: str) -> tuple[int, int]:
+        a, b = match.span(group)
+        return len(source.text[:a].encode()), len(source.text[:b].encode())
+
+    def covers(anchors: tuple[Anchor, ...], span: tuple[int, int]) -> bool:
+        start, end = span
+        for anchor in sorted(anchors, key=lambda a: a.start):
+            if anchor.end <= start or anchor.start >= end:
+                continue
+            if raw[start : anchor.start].decode().strip():
+                return False
+            start = max(start, anchor.end)
+        return start >= end
+
+    def within(anchors: tuple[Anchor, ...], start: int, end: int) -> bool:
+        return all(start <= a.start and a.end <= end for a in anchors)
+
+    claimed = set()
+    for sentence in sentences:
+        start, end = byte_span(sentence, "clause")
+        issues = [
+            root.id
+            for root in roots
+            if isinstance(root, Issue) and covers(root.anchors, (start, end))
+        ]
+        if issues:
+            claimed.update(issues)
+            continue
+        effect_start, effect_end = byte_span(sentence, "effect")
+        mode = effect_mode(sentence["subject"], sentence["verb"], sentence["body"])
+        for root in roots:
+            effect = root
+            if (
+                sentence["test"]
+                and isinstance(root, Conditional)
+                and root.otherwise is None
+            ):
+                test_span = byte_span(sentence, "test")
+                guard = nodes[root.condition.to]
+                if not (
+                    isinstance(guard, Atom)
+                    and covers(guard.anchors, test_span)
+                    and within(
+                        guard.anchors + root.condition.anchors, start, effect_start
+                    )
+                    and within(root.anchors + root.then.anchors, start, end + 1)
+                    and any(a.end > effect_start for a in root.then.anchors)
+                ):
+                    continue
+                effect = nodes[root.then.to]
+            elif sentence["test"] or not isinstance(root, Effect):
+                continue
+            if (
+                isinstance(effect, Effect)
+                and effect.mode == mode
+                and covers(effect.anchors, (effect_start, effect_end))
+                and within(effect.anchors, effect_start, effect_end + 1)
+            ):
+                claimed.add(root.id)
+                break
+        else:
+            raise _failure(
+                "EVIDENCE_CLAUSE",
+                f"The independent duty at bytes [{start}, {end}) needs its own supported consequence and guard, or a withheld region.",
+                source_id=source.id,
+            )
+    if set(result.artifact.roots) != claimed:
+        raise _failure(
+            "EVIDENCE_CLAUSE",
+            "An extra statement or issue has no independent clause to support it.",
+            source_id=source.id,
+        )
 
 
 _QUALIFIERS = re.compile(
@@ -1184,12 +1301,20 @@ def _check_qualifiers(
         material, spans := interleaved_illustration_spans(source, groups)
     ):
         examples = spans
+    _check_independent_clauses(result, source)
     embedded_cues = {
         match.start("cue"): (match, kind)
         for patterns, kind in (
             (_EMBEDDED_CUES, None),
             (_EMBEDDED_TEST_CUES, "atom"),
-            ((COMPARATIVE_PENALTY_EXCLUSION, CODE_PUNISHMENT_SCOPE), "effect"),
+            (
+                (
+                    COMPARATIVE_PENALTY_EXCLUSION,
+                    CODE_PUNISHMENT_SCOPE,
+                    EMBEDDED_QUESTION,
+                ),
+                "effect",
+            ),
             (_ORDER_PROVISION_CUES, "order_provision"),
             ((DEFINITION_SEQUENCE_ALTERNATIVE,), "definition"),
             (
