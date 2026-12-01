@@ -4792,6 +4792,53 @@ def test_notice_lists_inserted_allegations_and_attaches_pay_duty_to_issuance():
     assert local.target.to == grant.id
 
 
+def test_electronic_retention_targets_local_conditions_and_section_exclusions():
+    raw = (
+        "38.—(1) Where a rule of law requires any log to be retained, or provides for certain "
+        "consequences if it is not, that requirement is satisfied by retaining the log in the "
+        "form of an electronic record if the following conditions are satisfied:\n"
+        "  (a) the entries remain available for reference;\n"
+        "  (b) the electronic record is retained in the format in which it was sent, or in "
+        "a format which can be demonstrated to represent accurately the entries originally sent;\n"
+        "  (c) such information (if any) as enables the identification of the sender is retained; and\n"
+        "  (d) any additional requirements relating to electronic logs specified by the public "
+        "agency which has supervision over the underlying duty are complied with.\n"
+        "(2) An obligation to retain the log in accordance with subsection (1)(c) does not extend "
+        "to any information necessarily and automatically generated solely for the purpose of "
+        "enabling a record to be received.\n"
+        "(3) A person may satisfy the requirement mentioned in subsection (1) by using the services "
+        "of any other person, if the conditions in paragraphs (a) to (d) of that subsection are "
+        "complied with.\n"
+        "(4) Nothing in this section applies to —\n"
+        "  (a) any rule of law which expressly provides for the retention of logs electronically; or\n"
+        "  (b) any rule of law requiring logs to be retained (or which provides for consequences if "
+        "not) that the Commissioner, by order in the Gazette, excludes from the application of "
+        "this section in respect of that type of log."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    assert source.original_bytes() == raw
+    by_id = {node.id: node for node in artifact.nodes}
+    applicability, exempt, service = (by_id[root] for root in artifact.roots)
+    assert isinstance(applicability, Qualified)
+    assert isinstance(exempt, Conditional) and isinstance(service, Conditional)
+    local = {
+        source.recover_text(node.anchors[0]): by_id[node.target.to]
+        for node in artifact.nodes
+        if isinstance(node, Reference) and node.target
+    }
+    specific_condition = local["subsection (1)(c)"]
+    assert source.recover_text(specific_condition.anchors[0]).startswith(
+        "such information"
+    )
+    shared_conditions = local["paragraphs (a) to (d) of that subsection"]
+    assert isinstance(shared_conditions, All)
+    assert len(shared_conditions.members) == 4
+    assert specific_condition.id in {link.to for link in shared_conditions.members}
+    assert local["subsection (1)"] == applicability
+
+
 @pytest.mark.parametrize("inserted", [False, True])
 def test_long_physical_subsections_keep_local_references_and_exact_source(inserted):
     parts = ["(1) The clerk must file the café record."]

@@ -887,6 +887,117 @@ def _notice_for_alleged_occasions(graph: _Graph, sections: _Sections) -> list[Te
     return [authorised, *particulars, can_vary, must_pay]
 
 
+def _electronic_retention_equivalence(graph: _Graph, sections: _Sections) -> list[Test]:
+    equivalence, metadata, services, exclusion = _require_sections(
+        sections, "1", "2", "3", "4"
+    )
+    lead, requirements, _ = _list_parts(equivalence, ("a", "b", "c", "d"))
+    conversion = lead.match(
+        r"Where\s+(?P<law>a\s+rule\s+of\s+law\s+requires\s+[^.;]+?),\s*or\s+"
+        r"(?P<consequences>provides\s+for\s+certain\s+consequences\s+if\s+it\s+is\s+not),\s*"
+        r"(?P<effect>that\s+requirement\s+is\s+satisfied\s+by\s+retaining\s+[^.;]+?\s+"
+        r"in\s+the\s+form\s+of\s+an\s+electronic\s+record)\s+"
+        r"(?P<if>if\s+the\s+following\s+conditions\s+are\s+satisfied)\s*[—–:]"
+    )
+    access, formats, identity, agency = _list_wording(requirements, join="and")
+    allowed_format = formats.match(
+        r"(?P<original>the\s+electronic\s+record\s+is\s+retained\s+in\s+the\s+"
+        r"format\s+in\s+which\s+it\s+was\s+[^.;]+?),\s*or\s+"
+        r"(?P<accurate>in\s+a\s+format\s+which\s+can\s+be\s+demonstrated\s+to\s+"
+        r"represent\s+accurately\s+[^.;]+)"
+    )
+    info = identity.match(
+        r"(?P<origin>such\s+information\s+\(if\s+any\)\s+as\s+enables\s+the\s+"
+        r"identification\s+of\s+[^.;]+?),?\s+(?P<keep>is\s+retained)"
+    )
+    delegated = agency.match(
+        r"(?P<additional>any\s+additional\s+requirements\s+relating\s+to\s+[^.;]+?)\s+"
+        r"(?P<authority>specified\s+by\s+the\s+public\s+agency\s+which\s+has\s+supervision\s+over\s+[^.;]+?)\s+"
+        r"(?P<comply>are\s+complied\s+with)"
+    )
+    retained_information = graph.atom(info["origin"], info["keep"])
+    all_conditions = graph.group(
+        "all",
+        graph.atom(access),
+        graph.group(
+            "any",
+            graph.atom(allowed_format["original"]),
+            graph.atom(allowed_format["accurate"]),
+        ),
+        retained_information,
+        graph.mention(
+            graph.atom(
+                delegated["additional"], delegated["authority"], delegated["comply"]
+            ),
+            delegated["authority"],
+        ),
+    )
+    eligible = graph.group(
+        "any",
+        graph.mention(graph.atom(conversion["law"]), conversion["law"]),
+        graph.atom(conversion["consequences"]),
+    )
+    normal = graph.rule(
+        graph.group("all", eligible, all_conditions),
+        graph.effect("state", conversion["effect"]),
+        cue=conversion["if"],
+    )
+    intro, items, _ = _lettered_list(exclusion)
+    except_laws = intro.match(
+        r"(?P<cue>Nothing\s+in\s+this\s+section\s+applies\s+to)\s*[—–:]"
+    )
+    explicit, gazette = _list_wording(items, join="or")
+    explicit.match(
+        r"any\s+rule\s+of\s+law\s+which\s+expressly\s+provides\s+for\s+[^.;]+"
+    )
+    ministerial = gazette.match(
+        r"(?P<law>any\s+rule\s+of\s+law\s+requiring\s+[^.;]+?\s+\(or\s+which\s+provides\s+for\s+"
+        r"consequences\s+if\s+not\))\s+that\s+(?P<order>the\s+[^.;]+?,\s*by\s+order\s+in\s+the\s+Gazette,)"
+        r"\s+(?P<excludes>excludes\s+from\s+the\s+application\s+of\s+this\s+section\s+in\s+respect\s+of\s+[^.;]+)"
+    )
+    order = graph.mention(
+        graph.atom(ministerial["law"], ministerial["order"], ministerial["excludes"]),
+        ministerial["order"],
+    )
+    applies = graph.exception(
+        normal,
+        except_laws["cue"],
+        graph.group("any", graph.mention(graph.atom(explicit), explicit), order),
+    )
+    exempt_info = metadata.match(
+        r"(?P<effect>An\s+obligation\s+to\s+retain\s+[^.;]+?\s+in\s+accordance\s+with\s+"
+        r"(?P<cite>subsection\s+\(1\)\(c\))\s+does\s+not\s+extend\s+to)\s+"
+        r"(?P<test>any\s+information\s+necessarily\s+and\s+automatically\s+generated\s+"
+        r"solely\s+for\s+the\s+purpose\s+of\s+enabling\s+[^.;]+)\."
+    )
+    except_info = graph.rule(
+        graph.atom(exempt_info["test"]),
+        graph.mention(
+            graph.effect("state", exempt_info["effect"]),
+            exempt_info["cite"],
+            target=retained_information,
+        ),
+    )
+    outsource = services.match(
+        r"(?P<effect>A\s+person\s+may\s+satisfy\s+the\s+requirement\s+mentioned\s+in\s+"
+        r"(?P<main>subsection\s+\(1\))\s+by\s+using\s+the\s+services\s+of\s+any\s+other\s+person),\s*"
+        r"(?P<if>if)\s+(?P<test>the\s+conditions\s+in\s+(?P<scope>paragraphs\s+\(a\)\s+to\s+\(d\)"
+        r"\s+of\s+that\s+subsection)\s+are\s+complied\s+with)\."
+    )
+    services_rule = graph.rule(
+        graph.mention(
+            graph.atom(outsource["test"]), outsource["scope"], target=all_conditions
+        ),
+        graph.mention(
+            graph.effect("permit", outsource["effect"]),
+            outsource["main"],
+            target=applies,
+        ),
+        cue=outsource["if"],
+    )
+    return [applies, except_info, services_rule]
+
+
 def _numbered_explanations(
     passage: _Passage,
 ) -> tuple[_Passage, list[_Passage]]:
@@ -15470,6 +15581,7 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _false_information_delivery_routes,
     _record_creation_retention_and_access,
     _notice_for_alleged_occasions,
+    _electronic_retention_equivalence,
     _sentencing_overlap_limits,
     _numbered_copular_definitions,
     _award_status,
