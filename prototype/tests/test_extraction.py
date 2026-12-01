@@ -373,6 +373,86 @@ def test_warranty_exception_limits_admission_and_preserves_unknown_suffix(
         assert len(issues) == 1 and source.recover_text(issues[0].anchors[0]) == "[15"
 
 
+@pytest.mark.parametrize(
+    ("actor", "person", "business"),
+    [
+        ("Commissioner", "employer", "the person’s business"),
+        ("Registrar", "operator", "any profession, business or work of the person"),
+    ],
+)
+def test_gazette_return_limits_duty_to_available_particulars(actor, person, business):
+    source = _source(
+        f"12.—(1) The {actor} may, by notification in the Gazette, require any {person} or "
+        f"class of {person}s to forward to the {actor} at such time or times as may be specified "
+        f"in the notification a return in such form or forms as the {actor} may approve giving the "
+        f"particulars and information prescribed therein, and any such {person} must furnish "
+        "the particulars and information so prescribed.\r\n"
+        "(2) A person is not bound to furnish any particulars or information other than such as "
+        f"are accessible to the person in the course of or derivable from {business}."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    power, duty, limitation = (nodes[key] for key in artifact.roots)
+    assert power.mode == "permit" and nodes[duty.then.to].mode == "require"
+    (coverage,) = nodes[duty.condition.to].references
+    assert nodes[coverage.to].target.to == power.id
+    assert source.recover_text(coverage.anchors[0]) == f"any such {person}"
+    excluded = nodes[limitation.condition.to]
+    assert excluded.kind == "not"
+    assert source.recover_text(excluded.operand.anchors[0]).endswith(
+        f"derivable from {business}"
+    )
+    assert source.recover_text(limitation.then.anchors[0]).startswith(
+        "A person is not bound"
+    )
+
+
+@pytest.mark.parametrize(
+    ("person", "opening", "citation"),
+    [
+        ("employer", "In lieu of", "1"),
+        ("operator", "Instead of", "1"),
+        ("operator", "Instead of", "2"),
+    ],
+)
+def test_direction_power_and_necessary_actions_keep_distinct_citation_targets(
+    person,
+    opening,
+    citation,
+):
+    source = _source(
+        f"41.—(1) {opening} or in addition to giving an {person} a contravention notice under "
+        "section 39, an authorised officer may —\n"
+        f"  (a) issue such directions to the {person} as the authorised officer thinks appropriate "
+        "to bring the breach to an end; and\n"
+        f"  (b) where necessary, require the {person} to take such action as is specified in "
+        "the direction to remedy the effects and to prevent further breaches.\n"
+        f"(2) An {person} who, without reasonable excuse, fails to comply with a direction "
+        f"given to the {person} under subsection ({citation}) shall be guilty of an offence "
+        "and shall be liable on conviction to a fine not exceeding $3,000 or to imprisonment "
+        "for a term not exceeding 3 months or to both."
+    )
+    artifact = extract(source, RulesExtractor()).artifact
+    if citation != "1":
+        assert artifact.status in {"ambiguous", "unsupported"}
+        return
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    direction, action, offence, penalty = (nodes[key] for key in artifact.roots)
+    assert direction.mode == "permit"
+    assert source.recover_text(action.condition.anchors[0]) == "where necessary"
+    failure, excuse = (nodes[link.to] for link in nodes[offence.condition.to].members)
+    assert [nodes[link.to].target.to for link in failure.references] == [
+        direction.id,
+        action.id,
+    ]
+    assert excuse.kind == "not"
+    assert source.recover_text(excuse.operand.anchors[0]) == "reasonable excuse"
+    assert nodes[penalty.then.to].mode == "one_or_more"
+    assert source.recover_text(penalty.condition.anchors[0]) == "on conviction"
+
+
 def test_numbered_definitions_keep_separate_explanation_rows_and_exact_terms():
     first = "An “entry card” is paper issued for temporary access."
     second = 'A "reader" is equipment for checking admission.'

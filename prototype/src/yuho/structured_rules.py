@@ -732,6 +732,46 @@ def _gazette_notice_and_compliance(graph: _Graph, sections: _Sections) -> list[T
     return [authority, graph.rule(covered, compliance)]
 
 
+def _gazette_return_with_availability_limit(
+    graph: _Graph, sections: _Sections
+) -> list[Test]:
+    notice, limitation = _require_sections(sections, "1", "2")
+    words = notice.match(
+        r"(?P<power>(?P<actor>The\s+[^,;.\r\n]+?)\s+may,\s*by\s+notification\s+in\s+the\s+Gazette,\s*"
+        r"require\s+any\s+(?P<subject>[\w -]+?)\s+or\s+class\s+of\s+[^,;.\r\n]+?\s+to\s+forward\s+to\s+"
+        r"(?P=actor)\s+(?P<time>at\s+such\s+time\s+or\s+times\s+as\s+may\s+be\s+specified\s+"
+        r"in\s+the\s+notification)\s+a\s+return\s+(?P<form>in\s+such\s+form\s+or\s+forms\s+as\s+"
+        r"(?P=actor)\s+may\s+approve)\s+giving\s+(?P<prescription>the\s+particulars\s+and\s+information\s+"
+        r"prescribed\s+therein)),\s*and\s+(?P<covered>any\s+such\s+(?P=subject))\s+"
+        r"(?P<duty>must\s+furnish\s+(?P<details>the\s+particulars\s+and\s+information\s+so\s+prescribed))\."
+    )
+    limit = limitation.match(
+        r"(?P<effect>A\s+person\s+is\s+not\s+bound\s+to\s+furnish\s+any\s+particulars\s+or\s+information)"
+        r"\s+(?P<excluded>other\s+than\s+such\s+as\s+are\s+(?P<available>accessible\s+to\s+the\s+person\s+"
+        r"in\s+the\s+course\s+of\s+or\s+derivable\s+from\s+[^;.\r\n]+))\."
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(part.text)
+        for part in (words["power"], words["duty"], limit["available"])
+    ):
+        raise _Unmatched
+    authority = graph.mention(
+        graph.effect("permit", words["power"]),
+        words["time"],
+        words["form"],
+        words["prescription"],
+    )
+    covered = graph.mention(
+        graph.atom(words["covered"]), words["covered"], target=authority
+    )
+    duty = graph.mention(graph.effect("require", words["duty"]), words["details"])
+    no_duty = graph.rule(
+        graph.negate(limit["excluded"], graph.atom(limit["available"])),
+        graph.effect("state", limit["effect"]),
+    )
+    return [authority, graph.rule(covered, duty), no_duty]
+
+
 def _payment_routes_and_recovery(graph: _Graph, sections: _Sections) -> list[Test]:
     permitted, recovery = _require_sections(sections, "1", "2")
     lead, items, _ = _lettered_list(permitted)
@@ -951,6 +991,70 @@ def _written_directions_and_emergency_certificate(
         graph.effect("state", certificate["effect"]),
     )
     return [*branches, offence, sentence, evidence]
+
+
+def _directions_alongside_notice(graph: _Graph, sections: _Sections) -> list[Test]:
+    power, breach = _require_sections(sections, "1", "2")
+    lead, items, _ = _list_parts(power, ("a", "b"))
+    opening = lead.match(
+        r"(?P<context>(?:In\s+lieu\s+of|Instead\s+of)\s+or\s+in\s+addition\s+to\s+giving\s+"
+        r"an?\s+(?P<person>[\w -]+?)\s+a\s+contravention\s+notice\s+under\s+"
+        rf"(?P<citation>section\s+{_PROVISION_CITATION})),\s*"
+        r"(?P<actor>an\s+authori[sz]ed\s+officer\s+may)\s*[—–:]"
+    )
+    person = re.escape(opening["person"].text)
+    first, second = _list_wording(items, join="and")
+    end = first.match(
+        rf"issue\s+such\s+directions\s+to\s+the\s+{person}\s+as\s+the\s+authori[sz]ed\s+"
+        r"officer\s+thinks\s+appropriate\s+to\s+bring\s+the\s+[^,;.\r\n]+?\s+to\s+an\s+end"
+    )
+    remedial = second.match(
+        rf"(?P<necessary>where\s+necessary),\s*(?P<action>require\s+the\s+{person}\s+"
+        r"to\s+take\s+such\s+action\s+as\s+is\s+specified\s+in\s+the\s+direction\s+to\s+"
+        r"[^,;.\r\n]+(?:,\s*[^,;.\r\n]+)*?\s+and\s+to\s+prevent\s+[^,;.\r\n]+)"
+    )
+    offence = breach.match(
+        rf"(?P<person>An?\s+{person}\s+who),\s*(?P<absence>without\s+(?P<excuse>reasonable\s+excuse)),\s*"
+        rf"(?P<failure>fails\s+to\s+comply\s+with\s+a\s+direction\s+given\s+to\s+the\s+{person}\s+"
+        rf"under\s+(?P<authority>subsection\s+\(1\)))\s+(?P<finding>{_GUILTY_OF_OFFENCE})\s+"
+        rf"and\s+{_FINE_OR_CUSTODY}\."
+    )
+    if any(
+        _SCOPE_INTERRUPTION.search(part.text)
+        for part in (end.passage, remedial["action"])
+    ):
+        raise _Unmatched
+
+    def permission(part: _Passage) -> Test:
+        return graph.mention(
+            graph.effect("permit", opening["context"], opening["actor"], part),
+            opening["citation"],
+        )
+
+    direction = permission(first)
+    action = graph.rule(
+        graph.atom(remedial["necessary"]), permission(remedial["action"])
+    )
+    failure = graph.atom(offence["person"], offence["failure"])
+    for branch in (direction, action):
+        graph.mention(failure, offence["authority"], target=branch)
+    finding = graph.rule(
+        graph.group(
+            "all",
+            failure,
+            graph.negate(offence["absence"], graph.atom(offence["excuse"])),
+        ),
+        graph.effect("state", offence["finding"]),
+    )
+    conviction = graph.mention(
+        graph.atom(offence["conviction"]), offence["conviction"], target=finding
+    )
+    return [
+        direction,
+        action,
+        finding,
+        graph.rule(conviction, _fine_or_custody(graph, offence)),
+    ]
 
 
 def _failure_to_comply_defences(graph: _Graph, sections: _Sections) -> list[Test]:
@@ -16242,7 +16346,9 @@ _RULES: tuple[Callable[[_Graph, _Sections], list[Test]], ...] = (
     _warranty_admission_with_use_exclusion,
     _duty_with_local_requirement,
     _gazette_notice_and_compliance,
+    _gazette_return_with_availability_limit,
     _written_directions_and_emergency_certificate,
+    _directions_alongside_notice,
     _payment_routes_and_recovery,
     _failure_to_comply_defences,
     _false_information_delivery_routes,
