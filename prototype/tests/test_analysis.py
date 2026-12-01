@@ -2016,9 +2016,12 @@ def test_public_servant_disobedience_keeps_each_relief_purpose_under_its_fault()
     assert penalty.owner == maximum.owner == root.then.to
 
 
-def test_attempt_retains_hurt_qualification_across_an_illustration_and_subheading():
+@pytest.mark.parametrize("limit_first", [None, False, True])
+def test_attempt_retains_hurt_qualification_across_an_illustration_and_subheading(
+    limit_first,
+):
     raw = (
-        "47.—(1) Whoever does any act with the intention of causing death and under such "
+        "85A.—(1) Whoever does any act with the intention of causing death and under such "
         "circumstances that if she by that act caused death she would be guilty of murder, "
         "shall be punished with imprisonment for a term which may extend to 13 years, and "
         "shall also be liable to fine; and if hurt is caused to any person by such act, "
@@ -2032,6 +2035,9 @@ def test_attempt_retains_hurt_qualification_across_an_illustration_and_subheadin
         "(2) When any person offending under this section is under sentence of "
         "imprisonment for life, she may, if hurt is caused, be punished with death."
     ).encode()
+    if limit_first is not None:
+        limit = _sentencing_limit_text()
+        raw = b"\r\n\r\n".join((limit, raw) if limit_first else (raw, limit))
     result = analyze(raw)
     artifact = result.validated.artifact
     assert artifact.status == "partial"
@@ -2039,7 +2045,9 @@ def test_attempt_retains_hurt_qualification_across_an_illustration_and_subheadin
     assert source.original_bytes() == raw
     assert result.illustrations is not None
     nodes = {node.id: node for node in artifact.nodes}
-    ordinary, injury, special, unresolved = [nodes[root] for root in artifact.roots]
+    ordinary, injury, special, unresolved, *limits = [
+        nodes[root] for root in artifact.roots
+    ]
     assert isinstance(ordinary, Conditional) and isinstance(injury, Conditional)
     assert isinstance(special, Conditional) and isinstance(unresolved, Issue)
     assert source.recover_text(unresolved.anchors[0]) == "; and"
@@ -2060,8 +2068,28 @@ def test_attempt_retains_hurt_qualification_across_an_illustration_and_subheadin
         "may",
         "be punished with death",
     ]
-    opaque = raw.replace(b"Other offences by convicts", b"An unresolved condition")
-    assert analyze(opaque).validated.artifact.status == "unsupported"
+    if limit_first is None:
+        assert not limits
+        opaque = raw.replace(b"Other offences by convicts", b"An unresolved condition")
+        assert analyze(opaque).validated.artifact.status == "unsupported"
+    else:
+        assert len(limits) == 2
+        (link,) = [
+            edge
+            for edge in result.source_map["edges"]
+            if edge["kind"] == "sentencing_context"
+        ]
+        assert link["source"] == f"n_{unresolved.id}"
+        assert link["target"] == f"n_{limits[-1].id}"
+        (illustration,) = [
+            node
+            for node in result.illustrations.source_map["nodes"]
+            if node["kind"] == "example" and "A is liable" in node["label"]
+        ]
+        (anchor,) = illustration["anchors"]
+        assert (
+            b"A is liable under this section." in raw[anchor["start"] : anchor["end"]]
+        )
 
 
 def test_classification_of_an_unintended_death_keeps_the_defence_counterfactual():

@@ -116,10 +116,7 @@ def consent_context_starts(text: str) -> tuple[int, int] | None:
 def _numbered_sections(text: str) -> tuple[int, list[re.Match[str]]]:
     trimmed = text.lstrip().removeprefix("\ufeff").lstrip()
     headings = list(_NUMBERED_LINE.finditer(trimmed))
-    if headings and (
-        headings[0].start() != 0
-        or len({heading[1].upper() for heading in headings}) != len(headings)
-    ):
+    if headings and headings[0].start() != 0:
         return 0, []
     return len(text) - len(trimmed), headings
 
@@ -157,7 +154,9 @@ def dispersal_context(text: str) -> DispersalContext | None:
     if not _REFERRED_DISPERSAL_PENALTY.search(text):
         return None
     offset, headings = _numbered_sections(text)
-    if not 2 <= len(headings) <= 4:
+    if not 2 <= len(headings) <= 4 or len(
+        {heading[1].upper() for heading in headings}
+    ) != len(headings):
         return None
     trimmed = headings[0].string
     referring = [

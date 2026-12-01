@@ -25983,38 +25983,87 @@ def _context_bodies(
     source: Source, starts: tuple[int, ...], groups: tuple[IllustrationGroup, ...]
 ) -> dict[int, _Passage]:
     text = source.text
+    data = source.original_bytes()
     ordered = sorted(starts)
-    if groups and any(
+    interleaved = interleaved_illustration_spans(source, groups)
+    if not interleaved and any(
         g.heading.start < len(text[: ordered[-1]].encode()) for g in groups
     ):
-        if not interleaved_illustration_spans(source, groups):
-            raise _Unmatched
-    raw = _Passage(0, text)
+        raise _Unmatched
     bodies = {}
     for start, end in zip(ordered, (*ordered[1:], len(text)), strict=True):
         start_byte, end_byte = len(text[:start].encode()), len(text[:end].encode())
         appendix = tuple(g for g in groups if start_byte <= g.heading.start < end_byte)
+        masked: list[tuple[int, int]] = []
         if appendix:
             prefix = prefix_before_illustrations(source, appendix, end=end_byte)
-            if prefix is None:
+            if prefix is not None:
+                end = len(prefix.decode())
+            elif interleaved:
+                masked = [
+                    (
+                        len(data[: g.heading.start].decode()),
+                        len(data[: g.examples[-1].anchor.end].decode()),
+                    )
+                    for g in appendix
+                ]
+            else:
                 raise _Unmatched
-            end = len(prefix.decode())
-        section = raw.slice(start, end)
+        operative = text[start:end]
+        for left, right in masked:
+            if right > end:
+                raise _Unmatched
+            operative = (
+                operative[: left - start]
+                + re.sub(r"[^\r\n]", " ", text[left:right])
+                + operative[right - start :]
+            )
+        section = _Passage(start, operative).slice(0)
         body = section.slice(_provision_body(section.text).start)
-        if len(body.text) > MAX_RULE_CHARACTERS:
+        body_end = body.start + len(body.text)
+        masked_length = sum(
+            max(0, min(body_end, right) - max(body.start, left))
+            for left, right in masked
+        )
+        if len(body.text) - masked_length > MAX_RULE_CHARACTERS:
             raise _Unmatched
         bodies[start] = body
     return bodies
 
 
-def _withhold_context(graph: _Graph, start: int, body: _Passage, reason: str) -> Test:
-    # Include the complete numbered provision, including its heading.
-    evidence = graph.evidence(
-        _Passage(0, graph.source.text).slice(start, body.start + len(body.text))
+def _withhold_context(
+    graph: _Graph,
+    start: int,
+    body: _Passage,
+    groups: tuple[IllustrationGroup, ...],
+    reason: str,
+) -> Test:
+    # Include the heading and operative text, keeping illustrations separate.
+    data = graph.source.original_bytes()
+    cursor, end = (
+        graph.byte_offsets[start],
+        graph.byte_offsets[body.start + len(body.text)],
     )
+    regions = []
+    for group in groups:
+        if cursor <= group.heading.start < group.examples[-1].anchor.end <= end:
+            regions.append((cursor, group.heading.start))
+            cursor = group.examples[-1].anchor.end
+    regions.append((cursor, end))
+    evidence = tuple(
+        graph.evidence(
+            _Passage(len(data[:left].decode()), data[left:right].decode()).slice(0)
+        )
+        for left, right in regions
+        if data[left:right].decode().strip()
+    )
+    if not evidence:
+        raise _Unmatched
     return (
-        graph.draft.node("issue", evidence, value="unsupported", reason=reason),
-        (evidence,),
+        graph.draft.node(
+            "issue", evidence[0], value="unsupported", reason=reason, excerpts=evidence
+        ),
+        evidence,
     )
 
 
@@ -26037,7 +26086,10 @@ def propose_sentencing_context(
     for recognise in (
         partial(_assembly_after_dispersal_command, graph, offence),
         partial(_assembly_engagement_penalty_tiers, graph, offence),
+        partial(_attempted_culpable_homicide, graph, offence),
         partial(_cheating_inducement_penalties, graph, _subsections(offence)),
+        partial(_vehicle_property_punishment, graph, _subsections(offence)),
+        partial(_attempted_murder_with_life_sentence, graph, _subsections(offence)),
     ):
         try:
             if proposal := _grounded_structured(
@@ -26053,6 +26105,7 @@ def propose_sentencing_context(
             graph,
             starts[1],
             offence,
+            groups,
             "The sentencing limits are grounded. The other provision has no supported rule in this paired selection.",
         )
     except _Unmatched:
@@ -26103,6 +26156,7 @@ def propose_dispersal_context(
                 graph,
                 start,
                 body,
+                groups,
                 "This supporting provision has no grounded rule in the selection. Check its section number and complete wording.",
             )
             for start, body in bodies.items()
