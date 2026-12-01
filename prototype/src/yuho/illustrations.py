@@ -32,6 +32,9 @@ _REFERENCE_NOTE = re.compile(
     r"the\s+same\s+illustrations?\s+as\s+section\s+[1-9]\d*[A-Z]*\.",
     re.IGNORECASE,
 )
+_COORDINATION_START = re.compile(r"(?:and|or)\s+\S", re.IGNORECASE)
+_COORDINATION_END = re.compile(r",\s*(?:and|or)\Z", re.IGNORECASE)
+_SINGLE_LINE_BREAK = re.compile(r"[^\S\r\n]*(?:\r\n?|\n)[^\S\r\n]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,8 +77,21 @@ def _lines(source: Source) -> list[_Line]:
     return lines
 
 
+def _wrapped_coordination(data: bytes, previous: _Line, line: _Line) -> bool:
+    return bool(
+        (
+            (previous.text.endswith(",") and _COORDINATION_START.match(line.text))
+            or _COORDINATION_END.search(previous.text)
+        )
+        and _SINGLE_LINE_BREAK.fullmatch(
+            data[previous.anchor.end : line.anchor.start].decode()
+        )
+    )
+
+
 def find_illustrations(source: Source) -> tuple[IllustrationGroup, ...]:
     lines = _lines(source)
+    data = source.original_bytes()
     groups = []
     for index, heading in enumerate(lines):
         if not ILLUSTRATION_HEADING.fullmatch(heading.text):
@@ -105,7 +121,13 @@ def find_illustrations(source: Source) -> tuple[IllustrationGroup, ...]:
             elif (
                 examples
                 and examples[-1].kind == "example"
-                and line.indent > example_indent
+                and (
+                    line.indent > example_indent
+                    or (
+                        not marker
+                        and _wrapped_coordination(data, lines[cursor - 1], line)
+                    )
+                )
             ):
                 anchor = examples[-1].anchor.model_copy(update={"end": line.anchor.end})
                 examples[-1] = replace(examples[-1], anchor=anchor)

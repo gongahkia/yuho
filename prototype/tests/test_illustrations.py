@@ -88,6 +88,37 @@ def test_an_illustration_cross_reference_is_a_source_note():
     assert source.recover_text(anchor) == note
 
 
+@pytest.mark.parametrize(
+    "coordination",
+    [",\r\nand ", ", and\r\n", ",\nor ", ", or\n"],
+)
+def test_dropped_indentation_keeps_comma_linked_example_wording(coordination):
+    example = "(a) A issues a café permit" + coordination + "records the date."
+    second = "(b) B files a receipt."
+    result = analyze(
+        (RULE + "\nIllustrations\n  " + example + "\n  " + second).encode()
+    )
+    assert result.validated.artifact.status == "interpreted"
+    assert result.diagram == analyze(RULE.encode()).diagram
+    assert result.illustrations is not None
+    source = result.validated.artifact.sources[0]
+    assert [
+        source.recover_text(Anchor.model_validate(node["anchors"][0]))
+        for node in result.illustrations.source_map["nodes"]
+        if node["kind"] == "example"
+    ] == [example, second]
+
+
+@pytest.mark.parametrize("lead", ["A files the notice.", "A files the notice,\n"])
+def test_dropped_indentation_needs_punctuation_and_an_adjacent_line(lead):
+    result = analyze(
+        (RULE + "\nIllustrations\n  (a) " + lead + "\nand B waits.").encode()
+    )
+    assert result.validated.artifact.status == "unsupported"
+    assert result.illustrations is not None
+    assert "and B waits" not in result.illustrations.diagram
+
+
 def test_interleaved_and_illustration_only_inputs_keep_the_map():
     interleaved = analyze((RULE + "\n" + ILLUSTRATION + "2. " + RULE).encode())
     assert interleaved.illustrations is not None
