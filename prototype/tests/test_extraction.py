@@ -1128,6 +1128,27 @@ def test_offence_classification_uses_the_trailing_trigger():
     )
 
 
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        (
+            "(a) that the auditor inspected the file; or\n(b) that the clerk filed the notice.",
+            "Include the lead-in",
+        ),
+        (
+            "(3) An officer may retain the document in the following cases —",
+            "Include the paragraphs",
+        ),
+    ],
+)
+def test_detached_or_open_lists_explain_missing_context(text, reason):
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    (issue,) = artifact.nodes
+    assert artifact.status == "unsupported" and issue.kind == "issue"
+    assert reason in issue.reason
+    assert artifact.sources[0].recover_text(issue.anchors[0]) == text
+
+
 def test_replay_local_reference_to_condition_in_both_formats():
     condition = "the fee is paid"
     mention = "that condition"

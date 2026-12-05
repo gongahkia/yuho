@@ -329,7 +329,7 @@ def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
     if len(text) > MAX_RULE_CHARACTERS:
         return []
     next_word = re.compile(r"\S")
-    claims = []
+    claims: list[tuple[re.Match[str], EffectMode | None]] = []
     pos = 0
     heading = SECTION_HEADING.match(text.lstrip())
     if heading:

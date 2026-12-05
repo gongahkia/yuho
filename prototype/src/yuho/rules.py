@@ -71,7 +71,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v294"
+RULES_VERSION = "yuho.rules-baseline/v295"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -142,6 +142,7 @@ _NEGATED = re.compile(r"(.+?\s+(?:is|are))\s+(not\s+(.+))", re.I | re.S)
 _AMBIGUOUS = re.compile(
     r"\b(?:and|or)\b[^.]*\b(?:who|which|that)\b|\bmay\s+not\b", re.I
 )
+_DETACHED_ITEM = re.compile(r"\([a-z]\)\s+(?:that|if|unless|subject\s+to)\b", re.I)
 _QUALIFYING_PHRASE = re.compile(
     r"\b(?:in\s+case|in\s+the\s+event|on\s+condition|as\s+long\s+as|"
     r"other\s+than|conditional\s+(?:on|upon)|on\s+the\s+condition)\b",
@@ -2777,6 +2778,18 @@ class RulesExtractor:
         ):
             RULE_LOG.info("Selected _segmented_proposal")
             return segmented
+        elif within_limit and _DETACHED_ITEM.match(text):
+            status, reason = (
+                "unsupported",
+                "This paragraph starts inside a list. Include the lead-in to identify the rule it qualifies.",
+            )
+        elif (
+            within_limit and text.endswith(("—", "–", ":")) and MODAL_VERB.search(text)
+        ):
+            status, reason = (
+                "unsupported",
+                "The selection ends at a list opening. Include the paragraphs to identify the complete rule.",
+            )
         elif within_limit and (_AMBIGUOUS.search(text) or _mixed_connectives(text)):
             status, reason = (
                 "ambiguous",
