@@ -23,6 +23,7 @@ MATERIAL_KINDS = {
     "atom": "condition",
     "effect": "effect",
     "definition": "definition",
+    "temporal": "attachment",
     "reference": "external_reference",
 }
 

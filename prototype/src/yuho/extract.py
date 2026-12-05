@@ -10,6 +10,7 @@ from pydantic import Field, ValidationError
 from .ast import (
     SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
+    TEMPORAL_SCHEMA_VERSION,
     All,
     Any,
     Artifact,
@@ -42,6 +43,7 @@ from .modal import EMBEDDED_QUESTION, bounded_claims
 from .partial_lists import check_partial_lists
 from .record_scope import check_record_scope, record_paragraphs
 from .source import Anchor, Record, Source, ingest_source, recover_span
+from .temporal_scope import check_temporal_scope, sentence_regions
 from .validate import (
     MAX_ANCHORS,
     MAX_LINKS,
@@ -51,14 +53,21 @@ from .validate import (
     validate_artifact,
 )
 
-ProposalVersion = Literal["yuho.extraction-proposal/v1", "yuho.extraction-proposal/v3"]
+ProposalVersion = Literal[
+    "yuho.extraction-proposal/v1",
+    "yuho.extraction-proposal/v3",
+    "yuho.extraction-proposal/v4",
+]
 PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v1"] = "yuho.extraction-proposal/v1"
 SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
     "yuho.extraction-proposal/v3"
 )
+TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
+    "yuho.extraction-proposal/v4"
+)
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v85"
+GROUNDING_VERSION = "yuho.source-grounding/v86"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -89,8 +98,8 @@ Role = Literal[
     "subject_to",
     "refers_to",
 ]
-ProposedKind = Literal[Kind, "sanction_group"]
-ProposedRole = Literal[Role, "sanction"]
+ProposedKind = Literal[Kind, "sanction_group", "temporal"]
+ProposedRole = Literal[Role, "sanction", "temporal_event"]
 
 
 class Evidence(Record):
@@ -308,6 +317,14 @@ def record_paragraph_segments(selection: Selection) -> tuple[Segment, ...]:
     )
 
 
+def temporal_sentence_segments(selection: Selection) -> tuple[Segment, ...]:
+    source = selection.source
+    return tuple(
+        Segment(f"w{index}", len(source.text[: part.start].encode()), part.text)
+        for index, part in enumerate(sentence_regions(source.text), 1)
+    )
+
+
 def schedule_number_segments(selection: Selection) -> tuple[Segment, ...]:
     """Cite a physical entry number even when the same number ends its body."""
     segments: list[Segment] = []
@@ -359,6 +376,7 @@ def load_proposal(data: bytes) -> ExtractionProposal:
         PROPOSAL_VERSION,
         COMPACT_PROPOSAL_VERSION,
         SANCTION_GROUP_PROPOSAL_VERSION,
+        TEMPORAL_PROPOSAL_VERSION,
     ):
         raise CompilerError(
             Diagnostic(
@@ -466,11 +484,13 @@ _ROLE_FIELDS: dict[ProposedKind, dict[ProposedRole, tuple[str, bool]]] = {
         "exception_when": ("condition", False),
         "exception_to": ("target", False),
     },
+    "temporal": {"temporal_event": ("event", False)},
     "subject_to": {"subject_to": ("reference", False)},
     "reference": {"refers_to": ("target", False)},
 }
 _VALUE_FIELDS = {
     "effect": "mode",
+    "temporal": "relation",
     "sanction_group": "mode",
     "definition": "mode",
     "reference": "resolution",
@@ -518,7 +538,7 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cdjmnqrtuv])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnqrtuvw])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
@@ -531,6 +551,7 @@ def ground_proposal(
                     "t": modal_sentence_segments,
                     "u": numbered_scope_segments,
                     "v": record_paragraph_segments,
+                    "w": temporal_sentence_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
@@ -574,8 +595,15 @@ def ground_proposal(
     nodes: dict[str, dict[str, object]] = {}
     for node in proposal.nodes:
         if (
+            node.kind == "temporal"
+            and proposal.schema_version != TEMPORAL_PROPOSAL_VERSION
+        ):
+            raise _failure(
+                "PROPOSAL_VERSION", "Temporal modifiers require proposal v4.", node.id
+            )
+        if (
             node.kind == "sanction_group"
-            and proposal.schema_version != SANCTION_GROUP_PROPOSAL_VERSION
+            and proposal.schema_version == PROPOSAL_VERSION
         ):
             raise _failure(
                 "PROPOSAL_VERSION", "Sanction groups require proposal v3.", node.id
@@ -665,7 +693,9 @@ def ground_proposal(
         artifact = Artifact.model_validate(
             {
                 "schema_version": (
-                    SANCTION_GROUP_SCHEMA_VERSION
+                    TEMPORAL_SCHEMA_VERSION
+                    if "temporal" in kinds.values()
+                    else SANCTION_GROUP_SCHEMA_VERSION
                     if "sanction_group" in kinds.values()
                     else SCHEMA_VERSION
                 ),
@@ -1390,6 +1420,7 @@ def _check_qualifiers(
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
+    check_temporal_scope(result.artifact, source, examples)
     isolated = (
         *check_clause_scope(result.artifact, source, examples),
         *check_partial_lists(result.artifact, source, examples),

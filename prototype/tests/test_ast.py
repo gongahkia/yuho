@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from yuho.ast import (
     SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
+    TEMPORAL_SCHEMA_VERSION,
     Artifact,
     Conditional,
     Effect,
@@ -26,6 +27,7 @@ def test_tagged_models_are_immutable_and_round_trip(artifact):
     assert Artifact.model_json_schema()["properties"]["schema_version"]["enum"] == [
         SCHEMA_VERSION,
         SANCTION_GROUP_SCHEMA_VERSION,
+        TEMPORAL_SCHEMA_VERSION,
     ]
 
 

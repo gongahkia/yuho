@@ -5,6 +5,7 @@ from typing import Literal
 from .extract import (
     PROPOSAL_VERSION,
     SANCTION_GROUP_PROPOSAL_VERSION,
+    TEMPORAL_PROPOSAL_VERSION,
     Evidence,
     ExtractionProposal,
     ProposedKind,
@@ -61,7 +62,9 @@ class Draft:
     def proposal(self, selection: Selection, *roots: str) -> ExtractionProposal:
         return ExtractionProposal(
             schema_version=(
-                SANCTION_GROUP_PROPOSAL_VERSION
+                TEMPORAL_PROPOSAL_VERSION
+                if any(node.kind == "temporal" for node in self.nodes)
+                else SANCTION_GROUP_PROPOSAL_VERSION
                 if any(node.kind == "sanction_group" for node in self.nodes)
                 else PROPOSAL_VERSION
             ),

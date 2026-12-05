@@ -1,0 +1,470 @@
+"""Bounded normative clauses with separately recoverable trigger and timing spans."""
+
+import re
+from dataclasses import dataclass
+from typing import cast
+
+from .ast import (
+    Artifact,
+    Atom,
+    Conditional,
+    Effect,
+    EnrichedArtifact,
+    Issue,
+    Qualified,
+    TemporalModifier,
+    TemporalRelation,
+)
+from .citations import SECTION_CITATION, SUBSECTION_CITATION
+from .diagnostics import CompilerError, Diagnostic
+from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
+from .modal import EffectMode, effect_mode
+from .numbered_scope import numbered_parts
+from .record_scope import record_body
+from .rule_passage import Capture, Passage
+from .source import Anchor, Source
+
+_WORD = r"[^\W\d_][\w’'‑-]*"
+_BEARER = rf"(?:(?:the|an?|each|every|any|no)(?:\s+{_WORD}){{1,12}}|{_WORD})"
+_COPULA = (
+    r"(?:is|are)\s+(?:required\s+to|under\s+a\s+duty\s+to|"
+    r"entitled\s+to|at\s+liberty\s+to|permitted\s+to|authorized\s+to|"
+    r"authorised\s+to|prohibited\s+from|forbidden\s+to)"
+)
+_FORCE = rf"(?:(?:must|shall|may)(?:\s+not)?|{_COPULA})"
+_NORM = re.compile(
+    rf"(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>.+)", re.I
+)
+_INTERRUPTED = re.compile(
+    rf"(?P<head>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})),\s*"
+    r"(?P<time>[^,]+),\s*(?P<action>[^,]+)",
+    re.I,
+)
+_TRIGGER = re.compile(r"(?:if|when|where|once|on|upon)\s+(?P<event>.+)", re.I)
+_NOMINAL_TRIGGER = re.compile(
+    r"(?:\w+ing|(?:(?:the|a|its|their)\s+)?(?:receipt|service|delivery|filing|"
+    r"publication|submission|presentation|issue|return|registration|withdrawal)\b)",
+    re.I,
+)
+_DIRECTION = r"no\s+later\s+than|before|after|until|during|by"
+_TIMING = re.compile(rf"(?P<relation>{_DIRECTION})\s+(?P<event>.+)", re.I)
+_WINDOW = re.compile(
+    r"within\s+(?:[1-9][0-9]*|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|twenty|thirty)"
+    r"\s+(?:(?:clear|calendar|business|working)\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)"
+    r"\s+(?:after|before|from|of)\s+(?P<event>.+)",
+    re.I,
+)
+_BY_EVENT = re.compile(
+    r"(?:the\s+(?:time|end|close|expiry|start|beginning|date)\b|midnight\b|noon\b|"
+    r"\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)",
+    re.I,
+)
+_TIME_START = re.compile(rf"\b(?:{_DIRECTION}|within)\b", re.I)
+_SENTENCE_END = re.compile(r"\.(?=\s|$)")
+_ACTOR_CUE = re.compile(
+    r"\b(?:and|or|not|shall|may|must|if|when|where|before|after|during|who|which|that|subject)\b",
+    re.I,
+)
+_DEPENDENT = re.compile(
+    r"\b(?:except|unless|provided|otherwise|despite|notwithstanding|subject\s+to|"
+    r"as\s+the\s+case\s+may\s+be|the\s+(?:foregoing|preceding|former|latter)|"
+    r"under\s+this\s+(?:section|subsection)|in\s+either\s+case|"
+    r"only\s+if|whether|whichever|respectively|any\s+other\s+case)\b",
+    re.I,
+)
+_EMBEDDED = re.compile(
+    r"\b(?:who|which|that|whose|whom|when|if|on\s+being|while)\b", re.I
+)
+_DISJUNCTION = re.compile(r"\b(?:and|or|nor)\b", re.I)
+_INCOMPLETE = re.compile(
+    r"\b(?:a|an|the|and|or|of|by|to|in|at|for|on|than|as|has|is|are|be|been)\Z", re.I
+)
+_BEARER_ROLE = re.compile(
+    r"\b(?:person|party|applicant|respondent|accused|witness|complainant|offender|"
+    r"court|tribunal|judge|magistrate|registrar|minister|commissioner|officer|"
+    r"clerk|custodian|inspector|prosecutor|counsel|authority|board|committee)\Z",
+    re.I,
+)
+_INSTITUTION = re.compile(
+    r"\b(?:court|tribunal|judge|magistrate|registrar|minister|commissioner|authority|board|committee)\Z",
+    re.I,
+)
+_FACTUAL = re.compile(
+    r"(?:happen|occur|exist|arise|become|fail|break|deteriorate|contain|include|"
+    r"have|seem|appear|remain|last|develop|suffer|come\s+into\s+(?:force|effect))\b",
+    re.I,
+)
+_PASSIVE = re.compile(
+    r"be\s+(?:\w+(?:ed|en)|made|set|held|kept|sent|given|taken|shown|put|read|sought|paid)\b",
+    re.I,
+)
+_LINKABLE_PASSIVE_PERMISSION = re.compile(
+    r"be\s+(?:admitted|given|produced|received|used)\s+(?:in|as)\s+evidence\b", re.I
+)
+_DIRECT_OBJECT = re.compile(
+    rf"{_WORD}\s+(?:the|an?|any|each|every|this|its|their|such)\s+\S", re.I
+)
+_OBJECT_PARTICIPLE = re.compile(
+    r"\b(?:\w+(?:ed|ing)|made|sent|filed|given|held|kept|read)\b", re.I
+)
+_OBJECT_ATTACHMENT = re.compile(r"\b(?:of|for|in|from|to|under|by)\b", re.I)
+_CLOCK_BOUNDARY = frozenset(("noon", "midnight", "dawn", "sunset"))
+
+
+@dataclass(frozen=True, slots=True)
+class Timing:
+    wording: Passage
+    event: Passage
+    relation: TemporalRelation
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalFrame:
+    wording: Passage
+    effect: tuple[Passage, ...]
+    trigger: Passage | None
+    timing: Timing | None
+    mode: EffectMode
+    copular: bool
+
+    @property
+    def scoped(self) -> bool:
+        return self.trigger is not None or self.timing is not None or self.copular
+
+
+def _plain_event(text: str) -> bool:
+    return bool(
+        (len(text.split()) >= 2 or text.casefold() in _CLOCK_BOUNDARY)
+        and not _INCOMPLETE.search(text)
+        and not _DEPENDENT.search(text)
+        and not (re.search(r"\band\b", text, re.I) and re.search(r"\bor\b", text, re.I))
+        and not re.search(
+            r"\b(?:shall|must|may|will|except|if|when|where)\b|[;:?!]", text, re.I
+        )
+    )
+
+
+def _timing(part: Passage) -> Timing | None:
+    if (match := _WINDOW.fullmatch(part.text)) and _plain_event(match["event"]):
+        return Timing(part, Capture(part, match)["event"], "within")
+    match = _TIMING.fullmatch(part.text)
+    if not match or not _plain_event(match["event"]):
+        return None
+    relation = cast(TemporalRelation, "_".join(match["relation"].casefold().split()))
+    if relation == "by" and not _BY_EVENT.match(match["event"]):
+        return None
+    return Timing(part, Capture(part, match)["event"], relation)
+
+
+def _force(actor: str, cue: str, body: str) -> EffectMode | None:
+    cue = " ".join(cue.casefold().split())
+    if (
+        _ACTOR_CUE.search(actor)
+        or _INCOMPLETE.search(body)
+        or not re.match(rf"{_WORD}\b", body)
+    ):
+        return None
+    # An unlabelled passive patient supplies no evidence about who must act.
+    if (
+        re.fullmatch(_WORD, actor)
+        and len(actor) > 1
+        and not (
+            cue in {"must", "must not", "shall", "shall not"} and _PASSIVE.match(body)
+        )
+    ):
+        return None
+    if cue.startswith(("is ", "are ")):
+        if re.match(r"no\b", actor, re.I):
+            return None
+        if "prohibited" in cue or "forbidden" in cue:
+            return "prohibit"
+        if "required" in cue or "duty" in cue:
+            return "require"
+        return "permit"
+    if cue in {"may", "may not"}:
+        if _FACTUAL.match(body):
+            if (
+                cue == "may"
+                and not re.match(r"no\b", actor, re.I)
+                and not re.match(r"have\s+to\b", body, re.I)
+            ):
+                return "state"
+            return None
+        if re.match(r"be\b", body, re.I):
+            return (
+                ("prohibit" if cue == "may not" else "permit")
+                if _LINKABLE_PASSIVE_PERMISSION.match(body)
+                else (
+                    "state"
+                    if cue == "may" and effect_mode(actor, cue, body) == "state"
+                    else None
+                )
+            )
+        if not _BEARER_ROLE.search(actor) or not (
+            _INSTITUTION.search(actor) or _DIRECT_OBJECT.match(body)
+        ):
+            return None
+        if re.match(r"no\b", actor, re.I):
+            return "prohibit" if cue == "may" else None
+        return "prohibit" if cue == "may not" else "permit"
+    if re.match(r"be\b", body, re.I) and not _PASSIVE.match(body):
+        return None
+    if re.match(r"have\s+(?:been|had|to)\b", body, re.I):
+        return None
+    return effect_mode(actor, cue, body)
+
+
+def _opaque_action(text: str) -> bool:
+    bare = SECTION_CITATION.sub("citation", SUBSECTION_CITATION.sub("citation", text))
+    return not (
+        _DEPENDENT.search(bare)
+        or re.search(
+            r"[,:;!?—–()]|\b(?:may|must|shall|if|when|where|once|is\s+to\s+be)\b",
+            bare,
+            re.I,
+        )
+        or _INCOMPLETE.search(bare)
+    )
+
+
+def _action_allows_trailing_time(text: str) -> bool:
+    if (
+        _EMBEDDED.search(text)
+        or _DISJUNCTION.search(text)
+        or _OBJECT_ATTACHMENT.search(text)
+    ):
+        return False
+    if passive := _PASSIVE.match(text):
+        tail = text[passive.end() :].strip()
+    else:
+        tail = text.partition(" ")[2]
+    return not _OBJECT_PARTICIPLE.search(tail)
+
+
+def temporal_frame(passage: Passage) -> TemporalFrame | None:
+    text = passage.text
+    if (
+        not text.endswith(".")
+        or not 8 <= len(text) <= MAX_RULE_CHARACTERS
+        or _DEPENDENT.search(text)
+    ):
+        return None
+    body = passage.slice(0, -1)
+    if re.search(r"\n\s*\n|[.;!?]", body.text):
+        return None
+    trigger = None
+    timing = None
+    effect: tuple[Passage, ...]
+    if "," in body.text:
+        first = body.slice(0, body.text.index(","))
+        if leading := _TRIGGER.fullmatch(first.text):
+            if not _plain_event(leading["event"]) or (
+                re.match(r"(?:on|upon)\b", first.text, re.I)
+                and not _NOMINAL_TRIGGER.match(leading["event"])
+            ):
+                return None
+            trigger = first
+        elif first.text.casefold().startswith("after ") and _plain_event(
+            first.text[6:]
+        ):
+            trigger = first
+        else:
+            timing = _timing(first)
+        if trigger or timing:
+            body = body.slice(body.text.index(",") + 1)
+    if interrupted := _INTERRUPTED.fullmatch(body.text):
+        parts = Capture(body, interrupted)
+        if timing is not None or (timing := _timing(parts["time"])) is None:
+            return None
+        effect = parts["head"], parts["action"]
+        action = parts["action"]
+        actor = parts["actor"]
+        cue = parts["force"]
+    elif match := _NORM.fullmatch(body.text):
+        parts = Capture(body, match)
+        actor, cue, action = parts["actor"], parts["force"], parts["action"]
+        effect = (body,)
+        if candidates := list(_TIME_START.finditer(action.text)):
+            if timing is not None or len(candidates) > 2:
+                return None
+            start = candidates[0].start()
+            text_before = action.text[:start]
+            comma = text_before.rstrip().endswith(",")
+            action, tail = (
+                action.slice(0, len(text_before.rstrip().rstrip(","))),
+                action.slice(start),
+            )
+            timing = _timing(tail)
+            if timing is None or not (
+                comma or _action_allows_trailing_time(action.text)
+            ):
+                return None
+            if _DISJUNCTION.search(action.text) or _EMBEDDED.search(action.text):
+                return None
+            effect = (body.slice(0, action.start + len(action.text) - body.start),)
+    else:
+        return None
+    raw_cue = cue.text.casefold()
+    copular = raw_cue.startswith(("is ", "are "))
+    if not _opaque_action(action.text) or (
+        timing is not None and _DISJUNCTION.search(action.text)
+    ):
+        return None
+    mode = _force(actor.text, raw_cue, action.text)
+    if mode is None or (mode == "state" and timing is not None):
+        return None
+    return TemporalFrame(passage, effect, trigger, timing, mode, copular)
+
+
+def sentence_regions(text: str) -> tuple[Passage, ...]:
+    body = record_body(text)
+    matches = list(_SENTENCE_END.finditer(body.text))
+    if not 1 <= len(matches) <= MAX_SCOPE_BLOCKS or matches[-1].end() != len(body.text):
+        return ()
+    starts = (0, *(match.end() for match in matches[:-1]))
+    return tuple(
+        body.slice(start, end.end()) for start, end in zip(starts, matches, strict=True)
+    )
+
+
+def frames_for_grounding(source: Source) -> tuple[TemporalFrame, ...]:
+    _, parts = numbered_parts(source)
+    if parts:
+        regions = tuple(
+            part.qualification.consequence if part.qualification else part.clause
+            for part in parts
+        )
+    else:
+        regions = sentence_regions(source.text)
+        if not regions:
+            return ()
+    frames = tuple(
+        frame
+        for region in regions
+        if (frame := temporal_frame(region)) and frame.scoped
+    )
+    return frames
+
+
+def check_temporal_scope(
+    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+) -> None:
+    frames = frames_for_grounding(source)
+    modifiers = {
+        node.id for node in artifact.nodes if isinstance(node, TemporalModifier)
+    }
+    if not frames and not modifiers:
+        return
+    nodes = {node.id: node for node in artifact.nodes}
+    roots = [nodes[key] for key in artifact.roots]
+    offsets = [0]
+    for char in source.text:
+        offsets.append(offsets[-1] + len(char.encode()))
+
+    def interval(part: Passage) -> tuple[int, int]:
+        return offsets[part.start], offsets[part.start + len(part.text)]
+
+    def covers(anchors: tuple[Anchor, ...], part: Passage) -> bool:
+        left, right = interval(part)
+        return any(
+            a.source_id == source.id and a.start <= left < right <= a.end
+            for a in anchors
+        )
+
+    def within(anchors: tuple[Anchor, ...], part: Passage) -> bool:
+        left, right = interval(part)
+        return all(
+            a.source_id == source.id and left <= a.start < a.end <= right
+            for a in anchors
+        )
+
+    def reject() -> None:
+        raise CompilerError(
+            Diagnostic(
+                "EVIDENCE_SCOPE",
+                "Keep the written legal force and temporal wording on the rule they govern.",
+                source_id=source.id,
+            )
+        )
+
+    claimed = set()
+    for frame in frames:
+        if covers(excluded, frame.wording):
+            continue
+        start, end = interval(frame.wording)
+        overlaps = {
+            node.id
+            for node in artifact.nodes
+            if isinstance(node, Effect)
+            and any(
+                a.source_id == source.id and a.start < end and start < a.end
+                for a in node.anchors
+            )
+        }
+        if not overlaps and any(
+            isinstance(root, Issue) and covers(root.anchors, frame.wording)
+            for root in roots
+        ):
+            continue
+        matched = False
+        for root in roots:
+            timing_links: list[TemporalModifier] = []
+            conditions = []
+            while isinstance(root, (Conditional, Qualified)):
+                if isinstance(root, Conditional):
+                    if root.otherwise is not None:
+                        break
+                    conditions.append(root.condition)
+                    root = nodes[root.then.to]
+                else:
+                    timing_links.extend(
+                        modifier
+                        for link in root.modifiers
+                        if isinstance(modifier := nodes[link.to], TemporalModifier)
+                    )
+                    root = nodes[root.target.to]
+            if (
+                not isinstance(root, Effect)
+                or overlaps != {root.id}
+                or root.mode != frame.mode
+                or not within(root.anchors, frame.wording)
+                or not all(covers(root.anchors, part) for part in frame.effect)
+            ):
+                continue
+            if frame.trigger and not any(
+                covers(link.anchors, frame.trigger)
+                and isinstance(test := nodes[link.to], Atom)
+                and within(test.anchors, frame.trigger)
+                and covers(
+                    test.anchors,
+                    frame.trigger.slice(len(frame.trigger.text.split()[0])),
+                )
+                for link in conditions
+            ):
+                continue
+            if frame.timing:
+                extent = frame.timing
+                if timing_links:
+                    if len(timing_links) != 1 or not (
+                        (modifier := timing_links[0]).relation == extent.relation
+                        and covers(modifier.anchors, extent.wording)
+                        and within(modifier.anchors, extent.wording)
+                        and covers(modifier.event.anchors, extent.event)
+                        and isinstance(event := nodes[modifier.event.to], Atom)
+                        and covers(event.anchors, extent.event)
+                        and within(event.anchors, extent.event)
+                    ):
+                        continue
+                    claimed.add(modifier.id)
+                elif not covers(root.anchors, extent.wording):
+                    continue
+            elif timing_links:
+                continue
+            # A full legacy effect can carry the written timing in its source
+            # wording. The check still rejects omitted or reattached timing.
+            matched = True
+            break
+        if not matched:
+            reject()
+    if modifiers != claimed:
+        reject()

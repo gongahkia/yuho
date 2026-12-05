@@ -26,6 +26,7 @@ from .extract import (
     modal_sentence_segments,
     numbered_scope_segments,
     record_paragraph_segments,
+    temporal_sentence_segments,
 )
 from .illustrations import (
     find_illustrations,
@@ -80,8 +81,9 @@ from .structured_rules import (
     propose_specified_offences,
     propose_structured,
 )
+from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v309"
+RULES_VERSION = "yuho.rules-baseline/v310"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2500,6 +2502,77 @@ def _record_result(draft: _Draft, claim: RecordClaim) -> str:
     return action
 
 
+def _temporal_result(draft: _Draft, frame: TemporalFrame) -> str:
+    words = tuple(piece.text for piece in frame.effect)
+    effect = draft.node("effect", words[0], value=frame.mode, excerpts=words)
+    if frame.timing is not None:
+        timing = frame.timing
+        event = draft.node("atom", timing.event.text)
+        modifier = draft.node("temporal", timing.wording.text, value=timing.relation)
+        qualified = draft.node("qualified", frame.wording.text)
+        draft.link(qualified, "qualifies", effect, *words)
+        draft.link(qualified, "modifier", modifier, timing.wording.text)
+        draft.link(modifier, "temporal_event", event, timing.event.text)
+        effect = qualified
+        words = (*words, timing.wording.text)
+    if frame.trigger is not None:
+        return _guarded(
+            draft,
+            _leaf(draft, frame.trigger.text),
+            effect,
+            words,
+            excerpts=(frame.wording.text,),
+        )
+    return effect
+
+
+def _temporal_proposal(
+    selection: Selection, operative: str
+) -> ExtractionProposal | None:
+    if operative != selection.source.text:
+        return None
+    frames = []
+    for region in sentence_regions(operative):
+        if (frame := temporal_frame(region)) is None:
+            return None
+        frames.append(frame)
+    if not any(frame.scoped for frame in frames):
+        return None
+
+    segments = temporal_sentence_segments(selection)
+    evidence = Selection(selection.source, (*selection.segments, *segments))
+    draft = _Draft()
+    roots = []
+    for frame, segment in zip(frames, segments, strict=True):
+        draft.segment = segment.id
+        roots.append(_temporal_result(draft, frame))
+    if not _link_citations(
+        draft, evidence, {}, None, _section_from_metadata(selection)
+    ):
+        return None
+    proposal = draft.proposal(evidence, *roots)
+    if not _unique_evidence(proposal, evidence):
+        return None
+    try:
+        ground_proposal(selection, proposal)
+    except CompilerError as error:
+        if all(
+            item.code
+            in {
+                "EVIDENCE_CLAUSE",
+                "EVIDENCE_SCOPE",
+                "UNACCOUNTED_QUALIFIER",
+                "WITHHELD_QUALIFIER_SCOPE",
+                "UNRESOLVED_OVERLAP",
+                "RESOURCE_LIMIT",
+            }
+            for item in error.diagnostics
+        ):
+            return None
+        raise
+    return proposal
+
+
 def _record_proposal(selection: Selection, operative: str) -> ExtractionProposal | None:
     paragraphs = record_paragraphs(selection.source)
     draft = _Draft()
@@ -2571,6 +2644,8 @@ def _numbered_actions(
             return [root]
         del draft.nodes[node_count:]
         del draft.links[link_count:]
+    if (temporal := temporal_frame(body)) and temporal.scoped:
+        return [_temporal_result(draft, temporal)]
     if (claim := record_claim(body)) and claim.trigger and not claim.unresolved:
         return [_record_result(draft, claim)]
     return []
@@ -3213,6 +3288,9 @@ class RulesExtractor:
             structured := propose_structured(selection, text=operative)
         ):
             return structured
+        elif temporal := _temporal_proposal(selection, operative):
+            RULE_LOG.info("Selected _temporal_proposal")
+            return temporal
         elif remainder := _numbered_remainder(selection, operative):
             RULE_LOG.info("Selected _numbered_remainder")
             return remainder

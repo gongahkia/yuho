@@ -21,6 +21,7 @@ from .ast import (
     Reference,
     SanctionGroup,
     SubjectTo,
+    TemporalModifier,
     containment,
     cross_links,
 )
@@ -32,8 +33,8 @@ from .layout import (
     schedule_entries,
     sentencing_context_starts,
 )
-from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
 from .numbered_scope import numbered_parts, subsection_restrictions
+from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
 from .source import Anchor, Source
@@ -47,6 +48,7 @@ _EDGE_LABELS = {
     "sanction": "sanction",
     "operand": "negates",
     "qualifies": "qualified statement",
+    "temporal_event": "timed by",
     "modifier": "modified by",
     "exception_when": "exception condition",
     "exception_to": "exception to",
@@ -2363,6 +2365,8 @@ def _label(node: Node, sources: dict[str, bytes], limit: int = _LABEL_LIMIT) -> 
         )
 
     match node:
+        case TemporalModifier():
+            label = f"TIMING: {excerpt(node.anchors)}"
         case Atom():
             label = excerpt(node.anchors)
         case Effect(mode=mode):

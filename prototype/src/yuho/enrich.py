@@ -12,6 +12,7 @@ from .ast import (
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
+    ENRICHED_TEMPORAL_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     INLINE_SANCTION_SCHEMA_VERSION,
     INTERRUPTED_ENRICHED_SCHEMA_VERSION,
@@ -38,6 +39,7 @@ from .ast import (
     QuantityUnit,
     Sanction,
     SanctionGroup,
+    TemporalModifier,
     TimeWindow,
     UnitQualifier,
     WindowWording,
@@ -1695,7 +1697,8 @@ def infer_penalties(
 
 def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     sources = {source.id: source.original_bytes() for source in artifact.sources}
-    caning_sentence = any(
+    temporal = any(isinstance(node, TemporalModifier) for node in artifact.nodes)
+    caning_sentence = temporal or any(
         _match_with_strokes(
             _CANING_SENTENCE,
             sources[part.source_id][part.start : part.end].decode().removesuffix("."),
@@ -1746,7 +1749,9 @@ def enrich(artifact: Artifact | EnrichedArtifact) -> EnrichedArtifact:
     )
     quantities = infer_quantities(artifact.nodes, sources, extended=extended)
     return EnrichedArtifact(
-        schema_version=CANING_SENTENCE_SCHEMA_VERSION
+        schema_version=ENRICHED_TEMPORAL_SCHEMA_VERSION
+        if temporal
+        else CANING_SENTENCE_SCHEMA_VERSION
         if caning_sentence
         else SHARED_CANING_SCHEMA_VERSION
         if shared_caning

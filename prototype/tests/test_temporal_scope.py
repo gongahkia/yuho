@@ -1,0 +1,129 @@
+import pytest
+from yuho.analysis import analyze
+from yuho.ast import (
+    ENRICHED_TEMPORAL_SCHEMA_VERSION,
+    TEMPORAL_SCHEMA_VERSION,
+    Conditional,
+    Effect,
+    Qualified,
+    TemporalModifier,
+)
+from yuho.diagnostics import CompilerError
+from yuho.enrich import enrich
+from yuho.extract import extract, ground_proposal, prepare_selection
+from yuho.rules import RulesExtractor
+from yuho.source import ingest_source
+from yuho.validate import load_artifact
+
+
+@pytest.mark.parametrize(
+    ("statement", "mode", "relation", "wording", "event"),
+    [
+        (
+            "Before moving the café exhibit, the custodian must photograph it.",
+            "require",
+            "before",
+            "Before moving the café exhibit",
+            "moving the café exhibit",
+        ),
+        (
+            "The officer must, within 3 working days after the order is served, duplicate the packet.",
+            "require",
+            "within",
+            "within 3 working days after the order is served",
+            "the order is served",
+        ),
+        (
+            "An examiner is prohibited from disclosing the transcript until the hearing ends.",
+            "prohibit",
+            "until",
+            "until the hearing ends",
+            "the hearing ends",
+        ),
+        (
+            "Before the hearing, a witness is at liberty to inspect the index.",
+            "permit",
+            "before",
+            "Before the hearing",
+            "the hearing",
+        ),
+    ],
+)
+def test_timing_qualifies_the_legal_effect_with_its_event(
+    statement, mode, relation, wording, event
+):
+    data = ("\ufeff8.\u00a0" + statement + "\r\n").encode()
+    output = analyze(data)
+    artifact = output.validated.artifact
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Qualified)
+    effect = nodes[rule.target.to]
+    (timing,) = (nodes[link.to] for link in rule.modifiers)
+    assert isinstance(effect, Effect)
+    assert isinstance(timing, TemporalModifier)
+    assert effect.mode == mode
+    assert timing.relation == relation
+    assert source.recover_text(timing.anchors[0]) == wording
+    assert source.recover_text(timing.event.anchors[0]) == event
+    assert source.recover_text(nodes[timing.event.to].anchors[0]) == event
+    assert "TIMING" in output.diagram
+    (link,) = (
+        link for link in output.source_map["edges"] if link["kind"] == "temporal_event"
+    )
+    (anchor,) = link["anchors"]
+    assert data[anchor["start"] : anchor["end"]] == event.encode()
+    assert artifact.schema_version == TEMPORAL_SCHEMA_VERSION
+    assert load_artifact(artifact.model_dump_json().encode()).artifact == artifact
+    enriched = enrich(artifact)
+    assert enriched.schema_version == ENRICHED_TEMPORAL_SCHEMA_VERSION
+    assert load_artifact(enriched.model_dump_json().encode()).artifact == enriched
+    assert analyze(data) == output
+
+
+def test_passive_trigger_and_action_keep_distinct_scope():
+    text = "Where an order is made, notice must be served before the hearing."
+    source = ingest_source("selection", text.encode())
+    artifact = extract(source, RulesExtractor()).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Conditional)
+    assert "Where an order is made" == source.recover_text(rule.condition.anchors[0])
+    timed = nodes[rule.then.to]
+    assert isinstance(timed, Qualified)
+    action = nodes[timed.target.to]
+    assert isinstance(action, Effect)
+    assert action.mode == "require"
+    assert "notice must be served" == source.recover_text(action.anchors[0])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The apparatus may malfunction before inspection.",
+        "The clerk must store the exhibits seized before the hearing.",
+        "The clerk must send the order to the person appointed before the hearing.",
+    ],
+)
+def test_uncertain_force_or_temporal_attachment_does_not_acquire_a_timed_rule(text):
+    artifact = analyze(text.encode()).validated.artifact
+    assert not any(isinstance(node, TemporalModifier) for node in artifact.nodes)
+    assert not any(
+        isinstance(node, Effect) and node.mode == "permit" for node in artifact.nodes
+    )
+
+
+def test_grounding_rejects_relabelled_temporal_relation():
+    source = ingest_source(
+        "selection", b"Before releasing the docket, the custodian must index it."
+    )
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    assert ground_proposal(selection, proposal).artifact.status == "interpreted"
+    nodes = tuple(
+        node.model_copy(update={"value": "after"}) if node.kind == "temporal" else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))

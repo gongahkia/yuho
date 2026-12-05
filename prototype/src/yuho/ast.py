@@ -5,7 +5,9 @@ from pydantic import Field
 
 from .source import Anchor, Identifier, Record, Source
 
-SchemaVersion = Literal["yuho.semantic-ast/v1", "yuho.semantic-ast/v13"]
+SchemaVersion = Literal[
+    "yuho.semantic-ast/v1", "yuho.semantic-ast/v13", "yuho.semantic-ast/v17"
+]
 SCHEMA_VERSION: Literal["yuho.semantic-ast/v1"] = "yuho.semantic-ast/v1"
 LEGACY_ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v2"] = "yuho.semantic-ast/v2"
 ENRICHED_SCHEMA_VERSION: Literal["yuho.semantic-ast/v3"] = "yuho.semantic-ast/v3"
@@ -43,6 +45,10 @@ ENRICHED_SANCTION_GROUP_SCHEMA_VERSION: Literal["yuho.semantic-ast/v14"] = (
 SHARED_CANING_SCHEMA_VERSION: Literal["yuho.semantic-ast/v15"] = "yuho.semantic-ast/v15"
 CANING_SENTENCE_SCHEMA_VERSION: Literal["yuho.semantic-ast/v16"] = (
     "yuho.semantic-ast/v16"
+)
+TEMPORAL_SCHEMA_VERSION: Literal["yuho.semantic-ast/v17"] = "yuho.semantic-ast/v17"
+ENRICHED_TEMPORAL_SCHEMA_VERSION: Literal["yuho.semantic-ast/v18"] = (
+    "yuho.semantic-ast/v18"
 )
 Interpretation = Literal["interpreted", "partial", "ambiguous", "unsupported"]
 Mode = Literal["require", "prohibit", "permit", "state"]
@@ -120,6 +126,17 @@ class ExceptionModifier(LocatedNode):
     target: Link
 
 
+TemporalRelation = Literal[
+    "before", "after", "within", "by", "until", "during", "no_later_than"
+]
+
+
+class TemporalModifier(LocatedNode):
+    kind: Literal["temporal"]
+    relation: TemporalRelation
+    event: Link
+
+
 class SubjectTo(LocatedNode):
     kind: Literal["subject_to"]
     reference: Link
@@ -148,6 +165,7 @@ Node = Annotated[
     | Qualified
     | Definition
     | ExceptionModifier
+    | TemporalModifier
     | SubjectTo
     | Reference
     | Issue,
@@ -235,6 +253,7 @@ class EnrichedArtifact(Record):
         "yuho.semantic-ast/v14",
         "yuho.semantic-ast/v15",
         "yuho.semantic-ast/v16",
+        "yuho.semantic-ast/v18",
     ]
     sources: tuple[Source, ...]
     status: Interpretation
@@ -272,6 +291,8 @@ def containment(node: Node) -> tuple[tuple[str, Link], ...]:
             )
         case ExceptionModifier(condition=condition):
             return (("exception_when", condition),)
+        case TemporalModifier(event=event):
+            return (("temporal_event", event),)
         case SubjectTo(reference=reference):
             return (("subject_to", reference),)
         case _:

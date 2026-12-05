@@ -12,6 +12,7 @@ from .ast import (
     Node,
     Reference,
     SanctionGroup,
+    TemporalModifier,
     containment,
     cross_links,
 )
@@ -59,7 +60,14 @@ def meaning(validated: ValidatedArtifact, *, include_wording: bool = True) -> Me
         if not include_wording:
             return ()
         match node:
-            case Atom() | Effect() | Reference() | Issue() | SanctionGroup():
+            case (
+                Atom()
+                | Effect()
+                | Reference()
+                | Issue()
+                | SanctionGroup()
+                | TemporalModifier()
+            ):
                 return wording(node.anchors)
             case Definition():
                 return (wording(node.term), wording(node.meaning))
@@ -70,6 +78,8 @@ def meaning(validated: ValidatedArtifact, *, include_wording: bool = True) -> Me
         match node:
             case Effect() | Definition() | SanctionGroup():
                 return node.mode
+            case TemporalModifier():
+                return node.relation
             case Reference():
                 return node.resolution
             case Issue():
@@ -121,7 +131,14 @@ def meaning(validated: ValidatedArtifact, *, include_wording: bool = True) -> Me
             target = nodes[link.to]
             if role in ("qualifies", "modifier", "subject_to"):
                 add("attachment", role, path, tree(node), tree(target))
-            elif role in ("when", "then", "otherwise", "mentions", "exception_when"):
+            elif role in (
+                "when",
+                "then",
+                "otherwise",
+                "mentions",
+                "exception_when",
+                "temporal_event",
+            ):
                 add("scope", role, path, tree(node), tree(target))
             visit(target, (*path, (role, node.kind)))
 

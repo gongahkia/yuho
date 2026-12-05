@@ -13,6 +13,7 @@ from .ast import (
     CONDITIONAL_LIST_SANCTION_SCHEMA_VERSION,
     ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
     ENRICHED_SCHEMA_VERSION,
+    ENRICHED_TEMPORAL_SCHEMA_VERSION,
     EXTENDED_ENRICHED_SCHEMA_VERSION,
     INLINE_SANCTION_SCHEMA_VERSION,
     INTERRUPTED_ENRICHED_SCHEMA_VERSION,
@@ -24,10 +25,12 @@ from .ast import (
     SHARED_CANING_SCHEMA_VERSION,
     STATEMENTS,
     STATUTORY_PENALTY_SCHEMA_VERSION,
+    TEMPORAL_SCHEMA_VERSION,
     TESTS,
     All,
     Any,
     Artifact,
+    Atom,
     Definition,
     Effect,
     EnrichedArtifact,
@@ -38,6 +41,7 @@ from .ast import (
     Reference,
     SanctionGroup,
     SubjectTo,
+    TemporalModifier,
     containment,
     cross_links,
 )
@@ -64,7 +68,8 @@ _TARGET_TYPES = {
     "qualifies": STATEMENTS,
     "exception_to": STATEMENTS,
     "refers_to": (*STATEMENTS, *TESTS),
-    "modifier": (ExceptionModifier, SubjectTo),
+    "modifier": (ExceptionModifier, SubjectTo, TemporalModifier),
+    "temporal_event": (Atom,),
     "mentions": (Reference,),
     "subject_to": (Reference,),
 }
@@ -136,17 +141,23 @@ def load_artifact(data: bytes) -> ValidatedArtifact:
         ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
         SHARED_CANING_SCHEMA_VERSION,
         CANING_SENTENCE_SCHEMA_VERSION,
+        ENRICHED_TEMPORAL_SCHEMA_VERSION,
     )
     if (
         isinstance(fields, dict)
         and "schema_version" in fields
         and version
-        not in (SCHEMA_VERSION, SANCTION_GROUP_SCHEMA_VERSION, *enriched_versions)
+        not in (
+            SCHEMA_VERSION,
+            TEMPORAL_SCHEMA_VERSION,
+            SANCTION_GROUP_SCHEMA_VERSION,
+            *enriched_versions,
+        )
     ):
         raise CompilerError(
             Diagnostic(
                 "SCHEMA_VERSION",
-                f"Expected {SCHEMA_VERSION}, {SANCTION_GROUP_SCHEMA_VERSION} or one of {', '.join(enriched_versions)}.",
+                f"Expected {SCHEMA_VERSION}, {SANCTION_GROUP_SCHEMA_VERSION}, {TEMPORAL_SCHEMA_VERSION} or one of {', '.join(enriched_versions)}.",
                 ("schema_version",),
             )
         )
@@ -412,6 +423,14 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
                 )
             for modifier_link in node.modifiers:
                 modifier = nodes.get(modifier_link.to)
+                if isinstance(modifier, TemporalModifier) and not isinstance(
+                    nodes.get(node.target.to), Effect
+                ):
+                    issue(
+                        "TEMPORAL_TARGET",
+                        "A temporal qualification must target an effect.",
+                        node.id,
+                    )
                 if (
                     isinstance(modifier, ExceptionModifier)
                     and modifier.target.to != node.target.to
@@ -528,12 +547,23 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
     if diagnostics:
         raise CompilerError(*diagnostics)
     for node in nodes.values():
+        if isinstance(node, TemporalModifier) and artifact.schema_version not in (
+            TEMPORAL_SCHEMA_VERSION,
+            ENRICHED_TEMPORAL_SCHEMA_VERSION,
+        ):
+            issue(
+                "SCHEMA_VERSION",
+                "This artifact version does not support temporal modifiers.",
+                node.id,
+            )
         if isinstance(node, SanctionGroup):
             if artifact.schema_version not in (
                 SANCTION_GROUP_SCHEMA_VERSION,
                 ENRICHED_SANCTION_GROUP_SCHEMA_VERSION,
                 SHARED_CANING_SCHEMA_VERSION,
                 CANING_SENTENCE_SCHEMA_VERSION,
+                TEMPORAL_SCHEMA_VERSION,
+                ENRICHED_TEMPORAL_SCHEMA_VERSION,
             ):
                 issue(
                     "SCHEMA_VERSION",
@@ -550,7 +580,10 @@ def validate_artifact(artifact: Artifact | EnrichedArtifact) -> ValidatedArtifac
         raise CompilerError(*diagnostics)
     if isinstance(artifact, EnrichedArtifact):
         legacy = artifact.schema_version == LEGACY_ENRICHED_SCHEMA_VERSION
-        caning_sentence = artifact.schema_version == CANING_SENTENCE_SCHEMA_VERSION
+        caning_sentence = artifact.schema_version in (
+            CANING_SENTENCE_SCHEMA_VERSION,
+            ENRICHED_TEMPORAL_SCHEMA_VERSION,
+        )
         shared_caning = (
             caning_sentence or artifact.schema_version == SHARED_CANING_SCHEMA_VERSION
         )
