@@ -168,3 +168,18 @@ def test_retention_of_preexisting_power_is_a_state_not_a_new_permission():
     assert isinstance(effect, Effect) and effect.mode == "state"
     ref = nodes[effect.references[0].to]
     assert ref.resolution == "outside_selection"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A custodian must not remove, store or sell any sealed transcript unless the custodian holds a licence in the case of sale.",
+        "The signed certificate — (a) shall be received in evidence; and (b) is, unless the contrary is proved, deemed to have been.",
+        "Any delegation / appointment does not prevent the officer from exercising the power delegated.",
+    ],
+)
+def test_clipped_or_branch_specific_words_do_not_expand_scope(text):
+    assert analyze(text.encode()).validated.artifact.status in {
+        "ambiguous",
+        "unsupported",
+    }

@@ -74,6 +74,7 @@ def test_citation_punctuation_stays_inside_the_reported_content():
         "The officer must sign a declaration stating — (a) the time; and (b) the date, subject to approval.",
         "The officer must sign a declaration stating — (a) the time, the place; and (b) the date.",
         "The officer must sign a declaration stating — (a) the time; and (b) the accused must attend the hearing.",
+        "The officer must sign a declaration stating — (a) the time; and (b) the magistrate closes the hearing.",
         "The officer must sign a declaration stating — (a) the time; and (b) that the accused must.",
         "The officer must sign a declaration stating — (a) the time; and (b) that the accused is.",
         "The officer must sign a declaration stating — (a) the time; and (b) that the accused must attend if summoned.",

@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .coordinated import (
@@ -34,6 +35,13 @@ _REPORTED_MODAL = re.compile(
     re.I,
 )
 _NOMINAL_CONTENT = re.compile(rf"(?:the|an?|its)(?:\s+{_WORD}){{1,25}}", re.I)
+_CONTENT_HEAD = re.compile(
+    r"addresses?|amounts?|copies|copy|dates?|description|details|duration|grounds|"
+    r"identit(?:y|ies)|information|locations?|names?|numbers?|particulars|periods?|places?|"
+    r"reasons?|times?",
+    re.I,
+)
+_CONTENTS_PREPOSITIONS = {"about", "for", "from", "in", "of", "on", "to", "under"}
 _FINITE_OR_SCOPE = re.compile(
     r"\b(?:is|are|was|were|has|have|does|do|will|can|could|should|would|"
     r"if|when|where|unless|except|otherwise|provided|despite|notwithstanding|"
@@ -83,11 +91,27 @@ def _content(text: str) -> bool:
             )
         test = f"if {statement}"
         return complete_interrupted_test(test) and valid_condition(test)
-    return bool(
-        _NOMINAL_CONTENT.fullmatch(wording)
-        and not MODAL_VERB.search(wording)
-        and not _FINITE_OR_SCOPE.search(wording)
+    if (
+        not _NOMINAL_CONTENT.fullmatch(wording)
+        or MODAL_VERB.search(wording)
+        or _FINITE_OR_SCOPE.search(wording)
+    ):
+        return False
+    words = wording.casefold().split()
+    if any(
+        right in {"a", "an", "the", "its"} and left not in _CONTENTS_PREPOSITIONS
+        for left, right in pairwise(words)
+    ):
+        return False
+    head = next(
+        (
+            word
+            for word, following in pairwise(words)
+            if following in _CONTENTS_PREPOSITIONS
+        ),
+        words[-1],
     )
+    return _CONTENT_HEAD.fullmatch(head) is not None
 
 
 def match_document_contents(passage: Passage) -> DocumentContents | None:

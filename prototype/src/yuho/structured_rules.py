@@ -27419,6 +27419,11 @@ def _compact_modal_exception(
             not complete_interrupted_test(
                 f"if {' '.join(parts['condition'].text.split())}"
             )
+            or re.search(
+                r"\b(?:in\s+the\s+case\s+of|only|solely|respectively)\b",
+                exception,
+                re.I,
+            )
             or not coordinated.valid_condition(
                 f"if {' '.join(parts['object'].text.split())}"
             )
@@ -27490,20 +27495,25 @@ def _evidentiary_branches(
         "subject"
     ]
     admission, presumption = _list_wording(items, join="and")
-    if not re.fullmatch(
-        r"(?:shall|must)\s+be\s+(?:received|admitted)\s+in\s+evidence",
-        admission.text,
-        re.I,
-    ) or re.search(
-        r"\b(?:may|must|shall|unless|except|otherwise|if|provided)\b",
-        subject.text,
-        re.I,
+    if (
+        not complete_clause_fragment(subject.text)
+        or not re.fullmatch(
+            r"(?:shall|must)\s+be\s+(?:received|admitted)\s+in\s+evidence",
+            admission.text,
+            re.I,
+        )
+        or re.search(
+            r"\b(?:may|must|shall|unless|except|otherwise|if|provided)\b",
+            subject.text,
+            re.I,
+        )
     ):
         raise _Unmatched
     presume = presumption.match(_EVIDENCE_PRESUMPTION)
+    predicate = " ".join(presume["presumption"].text.split())
     if not coordinated.valid_condition(
-        f"if {' '.join(presume['presumption'].text.split())}"
-    ):
+        f"if {predicate}"
+    ) or not complete_clause_fragment(predicate):
         raise _Unmatched
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     receive = mentions(graph.effect("require", subject, admission), subject)
@@ -27536,10 +27546,14 @@ def _preserved_power(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
     scope = re.sub(r"\(as\s+the\s+case\s+may\s+be\)", "", passage.text, flags=re.I)
-    if not _PRESERVED_POWER.fullmatch(passage.text) or re.search(
-        r"\b(?:otherwise|unless|except|if|however|provided|may|must|shall)\b",
-        scope,
-        re.I,
+    if (
+        not _PRESERVED_POWER.fullmatch(passage.text)
+        or not complete_clause_fragment(scope)
+        or re.search(
+            r"\b(?:otherwise|unless|except|if|however|provided|may|must|shall)\b",
+            scope,
+            re.I,
+        )
     ):
         raise _Unmatched
     mentions, _, _ = _single_subsection_citations(graph, subsection)
