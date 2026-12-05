@@ -20,6 +20,7 @@ from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import EffectMode, effect_mode
 from .numbered_scope import numbered_parts
+from .quantity_wording import DURATION_UNIT_WORDING, NUMBER_WORDING
 from .record_scope import record_body
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
@@ -27,7 +28,7 @@ from .source import Anchor, Source
 _WORD = r"[^\W\d_][\w’'‑-]*"
 _BEARER = rf"(?:(?:the|an?|each|every|any|no)(?:\s+{_WORD}){{1,12}}|{_WORD})"
 _COPULA = (
-    r"(?:is|are)\s+(?:required\s+to|under\s+a\s+duty\s+to|"
+    r"(?:is|are)\s+(?:required\s+to|legally\s+bound\s+to|under\s+a\s+duty\s+to|"
     r"entitled\s+to|at\s+liberty\s+to|permitted\s+to|authorized\s+to|"
     r"authorised\s+to|prohibited\s+from|forbidden\s+to)"
 )
@@ -46,11 +47,11 @@ _NOMINAL_TRIGGER = re.compile(
     r"publication|submission|presentation|issue|return|registration|withdrawal)\b)",
     re.I,
 )
-_DIRECTION = r"(?:no|not)\s+later\s+than|before|after|until|during|by"
-_TIMING = re.compile(rf"(?P<relation>{_DIRECTION})\s+(?P<event>.+)", re.I)
+_DIRECTION = r"(?:no|not)\s+later\s+than|before|after|until|during"
+_TIMING = re.compile(rf"(?P<relation>{_DIRECTION}|by)\s+(?P<event>.+)", re.I)
 _WINDOW = re.compile(
-    r"within\s+(?:[1-9][0-9]*|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|twenty|thirty)"
-    r"\s+(?:(?:clear|calendar|business|working)\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)"
+    rf"within\s+(?:{NUMBER_WORDING})\s+"
+    rf"(?:(?:clear|calendar|business|working)\s+)?(?:{DURATION_UNIT_WORDING})"
     r"\s+(?:after|before|from|of)\s+(?P<event>.+)",
     re.I,
 )
@@ -59,7 +60,9 @@ _BY_EVENT = re.compile(
     r"\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)",
     re.I,
 )
-_TIME_START = re.compile(rf"\b(?:{_DIRECTION}|within)\b", re.I)
+_TIME_START = re.compile(
+    rf"\b(?:(?:{_DIRECTION}|within)\b|by\s+(?={_BY_EVENT.pattern}))", re.I
+)
 _SENTENCE_END = re.compile(r"\.(?=\s|$)")
 _TRIGGER_COMMA = re.compile(r"\s*,")
 _ACTOR_CUE = re.compile(
@@ -77,7 +80,8 @@ _DEICTIC_TIME = re.compile(
     r"(?:then|now|thereafter|earlier|later|today|tomorrow)\Z", re.I
 )
 _EMBEDDED = re.compile(
-    r"\b(?:who|which|that|whose|whom|when|if|on\s+being|while)\b", re.I
+    r"\b(?:who|which|that|whose|whom|when|how|what|whether|if|on\s+being|while)\b",
+    re.I,
 )
 _DISJUNCTION = re.compile(r"\b(?:and|or|nor)\b", re.I)
 _INCOMPLETE = re.compile(
@@ -111,9 +115,31 @@ _DIRECT_OBJECT = re.compile(
     rf"{_WORD}\s+(?:the|an?|any|each|every|this|its|their|such)\s+\S", re.I
 )
 _OBJECT_PARTICIPLE = re.compile(
-    r"\b(?:\w+(?:ed|ing)|made|sent|filed|given|held|kept|read)\b", re.I
+    r"\b(?:\w+(?:ed|ing)|made|sent|filed|given|held|kept|read|seen|taken|shown)\b",
+    re.I,
 )
 _OBJECT_ATTACHMENT = re.compile(r"\b(?:of|for|in|from|to|under|by)\b", re.I)
+_DETERMINER = r"the|an?|its|his|her|their|such|this|that"
+_ARGUMENT_WORD = rf"(?!(?:of|for|in|from|to|under|by|with|on)\b){_WORD}"
+_NOMINAL_ARGUMENT = rf"(?:{_DETERMINER})(?:\s+{_ARGUMENT_WORD}){{1,6}}"
+# These written argument structures supply a governor for the final PP.
+# Force recognition itself does not use this vocabulary.
+_ACTIVE_COMPLEMENT = re.compile(
+    rf"(?:(?:attach|deliver|give|hand|provide|furnish|return|send|submit|supply|transmit)"
+    rf"\s+{_NOMINAL_ARGUMENT}\s+to"
+    rf"|(?:deposit|file|lodge|serve)\s+{_NOMINAL_ARGUMENT}\s+with)"
+    rf"\s+{_NOMINAL_ARGUMENT}",
+    re.I,
+)
+_PASSIVE_AGENT = re.compile(rf"by\s+{_NOMINAL_ARGUMENT}", re.I)
+_INFINITIVE = re.compile(rf"\bto\s+(?!(?:{_DETERMINER})\b){_WORD}", re.I)
+_PREMODIFIER = re.compile(rf"\b(?:{_DETERMINER})\s+\Z", re.I)
+_TIME_CLAUSE = re.compile(
+    rf"(?:the|an?|either|each|any|its|his|her|their)\s+{_WORD}"
+    rf"(?:\s+{_WORD}){{0,4}}?\s+(?:is|are|has|have|ends?|starts?|"
+    r"begins?|leaves?|arrives?|expires?)\b",
+    re.I,
+)
 _CLOCK_BOUNDARY = frozenset(("noon", "midnight", "dawn", "sunset"))
 
 
@@ -193,7 +219,7 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
             return None
         if "prohibited" in cue or "forbidden" in cue:
             return "prohibit"
-        if "required" in cue or "duty" in cue:
+        if "required" in cue or "bound" in cue or "duty" in cue:
             return "require"
         return "permit"
     if cue in {"may", "may not"}:
@@ -244,18 +270,36 @@ def _opaque_action(text: str) -> bool:
     )
 
 
-def _action_allows_trailing_time(text: str) -> bool:
-    if (
-        _EMBEDDED.search(text)
-        or _DISJUNCTION.search(text)
-        or _OBJECT_ATTACHMENT.search(text)
-    ):
+def _action_allows_trailing_time(text: str, timing: Timing) -> bool:
+    if _EMBEDDED.search(text) or _DISJUNCTION.search(text) or _INFINITIVE.search(text):
         return False
     if passive := _PASSIVE.match(text):
         tail = text[passive.end() :].strip()
     else:
-        tail = text.partition(" ")[2]
-    return not _OBJECT_PARTICIPLE.search(tail)
+        tail = " ".join(text.split(maxsplit=1)[1:])
+    # Distinguish an adjective within a noun phrase from a reduced relative
+    # such as "the copy filed before the hearing".
+    for part in _OBJECT_PARTICIPLE.finditer(tail):
+        if not _PREMODIFIER.search(tail[: part.start()]):
+            return False
+        follows = tail[part.end() :].lstrip()
+        if not _BEARER_ROLE.fullmatch(part[0]) and (
+            not follows or _OBJECT_ATTACHMENT.match(follows)
+        ):
+            return False
+    if not _OBJECT_ATTACHMENT.search(tail):
+        return True
+    return bool(
+        (
+            passive
+            and _PASSIVE_AGENT.fullmatch(tail)
+            or _ACTIVE_COMPLEMENT.fullmatch(text)
+        )
+        and (
+            timing.relation in {"within", "no_later_than"}
+            or _TIME_CLAUSE.match(timing.event.text)
+        )
+    )
 
 
 def temporal_frame(passage: Passage) -> TemporalFrame | None:
@@ -313,7 +357,7 @@ def temporal_frame(passage: Passage) -> TemporalFrame | None:
             )
             timing = _timing(tail)
             if timing is None or not (
-                comma or _action_allows_trailing_time(action.text)
+                comma or _action_allows_trailing_time(action.text, timing)
             ):
                 return None
             if _DISJUNCTION.search(action.text) or _EMBEDDED.search(action.text):

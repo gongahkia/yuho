@@ -61,6 +61,27 @@ from yuho.validate import load_artifact
             "before sentencing",
             "sentencing",
         ),
+        (
+            "The usher is legally bound to send the stamped notice to the tribunal within forty‑eight hours after service of the order.",
+            "require",
+            "within",
+            "within forty‑eight hours after service of the order",
+            "service of the order",
+        ),
+        (
+            "The technician must hand the sealed packet to the clerk before the hearing starts.",
+            "require",
+            "before",
+            "before the hearing starts",
+            "the hearing starts",
+        ),
+        (
+            "The form must be served by the officer before the hearing starts.",
+            "require",
+            "before",
+            "before the hearing starts",
+            "the hearing starts",
+        ),
     ],
 )
 def test_timing_qualifies_the_legal_effect_with_its_event(
@@ -120,6 +141,10 @@ def test_passive_trigger_and_action_keep_distinct_scope():
         "The clerk must hold the exhibits until then.",
         "The clerk must store the exhibits seized before the hearing.",
         "The clerk must send the order to the person appointed before the hearing.",
+        "The clerk must provide the release form submitted to the tribunal within four days of filing.",
+        "The court must direct the inspector to return the docket to the registrar within four days of notice.",
+        "After the audit ends, the clerk must count payments to the fund before the audit starts.",
+        "The clerk must ascertain how many payments went to the fund before the audit starts.",
     ],
 )
 def test_uncertain_force_or_temporal_attachment_does_not_acquire_a_timed_rule(text):
@@ -128,6 +153,18 @@ def test_uncertain_force_or_temporal_attachment_does_not_acquire_a_timed_rule(te
     assert not any(
         isinstance(node, Effect) and node.mode == "permit" for node in artifact.nodes
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The bridge is bound to collapse before the survey starts.",
+        "The examiner is bound to have left before the poll closes.",
+    ],
+)
+def test_inevitability_or_inference_does_not_become_a_duty(text):
+    artifact = analyze(text.encode()).validated.artifact
+    assert not any(isinstance(node, Effect) for node in artifact.nodes)
 
 
 def test_grounding_rejects_relabelled_temporal_relation():

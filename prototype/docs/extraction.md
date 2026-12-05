@@ -73,6 +73,14 @@ and uncertain attachment open. Grounding v86 checks the force, role and exact
 evidence of recognized frames. Distinct sentence or subsection segments keep
 repeated wording anchored to its own occurrence.
 
+Rules v311 also accepts a spelled-out duration, a written “is legally bound
+to” duty, and bounded action complements before a trailing deadline. For example, in
+“The clerk must send the stamped notice to the court within forty-eight hours
+after service”, the recipient stays inside the action. A trailing phrase next
+to “the notice filed with the court” may instead describe which notice is
+meant. Grounding v87 uses the same attachment checks before accepting the
+typed timing.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

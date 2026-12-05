@@ -45,6 +45,12 @@ from .ast import (
     WindowWording,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .quantity_wording import (
+    DURATION_UNIT_WORDING as _DURATION,
+    NUMBER_WORDING as _NUMBER,
+    SMALL_NUMBERS as _SMALL,
+    TENS as _TENS,
+)
 from .review_parser import (
     COMPARISON_KEYWORDS,
     GROUP_KEYWORDS,
@@ -58,47 +64,6 @@ from .review_parser import (
 from .source import Anchor
 
 MAX_FACTS_PER_KIND = 2048
-_SMALL = dict(
-    zip(
-        [
-            "zero",
-            "one",
-            "two",
-            "three",
-            "four",
-            "five",
-            "six",
-            "seven",
-            "eight",
-            "nine",
-            "ten",
-            "eleven",
-            "twelve",
-            "thirteen",
-            "fourteen",
-            "fifteen",
-            "sixteen",
-            "seventeen",
-            "eighteen",
-            "nineteen",
-        ],
-        range(20),
-        strict=True,
-    )
-)
-_TENS = dict(
-    zip(
-        ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"],
-        range(20, 100, 10),
-        strict=True,
-    )
-)
-_UNITS = "|".join(word for word, value in _SMALL.items() if 0 < value < 10)
-_NUMBER = (
-    rf"(?:[0-9]{{1,3}}(?:,[0-9]{{3}})+|[0-9]+)(?:\.[0-9]+)?|"
-    rf"(?:{'|'.join(_TENS)})(?:[ \u2010\u2011-]+(?:{_UNITS}))?|{'|'.join(_SMALL)}"
-)
-_DURATION = r"minutes?|hours?|days?|weeks?|months?|years?"
 _V2_COMPARISONS: dict[str, Comparison] = {
     "no more than": "le",
     "not more than": "le",
