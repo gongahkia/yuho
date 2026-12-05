@@ -27776,7 +27776,7 @@ _EVIDENTIARY_USE = re.compile(
     rf"(?P<subject>{_EVIDENTIARY_SUBJECT})\s+"
     rf"(?:(?:is|are|shall\s+be)\s+{EVIDENTIARY_STATUS}"
     rf"|(?P<modal>may|shall|must)\s+be\s+{EVIDENTIARY_ACTION})"
-    r"(?:\s+(?P<basis>(?:of|as\s+(?:proof|evidence)\s+of|for|in|at)\s+[^,;:.!?]+?))?"
+    r"(?:\s+(?P<basis>(?:of|that|as\s+(?:proof|evidence)\s+of|for|in|at)\s+[^,;:.!?]+?))?"
     r"(?:\s+(?P<unproved>without\s+(?:further\s+)?proof))?",
     re.I,
 )

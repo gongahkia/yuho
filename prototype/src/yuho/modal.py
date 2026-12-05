@@ -9,7 +9,9 @@ _COMPUTATION_EXCLUSION = re.compile(
     r"be\s+(?:reckoned|counted|included)\s+in\s+the\s+(?:computation|calculation)\b",
     re.IGNORECASE,
 )
-EVIDENTIARY_STATUS = r"(?:admissible\s+in\s+evidence|(?:prima\s+facie\s+)?evidence)"
+EVIDENTIARY_STATUS = (
+    r"(?:admissible\s+(?:in|as)\s+evidence|(?:prima\s+facie\s+)?evidence)"
+)
 EVIDENTIARY_ACTION = (
     r"(?:produced|received|admitted|given|used)\s+"
     r"(?:in\s+evidence|as\s+evidence|in\s+proof(?=\s+of\b))"

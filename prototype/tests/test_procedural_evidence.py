@@ -73,6 +73,7 @@ def test_exception_to_the_required_means_of_proof_owns_the_citation():
             "state",
         ),
         ("The authenticated transcript shall be admissible in evidence.", "state"),
+        ("A stamped receipt is admissible as evidence that payment was made.", "state"),
         ("Written affidavits must be received as evidence.", "require"),
     ],
 )
@@ -121,6 +122,7 @@ def test_express_production_event_guards_evidentiary_status(leading):
         "An invoice must be proved by written evidence except in circumstances the Court decides.",
         "The report shall be prima facie evidence of the loss incurred on its production.",
         "The report is admissible in evidence without further proof on its production.",
+        "The note is admissible as evidence of facts recorded on production of the transcript.",
         "On production of the register or disclosure of the file, the transcript is admissible in evidence.",
     ],
 )
