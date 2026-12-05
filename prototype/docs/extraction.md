@@ -40,6 +40,8 @@ Grounding v74 and rules v298 distinguish alternative tests for one effect from a
 
 Grounding v75 and rules v299 recognize two duties with one opening trigger and an intervening, comma-delimited exception before the repeated modal. Each duty cites its own action. The second may inherit the actor's noun phrase, and the exception qualifies only the second duty. In a supported power followed by alternatives, grounding checks that the permission cites the approval, instrument, each option, the choice and any written common limits. A dedented closing phrase or a separate line after tab-delimited paragraph rows can establish a common limit. If the paste loses the layout that establishes scope, the bounded rule leaves the attachment open.
 
+Grounding v76 also accepts the second duty's sentence-ending period in the effect and its incoming qualification evidence.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

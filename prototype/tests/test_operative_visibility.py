@@ -41,6 +41,26 @@ def test_exception_stays_with_the_second_duty(repeat_actor):
     assert all(e.target != edge.target or e.kind != "then" for e in graph.edges)
     (qualified,) = (n for n in validated.artifact.nodes if isinstance(n, Qualified))
     assert qualified.target.to == effect_id
+    effect_evidence = Evidence(segment="s0", excerpt=second + ".")
+    with_period = proposal.model_copy(
+        update={
+            "nodes": tuple(
+                n.model_copy(update={"evidence": (*n.evidence[:-1], effect_evidence)})
+                if n.id == effect_id
+                else n
+                for n in proposal.nodes
+            ),
+            "links": tuple(
+                link.model_copy(
+                    update={"evidence": (*link.evidence[:-1], effect_evidence)}
+                )
+                if link.owner == qualified.id and link.role == "qualifies"
+                else link
+                for link in proposal.links
+            ),
+        }
+    )
+    assert ground_proposal(selected, with_period).artifact.status == "interpreted"
 
     borrowed = first.removesuffix(" the request")
     dropped = f"{actor} must log"

@@ -483,6 +483,9 @@ def check_clause_scope(
 
         if len(connected) != 2:
             return False
+        second_with_punctuation = clause.wording.slice(
+            clause.second.start - clause.wording.start
+        )
         roles: set[str] = set()
         for root in connected:
             if not isinstance(root, Conditional) or root.otherwise is not None:
@@ -515,7 +518,9 @@ def check_clause_scope(
                 and covers(effect.anchors, clause.second)
                 and (not clause.inherits_actor or covers(effect.anchors, clause.actor))
                 and within(
-                    effect.anchors + after.target.anchors, clause.actor, clause.second
+                    effect.anchors + after.target.anchors,
+                    clause.actor,
+                    second_with_punctuation,
                 )
                 and covers(after.target.anchors, clause.second)
                 and isinstance(exception, ExceptionModifier)
