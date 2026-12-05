@@ -35,6 +35,7 @@ from .illustrations import (
     prefix_before_illustrations,
     terminal_illustration_prefix,
 )
+from .numbered_scope import check_numbered_scope, numbered_parts
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
 from .modal import EMBEDDED_QUESTION, bounded_claims
 from .source import Anchor, Record, Source, ingest_source, recover_span
@@ -54,7 +55,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v78"
+GROUNDING_VERSION = "yuho.source-grounding/v79"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -277,6 +278,21 @@ def inline_scope_segments(selection: Selection) -> tuple[Segment, ...]:
     return tuple(result)
 
 
+def numbered_scope_segments(selection: Selection) -> tuple[Segment, ...]:
+    """Address whole physical or flattened subsections, including their labels."""
+    source = selection.source
+    prefix = terminal_illustration_prefix(source)
+    _, parts = numbered_parts(source, stop=len(prefix.decode()) if prefix else None)
+    return tuple(
+        Segment(
+            f"u{index}",
+            len(source.text[: part.region.start].encode()),
+            part.region.text,
+        )
+        for index, part in enumerate(parts, 1)
+    )
+
+
 def schedule_number_segments(selection: Selection) -> tuple[Segment, ...]:
     """Cite a physical entry number even when the same number ends its body."""
     segments: list[Segment] = []
@@ -487,7 +503,7 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cdjmnqrt])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnqrtu])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
@@ -498,6 +514,7 @@ def ground_proposal(
                     "q": citation_segments,
                     "r": schedule_number_segments,
                     "t": modal_sentence_segments,
+                    "u": numbered_scope_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
@@ -1355,6 +1372,7 @@ def _check_qualifiers(
     ):
         examples = spans
     _check_independent_clauses(result, source)
+    check_numbered_scope(result.artifact, source, examples)
     isolated = check_clause_scope(result.artifact, source, examples)
     embedded_cues = {
         match.start("cue"): (match, kind)

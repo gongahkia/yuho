@@ -48,6 +48,8 @@ Grounding v78 and rules v301 also recognize a separate modal sentence that start
 
 Rules v302 classifies an incomplete qualification as unsupported and leaves attachment ambiguity marked as ambiguous. When the whole pair is withheld, the reading view quotes the written connective alongside the two statements.
 
+Rules v303 can recover independently supported statements in consecutive numbered subsections. It retains a written leading `subject to` as a qualification on its own statement and distinguishes a supported local target, an omitted target and a target that was supplied but withheld. When a whole clause or override must be withheld, its warning can show the exact cited words. An unresolved backward override withholds its affected duty, and an unresolved restriction on the whole section withholds the whole section. Grounding v79 verifies qualification ownership and rejects a partial proposal that drops such a known override. Numbered `uN` segments address the exact words of a subsection, including its label, when repeated wording needs disambiguation.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

@@ -24,6 +24,7 @@ from .extract import (
     inline_scope_segments,
     interrupted_verb_segments,
     modal_sentence_segments,
+    numbered_scope_segments,
 )
 from .illustrations import (
     find_illustrations,
@@ -56,6 +57,7 @@ from .modal import (
     effect_mode,
     shared_receipt,
 )
+from .numbered_scope import numbered_parts
 from .rule_draft import RULE_LOG, Test
 from .rule_draft import Draft as _Draft
 from .rule_draft import except_when as _except_when
@@ -71,7 +73,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v302"
+RULES_VERSION = "yuho.rules-baseline/v303"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2422,6 +2424,144 @@ def _independent_subsection_partial(
     return proposal if _unique_evidence(proposal, evidence) else None
 
 
+def _numbered_remainder(
+    selection: Selection, operative: str
+) -> ExtractionProposal | None:
+    section, parts = numbered_parts(selection.source, stop=len(operative))
+    if not parts or not any(
+        p.qualification or p.overrides or p.references for p in parts
+    ):
+        return None
+    segments = numbered_scope_segments(selection)
+    if len(segments) != len(parts) or any(
+        part.region.text != segment.text
+        for part, segment in zip(parts, segments, strict=True)
+    ):
+        return None
+    context = Selection(
+        selection.source, (*selection.segments, *segments, *clause_segments(selection))
+    )
+    draft = _Draft()
+    roots: dict[str, str] = {}
+    reasons: dict[str, str] = {}
+    declarations: dict[str, tuple[str, str]] = {}
+    for part, segment in zip(parts, segments, strict=True):
+        qualifier = part.qualification
+        body = qualifier.consequence.text if qualifier else part.clause.text
+        if part.overrides:
+            reasons[part.label] = (
+                "The effect of this override on the cited subsection is unresolved."
+            )
+            continue
+        trial = _Draft()
+        supported = _statement(trial, body.removesuffix(".")) or (
+            len(list(MODAL_VERB.finditer(body))) <= 1
+            and _bounded_local_statement(_Draft(), body)
+        )
+        if part.wider or not (part.locally_stated or supported):
+            return None
+        if not supported:
+            reasons[part.label] = (
+                "The clause governed by this citation could not be resolved."
+                if qualifier
+                else "The wording of this subsection could not be resolved."
+            )
+
+    by_label = {part.label: part for part in parts}
+    for part in parts:
+        for override in part.overrides:
+            target = override.local_number
+            if target in by_label:
+                reasons[target] = (
+                    f"The unresolved override in subsection ({part.label}) can change this duty."
+                )
+
+    # A subject-to wrapper can faithfully retain an unknown dependency. A bare
+    # mention cannot stand in for a law that the operative words depend on.
+    while True:
+        added = {}
+        for part in parts:
+            if part.label in reasons:
+                continue
+            qualifying = (
+                part.qualification.citation.wording if part.qualification else None
+            )
+            for ref in part.references:
+                if ref.wording != qualifying and ref.local_number in reasons:
+                    added[part.label] = (
+                        f"This clause depends on subsection ({ref.local_number}), whose meaning is withheld."
+                    )
+                    break
+        if not added:
+            break
+        reasons.update(added)
+    if not reasons and not any(part.qualification for part in parts):
+        return None
+    if len(reasons) == len(parts):
+        return None
+
+    for part, segment in zip(parts, segments, strict=True):
+        draft.segment = segment.id
+        if part.label in reasons:
+            roots[part.label] = draft.node(
+                "issue",
+                part.region.text,
+                value="unsupported",
+                reason=reasons[part.label],
+            )
+            continue
+        qual = part.qualification
+        body = qual.consequence.text if qual else part.clause.text
+        root = _bounded_local_statement(draft, body)
+        assert root is not None
+        if qual:
+            scope = draft.node("qualified", part.clause.text)
+            modifier = draft.node("subject_to", qual.cue.text)
+            draft.link(scope, "qualifies", root, body)
+            draft.link(scope, "modifier", modifier, qual.cue.text)
+            declarations[part.label] = (modifier, segment.id)
+            root = scope
+        roots[part.label] = root
+    retained = {label: root for label, root in roots.items() if label not in reasons}
+    for label, (modifier, segment_id) in declarations.items():
+        draft.segment = segment_id
+        qual = by_label[label].qualification
+        assert qual is not None
+        citation = qual.citation
+        reference = _reference(
+            draft,
+            citation.wording.text,
+            citation.label,
+            retained,
+            section,
+            present=set(by_label),
+        )
+        draft.link(modifier, "subject_to", reference, qual.cue.text)
+    if not _link_citations(draft, context, retained, set(by_label), section):
+        return None
+    proposal = draft.proposal(context, *roots.values())
+    if not _unique_evidence(proposal, context):
+        return None
+    try:
+        ground_proposal(selection, proposal)
+    except CompilerError as error:
+        if all(
+            diagnostic.code
+            in {
+                "EVIDENCE_SCOPE",
+                "EVIDENCE_CLAUSE",
+                "UNACCOUNTED_QUALIFIER",
+                "WITHHELD_QUALIFIER_SCOPE",
+                "RESOURCE_LIMIT",
+                "UNRESOLVED_OVERLAP",
+            }
+            for diagnostic in error.diagnostics
+        ):
+            return None
+        raise
+    return proposal
+
+
 def _illustrated_punishment_partial(draft: _Draft, regions: list[str]) -> list[str]:
     """Retain the stated consequence and flag how its explanations may affect it."""
     if len(regions) < 2:
@@ -2765,6 +2905,9 @@ class RulesExtractor:
             structured := propose_structured(selection, text=operative)
         ):
             return structured
+        elif remainder := _numbered_remainder(selection, operative):
+            RULE_LOG.info("Selected _numbered_remainder")
+            return remainder
         elif within_limit and (numbered := _numbered_statement(selection, wording)):
             RULE_LOG.info("Selected _numbered_statement")
             return numbered

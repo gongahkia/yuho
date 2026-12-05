@@ -32,6 +32,7 @@ from .layout import (
     sentencing_context_starts,
 )
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
+from .numbered_scope import numbered_parts
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
 from .source import Anchor, Source
@@ -1741,7 +1742,12 @@ def _show_operative_scopes(
         return result
 
     for source in graph.sources:
-        if not (
+        _, numbered = (
+            numbered_parts(source)
+            if any(isinstance(root, Issue) for root in roots)
+            else ("", ())
+        )
+        if not numbered and not (
             OPERATIVE_CUE.search(source.text)
             or PARTIAL_DUTY_CUE.search(source.text)
             or (
@@ -1760,7 +1766,7 @@ def _show_operative_scopes(
                 (LimitedPower, SplitDuties, PartialDuties, UnresolvedTrailingChoice),
             )
         ]
-        if not clauses:
+        if not clauses and not numbered:
             continue
         offsets = [0]
         for char in source.text:
@@ -1787,6 +1793,46 @@ def _show_operative_scopes(
                 if start >= evidence.end:
                     return True
             return False
+
+        issues = {
+            subsection.label: held[0]
+            for subsection in numbered
+            if len(
+                held := [
+                    node
+                    for node in roots
+                    if isinstance(node, Issue)
+                    and covers(node.anchors, span(subsection.clause))
+                    and all(
+                        a.source_id == source.id
+                        and span(subsection.region).start
+                        <= a.start
+                        < a.end
+                        <= span(subsection.region).end
+                        for a in node.anchors
+                    )
+                ]
+            )
+            == 1
+        }
+        for subsection in numbered:
+            subsection_issue = issues.get(subsection.label)
+            if subsection_issue is None:
+                continue
+            # An issue cannot own a semantic reference. Show its exact citation
+            # as withheld context on that issue, with the same source bytes.
+            cites = {
+                ref.wording: "cites withheld subsection"
+                for ref in subsection.references
+                if ref.local_number in issues
+            }
+            if subsection.qualification:
+                cites[subsection.qualification.cue] = "written qualification"
+            for citation in subsection.overrides:
+                cites[citation.wording] = "scope of override unresolved"
+            issue_owner = nodes[f"n_{subsection_issue.id}"]
+            for quote, label in cites.items():
+                card(issue_owner, "withheld_quote", quote.text, span(quote), label)
 
         for clause in clauses:
             whole = span(clause.wording)

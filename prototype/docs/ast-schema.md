@@ -55,6 +55,8 @@ The reading view can show a single permission's written approval, instrument, al
 
 For bounded unresolved duty scopes, a warning can have dotted `withheld_quote` links to the affected wording and its qualifying phrase. These cards retain the issue's AST ID and open the exact words. A warning about a qualification that could govern either statement can quote both. Quoted wording adds no interpreted duty or condition.
 
+An issue covering a numbered subsection can use the same dotted links for its cited dependency or the written scope of an override. An interpreted statement with `subject_to` instead retains the reference as a child of the qualifier. The reference opens its original wording and can stay unresolved when the target subsection is present but its meaning is withheld.
+
 A reading view can place an ambiguity note beside one conditional rule when that rule's evidence immediately brackets the ambiguous wording in the same source. Only whitespace and commas may separate the ranges. Adjacent ambiguity notes can share the same context. The dotted `scope_note` edge uses `e_<issue-id>_note` and opens the issue's exact source range. The edge records source context and has no effect on the AST or the rule's interpretation.
 
 When sibling permissions share the same opening byte ranges and the same sole local citation, the reading view can show a single opening card and a branch for each distinct subject. The card takes the first citation vertex ID and links to the shared opening. Its dotted arrow retains the citation to the original power. The branch edges reuse the original mention edge IDs and preserve the citation evidence.
