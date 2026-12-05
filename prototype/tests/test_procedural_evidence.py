@@ -140,6 +140,7 @@ def test_evidence_rule_leaves_incomplete_or_overlapping_scope_uninterpreted(word
         ("may", "from the date of the hearing", "permit"),
         ("must", "of its issuing any order or notice under this Part", "require"),
         ("shall", "after the record is lodged under subsection (2)", "require"),
+        ("must", "of its making an order under this Division", "require"),
     ],
 )
 def test_deadline_stays_inside_the_stated_modal_effect(modal, event, mode):
@@ -154,6 +155,14 @@ def test_deadline_stays_inside_the_stated_modal_effect(modal, event, mode):
     if "subsection" in event:
         (reference_link,) = root.references
         assert a.sources[0].recover_text(reference_link.anchors[0]) == "subsection (2)"
+    if "this Division" in event:
+        (reference_link,) = root.references
+        reference = next(node for node in a.nodes if node.id == reference_link.to)
+        assert (
+            reference.kind == "reference"
+            and reference.resolution == "outside_selection"
+        )
+        assert a.sources[0].recover_text(reference_link.anchors[0]) == "this Division"
 
 
 @pytest.mark.parametrize(

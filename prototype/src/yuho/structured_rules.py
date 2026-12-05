@@ -27546,7 +27546,7 @@ def _qualified_discretion(
 
 
 _DEADLINE_AUTHORITY = re.compile(
-    rf"\s+under\s+(?:this\s+(?:Act|Part|Division|section)|section\s+\d+[A-Z]*(?:{SUBSECTION_ID})?"
+    rf"\s+under\s+(?:(?P<container>this\s+(?:Act|Part|Division))|this\s+section|section\s+\d+[A-Z]*(?:{SUBSECTION_ID})?"
     rf"|subsection\s+{SUBSECTION_ID})\Z",
     re.I,
 )
@@ -27584,7 +27584,12 @@ def _timed_modal(
     # A deadline specifies how to exercise or satisfy the effect. It does not
     # turn the act into a separate prerequisite with its own consequence.
     mentions, _, _ = _single_subsection_citations(graph, subsection)
-    return [mentions(graph.effect(mode, passage), passage)]
+    effect = mentions(graph.effect(mode, passage), passage)
+    event_passage = _Capture(passage, match)["event"]
+    authority = _DEADLINE_AUTHORITY.search(event_passage.text)
+    if authority and authority["container"]:
+        graph.mention(effect, event_passage.slice(*authority.span("container")))
+    return [effect]
 
 
 _LOCAL_MODAL_ACTOR = (
