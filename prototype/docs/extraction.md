@@ -14,7 +14,7 @@ uv run --locked yuho inspect partial.json
 uv run --locked yuho render rule.json --output rule.mmd
 ```
 
-`.txt`, `.yh` and stdin use the same raw English pipeline. `--output` must name a new file. `extract` writes a `yuho.semantic-ast/v1` JSON artifact. The usual `validate`, `inspect`, and `render` commands work on it. Exit status 0 includes abstention. Exit status 1 indicates invalid extraction input or an invalid proposal. Exit status 2 indicates usage or file errors.
+`.txt`, `.yh` and stdin use the same raw English pipeline. `--output` must name a new file. `extract` writes a semantic AST, using the version needed for its node kinds. The usual `validate`, `inspect`, and `render` commands work on it. Exit status 0 includes abstention. Exit status 1 indicates invalid extraction input or an invalid proposal. Exit status 2 indicates usage or file errors.
 
 ## Proposal boundary
 
@@ -24,7 +24,7 @@ The serialized `yuho.extraction-proposal/v1` has a source SHA-256, root IDs, a f
 
 The OpenAI wire format, `yuho.extraction-proposal/v2`, adds a top-level `evidence` table. Node and link evidence and definition term and meaning use zero-based indices into that table. List each exact segment and excerpt pair once and reuse its index when the same evidence serves multiple fields. The loader checks index bounds and expands the entries before grounding.
 
-Rules emit `yuho.extraction-proposal/v3` for grouped sanctions. This uses the flat v1 format with the `sanction_group` node, its selection mode in `value`, and `sanction` links to its members. Replay accepts v1, v2 and v3.
+Rules emit `yuho.extraction-proposal/v3` for grouped sanctions. This uses the flat v1 format with the `sanction_group` node, its selection mode in `value`, and `sanction` links to its members. V4 adds the `temporal` node, its relation in `value`, and the `temporal_event` link to the time reference. Replay accepts v1 through v4.
 
 Only statements and issues can be roots. Every other node has one containing parent. A `qualified` statement contains its target via `qualifies` and contains the exception via `modifier`. The exception's `exception_to` cross-link points to that same target and contributes no containing parent. A local `refers_to` cross-link can point to a test or statement. The canonical validator checks these constraints across the node and link tables.
 
@@ -61,6 +61,17 @@ Rules v308 can retain source-supported siblings of an unresolved condition in a 
 Rules v309 recognizes a bounded record action with a fronted event trigger, including “When the registrar returns the exhibit” and “Upon signing the receipt”. Physically separate paragraphs can yield a partial when each describes an independently scoped record action or a permission to release a copy whose criterion remains unresolved. Grounding v85 checks the trigger, legal force and evidence boundaries before any retained rule appears.
 
 The same version can isolate a visibly clipped final document action in a physical conjunctive list. The preceding branches keep their common trigger, and the final issue opens the original incomplete text. A clipped qualification or a branch that could change the earlier duties leaves the affected scope withheld.
+
+Rules v310 recognizes the written duty, prohibition, or permission separately
+from its action and time reference. For example, “Where an order is made, notice
+must be served before the hearing” attaches the making of the order to the rule
+as a trigger, and the hearing to the service duty as a time limit. The source
+does not name a server. The parser can also read an initial or interrupted time
+phrase and certain final phrases whose attachment is clear. It preserves terms
+such as “working days” and the written boundary, leaving calendar computation
+and uncertain attachment open. Grounding v86 checks the force, role and exact
+evidence of recognized frames. Distinct sentence or subsection segments keep
+repeated wording anchored to its own occurrence.
 
 ## Deterministic coverage
 

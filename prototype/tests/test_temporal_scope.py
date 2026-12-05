@@ -47,6 +47,20 @@ from yuho.validate import load_artifact
             "Before the hearing",
             "the hearing",
         ),
+        (
+            "The custodian shall photograph the docket not later than noon.",
+            "require",
+            "no_later_than",
+            "not later than noon",
+            "noon",
+        ),
+        (
+            "The prosecutor must supply the transcript before sentencing.",
+            "require",
+            "before",
+            "before sentencing",
+            "sentencing",
+        ),
     ],
 )
 def test_timing_qualifies_the_legal_effect_with_its_event(
@@ -102,6 +116,8 @@ def test_passive_trigger_and_action_keep_distinct_scope():
     "text",
     [
         "The apparatus may malfunction before inspection.",
+        "The instrument shall expire before the end of the review.",
+        "The clerk must hold the exhibits until then.",
         "The clerk must store the exhibits seized before the hearing.",
         "The clerk must send the order to the person appointed before the hearing.",
     ],

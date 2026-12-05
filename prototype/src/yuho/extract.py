@@ -1420,7 +1420,6 @@ def _check_qualifiers(
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
-    check_temporal_scope(result.artifact, source, examples)
     isolated = (
         *check_clause_scope(result.artifact, source, examples),
         *check_partial_lists(result.artifact, source, examples),
@@ -1771,6 +1770,7 @@ def _check_qualifiers(
             f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",
             source_id=source.id,
         )
+    check_temporal_scope(result.artifact, source, examples)
 
 
 def _failure(

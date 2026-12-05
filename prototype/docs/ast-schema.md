@@ -195,3 +195,23 @@ its member's exact anchor. The validator checks the conjunction, the
 order and the wording that permits combinations. Enriched v14 adds
 typed sanction annotations to supported member effects while retaining
 the same group and the same individual owners.
+
+## Action timing in v17 and v18
+
+A `temporal` node is an action qualifier contained by `qualified`. Its
+`relation` is `before`, `after`, `within`, `by`, `until`, `during`, or
+`no_later_than`. Its `event` link points to an atom for the written time
+reference. The modifier opens the entire timing phrase, including any duration
+and directional wording. The event and its link open just the reference to the
+event or time. The reading view labels the modifier “TIMING”.
+
+The qualified statement retains the legal force and action. A separately
+stated triggering event belongs in a conditional around the timed statement.
+For example, “When the order is made, the registrar must file the notice
+within three working days after service” has an order-making trigger and a
+service-based filing period. A timing node records the source relationship and
+supplies no computed deadline or rule about the inclusion of endpoints.
+
+Core v17 carries temporal nodes and can also represent sanction groups. V18
+adds the existing enrichment fields while keeping all temporal evidence and
+relationships. Artifacts using neither feature retain the earlier versions.

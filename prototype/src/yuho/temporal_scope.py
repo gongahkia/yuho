@@ -46,7 +46,7 @@ _NOMINAL_TRIGGER = re.compile(
     r"publication|submission|presentation|issue|return|registration|withdrawal)\b)",
     re.I,
 )
-_DIRECTION = r"no\s+later\s+than|before|after|until|during|by"
+_DIRECTION = r"(?:no|not)\s+later\s+than|before|after|until|during|by"
 _TIMING = re.compile(rf"(?P<relation>{_DIRECTION})\s+(?P<event>.+)", re.I)
 _WINDOW = re.compile(
     r"within\s+(?:[1-9][0-9]*|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|twenty|thirty)"
@@ -61,6 +61,7 @@ _BY_EVENT = re.compile(
 )
 _TIME_START = re.compile(rf"\b(?:{_DIRECTION}|within)\b", re.I)
 _SENTENCE_END = re.compile(r"\.(?=\s|$)")
+_TRIGGER_COMMA = re.compile(r"\s*,")
 _ACTOR_CUE = re.compile(
     r"\b(?:and|or|not|shall|may|must|if|when|where|before|after|during|who|which|that|subject)\b",
     re.I,
@@ -72,12 +73,16 @@ _DEPENDENT = re.compile(
     r"only\s+if|whether|whichever|respectively|any\s+other\s+case)\b",
     re.I,
 )
+_DEICTIC_TIME = re.compile(
+    r"(?:then|now|thereafter|earlier|later|today|tomorrow)\Z", re.I
+)
 _EMBEDDED = re.compile(
     r"\b(?:who|which|that|whose|whom|when|if|on\s+being|while)\b", re.I
 )
 _DISJUNCTION = re.compile(r"\b(?:and|or|nor)\b", re.I)
 _INCOMPLETE = re.compile(
-    r"\b(?:a|an|the|and|or|of|by|to|in|at|for|on|than|as|has|is|are|be|been)\Z", re.I
+    r"\b(?:a|an|the|and|or|of|by|to|in|at|for|on|than|as|that|has|is|are|be|been)\Z",
+    re.I,
 )
 _BEARER_ROLE = re.compile(
     r"\b(?:person|party|applicant|respondent|accused|witness|complainant|offender|"
@@ -91,7 +96,8 @@ _INSTITUTION = re.compile(
 )
 _FACTUAL = re.compile(
     r"(?:happen|occur|exist|arise|become|fail|break|deteriorate|contain|include|"
-    r"have|seem|appear|remain|last|develop|suffer|come\s+into\s+(?:force|effect))\b",
+    r"have|seem|appear|remain|last|develop|suffer|expire|"
+    r"(?:come\s+into\s+|cease\s+to\s+have\s+)(?:force|effect))\b",
     re.I,
 )
 _PASSIVE = re.compile(
@@ -132,9 +138,13 @@ class TemporalFrame:
         return self.trigger is not None or self.timing is not None or self.copular
 
 
-def _plain_event(text: str) -> bool:
+def _plain_event(text: str, *, compact: bool = False) -> bool:
     return bool(
-        (len(text.split()) >= 2 or text.casefold() in _CLOCK_BOUNDARY)
+        (
+            len(text.split()) >= 2
+            or text.casefold() in _CLOCK_BOUNDARY
+            or (compact and re.fullmatch(_WORD, text) and not _DEICTIC_TIME.match(text))
+        )
         and not _INCOMPLETE.search(text)
         and not _DEPENDENT.search(text)
         and not (re.search(r"\band\b", text, re.I) and re.search(r"\bor\b", text, re.I))
@@ -145,15 +155,20 @@ def _plain_event(text: str) -> bool:
 
 
 def _timing(part: Passage) -> Timing | None:
-    if (match := _WINDOW.fullmatch(part.text)) and _plain_event(match["event"]):
+    if (match := _WINDOW.fullmatch(part.text)) and _single_time_event(match["event"]):
         return Timing(part, Capture(part, match)["event"], "within")
     match = _TIMING.fullmatch(part.text)
-    if not match or not _plain_event(match["event"]):
+    if not match or not _single_time_event(match["event"]):
         return None
-    relation = cast(TemporalRelation, "_".join(match["relation"].casefold().split()))
+    cue = match["relation"].casefold().split()
+    relation = "no_later_than" if len(cue) == 3 else cast(TemporalRelation, cue[0])
     if relation == "by" and not _BY_EVENT.match(match["event"]):
         return None
     return Timing(part, Capture(part, match)["event"], relation)
+
+
+def _single_time_event(text: str) -> bool:
+    return _plain_event(text, compact=True) and not _DISJUNCTION.search(text)
 
 
 def _force(actor: str, cue: str, body: str) -> EffectMode | None:
@@ -210,6 +225,8 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
     if re.match(r"be\b", body, re.I) and not _PASSIVE.match(body):
         return None
     if re.match(r"have\s+(?:been|had|to)\b", body, re.I):
+        return None
+    if cue.startswith("shall") and _FACTUAL.match(body):
         return None
     return effect_mode(actor, cue, body)
 
@@ -311,7 +328,9 @@ def temporal_frame(passage: Passage) -> TemporalFrame | None:
     ):
         return None
     mode = _force(actor.text, raw_cue, action.text)
-    if mode is None or (mode == "state" and timing is not None):
+    if mode is None or (
+        mode == "state" and (timing is not None or trigger is not None)
+    ):
         return None
     return TemporalFrame(passage, effect, trigger, timing, mode, copular)
 
@@ -357,6 +376,7 @@ def check_temporal_scope(
         return
     nodes = {node.id: node for node in artifact.nodes}
     roots = [nodes[key] for key in artifact.roots]
+    data = source.original_bytes()
     offsets = [0]
     for char in source.text:
         offsets.append(offsets[-1] + len(char.encode()))
@@ -366,13 +386,24 @@ def check_temporal_scope(
 
     def covers(anchors: tuple[Anchor, ...], part: Passage) -> bool:
         left, right = interval(part)
-        return any(
-            a.source_id == source.id and a.start <= left < right <= a.end
-            for a in anchors
-        )
+        for anchor in anchors:
+            if anchor.source_id != source.id or anchor.end <= left:
+                continue
+            if anchor.start > left and data[left : anchor.start].decode().strip():
+                return False
+            left = anchor.end
+            if left >= right:
+                return True
+        return False
 
-    def within(anchors: tuple[Anchor, ...], part: Passage) -> bool:
+    def within(
+        anchors: tuple[Anchor, ...], part: Passage, *, trailing_comma: bool = False
+    ) -> bool:
         left, right = interval(part)
+        if trailing_comma and (
+            comma := _TRIGGER_COMMA.match(source.text, part.start + len(part.text))
+        ):
+            right = offsets[comma.end()]
         return all(
             a.source_id == source.id and left <= a.start < a.end <= right
             for a in anchors
@@ -431,17 +462,19 @@ def check_temporal_scope(
                 or not all(covers(root.anchors, part) for part in frame.effect)
             ):
                 continue
-            if frame.trigger and not any(
-                covers(link.anchors, frame.trigger)
-                and isinstance(test := nodes[link.to], Atom)
-                and within(test.anchors, frame.trigger)
-                and covers(
-                    test.anchors,
-                    frame.trigger.slice(len(frame.trigger.text.split()[0])),
-                )
-                for link in conditions
-            ):
-                continue
+            if frame.trigger:
+                event = frame.trigger.slice(len(frame.trigger.text.split()[0]))
+                if not any(
+                    covers(link.anchors, event)
+                    and within(
+                        (test := nodes[link.to]).anchors,
+                        frame.trigger,
+                        trailing_comma=True,
+                    )
+                    and covers(test.anchors, event)
+                    for link in conditions
+                ):
+                    continue
             if frame.timing:
                 extent = frame.timing
                 if timing_links:
@@ -450,9 +483,9 @@ def check_temporal_scope(
                         and covers(modifier.anchors, extent.wording)
                         and within(modifier.anchors, extent.wording)
                         and covers(modifier.event.anchors, extent.event)
-                        and isinstance(event := nodes[modifier.event.to], Atom)
-                        and covers(event.anchors, extent.event)
-                        and within(event.anchors, extent.event)
+                        and isinstance(reference := nodes[modifier.event.to], Atom)
+                        and covers(reference.anchors, extent.event)
+                        and within(reference.anchors, extent.event)
                     ):
                         continue
                     claimed.add(modifier.id)
