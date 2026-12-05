@@ -27356,6 +27356,43 @@ def _single_subsection_citations(
     return mentions, citations, unresolved
 
 
+def _explicit_modal_condition(
+    graph: _Graph,
+    condition: _Passage,
+    mentions: Callable[[Test, _Passage], Test],
+) -> Test:
+    wording = " ".join(condition.text.split())
+    if complete_interrupted_test(wording) and coordinated.valid_condition(wording):
+        return mentions(graph.atom(condition), condition)
+    cue = re.match(r"(?:if|when|where)\s+", condition.text, re.I)
+    assert cue is not None
+    # A paired pronoun is one actor. Other connectives must separate
+    # complete predicates of the same kind.
+    joins = [
+        m
+        for m in re.finditer(r"\bhe\s+or\s+she\b|\b(?:and|or)\b", condition.text, re.I)
+        if m[0].casefold() in {"and", "or"}
+    ]
+    if not 1 <= len(joins) <= 3 or len({m[0].casefold() for m in joins}) != 1:
+        raise _Unmatched
+    starts = [cue.end(), *(m.end() for m in joins)]
+    ends = [*(m.start() for m in joins), len(condition.text)]
+    tests = []
+    for start, end in zip(starts, ends, strict=True):
+        member = condition.slice(start, end)
+        candidate = "if " + " ".join(member.text.split())
+        if not complete_interrupted_test(candidate) or not coordinated.valid_condition(
+            candidate
+        ):
+            raise _Unmatched
+        tests.append(mentions(graph.atom(member), member))
+    return graph.group(
+        "all" if joins[0][0].casefold() == "and" else "any",
+        *tests,
+        wording=(condition,),
+    )
+
+
 def _interrupted_modal(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
@@ -27365,12 +27402,9 @@ def _interrupted_modal(
     if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     parts = _Capture(passage, match)
-    condition = " ".join(parts["condition"].text.split())
     action = " ".join(parts["action"].text.split())
     if (
-        not complete_interrupted_test(condition)
-        or not coordinated.valid_condition(condition)
-        or not coordinated.valid_action(action)
+        not coordinated.valid_action(action)
         or not ordinary_modal_action(action)
         or re.search(r"\b(?:and|or|nor)\b", action, re.I)
     ):
@@ -27382,7 +27416,7 @@ def _interrupted_modal(
         raise _Unmatched
 
     mentions, _, _ = _single_subsection_citations(graph, subsection)
-    condition_node = mentions(graph.atom(parts["condition"]), parts["condition"])
+    condition_node = _explicit_modal_condition(graph, parts["condition"], mentions)
     effect = mentions(
         graph.effect(mode, parts["actor"], parts["modal"], parts["action"]),
         parts["action"],

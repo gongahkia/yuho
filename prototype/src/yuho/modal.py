@@ -51,6 +51,7 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
 # A complete selection of independent modal sentences. Exclude references and
 # coordination: either can make a consequence depend on a different clause.
 _NOUN = r"(?:[A-Z]|(?i:nobody|no[-‑]one)|(?i:(?:a|an|the|no)(?:\s+(?!(?:must|may|shall|is|are)\b)[^\W\d_]+){1,4}))"
+_OFFICE = r"(?:the|an?)\s+[^\W\d_]+(?:[‑-][^\W\d_]+)+"
 SIMPLE_SUBJECT = re.compile(_NOUN)
 _AUTHORIZATION_EXCEPTION = (
     r"(?P<exception>(?:unless|except)\s+"
@@ -85,7 +86,7 @@ SHARED_OBJECT_PROHIBITION = re.compile(
     re.I,
 )
 INTERRUPTED_MODAL = re.compile(
-    rf"(?P<actor>{_NOUN})[^\S\r\n]+(?P<modal>may|must|shall),\s*"
+    rf"(?P<actor>{_NOUN}|{_OFFICE})[^\S\r\n]+(?P<modal>may|must|shall),\s*"
     r"(?P<condition>(?:if|when|where)\s+[^,;:.!?]+),\s*"
     r"(?P<action>[^,;:.!?]+)\.",
     re.I,
@@ -108,7 +109,7 @@ EXPRESS_DISCRETION = re.compile(
 _INTERRUPTED_TEST = re.compile(
     rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
     r"(?:(?:agrees|consents|objects|exists)|(?:is|are|was|were|has|have|thinks|"
-    r"approves?|certifies|holds?|receives?|finds?|determines?|signs?)\s+\S(?:.*\S)?)",
+    r"approves?|carries\s+out|certifies|holds?|receives?|finds?|determines?|signs?)\s+\S(?:.*\S)?)",
     re.I,
 )
 _TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)

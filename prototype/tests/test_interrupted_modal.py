@@ -135,6 +135,26 @@ def test_permission_subject_to_another_actors_discretion_is_withheld():
     assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
 
 
+@pytest.mark.parametrize(("join", "kind"), [("and", "all"), ("or", "any")])
+def test_complete_interrupted_tests_explicitly_keep_their_connective(join, kind):
+    clause = f"if he or she carries out the inspection {join} the notice is withdrawn"
+    raw = f"The Director-General must, {clause}, return the file.".encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {n.id: n for n in artifact.nodes}
+    (rule,) = (nodes[key] for key in artifact.roots)
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert guard.kind == kind
+    assert source.recover_text(rule.condition.anchors[0]) == clause
+    assert [source.recover_text(m.anchors[0]) for m in guard.members] == [
+        "he or she carries out the inspection",
+        "the notice is withdrawn",
+    ]
+    assert len([n for n in artifact.nodes if isinstance(n, Effect)]) == 1
+
+
 @pytest.mark.parametrize("gaps", [("\r\n  ", "\r\n"), (" ", " ")])
 def test_two_alternative_findings_lead_to_one_time_limited_permission(gaps):
     item, finish = gaps
