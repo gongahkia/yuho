@@ -7,9 +7,10 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from yuho.analysis import render_analysis
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
-from yuho.experiment import Settings, run
+from yuho.experiment import Settings, _parse_diagrams, run
 from yuho.experiment_inputs import Manifest, Reference, load_record, prepare_cases
 from yuho.experiment_score import compare, meaning
 from yuho.experiment_score_v2 import compare as compare_v2
@@ -83,6 +84,11 @@ def test_checked_in_manifest_runs_rules_and_replay(
         for row in replay["rows"]
     )
     assert all(row["semantic"]["exact_match"] is None for row in replay["rows"])
+    assert all(
+        row["technical"]["product_mermaid"]
+        and row["technical"]["product_mermaid_parser"] is None
+        for row in replay["rows"]
+    )
     partial = next(
         row for row in replay["rows"] if row["id"] == "partial/raw/replay/segmented"
     )
@@ -92,13 +98,45 @@ def test_checked_in_manifest_runs_rules_and_replay(
     )
     assets = nested["artifacts"]
     data = (tmp_path / "replay" / assets["ast"]["path"]).read_bytes()
-    ast = load_artifact(data).artifact
+    validated = load_artifact(data)
+    ast = validated.artifact
     assert (
         ast.sources[0].original_bytes() == (experiment_dir / "nested.txt").read_bytes()
     )
     assert b"\r\n" in ast.sources[0].original_bytes()
     assert sha256(data).hexdigest() == assets["ast"]["sha256"]
     assert b'["ANY"]' in (tmp_path / "replay" / assets["mermaid"]["path"]).read_bytes()
+    assert (tmp_path / "replay" / assets["product_mermaid"]["path"]).read_text() == (
+        render_analysis(validated).diagram
+    )
+
+
+def test_configured_parser_checks_saved_product(
+    experiment_dir, manifest_data, tmp_path
+):
+    prefix = os.environ.get("YUHO_MERMAID_TEST_PREFIX")
+    if prefix is None:
+        pytest.skip("Set YUHO_MERMAID_TEST_PREFIX for the Mermaid parser.")
+    case = next(case for case in manifest_data["cases"] if case["id"] == "reference")
+    manifest_data["cases"] = [case]
+    path = write_manifest(experiment_dir, manifest_data)
+    output = tmp_path / "checked"
+    report = run(
+        path, output, Settings("replay", ("segmented",)), mermaid_prefix=Path(prefix)
+    )
+    (row,) = report["rows"]
+    assert row["technical"]["native_mermaid_parser"] is True
+    assert row["technical"]["product_mermaid_parser"] is True
+    assert row["technical"]["illustrations_mermaid_parser"] is None
+    assert report["provenance"]["mermaid_parser"]["mermaid"]
+    assets = row["artifacts"]
+    product = output / assets["product_mermaid"]["path"]
+    mapping = json.loads((output / assets["product_source_map"]["path"]).read_bytes())
+    mapping["nodes"][0]["id"] = "n_wrong"
+    bad_map = tmp_path / "wrong.json"
+    bad_map.write_text(json.dumps(mapping))
+    _, checks = _parse_diagrams(Path(prefix), product, bad_map)
+    assert checks == [False]
 
 
 @pytest.mark.parametrize(

@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import subprocess
 from collections import Counter
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
@@ -12,6 +13,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from .analysis import render_analysis
 from .diagnostics import CompilerError
 from .experiment_inputs import (
     SEGMENTATION_VERSIONS,
@@ -25,6 +27,7 @@ from .experiment_inputs import (
     read_bounded,
     selection_for,
 )
+from .experiment_reading import READING_REVIEW_VERSION, review_reading
 from .experiment_score_v5 import SCORING_VERSION, compare
 from .extract import (
     COMPACT_PROPOSAL_VERSION,
@@ -64,6 +67,11 @@ def add_command(commands: Any) -> None:
     parser.add_argument("--cues", choices=("direct", "segmented", "both"))
     parser.add_argument("--model", action="append", default=[])
     parser.add_argument("--live", action="store_true")
+    parser.add_argument(
+        "--mermaid-prefix",
+        type=Path,
+        help="verify diagrams with Mermaid and jsdom installed at this npm prefix",
+    )
     parser.add_argument("--output", type=Path, required=True)
 
 
@@ -79,7 +87,10 @@ def command(args: argparse.Namespace) -> int:
             "EXPERIMENT_OPTIONS", "Rules use the unchanged T2A segmentation."
         )
     report = run(
-        args.manifest, args.output, Settings(mode, cues, tuple(args.model), args.live)
+        args.manifest,
+        args.output,
+        Settings(mode, cues, tuple(args.model), args.live),
+        mermaid_prefix=args.mermaid_prefix,
     )
     print(f"{args.output / 'summary.md'}")
     return 1 if report["counts"].get("operational_failure") else 0
@@ -139,6 +150,38 @@ def _diagnose(row: dict[str, Any], stage: str, error: CompilerError) -> None:
     )
 
 
+def _parse_diagrams(prefix: Path, *paths: Path) -> tuple[dict[str, str], list[bool]]:
+    try:
+        completed = subprocess.run(
+            [
+                "node",
+                Path(__file__).with_name("experiment_mermaid.mjs"),
+                prefix,
+                *paths,
+            ],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+        payload = json.loads(completed.stdout)
+        versions, checks = payload["versions"], payload["checks"]
+        if (
+            isinstance(versions, dict)
+            and set(versions) == {"node", "mermaid", "jsdom"}
+            and all(isinstance(value, str) for value in versions.values())
+            and isinstance(checks, list)
+            and len(checks) * 2 == len(paths)
+            and all(isinstance(value, bool) for value in checks)
+        ):
+            return versions, checks
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    raise experiment_error(
+        "EXPERIMENT_MERMAID_PARSER",
+        "Could not run the diagram checker. Supply an npm prefix with Mermaid and jsdom.",
+    )
+
+
 def _compile(
     root: Path,
     directory: Path,
@@ -146,6 +189,8 @@ def _compile(
     entry: PreparedCase,
     cue: Cue,
     payload: bytes,
+    mermaid_prefix: Path | None,
+    parser_versions: dict[str, str] | None,
 ) -> ValidatedArtifact | None:
     stages = row["technical"]
     files_written = row["artifacts"]
@@ -188,7 +233,70 @@ def _compile(
     files_written["source_map"] = publish(
         root, directory / "source-map.json", json_bytes(source_map(graph))
     )
+
+    try:
+        product = render_analysis(valid)
+    except CompilerError as error:
+        stages["product_mermaid"] = False
+        _diagnose(row, "product_rendering", error)
+        return None
+    stages["product_mermaid"] = True
+    files_written["product_mermaid"] = publish(
+        root, directory / "product.mmd", product.diagram.encode("utf-8")
+    )
+    files_written["product_source_map"] = publish(
+        root, directory / "product.map.json", json_bytes(product.source_map)
+    )
+    diagrams = [
+        ("native_mermaid_parser", "mermaid", "source_map"),
+        ("product_mermaid_parser", "product_mermaid", "product_source_map"),
+    ]
+    if product.illustrations:
+        illustrations = product.illustrations
+        files_written["illustrations"] = publish(
+            root, directory / "illustrations.mmd", illustrations.diagram.encode("utf-8")
+        )
+        files_written["illustrations_map"] = publish(
+            root,
+            directory / "illustrations.map.json",
+            json_bytes(illustrations.source_map),
+        )
+        diagrams.append(
+            ("illustrations_mermaid_parser", "illustrations", "illustrations_map")
+        )
     row["semantic"] = compare(entry.gold, valid)
+    row["reading_review"] = review_reading(entry.gold, valid)
+    if mermaid_prefix is not None:
+        paths = [
+            root / files_written[key]["path"]
+            for _, diagram, mapping in diagrams
+            for key in (diagram, mapping)
+        ]
+        try:
+            versions, checks = _parse_diagrams(mermaid_prefix, *paths)
+            if versions != parser_versions:
+                raise experiment_error(
+                    "EXPERIMENT_MERMAID_VERSION",
+                    "Mermaid parser dependencies changed during the experiment.",
+                )
+        except CompilerError as error:
+            for stage, _, _ in diagrams:
+                stages[stage] = False
+            _diagnose(row, "mermaid_parser", error)
+            return None
+        for (stage, _, _), passed in zip(diagrams, checks, strict=True):
+            stages[stage] = passed
+        if not all(checks):
+            _diagnose(
+                row,
+                "mermaid_parser",
+                experiment_error(
+                    "EXPERIMENT_MERMAID_DIAGRAM",
+                    "Mermaid rejected a diagram or its nodes and edges differed from the source map.",
+                ),
+            )
+            return None
+
     row["outcome"] = (
         "interpreted" if valid.artifact.status == "interpreted" else "abstention"
     )
@@ -217,7 +325,13 @@ def _pair(
     }
 
 
-def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]:
+def run(
+    manifest_path: Path,
+    output: Path,
+    settings: Settings,
+    *,
+    mermaid_prefix: Path | None = None,
+) -> dict[str, Any]:
     from .experiment_live import Budget, authorize, open_client, send
 
     raw_manifest = read_bounded(manifest_path, 128 * 1024)
@@ -237,6 +351,9 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
     if len(set(settings.models)) != len(settings.models):
         raise experiment_error("LIVE_MODEL", "Requested model IDs must be distinct.")
     entries = prepare_cases(manifest_path, manifest, settings.mode, settings.cues)
+    parser_versions = None
+    if mermaid_prefix is not None:
+        parser_versions, _ = _parse_diagrams(mermaid_prefix)
     live_settings = (
         authorize(
             live=settings.live,
@@ -283,11 +400,13 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
         (output / relative).mkdir(parents=True)
     prompt = extraction_prompt().encode("utf-8")
     manifest_artifact = publish(output, output / "manifest.json", raw_manifest)
-    provenance = {
+    provenance: dict[str, object] = {
         "prompt_version": PROMPT_VERSION,
         "grounding_version": GROUNDING_VERSION,
         "proposal_version": COMPACT_PROPOSAL_VERSION if is_openai else PROPOSAL_VERSION,
         "scoring_version": SCORING_VERSION,
+        "reading_review_version": READING_REVIEW_VERSION,
+        "mermaid_parser": parser_versions,
         "rules_version": RULES_VERSION,
         "settings": asdict(settings),
         "manifest": manifest_artifact,
@@ -336,6 +455,7 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
                 "diagnostics": [],
                 "failed_stage": None,
                 "semantic": None,
+                "reading_review": None,
                 "replay": settings.mode == "replay",
                 "technical": {
                     "source": True,
@@ -344,6 +464,10 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
                     "grounding": None,
                     "ast": None,
                     "mermaid": None,
+                    "product_mermaid": None,
+                    "native_mermaid_parser": None,
+                    "product_mermaid_parser": None,
+                    "illustrations_mermaid_parser": None,
                 },
                 "provider": {},
                 "provider_latency_ms": None,
@@ -406,7 +530,16 @@ def run(manifest_path: Path, output: Path, settings: Settings) -> dict[str, Any]
                 )
                 _diagnose(row, "provider_response", experiment_error(code, message))
             else:
-                prediction = _compile(output, directory, row, entry, cue, payload)
+                prediction = _compile(
+                    output,
+                    directory,
+                    row,
+                    entry,
+                    cue,
+                    payload,
+                    mermaid_prefix,
+                    parser_versions,
+                )
                 if prediction is not None:
                     predictions[row["id"]] = prediction
             row["extract_and_compile_latency_ms"] = round(
@@ -492,7 +625,16 @@ def _summary(report: dict[str, Any]) -> str:
             findings.append("no reviewed oracle")
         if semantic.get("critical_errors"):
             findings.append("manual review of critical differences")
-        artifact = row["artifacts"].get("mermaid")
+        reading = row["reading_review"] or {}
+        if reading.get("unmatched_reference_claims") or any(
+            claim["needs_review"] for claim in reading.get("claims", ())
+        ):
+            findings.append("asserted claims need review")
+        if reading.get("unmatched_reference_warnings") or any(
+            warning["needs_review"] for warning in reading.get("warnings", ())
+        ):
+            findings.append("warning explanations need review")
+        artifact = row["artifacts"].get("product_mermaid")
         link = f"[Mermaid]({artifact['path']})" if artifact else "—"
         cost = row["provider"].get("reported_token_cost_estimate_microusd", "—")
         latency = (

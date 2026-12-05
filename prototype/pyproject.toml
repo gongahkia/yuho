@@ -22,4 +22,4 @@ dev = ["pytest>=8.4,<10"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-yuho = ["*.txt", "workbench/*.html", "workbench/*.css", "workbench/*.js"]
+yuho = ["*.txt", "experiment_mermaid.mjs", "workbench/*.html", "workbench/*.css", "workbench/*.js"]

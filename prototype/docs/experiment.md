@@ -37,6 +37,27 @@ schema/conversion, grounding, structural AST and rendering failures. Source
 preflight failures abort the entire manifest before sending it. Semantic
 differences and abstentions do not cause a failing exit code.
 
+The existing `diagram.mmd` and `source-map.json` describe the native AST graph.
+`product.mmd` and `product.map.json` use the workbench's reading projection.
+Where present, illustrations have their own diagram and map. The report records
+each artifact's path and digest. `technical.mermaid` and
+`technical.product_mermaid` record serialization success.
+
+Pass `--mermaid-prefix PATH` to verify both graphs and any illustration diagram
+with Mermaid. The checker compares the parsed nodes and edges against each
+saved map and records the Node, Mermaid and jsdom versions in run provenance.
+`native_mermaid_parser`, `product_mermaid_parser` and
+`illustrations_mermaid_parser` are null for unrequested checks and absent
+diagrams. Parser or map disagreement counts as an operational failure. This
+check exercises parsed relationships. Browser interaction tests exercise SVG
+bindings and source selection.
+
+CI installs the locked dependencies in `prototype/tests/browser` into a
+temporary npm prefix. To use the same dependencies locally, copy its two
+package manifests into a scratch directory, run
+`npm ci --prefix PATH --ignore-scripts --no-audit --no-fund`, then pass the
+scratch directory as `--mermaid-prefix` or `YUHO_MERMAID_TEST_PREFIX` for pytest.
+
 ## Manifest and reference format
 
 Use `prototype/experiments/synthetic/manifest.json` as the example of
@@ -106,6 +127,17 @@ V5 pairs repeated local citations when both cite the same span under an
 aligned owner and have uniquely matching destinations already aligned by
 the scorer. It still compares the evidence on every paired node and link.
 The v4 comparator remains available for archived runs.
+
+Each compiled row also has a `yuho.experiment-reading-review/v1` report.
+Statements in a partial diagram receive the same claim review as other
+asserted statements. Aligned claims report modality and scope disagreements
+with the reviewed reference. Unaligned claims and reference omissions remain
+visible by node ID. The report compares the wording and status of aligned
+warnings and refers differing or unaligned warnings for review. Paraphrases can
+require review, so this field measures wording agreement and leaves semantic
+judgment to a reviewer. Records without a reviewed reference list the claims
+and warnings they display. The existing V5 score and outcome counts remain
+available for comparison with archived runs.
 
 `topology_match` and `evidence_match` can be null if the relevant comparison
 is incomplete. Evidence compares original anchor groupings on paired nodes
