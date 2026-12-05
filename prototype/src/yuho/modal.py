@@ -51,6 +51,17 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
 # coordination: either can make a consequence depend on a different clause.
 _NOUN = r"(?:[A-Z]|(?i:nobody|no[-‑]one)|(?i:(?:a|an|the|no)(?:\s+(?!(?:must|may|shall|is|are)\b)[^\W\d_]+){1,4}))"
 SIMPLE_SUBJECT = re.compile(_NOUN)
+COMPACT_MODAL_EXCEPTION = re.compile(
+    rf"(?P<actor>{_NOUN})\s+(?P<modal>must\s+not|shall\s+not)\s+"
+    r"(?P<action>[^,;:.!?]+?)\s+(?P<exception>(?:unless|except)\s+"
+    r"(?P<condition>with\s+(?:(?:the|a)\s+)?(?:prior\s+)?(?:written\s+)?"
+    r"(?:consent|authori[sz]ation|approval|permission)\s+"
+    r"(?:of|from)\s+[^,;:.!?]+))\.",
+    re.I,
+)
+_NOMINAL_OBJECT_PAIR = re.compile(
+    r"\b(?:any|the|an?)\s+[\w’-]+\s+(?:and|or)\s+[\w’-]+\Z", re.I
+)
 INTERRUPTED_MODAL = re.compile(
     rf"(?P<actor>{_NOUN})[^\S\r\n]+(?P<modal>may|must|shall),\s*"
     r"(?P<condition>(?:if|when|where)\s+[^,;:.!?]+),\s*"
@@ -75,6 +86,11 @@ def complete_interrupted_test(text: str) -> bool:
     # The paired pronouns name a single officeholder.
     single_subject = re.sub(r"\bhe\s+or\s+she\b", "they", text, count=1, flags=re.I)
     return not _TEST_CONNECTIVE.search(single_subject)
+
+
+def has_separate_action(text: str) -> bool:
+    """Reject coordination outside a single bounded object phrase."""
+    return bool(_TEST_CONNECTIVE.search(_NOMINAL_OBJECT_PAIR.sub("the items", text)))
 
 
 _MODAL_SENTENCE = re.compile(

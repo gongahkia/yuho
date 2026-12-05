@@ -62,7 +62,13 @@ from .layout import (
     subsection_body_end,
     unfinished_paragraph,
 )
-from .modal import INTERRUPTED_MODAL, complete_interrupted_test, effect_mode
+from .modal import (
+    COMPACT_MODAL_EXCEPTION,
+    INTERRUPTED_MODAL,
+    complete_interrupted_test,
+    effect_mode,
+    has_separate_action,
+)
 from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
 from .rule_passage import Capture as _Capture
 from .rule_passage import Passage as _Passage
@@ -27383,6 +27389,31 @@ def _interrupted_modal(
     ]
 
 
+def _compact_modal_exception(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    match = COMPACT_MODAL_EXCEPTION.fullmatch(passage.text)
+    if not match or re.search(
+        r"\b(?:and|or|nor|who|which|that|only)\b", match["actor"], re.I
+    ):
+        raise _Unmatched
+    parts = _Capture(passage, match)
+    action = " ".join(parts["action"].text.split())
+    exception = " ".join(parts["exception"].text.split())
+    if (
+        not coordinated.valid_action(action)
+        or has_separate_action(action)
+        or not coordinated.valid_condition(exception)
+        or effect_mode(match["actor"], match["modal"], action) != "prohibit"
+    ):
+        raise _Unmatched
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    complete_effect = passage.slice(0, match.end("action"))
+    effect = mentions(graph.effect("prohibit", complete_effect), complete_effect)
+    condition = mentions(graph.atom(parts["condition"]), parts["condition"])
+    return [graph.exception(effect, parts["exception"], condition)]
+
+
 def _coordinated_actions(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
@@ -27660,7 +27691,11 @@ def propose_structured(
         RULE_LOG.info("Grounding declined %s", recognise.func.__name__)
     if not fragment and not bounded_sections and len(sections) <= 1:
         label = next(iter(sections), None)
-        for recognize in (_coordinated_actions, _interrupted_modal):
+        for recognize in (
+            _coordinated_actions,
+            _interrupted_modal,
+            _compact_modal_exception,
+        ):
             graph.draft = Draft()
             try:
                 roots = recognize(graph, sections[label] if label else passage, label)
