@@ -7,6 +7,7 @@ from yuho.analysis import analyze
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
 from yuho.sso import parse_capture
+from yuho.validate import load_artifact
 
 CAPTURE = """
 <!-- saved from url=(0042)https://sso.agc.gov.sg/Act/Fictional -->
@@ -90,6 +91,96 @@ def test_saved_html_preserves_table_roles_ranges_and_schedule(tmp_path):
         assert data[nested["start"] : nested["end"]].strip() == b"Nested"
         blank = outer["rows"][1]["cells"][1]
         assert blank["start"] == blank["end"]
+
+
+def test_analysis_uses_verified_capture_context_distinct_from_source_bytes(tmp_path):
+    source = tmp_path / "saved.html"
+    source.write_bytes(CAPTURE)
+    outputs = {}
+    for captured_on, in_force_on in (
+        ("2026-11-25", "2026-11-22"),
+        ("2026-11-25", "2026-11-23"),
+    ):
+        capture = tmp_path / f"capture-{in_force_on}.zip"
+        report = tmp_path / f"report-{in_force_on}.zip"
+        assert (
+            main(
+                [
+                    "import-sso",
+                    str(source),
+                    "--captured-on",
+                    captured_on,
+                    "--in-force-on",
+                    in_force_on,
+                    "--output",
+                    str(capture),
+                ]
+            )
+            == 0
+        )
+        assert (
+            main(
+                [
+                    "analyze",
+                    str(capture),
+                    "--sso-selection",
+                    "s9A",
+                    "--output",
+                    str(report),
+                ]
+            )
+            == 0
+        )
+        with ZipFile(report) as bundle:
+            (selection,) = load_artifact(bundle.read("ast.json")).artifact.sources
+            identity = selection.metadata
+            assert identity.statute == "Fictional Act"
+            assert identity.jurisdiction == "SG"
+            assert identity.url == "https://sso.agc.gov.sg/Act/Fictional#pr9A-"
+            assert identity.provision == "9A"
+            assert identity.provenance.model_dump() == {
+                "version_label": "Saved version",
+                "generated_label": "HTML created on: 22 Nov 2026",
+                "captured_on": captured_on,
+                "in_force_on": in_force_on,
+                "capture_sha256": sha256(CAPTURE).hexdigest(),
+                "selection_id": "s9A",
+            }
+            assert selection.original_bytes() == bundle.read("source.txt")
+            assert selection.original_bytes() == parse_capture(CAPTURE).sections[0].data
+            info = json.loads(bundle.read("manifest.json"))
+            outputs[in_force_on] = (
+                selection.sha256,
+                info["interpretation_input_sha256"],
+            )
+    first, second = outputs.values()
+    assert first[0] == second[0]
+    assert first[1] != second[1]
+
+
+def test_capture_selection_rejects_changed_bytes_and_ambiguous_context(tmp_path):
+    source = tmp_path / "saved.html"
+    source.write_bytes(CAPTURE)
+    capture = tmp_path / "capture.zip"
+    assert main(["import-sso", str(source), "--output", str(capture)]) == 0
+    tampered = tmp_path / "tampered.zip"
+    with ZipFile(capture) as original, ZipFile(tampered, "w") as changed:
+        for name in original.namelist():
+            data = original.read(name)
+            changed.writestr(
+                name,
+                data.replace(b"return", b"retain")
+                if name == "selections/s9A.txt"
+                else data,
+            )
+    output = tmp_path / "unused.zip"
+    for archive, options in (
+        (tampered, ["--sso-selection", "s9A"]),
+        (capture, ["--sso-selection", "s9A", "--statute", "Other Act"]),
+        (capture, ["--sso-selection", "s15"]),
+    ):
+        assert main(["analyze", str(archive), "--output", str(output), *options]) == 1
+        assert not output.exists()
 
 
 def test_labelled_schedule_rows_index_the_same_cell_bytes_as_the_diagram(tmp_path):

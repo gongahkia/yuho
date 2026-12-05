@@ -5,6 +5,8 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from . import experiment
 from .analysis import analyze, publish_bundle, render_analysis
 from .diagnostics import CompilerError, Diagnostic
@@ -12,11 +14,18 @@ from .enrich import enrich
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
 from .review_compiler import compile_review
+from .review_overlay import ReviewAttribution, build_review_overlay
 from .review_parser import parse_review
 from .rule_draft import RULE_LOG
 from .rules import RulesExtractor
-from .source import MAX_SOURCE_BYTES, SourceMetadata, ingest_source
-from .sso import MAX_HTML_BYTES, parse_capture, publish_capture
+from .source import (
+    MAX_SOURCE_BYTES,
+    SourceMetadata,
+    SourceProvenance,
+    calendar_date,
+    ingest_source,
+)
+from .sso import MAX_HTML_BYTES, load_capture_selection, parse_capture, publish_capture
 from .validate import MAX_ARTIFACT_BYTES, load_artifact
 from .workbench import serve
 
@@ -52,6 +61,55 @@ def _read_source(input_path: str) -> bytes:
         return stream.read(MAX_SOURCE_BYTES + 1)
 
 
+def _add_source_context(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--sso-selection", help="selection ID when input is an SSO capture ZIP"
+    )
+    parser.add_argument("--statute", help="known title of the Act for a raw excerpt")
+    parser.add_argument("--jurisdiction", help="known jurisdiction for a raw excerpt")
+    parser.add_argument(
+        "--provision", help="known provision label for a raw excerpt, such as 175A(10)"
+    )
+    parser.add_argument("--version-label", help="version as recorded by the source")
+    parser.add_argument("--in-force-on", type=calendar_date, metavar="YYYY-MM-DD")
+    parser.add_argument("--captured-on", type=calendar_date, metavar="YYYY-MM-DD")
+
+
+def _read_context(args: argparse.Namespace) -> tuple[bytes, SourceMetadata | None]:
+    identity = (args.statute, args.jurisdiction, args.provision)
+    version = (args.version_label, args.in_force_on, args.captured_on)
+    if args.sso_selection is not None:
+        if args.input == "-" or any(
+            value is not None for value in (*identity, *version)
+        ):
+            raise CompilerError(
+                Diagnostic(
+                    "SOURCE_CONTEXT",
+                    "Use a local capture ZIP path with --sso-selection. The capture supplies its own source context.",
+                )
+            )
+        return load_capture_selection(Path(args.input), args.sso_selection)
+    metadata = (
+        SourceMetadata(
+            statute=args.statute,
+            jurisdiction=args.jurisdiction,
+            provision=args.provision,
+            provenance=(
+                SourceProvenance(
+                    version_label=args.version_label,
+                    in_force_on=args.in_force_on,
+                    captured_on=args.captured_on,
+                )
+                if any(value is not None for value in version)
+                else None
+            ),
+        )
+        if any(value is not None for value in (*identity, *version))
+        else None
+    )
+    return _read_source(args.input), metadata
+
+
 def _extract(args: argparse.Namespace) -> int:
     if (args.extractor == "replay") != (args.response is not None):
         return _report(
@@ -61,7 +119,8 @@ def _extract(args: argparse.Namespace) -> int:
                 "--response is required with replay and only allowed with replay.",
             ),
         )
-    source = ingest_source("selection", _read_source(args.input))
+    data, metadata = _read_context(args)
+    source = ingest_source("selection", data, metadata)
     if args.extractor == "replay":
         with args.response.open("rb") as stream:
             result = extract(
@@ -95,15 +154,36 @@ def main(argv: list[str] | None = None) -> int:
         "input", help="review notation in a UTF-8 file or - for stdin"
     )
     compiler.add_argument("--output", type=Path, required=True)
+    overlay = commands.add_parser(
+        "review-overlay",
+        help="pair a compiler interpretation with an attributed review",
+    )
+    overlay.add_argument("prediction", type=Path, help="path to the analyzed AST JSON")
+    overlay.add_argument(
+        "reviewed", type=Path, help="path to a review anchored to that source"
+    )
+    overlay.add_argument("--reviewer", required=True)
+    overlay.add_argument("--reviewer-kind", required=True, choices=("model", "human"))
+    overlay.add_argument("--reviewed-on", required=True, type=calendar_date)
+    overlay.add_argument(
+        "--review-status",
+        required=True,
+        choices=("provisional", "independently_reviewed", "adjudicated", "unresolved"),
+    )
+    overlay.add_argument("--independent-of-predictions", action="store_true")
+    overlay.add_argument("--output", type=Path, required=True)
     extraction = commands.add_parser(
         "extract", help="propose and validate an interpretation of raw text"
     )
-    extraction.add_argument("input", help="raw UTF-8 file or - for stdin")
+    extraction.add_argument(
+        "input", help="raw UTF-8, - for stdin, or an SSO capture ZIP"
+    )
     extraction.add_argument("--extractor", choices=("rules", "replay"), required=True)
     extraction.add_argument(
         "--response", type=Path, help="versioned proposal for replay"
     )
     extraction.add_argument("--output", type=Path, required=True)
+    _add_source_context(extraction)
     analysis = commands.add_parser(
         "analyze", help="create a complete offline analysis bundle"
     )
@@ -112,13 +192,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="write recognition decisions to stderr",
     )
-    analysis.add_argument("input", help="raw UTF-8 file or - for stdin")
-    analysis.add_argument(
-        "--provision", help="known provision label for an excerpt, such as 175A(10)"
-    )
+    analysis.add_argument("input", help="raw UTF-8, - for stdin, or an SSO capture ZIP")
     analysis.add_argument(
         "--output", type=Path, required=True, help="new ZIP archive path"
     )
+    _add_source_context(analysis)
     capture = commands.add_parser(
         "import-sso", help="index whole-Act HTML saved from Singapore Statutes Online"
     )
@@ -126,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
     capture.add_argument(
         "--output", type=Path, required=True, help="new ZIP archive path"
     )
+    capture.add_argument("--in-force-on", type=calendar_date, metavar="YYYY-MM-DD")
+    capture.add_argument("--captured-on", type=calendar_date, metavar="YYYY-MM-DD")
     workbench = commands.add_parser("serve", help="open an offline browser workbench")
     workbench.add_argument("--mermaid-bundle", type=Path, required=True)
     workbench.add_argument("--port", type=int, default=8765)
@@ -149,7 +229,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "import-sso":
             with args.input.open("rb") as stream:
                 statutory_capture = parse_capture(stream.read(MAX_HTML_BYTES + 1))
-            publish_capture(args.output, statutory_capture)
+            publish_capture(
+                args.output,
+                statutory_capture,
+                in_force_on=args.in_force_on,
+                captured_on=args.captured_on,
+            )
             sys.stdout.write(
                 _json(
                     {
@@ -164,20 +249,55 @@ def main(argv: list[str] | None = None) -> int:
             return experiment.command(args)
         if args.command == "extract":
             return _extract(args)
+        if args.command == "review-overlay":
+            try:
+                attribution = ReviewAttribution(
+                    reviewer=args.reviewer,
+                    reviewer_kind=args.reviewer_kind,
+                    reviewed_on=args.reviewed_on,
+                    review_status=args.review_status,
+                    independent_of_predictions=args.independent_of_predictions,
+                )
+            except ValidationError as error:
+                return _report(
+                    2,
+                    Diagnostic(
+                        "REVIEW_SCHEMA", error.errors(include_input=False)[0]["msg"]
+                    ),
+                )
+            with args.prediction.open("rb") as stream:
+                prediction = load_artifact(stream.read(MAX_ARTIFACT_BYTES + 1))
+            with args.reviewed.open("rb") as stream:
+                reviewed = load_artifact(stream.read(MAX_ARTIFACT_BYTES + 1))
+            _publish(
+                (
+                    (
+                        args.output,
+                        build_review_overlay(prediction, reviewed, attribution),
+                    ),
+                )
+            )
+            sys.stdout.write(
+                _json(
+                    {
+                        "output": str(args.output),
+                        "review_status": attribution.review_status,
+                    }
+                )
+            )
+            return 0
         if args.command == "serve":
             serve(args.mermaid_bundle, args.port)
             return 0
         if args.command == "analyze":
-            metadata = (
-                SourceMetadata(provision=args.provision) if args.provision else None
-            )
+            data, metadata = _read_context(args)
             level = RULE_LOG.level
             handler = logging.StreamHandler(sys.stderr)
             if args.trace_rules:
                 RULE_LOG.setLevel(logging.INFO)
                 RULE_LOG.addHandler(handler)
             try:
-                bundle = analyze(_read_source(args.input), metadata=metadata)
+                bundle = analyze(data, metadata=metadata)
             finally:
                 if args.trace_rules:
                     RULE_LOG.removeHandler(handler)

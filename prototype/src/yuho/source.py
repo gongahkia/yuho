@@ -1,7 +1,15 @@
+from datetime import date
 from hashlib import sha256
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    model_serializer,
+)
 
 from .diagnostics import CompilerError, Diagnostic
 
@@ -14,11 +22,46 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
+def calendar_date(value: str) -> str:
+    if date.fromisoformat(value).isoformat() != value:
+        raise ValueError("Use a calendar date in YYYY-MM-DD form.")
+    return value
+
+
+CalendarDate = Annotated[str, AfterValidator(calendar_date)]
+
+
+class SourceProvenance(Record):
+    version_label: str | None = None
+    in_force_on: CalendarDate | None = None
+    captured_on: CalendarDate | None = None
+    generated_label: str | None = None
+    capture_sha256: Digest | None = None
+    selection_id: Identifier | None = None
+
+    @model_serializer(mode="wrap")
+    def omit_unknown(
+        self, serialize: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        values = serialize(self)
+        return {key: value for key, value in values.items() if value is not None}
+
+
 class SourceMetadata(Record):
     url: str | None = None
     jurisdiction: str | None = None
     statute: str | None = None
     provision: str | None = None
+    provenance: SourceProvenance | None = None
+
+    @model_serializer(mode="wrap")
+    def omit_absent_provenance(
+        self, serialize: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        values: dict[str, object] = serialize(self)
+        if values.get("provenance") is None:
+            values.pop("provenance", None)
+        return values
 
 
 class Anchor(Record):

@@ -8,6 +8,9 @@ from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Literal
+from zipfile import BadZipFile, ZipFile
+
+from pydantic import ConfigDict, Field, ValidationError
 
 from .archive import publish_zip
 from .diagnostics import CompilerError, Diagnostic
@@ -17,7 +20,16 @@ from .layout import (
     illustration_boundary,
     schedule_entries,
 )
-from .source import MAX_SOURCE_BYTES
+from .source import (
+    MAX_SOURCE_BYTES,
+    CalendarDate,
+    Digest,
+    Identifier,
+    Record,
+    SourceMetadata,
+    SourceProvenance,
+)
+from .validate import MAX_ARTIFACT_BYTES, decode_document_json
 
 MAX_HTML_BYTES = 16 * 1024 * 1024
 _MAX_DEPTH = 96
@@ -426,7 +438,13 @@ def _entry(selection: SelectionText, files: dict[str, bytes]) -> dict[str, objec
     return out
 
 
-def publish_capture(path: Path, capture: Capture) -> None:
+def publish_capture(
+    path: Path,
+    capture: Capture,
+    *,
+    captured_on: str | None = None,
+    in_force_on: str | None = None,
+) -> None:
     files: dict[str, bytes] = {}
     manifest = {
         "schema_version": "yuho.sso-capture/v1",
@@ -441,7 +459,99 @@ def publish_capture(path: Path, capture: Capture) -> None:
         "sections": [_entry(section, files) for section in capture.sections],
         "schedules": [_entry(schedule, files) for schedule in capture.schedules],
     }
+    dates = SourceProvenance(captured_on=captured_on, in_force_on=in_force_on)
+    manifest.update(dates.model_dump())
     files["manifest.json"] = (
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     ).encode()
     publish_zip(path, files)
+
+
+class _CaptureEntry(Record):
+    model_config = ConfigDict(extra="ignore")
+
+    id: Identifier
+    anchor: str
+    path: str
+    sha256: Digest
+    bytes: int = Field(ge=1, le=MAX_SOURCE_BYTES)
+
+
+class _CaptureManifest(Record):
+    model_config = ConfigDict(extra="ignore")
+
+    schema_version: Literal["yuho.sso-capture/v1"]
+    title: str
+    document_status: str
+    generated: str
+    saved_url: str | None = None
+    archive_sha256: Digest
+    front: _CaptureEntry | None = None
+    sections: list[_CaptureEntry]
+    schedules: list[_CaptureEntry]
+    captured_on: CalendarDate | None = None
+    in_force_on: CalendarDate | None = None
+
+
+def _read_member(archive: ZipFile, name: str, limit: int) -> bytes:
+    matches = [info for info in archive.infolist() if info.filename == name]
+    if len(matches) != 1:
+        raise _error(f"The capture must contain exactly one {name!r} member.")
+    (member,) = matches
+    if member.file_size > limit or member.flag_bits & 1:
+        raise _error(f"Capture member {name!r} exceeds its limit or is encrypted.")
+    with archive.open(member) as reader:
+        data = reader.read(limit + 1)
+    if len(data) > limit:
+        raise _error(f"Capture member {name!r} exceeds its limit.")
+    return data
+
+
+def load_capture_selection(
+    path: Path, selection_id: str
+) -> tuple[bytes, SourceMetadata]:
+    """Read one verified selection and its provenance without extracting the ZIP."""
+    try:
+        with ZipFile(path) as archive:
+            manifest = _CaptureManifest.model_validate(
+                decode_document_json(
+                    _read_member(archive, "manifest.json", MAX_ARTIFACT_BYTES)
+                )
+            )
+            entries = [*manifest.sections, *manifest.schedules]
+            if manifest.front is not None:
+                entries.append(manifest.front)
+            matches = [item for item in entries if item.id == selection_id]
+            if len(matches) != 1:
+                raise _error(f"The capture has no unique selection {selection_id!r}.")
+            (entry,) = matches
+            if entry.path != f"selections/{entry.id}.txt":
+                raise _error("The selection path does not agree with its identifier.")
+            data = _read_member(archive, entry.path, MAX_SOURCE_BYTES)
+            if len(data) != entry.bytes or sha256(data).hexdigest() != entry.sha256:
+                raise _error(
+                    "The selection does not match its recorded size and digest."
+                )
+    except (BadZipFile, EOFError, NotImplementedError, ValidationError) as error:
+        raise _error("Cannot read the saved SSO archive or its manifest.") from error
+
+    section = _SECTION_ID.fullmatch(entry.anchor)
+    saved_url = manifest.saved_url
+    return data, SourceMetadata(
+        url=(
+            f"{saved_url.split('#', 1)[0]}#{entry.anchor}"
+            if saved_url and saved_url.startswith("https://sso.agc.gov.sg/")
+            else None
+        ),
+        jurisdiction="SG",
+        statute=manifest.title,
+        provision=section[1] if section else None,
+        provenance=SourceProvenance(
+            version_label=manifest.document_status,
+            generated_label=manifest.generated,
+            in_force_on=manifest.in_force_on,
+            captured_on=manifest.captured_on,
+            capture_sha256=manifest.archive_sha256,
+            selection_id=entry.id,
+        ),
+    )

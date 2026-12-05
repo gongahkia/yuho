@@ -126,7 +126,7 @@ def publish_bundle(path: Path, analysis: Analysis) -> None:
     if illustrations := analysis.illustrations:
         files["illustrations.mmd"] = illustrations.diagram.encode("utf-8")
         files["illustrations.map.json"] = _json(illustrations.source_map)
-    manifest = {
+    manifest: dict[str, object] = {
         "schema_version": "yuho.analysis-bundle/v1",
         "status": artifact.status,
         "mode": "rules",
@@ -137,5 +137,16 @@ def publish_bundle(path: Path, analysis: Analysis) -> None:
             for name, payload in files.items()
         },
     }
+    source = artifact.sources[0]
+    if source.metadata and source.metadata.provenance:
+        identity = {
+            "source_sha256": source.sha256,
+            "context": source.metadata.model_dump(mode="json"),
+            "rules_version": RULES_VERSION,
+            "grounding_version": GROUNDING_VERSION,
+        }
+        manifest["interpretation_input_sha256"] = sha256(
+            json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
     files["manifest.json"] = _json(manifest)
     publish_zip(path, files)
