@@ -27474,6 +27474,77 @@ def _parallel_effects_with_overrides(
     return roots
 
 
+_EVIDENCE_PRESUMPTION = (
+    r"(?P<copula>is|are),\s*(?P<exception>unless\s+"
+    r"(?P<condition>the\s+contrary\s+is\s+(?:shown|proved))),\s*"
+    r"(?P<presumption>(?:deemed|presumed)\s+[^,;:.!?]+)"
+)
+
+
+def _evidentiary_branches(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    subject, items, _ = _list_parts(passage, ("a", "b"))
+    subject = subject.match(r"(?P<subject>(?:the|an?|every|any)\s+[^;:.!?]+?)\s*[—–:]")[
+        "subject"
+    ]
+    admission, presumption = _list_wording(items, join="and")
+    if not re.fullmatch(
+        r"(?:shall|must)\s+be\s+(?:received|admitted)\s+in\s+evidence",
+        admission.text,
+        re.I,
+    ) or re.search(
+        r"\b(?:may|must|shall|unless|except|otherwise|if|provided)\b",
+        subject.text,
+        re.I,
+    ):
+        raise _Unmatched
+    presume = presumption.match(_EVIDENCE_PRESUMPTION)
+    if not coordinated.valid_condition(
+        f"if {' '.join(presume['presumption'].text.split())}"
+    ):
+        raise _Unmatched
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    receive = mentions(graph.effect("require", subject, admission), subject)
+    finding = mentions(
+        mentions(
+            graph.effect("state", subject, presume["copula"], presume["presumption"]),
+            subject,
+        ),
+        presume["presumption"],
+    )
+    return [
+        receive,
+        graph.exception(
+            finding, presume["exception"], graph.atom(presume["condition"])
+        ),
+    ]
+
+
+_PRESERVED_POWER = re.compile(
+    r"(?:an?|any|the)\s+(?:delegation|appointment|authorisation|transfer)\b[^,;:.!?]*?"
+    r"\s+does\s+not\s+(?:prevent|preclude)\s+(?:the|an?)\s+[^,;:.!?]+?"
+    r"\s+from\s+exercising\s+(?:the|an?|any)\s+(?:existing\s+)?"
+    r"(?:power|function|right|authority)(?:\s+or\s+(?:power|function|right|authority))?"
+    r"(?:\s+(?:delegated|assigned|conferred))?\.",
+    re.I,
+)
+
+
+def _preserved_power(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    scope = re.sub(r"\(as\s+the\s+case\s+may\s+be\)", "", passage.text, flags=re.I)
+    if not _PRESERVED_POWER.fullmatch(passage.text) or re.search(
+        r"\b(?:otherwise|unless|except|if|however|provided|may|must|shall)\b",
+        scope,
+        re.I,
+    ):
+        raise _Unmatched
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    return [mentions(graph.effect("state", passage), passage)]
+
+
 def _alternative_trigger(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
@@ -27804,6 +27875,8 @@ def propose_structured(
             _compact_modal_exception,
             _parallel_effects_with_overrides,
             _alternative_trigger,
+            _evidentiary_branches,
+            _preserved_power,
         ):
             graph.draft = Draft()
             try:

@@ -130,3 +130,41 @@ def test_license_exception_governs_the_whole_shared_object_prohibition():
 def test_shared_object_rule_does_not_merge_actions_with_separate_objects():
     raw = b"A person must not carry a knife, store a firearm or sell the ammunition unless the person holds a permit."
     assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
+
+
+def test_rebuttal_applies_to_the_presumption_and_not_the_admissibility_rule():
+    raw = (
+        b"The signed certificate purporting to be issued by the registrar "
+        b"\xe2\x80\x94 (a) shall be received in evidence; and (b) is, unless the contrary "
+        b"is shown, presumed to be signed by the registrar."
+    )
+    a = analyze(raw).validated.artifact
+    assert a.status == "interpreted"
+    nodes = {node.id: node for node in a.nodes}
+    admission, qualified = (nodes[root] for root in a.roots)
+    assert isinstance(admission, Effect) and admission.mode == "require"
+    assert isinstance(qualified, Qualified)
+    presumption = nodes[qualified.target.to]
+    modifier = nodes[qualified.modifiers[0].to]
+    assert presumption.mode == "state"
+    assert (
+        isinstance(modifier, ExceptionModifier) and modifier.target.to == presumption.id
+    )
+    assert (
+        a.sources[0].recover_text(nodes[modifier.condition.to].anchors[0])
+        == "the contrary is shown"
+    )
+
+
+def test_retention_of_preexisting_power_is_a_state_not_a_new_permission():
+    raw = (
+        b"(4) Any delegation under subsection (2) does not prevent the officer "
+        b"from exercising the power or function delegated."
+    )
+    a = analyze(raw).validated.artifact
+    assert a.status == "interpreted"
+    nodes = {node.id: node for node in a.nodes}
+    (effect,) = (nodes[root] for root in a.roots)
+    assert isinstance(effect, Effect) and effect.mode == "state"
+    ref = nodes[effect.references[0].to]
+    assert ref.resolution == "outside_selection"
