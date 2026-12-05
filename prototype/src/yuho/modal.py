@@ -51,6 +51,32 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
 # coordination: either can make a consequence depend on a different clause.
 _NOUN = r"(?:[A-Z]|(?i:nobody|no[-‑]one)|(?i:(?:a|an|the|no)(?:\s+(?!(?:must|may|shall|is|are)\b)[^\W\d_]+){1,4}))"
 SIMPLE_SUBJECT = re.compile(_NOUN)
+INTERRUPTED_MODAL = re.compile(
+    rf"(?P<actor>{_NOUN})[^\S\r\n]+(?P<modal>may|must|shall),\s*"
+    r"(?P<condition>(?:if|when|where)\s+[^,;:.!?]+),\s*"
+    r"(?P<action>[^,;:.!?]+)\.",
+    re.I,
+)
+# A finite test can qualify the modal. A fragment such as "if any" can
+# instead qualify a noun in the sentence and does not fit this form.
+_INTERRUPTED_TEST = re.compile(
+    rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
+    r"(?:(?:agrees|consents|objects|exists)|(?:is|are|was|were|has|have|thinks|"
+    r"approves?|certifies|receives?|finds?|determines?|signs?)\s+\S(?:.*\S)?)",
+    re.I,
+)
+_TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)
+_INCOMPLETE_TEST_END = re.compile(r"\b(?:in|at|under|from|into|been|being)\Z", re.I)
+
+
+def complete_interrupted_test(text: str) -> bool:
+    if not _INTERRUPTED_TEST.fullmatch(text) or _INCOMPLETE_TEST_END.search(text):
+        return False
+    # The paired pronouns name a single officeholder.
+    single_subject = re.sub(r"\bhe\s+or\s+she\b", "they", text, count=1, flags=re.I)
+    return not _TEST_CONNECTIVE.search(single_subject)
+
+
 _MODAL_SENTENCE = re.compile(
     rf"(?:\(\d+\)\s+)?(?P<clause>(?:(?i:if)\s+(?P<test>{_NOUN}\s+(?i:is|are)\s+"
     rf"[^\W\d_]+),\s*)?(?P<effect>(?P<subject>{_NOUN})\s+(?P<verb>(?i:(?:must|shall)\s+not|must|may|shall))\s+"

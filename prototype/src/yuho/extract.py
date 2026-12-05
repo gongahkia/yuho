@@ -53,7 +53,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v66"
+GROUNDING_VERSION = "yuho.source-grounding/v67"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -237,10 +237,14 @@ def clause_segments(selection: Selection) -> tuple[Segment, ...]:
 def interrupted_verb_segments(selection: Selection) -> tuple[Segment, ...]:
     """Address verbs before comma-delimited exceptions and conditions."""
     segments: list[Segment] = []
-    # keep the existing copula segment IDs stable for saved proposals
+    # append new patterns to keep old segment IDs stable for saved proposals
     for parts, pattern in (
         (selection.segments[1:], r"\bis(?=,[^\S\r\n]*unless\b)"),
         (selection.segments[:1], r"\bshall(?=,\s*(?:if|where)\b)"),
+        (
+            selection.segments[:1],
+            r"\b(?:(?:may|must)(?=,\s*(?:if|when|where)\b)|shall(?=,\s*when\b))",
+        ),
     ):
         for part in parts:
             for token in re.finditer(pattern, part.text, re.IGNORECASE):

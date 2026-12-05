@@ -62,6 +62,7 @@ from .layout import (
     subsection_body_end,
     unfinished_paragraph,
 )
+from .modal import INTERRUPTED_MODAL, complete_interrupted_test, effect_mode
 from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
 from .rule_passage import Capture as _Capture
 from .rule_passage import Passage as _Passage
@@ -27300,6 +27301,88 @@ _STANDALONE_RULES: tuple[Callable[[_Graph, _Passage], list[Test]], ...] = (
 )
 
 
+def _single_subsection_citations(
+    graph: _Graph, subsection: str | None
+) -> tuple[
+    Callable[[Test, _Passage], Test],
+    Callable[[_Passage], list[tuple[int, str, str]]],
+    Callable[[str], bool],
+]:
+    metadata = graph.source.metadata
+    heading = _HEADING.match(graph.source.text.lstrip("\ufeff \t\r\n"))
+    section = heading["section"] if heading else ""
+
+    def unresolved(label: str) -> bool:
+        if label.startswith("("):
+            if subsection and label.startswith(f"({subsection})"):
+                raise _Unmatched
+            return subsection is None
+        if section and label == section:
+            raise _Unmatched
+        return not label or (not section and label[0].isdigit())
+
+    def citations(part: _Passage) -> list[tuple[int, str, str]]:
+        return citation_mentions(
+            part.text, section, metadata.statute if metadata else None
+        )
+
+    def mentions(owner: Test, part: _Passage) -> Test:
+        for end, phrase, label in citations(part):
+            graph.mention(
+                owner, part.slice(end - len(phrase), end), unresolved=unresolved(label)
+            )
+        for recall in re.finditer(r"\bunder\s+(this\s+section)\b", part.text, re.I):
+            graph.mention(
+                owner,
+                part.slice(*recall.span(1)),
+                unresolved=not (section and subsection),
+            )
+        return owner
+
+    return mentions, citations, unresolved
+
+
+def _interrupted_modal(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    match = INTERRUPTED_MODAL.fullmatch(passage.text)
+    if not match or re.search(
+        r"\b(?:and|or|nor|who|which|that|only)\b", match["actor"], re.I
+    ):
+        raise _Unmatched
+    parts = _Capture(passage, match)
+    condition = " ".join(parts["condition"].text.split())
+    action = " ".join(parts["action"].text.split())
+    if (
+        not complete_interrupted_test(condition)
+        or not coordinated.valid_condition(condition)
+        or not coordinated.valid_action(action)
+        or re.search(r"\b(?:and|or|nor)\b", action, re.I)
+    ):
+        raise _Unmatched
+    mode: Literal["permit", "require"] = (
+        "permit" if match["modal"].casefold() == "may" else "require"
+    )
+    if effect_mode(match["actor"], match["modal"], action) != mode:
+        raise _Unmatched
+
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    condition_node = mentions(graph.atom(parts["condition"]), parts["condition"])
+    effect = mentions(
+        graph.effect(mode, parts["actor"], parts["modal"], parts["action"]),
+        parts["action"],
+    )
+    evidence = (graph.evidence(passage),)
+    return [
+        (
+            guarded(
+                graph.draft, condition_node, effect[0], effect[1][1:], excerpts=evidence
+            ),
+            evidence,
+        )
+    ]
+
+
 def _coordinated_actions(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
@@ -27403,36 +27486,7 @@ def _coordinated_actions(
             wording = _list_wording(items, join="or")
             alternatives = True
 
-    metadata = graph.source.metadata
-    heading = _HEADING.match(graph.source.text.lstrip("\ufeff \t\r\n"))
-    section = heading["section"] if heading else ""
-
-    def unresolved(label: str) -> bool:
-        if label.startswith("("):
-            if subsection and label.startswith(f"({subsection})"):
-                raise _Unmatched
-            return subsection is None
-        if section and label == section:
-            raise _Unmatched
-        return not label or (not section and label[0].isdigit())
-
-    def citations(part: _Passage) -> list[tuple[int, str, str]]:
-        return citation_mentions(
-            part.text, section, metadata.statute if metadata else None
-        )
-
-    def mentions(owner: Test, part: _Passage) -> Test:
-        for end, phrase, label in citations(part):
-            graph.mention(
-                owner, part.slice(end - len(phrase), end), unresolved=unresolved(label)
-            )
-        for recall in re.finditer(r"\bunder\s+(this\s+section)\b", part.text, re.I):
-            graph.mention(
-                owner,
-                part.slice(*recall.span(1)),
-                unresolved=not (section and subsection),
-            )
-        return owner
+    mentions, citations, unresolved = _single_subsection_citations(graph, subsection)
 
     try:
         branches = coordinated.branches(
@@ -27605,17 +27659,16 @@ def propose_structured(
             return proposal
         RULE_LOG.info("Grounding declined %s", recognise.func.__name__)
     if not fragment and not bounded_sections and len(sections) <= 1:
-        graph.draft = Draft()
         label = next(iter(sections), None)
-        try:
-            roots = _coordinated_actions(
-                graph, sections[label] if label else passage, label
-            )
-        except _Unmatched:
-            return None
-        if proposal := _grounded_structured(selection, graph, roots):
-            RULE_LOG.info("Selected _coordinated_actions")
-            return proposal
+        for recognize in (_coordinated_actions, _interrupted_modal):
+            graph.draft = Draft()
+            try:
+                roots = recognize(graph, sections[label] if label else passage, label)
+            except _Unmatched:
+                continue
+            if proposal := _grounded_structured(selection, graph, roots):
+                RULE_LOG.info("Selected %s", recognize.__name__)
+                return proposal
     return None
 
 

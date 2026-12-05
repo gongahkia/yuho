@@ -215,7 +215,7 @@ def qualification_target(text: str) -> re.Match[str] | None:
     return _TARGET.fullmatch(text)
 
 
-def _valid_action(text: str) -> bool:
+def valid_action(text: str) -> bool:
     form = _FORM_SPECIFICATION.search(text)
     # Check all the wording except the single modal in the proved relative.
     scope = text[: form.start("modal")] if form else text
@@ -279,7 +279,7 @@ def branches(
     stated_content: bool,
     truncated: bool = False,
 ) -> list[tuple[Passage, list[Passage]]]:
-    valid = _stated_content if stated_content else _valid_action
+    valid = _stated_content if stated_content else valid_action
     branches = []
     for i, branch in enumerate(wording):
         conditions = shared.copy()
