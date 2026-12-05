@@ -19,6 +19,18 @@ SECTION_CITATION = re.compile(
     rf"(?:(?P<subsection>{SUBSECTION_ID})(?:{_PARAGRAPH_ID})*{_CITATION_SIBLINGS})?",
     re.IGNORECASE,
 )
+_GROUP_SECTION_BASE = r"[1-9][0-9]{0,5}[A-Z]*"
+_GROUP_SECTION_PATH = (
+    rf"{_GROUP_SECTION_BASE}(?:{SUBSECTION_ID}(?:{_PARAGRAPH_ID})*)?(?![\w(])"
+)
+GROUPED_SECTION_CITATION = re.compile(
+    rf"\bsections\s+(?P<first>{_GROUP_SECTION_PATH})(?:"
+    rf"\s+to\s+(?P<last>{_GROUP_SECTION_PATH})|"
+    rf"(?P<list>(?:\s*,\s*{_GROUP_SECTION_PATH})*\s*,?\s+(?:and|or)\s+{_GROUP_SECTION_PATH}))",
+    re.I,
+)
+_GROUP_MEMBER = re.compile(_GROUP_SECTION_PATH, re.I)
+_GROUP_BASE = re.compile(_GROUP_SECTION_BASE, re.I)
 _SECTION_ALTERNATIVE = re.compile(
     r"\s+or\s+(\d+[A-Z]*)\b"
     r"(?=[^\S\r\n]*(?:[,;.)]|$)|[^\S\r\n]+in[^\S\r\n]+respect\b)",
@@ -34,6 +46,28 @@ _SECTION_RECALL = re.compile(
     r"\breferred\s+to\s+in\s+(this\s+section)\b", re.IGNORECASE
 )
 _ACT_REFERENCE = re.compile(r"\bprovision\s+of\s+(this\s+Act)\b", re.IGNORECASE)
+
+
+def _group_contains(match: re.Match[str], section: str) -> bool:
+    if not section:
+        return False
+    endpoints = [match["first"]]
+    if not match["last"]:
+        endpoints.extend(member[0] for member in _GROUP_MEMBER.finditer(match["list"]))
+        return any(
+            (base := _GROUP_BASE.match(member)) is not None
+            and base[0].upper() == section
+            for member in endpoints
+        )
+    endpoints.extend((section, match["last"]))
+    order = []
+    for endpoint in endpoints:
+        base = re.match(r"([1-9][0-9]{0,5})([A-Z]*)(?=\(|$)", endpoint, re.I)
+        if base is None:
+            return False
+        order.append((int(base[1]), base[2].upper()))
+    first, current, last = order
+    return min(first, last) <= current <= max(first, last)
 
 
 def path_citations(
@@ -63,13 +97,43 @@ def citation_mentions(
     named_act = None
     consumed = 0
     matches = sorted(
-        (*SECTION_CITATION.finditer(text), *SUBSECTION_CITATION.finditer(text)),
+        (
+            *SECTION_CITATION.finditer(text),
+            *GROUPED_SECTION_CITATION.finditer(text),
+            *SUBSECTION_CITATION.finditer(text),
+        ),
         key=lambda m: m.start(),
     )
     for match in matches:
         if match.start() < consumed:
             continue
         end = match.end()
+        if match.re is GROUPED_SECTION_CITATION:
+            authority = _SECTION_ACT.match(text, end)
+            consumed = authority.end() if authority else end
+            if authority and authority["name"]:
+                named_act = authority["name"]
+            elif authority and authority["current"]:
+                named_act = statute
+            # One mention names the range or list. It has no single local target.
+            group = (
+                ""
+                if _group_contains(match, section)
+                else text[match.start("first") : end]
+            )
+            if authority and not authority["current"]:
+                label = named_act or ""
+                if (
+                    label
+                    and statute
+                    and " ".join(label.casefold().split())
+                    == " ".join(statute.casefold().split())
+                ):
+                    label = group
+            else:
+                label = group
+            citations.append((consumed, text[match.start() : consumed], label))
+            continue
         if match.re is SUBSECTION_CITATION:
             paths = path_citations(text, match.start(), match.start("labels"), end)
             of_section = _OF_SECTION.match(text, end)

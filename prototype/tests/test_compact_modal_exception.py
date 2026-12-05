@@ -1,6 +1,9 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Atom, Effect, ExceptionModifier, Qualified
+from yuho.ast import All, Atom, Effect, ExceptionModifier, Qualified
+from yuho.extract import ground_proposal, prepare_selection
+from yuho.graph import project
+from yuho.structured_rules import propose_structured
 
 
 @pytest.mark.parametrize("cue", ["unless", "except"])
@@ -28,8 +31,10 @@ def test_compact_exception_keeps_the_prohibition_and_its_authority(cue):
     assert ref.resolution == "outside_selection"
     assert [source.recover_text(a) for a in ref.anchors] == ["subsection\u00a0(2)"]
     link = next(e for e in result.source_map["edges"] if e["kind"] == "exception_to")
-    (span,) = link["anchors"]
-    assert raw[span["start"] : span["end"]].decode() == f"{cue} {condition}"
+    assert [raw[span["start"] : span["end"]].decode() for span in link["anchors"]] == [
+        f"{cue} {condition}",
+        effect_wording,
+    ]
 
 
 @pytest.mark.parametrize(
@@ -226,6 +231,54 @@ def test_passive_disclosure_bar_can_take_a_finite_exception():
         artifact.sources[0].recover_text(exception.condition.anchors[0])
         == "the witness consents in writing"
     )
+
+
+def test_overlapping_qualified_rules_agree_on_edge_evidence():
+    text = "No transcript may be disclosed unless the court is satisfied."
+    analysis = analyze(text.encode())
+    selection = prepare_selection(analysis.validated.artifact.sources[0])
+    candidate = propose_structured(selection)
+    assert candidate is not None
+    selected_edges = project(analysis.validated).edges
+    alternative_edges = project(ground_proposal(selection, candidate)).edges
+    assert [(e.kind, e.anchors) for e in selected_edges] == [
+        (e.kind, e.anchors) for e in alternative_edges
+    ]
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        "The custodian must not release an inspection report",
+        "A transcript mentioned in subsection (2) shall not be received in evidence under that subsection",
+    ],
+)
+def test_shared_receipt_conditions_keep_the_same_recipient_and_two_items(base):
+    first = "the respondent has been served with a copy"
+    second = "prior written notice"
+    text = f"7.—(3) {base} unless {first} together with {second}."
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    modifier = nodes[rule.modifiers[0].to]
+    claim = nodes[modifier.target.to]
+    assert claim.kind == "effect" and claim.mode == "prohibit"
+    assert source.recover_text(rule.target.anchors[0]) == base
+    all_given = nodes[modifier.condition.to]
+    assert isinstance(all_given, All)
+    copy, notice = [nodes[link.to] for link in all_given.members]
+    assert [source.recover_text(a) for a in copy.anchors] == [first]
+    assert [source.recover_text(a) for a in notice.anchors] == [
+        "the respondent has been served with",
+        second,
+    ]
+    if "that subsection" in base:
+        assert [source.recover_text(ref.anchors[0]) for ref in claim.references] == [
+            "subsection (2)",
+            "that subsection",
+        ]
 
 
 def test_passive_must_not_with_authorization_does_not_invent_a_responsible_actor():

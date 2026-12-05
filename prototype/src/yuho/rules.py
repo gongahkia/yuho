@@ -4,6 +4,7 @@ from itertools import pairwise
 from typing import Literal
 
 from .citations import (
+    GROUPED_SECTION_CITATION,
     SECTION_CITATION,
     SUBSECTION_CITATION,
     SUBSECTION_ID,
@@ -50,9 +51,10 @@ from .modal import (
     SIMPLE_SUBJECT,
     bounded_claims,
     complete_clause_fragment,
-    complete_interrupted_test,
+    complete_simple_test,
     declared_state,
     effect_mode,
+    shared_receipt,
 )
 from .rule_draft import RULE_LOG, Test
 from .rule_draft import Draft as _Draft
@@ -69,7 +71,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v292"
+RULES_VERSION = "yuho.rules-baseline/v294"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -123,7 +125,17 @@ _DEFINITION_SCOPE_CUE = re.compile(
 _DEFINITION_ACT = re.compile(r"(?:the\s+)?(?P<act>[A-Z][\w ’'&,-]+\sAct\s+\d{4})")
 _SUBJECT_TO = re.compile(r"(subject\s+to\s+(section\s+[0-9]+[A-Z]?)),\s*(.+)", re.I)
 _IF = re.compile(r"(if\s+([^,]+)),\s*(.+)", re.I | re.S)
-_UNLESS = re.compile(r"(.+?)\s+(unless\s+(.+))", re.I)
+_TRAILING_IF = re.compile(r"(?P<effect>.+?)\s+(?P<guard>if\s+(?P<test>[^,;]+))", re.I)
+_LIMITED_EFFECT = re.compile(
+    r"(?P<effect>.+?)(?:,\s*|\s+)(?P<modifier>"
+    r"(?P<cue>unless|only\s+if|conditional\s+(?:on|upon))\s+(?P<test>.+))",
+    re.I,
+)
+_CONSENT_TEST = re.compile(
+    r"(?:(?:the|an?|any|prior|written)\s+){0,3}"
+    r"(?:consent|approval|leave|authori[sz]ation)(?:\s+(?:of|from)\s+\S.*)?",
+    re.I,
+)
 _CONNECTOR = re.compile(r"\s+(and|or)\s+", re.I)
 _COPULA = re.compile(r"(.+?)\s+(is|are)\s+(.+)", re.I | re.S)
 _NEGATED = re.compile(r"(.+?\s+(?:is|are))\s+(not\s+(.+))", re.I | re.S)
@@ -526,6 +538,7 @@ def _effect(draft: _Draft, text: str, *, wrapped: bool = False) -> str | None:
     # Mask only the interrogative token for the plain-wording check. The effect
     # keeps the original bytes, including the complete question and its subject.
     plain_body = EMBEDDED_QUESTION.sub(r"\g<verb>whether\g<question>", body)
+    plain_body = GROUPED_SECTION_CITATION.sub("citation", plain_body)
     plain_body = SECTION_CITATION.sub(
         "citation", SUBSECTION_CITATION.sub("citation", plain_body)
     )
@@ -542,6 +555,26 @@ def _mixed_connectives(text: str) -> bool:
 def _test(
     draft: _Draft, text: str, *, compound: bool = True, wrapped: bool = False
 ) -> str | None:
+    if receipt := shared_receipt(text):
+        if not _plain(text, wrapped=wrapped):
+            return None
+        first = text[: receipt.end("first")]
+        recipient, join, second = (
+            receipt["recipient"],
+            receipt["join"],
+            receipt["second"],
+        )
+        combined = (recipient, second)
+        other = draft.node("atom", second, excerpts=combined)
+        root, _ = _test_group(
+            draft,
+            "all",
+            [_leaf(draft, first), (other, combined)],
+            excerpts=(first, join, second),
+        )
+        return root
+    if re.search(r"\btogether\s+with\b", text, re.I):
+        return None
     parts = _CONNECTOR.split(text)
     if (
         compound
@@ -566,12 +599,7 @@ def _test(
         atom = draft.node("atom", text, excerpts=(negated[1], negated[3]))
         draft.link(root, "operand", atom, negated[2])
         return root
-    if (
-        _plain(text, wrapped=wrapped)
-        and complete_clause_fragment(text)
-        and not re.search(r"\b(?:is|are|was|were|has|have|does|do)\Z", text, re.I)
-        and (_COPULA.fullmatch(text) or complete_interrupted_test(f"if {text}"))
-    ):
+    if _plain(text, wrapped=wrapped) and complete_simple_test(text):
         return draft.node("atom", text)
     return None
 
@@ -600,17 +628,32 @@ def _statement(draft: _Draft, text: str) -> str | None:
             return root
         return None
 
-    exception = _UNLESS.fullmatch(text)
-    if exception:
-        effect, test = _effect(draft, exception[1]), _test(draft, exception[3])
+    if limitation := _LIMITED_EFFECT.fullmatch(text):
+        cue = " ".join(limitation["cue"].casefold().split())
+        effect = _effect(draft, limitation["effect"])
+        condition = limitation["test"]
+        test = _test(draft, condition)
+        if (
+            test is None
+            and cue.startswith("conditional ")
+            and _plain(condition)
+            and complete_clause_fragment(condition)
+            and _CONSENT_TEST.fullmatch(condition)
+        ):
+            test = draft.node("atom", condition)
         if effect and test:
-            root = draft.node("qualified", text)
-            modifier = draft.node("exception", exception[2])
-            draft.link(root, "qualifies", effect, exception[1])
-            draft.link(root, "modifier", modifier, exception[2])
-            draft.link(modifier, "exception_when", test, exception[2])
-            draft.link(modifier, "exception_to", effect, exception[2], exception[1])
-            return root
+            if cue != "unless":
+                missing = draft.node("not", limitation["cue"])
+                draft.link(missing, "operand", test, condition)
+                test = missing
+            return _except_when(
+                draft,
+                effect,
+                limitation["modifier"],
+                (test, (condition,)),
+                target_evidence=(limitation["effect"],),
+                excerpts=(text,),
+            )
         return None
 
     qualification = _SUBJECT_TO.fullmatch(text)
@@ -627,7 +670,19 @@ def _statement(draft: _Draft, text: str) -> str | None:
             draft.link(modifier, "subject_to", reference, qualification[1])
             return root
         return None
-    return _effect(draft, text)
+    if effect := _effect(draft, text):
+        return effect
+    if (tail := _TRAILING_IF.fullmatch(text)) and declared_state(tail["effect"]):
+        effect, test = _effect(draft, tail["effect"]), _test(draft, tail["test"])
+        if effect and test:
+            return _guarded(
+                draft,
+                (test, (tail["guard"],)),
+                effect,
+                (tail["effect"],),
+                excerpts=(text,),
+            )
+    return None
 
 
 def _introduced_definitions(draft: _Draft, clause: str) -> list[str]:
@@ -2583,9 +2638,7 @@ def _independent_statements(
     selection: Selection, wording: str
 ) -> ExtractionProposal | None:
     claims = bounded_claims(wording)
-    if len(claims) < 2 or any(
-        sentence.start() != sentence.start("clause") for sentence, _ in claims
-    ):
+    if len(claims) < 2 or _SUBSECTION.search(wording) or inline_subsections(wording):
         return None  # numbered clauses already have their own scope and reference pass
     draft = _Draft()
     roots = []
@@ -2612,6 +2665,31 @@ def _independent_statements(
         if _unique_evidence(proposal, Selection(selection.source, segments))
         else None
     )
+
+
+def _numbered_statement(
+    selection: Selection, wording: str
+) -> ExtractionProposal | None:
+    """Apply the same clause grammar to an isolated numbered provision."""
+    heading = _SECTION.match(wording)
+    body = wording[heading.end() :].lstrip() if heading else wording
+    subsection = _SUBSECTION.match(body)
+    if not heading and not subsection:
+        return None
+    if subsection:
+        body = body[subsection.end() :].lstrip()
+    if not body.endswith(".") or _INTERNAL_STOP.search(body):
+        return None
+    draft = _Draft()
+    root = _statement(draft, body[:-1])
+    if root is None:
+        return None
+    present = {subsection[1].upper()} if subsection else None
+    section = heading[1].upper() if heading else _section_from_metadata(selection)
+    if not _link_citations(draft, selection, {}, present, section):
+        return None
+    proposal = draft.proposal(selection, root)
+    return proposal if _unique_evidence(proposal, selection) else None
 
 
 class RulesExtractor:
@@ -2684,6 +2762,9 @@ class RulesExtractor:
             structured := propose_structured(selection, text=operative)
         ):
             return structured
+        elif within_limit and (numbered := _numbered_statement(selection, wording)):
+            RULE_LOG.info("Selected _numbered_statement")
+            return numbered
         elif within_limit and (
             before_fragment := _before_trailing_section_fragment(selection, operative)
         ):

@@ -118,12 +118,20 @@ def guarded(
     return rule
 
 
-def except_when(draft: Draft, target: str, cue: str | Evidence, test: Test) -> str:
-    qualifier = draft.node("qualified", cue)
+def except_when(
+    draft: Draft,
+    target: str,
+    cue: str | Evidence,
+    test: Test,
+    *,
+    target_evidence: tuple[str | Evidence, ...] = (),
+    excerpts: tuple[str | Evidence, ...] = (),
+) -> str:
+    qualifier = draft.node("qualified", cue, excerpts=excerpts)
     modifier = draft.node("exception", cue)
     condition, evidence = test
-    draft.link(qualifier, "qualifies", target, cue)
+    draft.link(qualifier, "qualifies", target, *(target_evidence or (cue,)))
     draft.link(qualifier, "modifier", modifier, cue)
     draft.link(modifier, "exception_when", condition, *evidence)
-    draft.link(modifier, "exception_to", target, cue)
+    draft.link(modifier, "exception_to", target, cue, *target_evidence)
     return qualifier

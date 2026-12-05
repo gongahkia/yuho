@@ -4,7 +4,12 @@ import re
 from typing import Literal
 
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
-from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
+from .layout import (
+    MAX_RULE_CHARACTERS,
+    MAX_SCOPE_BLOCKS,
+    NUMBERED_SUBSECTION,
+    SECTION_HEADING,
+)
 
 _COMPUTATION_EXCLUSION = re.compile(
     r"be\s+(?:reckoned|counted|included)\s+in\s+the\s+(?:computation|calculation)\b",
@@ -29,8 +34,17 @@ _LEGAL_STATUS = (
     r"treated\s+as\s+\S|taken\s+to\s+be\s+\S)"
 )
 _DECLARED_STATUS = re.compile(rf"be\s+{_LEGAL_STATUS}", re.I)
+_DECLARED_RIGHT = re.compile(r"have\s+(?:an?|the)\s+right\s+(?:to|of)\s+\S", re.I)
 _FACTUAL_POSSIBILITY = re.compile(
-    r"be\s+(?:mistaken|incorrect|unavailable|absent|present|false|true)\Z", re.I
+    r"(?:have\s+been\s+\S|be\s+(?:mistaken|incorrect|unavailable|absent|present|"
+    r"false|true|unaware|uncertain|incomplete|wrong)\b)",
+    re.I,
+)
+_PERFECT_MODAL = re.compile(
+    r"have\s+(?:(?:already|previously)\s+)?"
+    r"(?P<participle>[a-z]{2,}(?:ed|en)|(?:mis)?understood|known|seen|heard|taken|"
+    r"done|lost|read|left|paid|found|made|kept|held|said|thought|given)\b",
+    re.I,
 )
 _EVIDENTIARY_PASSIVE = re.compile(
     rf"be\s+(?:{EVIDENTIARY_STATUS}|{EVIDENTIARY_ACTION})\b", re.I
@@ -59,10 +73,19 @@ def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
     # The admissibility recognizer checks the attachment before releasing a rule.
     if _EVIDENTIARY_PASSIVE.match(body) and EVIDENTIARY_EVENT_CUE.search(body):
         return None
-    if modal in {"shall", "shall not", "may"} and _DECLARED_STATUS.match(body):
+    if modal in {"shall", "shall not", "may"} and (
+        _DECLARED_STATUS.match(body) or _DECLARED_RIGHT.match(body)
+    ):
         return "state"
-    if modal == "may" and _FACTUAL_POSSIBILITY.fullmatch(body.rstrip(".").strip()):
+    if modal == "may" and _FACTUAL_POSSIBILITY.match(body):
         return "state"
+    if modal == "may" and (perfect := _PERFECT_MODAL.match(body)):
+        # A form like "have printed notices" could describe possession or a past act.
+        return (
+            "state"
+            if perfect["participle"].casefold() in {"misunderstood", "understood"}
+            else None
+        )
     if re.match(r"never\b", body, re.I):
         return (
             "prohibit"
@@ -105,8 +128,9 @@ COMPACT_MODAL_EXCEPTION = re.compile(
     re.I,
 )
 _PASSIVE_ACTION = (
-    r"(?P<action>be\s+(?:instituted|brought|commenced|made|conducted|effected|published|"
-    r"disclosed|filed|released|destroyed)(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
+    rf"(?P<action>be\s+(?:instituted|brought|commenced|made|conducted|effected|published|"
+    rf"disclosed|filed|released|destroyed|{EVIDENTIARY_ACTION})"
+    r"(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
 )
 _PASSIVE_BAR = (
     r"(?P<actor>no\s+(?:[^\W\d_][\w’'‑-]*\s+){0,3}"
@@ -124,8 +148,23 @@ NEGATIVE_PASSIVE_BAR = re.compile(
     rf"\s+{_AUTHORIZATION_EXCEPTION}\.",
     re.I,
 )
-PASSIVE_TEST_BAR = re.compile(
-    rf"{_PASSIVE_BAR}\s+(?P<exception>unless\s+(?P<condition>[^,;:.!?]+))\.",
+_PASSIVE_EXCEPTION_TEST = r"(?P<exception>unless\s+(?P<condition>[^,;:.!?]+))\."
+PASSIVE_TEST_BAR = re.compile(rf"{_PASSIVE_BAR}\s+{_PASSIVE_EXCEPTION_TEST}", re.I)
+NEGATIVE_PASSIVE_TEST_BAR = re.compile(
+    r"(?P<actor>(?:the|an?|any|every)\s+[^,;:.!?]+?)\s+"
+    rf"(?P<modal>must\s+not|shall\s+not)\s+{_PASSIVE_ACTION}\s+{_PASSIVE_EXCEPTION_TEST}",
+    re.I,
+)
+_DELIVERY_OBJECT = (
+    r"(?:(?:the|an?|any|reasonable|written|prior)\s+){0,3}"
+    r"(?:copy|notice|certificate|record|statement|report|document)\b"
+)
+_SHARED_RECEIPT = re.compile(
+    r"(?P<recipient>(?:the|an?|any)\s+(?:[\w’'‑-]+\s+){1,5}"
+    r"(?:has|have)\s+been\s+(?:given|served\s+with|provided\s+with))\s+"
+    rf"(?P<first>{_DELIVERY_OBJECT}[^,;:.!?]*?)\s+"
+    r"(?P<join>together\s+with)\s+"
+    rf"(?P<second>{_DELIVERY_OBJECT}[^,;:.!?]*)",
     re.I,
 )
 _SHARED_OBJECT_VERB = (
@@ -198,6 +237,9 @@ _TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)
 _INCOMPLETE_CLAUSE_END = re.compile(
     r"\b(?:against|at|been|being|from|in|into|of|on|under|within)\Z", re.I
 )
+_COPULAR_TEST = re.compile(r".+?\s+(?:is|are)\s+.+", re.I | re.S)
+_CLIPPED_PREDICATE = re.compile(r"\b(?:is|are|was|were|has|have|does|do)\Z", re.I)
+_OBJECT_RESTRICTION = re.compile(r"\bother\s+than\b", re.I)
 
 
 def _has_uncited_parentheses(text: str) -> bool:
@@ -221,6 +263,30 @@ def complete_clause_fragment(text: str) -> bool:
     )
 
 
+def complete_simple_test(text: str) -> bool:
+    return (
+        complete_clause_fragment(text)
+        and not _CLIPPED_PREDICATE.search(text)
+        and (
+            _COPULAR_TEST.fullmatch(text) is not None
+            or complete_interrupted_test(f"if {text}")
+        )
+    )
+
+
+def shared_receipt(text: str) -> re.Match[str] | None:
+    match = _SHARED_RECEIPT.fullmatch(text)
+    if match and all(
+        complete_clause_fragment(match[key].strip())
+        and not re.search(
+            r"\b(?:and|or|nor|respectively|together\s+with)\b", match[key], re.I
+        )
+        for key in ("recipient", "first", "second")
+    ):
+        return match
+    return None
+
+
 def ordinary_modal_action(text: str) -> bool:
     # Liability, deemed status and passive custody need their own scope rules.
     return complete_clause_fragment(text) and not re.match(
@@ -240,8 +306,8 @@ def nominal_deadline_event(text: str) -> bool:
 
 
 _MODAL_SENTENCE = re.compile(
-    rf"(?:\(\d+\)\s+)?(?P<clause>(?:(?i:if)\s+(?P<test>{_NOUN}\s+(?i:is|are)\s+"
-    rf"[^\W\d_]+),\s*)?(?P<effect>(?P<subject>{_NOUN})\s+(?P<verb>(?i:(?:must|shall)\s+not|must|may|shall))\s+"
+    rf"(?P<clause>(?:(?i:if)\s+(?P<test>[\w’'\-]+(?:[ \t\u00a0]+[\w’'\-]+){{0,9}}),\s*)?"
+    rf"(?P<effect>(?P<subject>{_NOUN})\s+(?P<verb>(?i:(?:must|shall)\s+not|must|may|shall))\s+"
     r"(?P<body>[\w’'-]+(?:\s+[\w’'-]+)*)))\.(?=\s|$)"
 )
 _STATUS_SENTENCE = re.compile(
@@ -252,7 +318,7 @@ _STATUS_SENTENCE = re.compile(
 )
 _DEPENDENT_WORD = re.compile(
     r"\b(?:and|or|nor|but|if|unless|except|subject|otherwise|when|where|before|after|"
-    r"provided|only|under|section|subsection|that|such|same|above|below|previous|"
+    r"provided|only|conditional\s+(?:on|upon)|under|section|subsection|that|such|same|above|below|previous|"
     r"following|former|latter|it|he|she|they|this|these|those)\b",
     re.I,
 )
@@ -265,10 +331,22 @@ def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
     next_word = re.compile(r"\S")
     claims = []
     pos = 0
+    heading = SECTION_HEADING.match(text.lstrip())
+    if heading:
+        pos = len(text) - len(text.lstrip()) + heading.end()
     while first := next_word.search(text, pos):
         pos = first.start()
+        if subsection := NUMBERED_SUBSECTION.match(text[pos:]):
+            pos += subsection.end()
         if match := _MODAL_SENTENCE.match(text, pos):
             mode = effect_mode(match["subject"], match["verb"], match["body"])
+            if (test := match["test"]) and _DEPENDENT_WORD.search(test):
+                return []
+            if (test and not complete_simple_test(test)) or _OBJECT_RESTRICTION.search(
+                match["effect"]
+            ):
+                # A bounded clause with unresolved scope must be withheld.
+                mode = None
         elif match := _STATUS_SENTENCE.match(text, pos):
             mode = "state"
         else:
@@ -277,7 +355,7 @@ def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
             return []
         claims.append((match, mode))
         pos = match.end()
-    return claims
+    return claims if not heading or len(claims) == 1 else []
 
 
 def declared_state(text: str) -> bool:

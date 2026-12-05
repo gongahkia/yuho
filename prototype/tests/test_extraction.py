@@ -1004,6 +1004,9 @@ def _replay(text, payload):
         ("A person shall be liable to a fine.", "state"),
         ("A person shall be guilty of an offence.", "state"),
         ("The officer may be mistaken.", "state"),
+        ("The witness may have misunderstood the warning.", "state"),
+        ("The detainee shall have a right to consult counsel.", "state"),
+        ("The clerk may have the record inspected.", "permit"),
         ("A record shall not be deemed to be valid.", "state"),
         ("The accused shall attend the hearing.", "require"),
         ("The officer may inspect the ledger.", "permit"),
@@ -1055,6 +1058,74 @@ def test_independent_duty_and_declaration_keep_their_own_legal_force():
 def test_incomplete_guard_does_not_release_an_operative_consequence(guard):
     text = f"If {guard}, the officer must release the accused."
     assert extract(_source(text), RulesExtractor()).artifact.status == "unsupported"
+
+
+@pytest.mark.parametrize("prefix", ["", "(1) ", "8.—(1)\u00a0"])
+def test_numbering_preserves_scope_and_the_exact_operative_wording(prefix):
+    text = prefix + "The clerk may inspect the record only if the court agrees."
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    effect = nodes[rule.target.to]
+    exception = nodes[rule.modifiers[0].to]
+    negation = nodes[exception.condition.to]
+    assert rule.kind == "qualified" and exception.target.to == effect.id
+    assert effect.mode == "permit" and negation.kind == "not"
+    source = artifact.sources[0]
+    assert (
+        source.recover_text(rule.target.anchors[0])
+        == "The clerk may inspect the record"
+    )
+    assert source.recover_text(negation.operand.anchors[0]) == "the court agrees"
+
+
+def test_express_necessary_consent_does_not_become_an_unqualified_permission():
+    text = "The prosecutor may proceed conditional upon written consent of the court."
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    assert set(node.kind for node in artifact.nodes) == {
+        "atom",
+        "effect",
+        "exception",
+        "not",
+        "qualified",
+    }
+    proposal = _payload(
+        text, [_proposed_node("entire", "effect", text, value="permit")]
+    )
+    with pytest.raises(CompilerError, match="UNACCOUNTED_QUALIFIER"):
+        _replay(text, proposal)
+
+
+def test_object_restriction_cannot_be_lowered_as_an_unqualified_power():
+    text = "The officer may inspect any record other than a sealed record."
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "unsupported"
+    assert artifact.sources[0].recover_text(artifact.nodes[0].anchors[0]) == text
+    proposal = _payload(
+        text,
+        [
+            _proposed_node(
+                "power", "effect", "The officer may inspect any record", value="permit"
+            )
+        ],
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_CLAUSE"):
+        _replay(text, proposal)
+
+
+def test_offence_classification_uses_the_trailing_trigger():
+    text = "A person commits an offence if the register is altered."
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert rule.kind == "conditional" and nodes[rule.then.to].mode == "state"
+    source = artifact.sources[0]
+    assert (
+        source.recover_text(rule.condition.anchors[0]) == "if the register is altered"
+    )
 
 
 def test_replay_local_reference_to_condition_in_both_formats():

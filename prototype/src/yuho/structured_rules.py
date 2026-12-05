@@ -74,6 +74,7 @@ from .modal import (
     EXPRESS_DISCRETION,
     INTERRUPTED_MODAL,
     NEGATIVE_PASSIVE_BAR,
+    NEGATIVE_PASSIVE_TEST_BAR,
     PASSIVE_AUTHORIZATION_BAR,
     PASSIVE_TEST_BAR,
     SHARED_OBJECT_PROHIBITION,
@@ -84,6 +85,7 @@ from .modal import (
     effect_mode,
     nominal_deadline_event,
     ordinary_modal_action,
+    shared_receipt,
     simple_modal_actor,
 )
 from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
@@ -27448,7 +27450,9 @@ def _compact_modal_exception(
     passive = PASSIVE_AUTHORIZATION_BAR.fullmatch(
         passage.text
     ) or NEGATIVE_PASSIVE_BAR.fullmatch(passage.text)
-    passive_test = PASSIVE_TEST_BAR.fullmatch(passage.text)
+    passive_test = PASSIVE_TEST_BAR.fullmatch(
+        passage.text
+    ) or NEGATIVE_PASSIVE_TEST_BAR.fullmatch(passage.text)
     object_list = SHARED_OBJECT_PROHIBITION.fullmatch(passage.text)
     match = passive or active or passive_test or object_list
     if not match or not simple_modal_actor(match["actor"]):
@@ -27456,6 +27460,8 @@ def _compact_modal_exception(
     parts = _Capture(passage, match)
     action = " ".join(parts["action"].text.split())
     exception = " ".join(parts["exception"].text.split())
+    condition = parts["condition"]
+    receipt = shared_receipt(condition.text) if match is passive_test else None
     if (
         not coordinated.valid_condition(exception)
         or not complete_clause_fragment(exception)
@@ -27489,8 +27495,12 @@ def _compact_modal_exception(
             or re.search(r"\b(?:and|or|nor)\b", action, re.I)
             or (
                 match is passive_test
-                and not complete_interrupted_test(
-                    "if " + " ".join(parts["condition"].text.split())
+                and not receipt
+                and (
+                    re.search(r"\btogether\s+with\b", condition.text, re.I)
+                    or not complete_interrupted_test(
+                        "if " + " ".join(condition.text.split())
+                    )
                 )
             )
         ):
@@ -27501,11 +27511,50 @@ def _compact_modal_exception(
         or coordinated.has_separate_action(action)
     ):
         raise _Unmatched
-    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    mentions, citations, unresolved = _single_subsection_citations(graph, subsection)
     complete_effect = passage.slice(0, match.end("action"))
     effect = mentions(graph.effect("prohibit", complete_effect), complete_effect)
-    condition = mentions(graph.atom(parts["condition"]), parts["condition"])
-    return [graph.exception(effect, parts["exception"], condition)]
+    if recall := re.search(
+        r"\bunder\s+(that\s+subsection)\Z", parts["action"].text, re.I
+    ):
+        candidates = citations(parts["actor"])
+        if len(candidates) != 1 or not candidates[0][1].casefold().startswith(
+            "subsection"
+        ):
+            raise _Unmatched
+        graph.mention(
+            effect,
+            parts["action"].slice(*recall.span(1)),
+            unresolved=unresolved(candidates[0][2]),
+        )
+    cue = graph.evidence(parts["exception"])
+    if receipt:
+        delivery = _Capture(condition, receipt)
+        first = condition.slice(0, receipt.end("first"))
+        second = delivery["second"]
+        test = graph.group(
+            "all",
+            mentions(graph.atom(first), first),
+            mentions(graph.atom(delivery["recipient"], second), second),
+            wording=(first, delivery["join"], second),
+        )
+    else:
+        test = mentions(graph.atom(condition), condition)
+
+    evidence = (graph.evidence(passage.slice(0, len(passage.text) - 1)),)
+    return [
+        (
+            except_when(
+                graph.draft,
+                effect[0],
+                cue,
+                test,
+                target_evidence=(graph.evidence(complete_effect),),
+                excerpts=evidence,
+            ),
+            evidence,
+        )
+    ]
 
 
 def _express_discretion(

@@ -53,7 +53,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v69"
+GROUNDING_VERSION = "yuho.source-grounding/v71"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -703,8 +703,15 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
             if has_test and isinstance(root, Conditional) and root.otherwise is None:
                 test_span = byte_span(sentence, "test")
                 guard = nodes[root.condition.to]
+                negative = re.search(r"\b(?:is|are)\s+not\s+", sentence["test"], re.I)
+                if negative:
+                    checkable = isinstance(guard, Not) and isinstance(
+                        nodes[guard.operand.to], Atom
+                    )
+                else:
+                    checkable = isinstance(guard, Atom)
                 if not (
-                    isinstance(guard, Atom)
+                    checkable
                     and covers(guard.anchors, test_span)
                     and within(
                         guard.anchors + root.condition.anchors, start, effect_start
@@ -740,7 +747,7 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
 
 _QUALIFIERS = re.compile(
     r"\b((?:if\s*,?\s+and\s+)?only\s+if|if|unless|subject\s+to|"
-    r"provided\s+that|except|otherwise|however)\b",
+    r"provided\s+that|except|otherwise|however|conditional\s+(?:on|upon))\b",
     re.IGNORECASE,
 )
 _CUE_ROLES = {
@@ -1582,7 +1589,12 @@ def _check_qualifiers(
             for cite in citations
         ):
             continue
-        if word in {"only if", "if and only if"} and any(
+        if word in {
+            "if and only if",
+            "only if",
+            "conditional on",
+            "conditional upon",
+        } and any(
             any(
                 a.source_id == source.id and a.start <= start and end <= a.end
                 for a in target
