@@ -27696,6 +27696,54 @@ def _evidentiary_branches(
     ]
 
 
+_PROOF_BY_EVIDENCE = re.compile(
+    r"(?P<subject>(?:the|an?|any|every|all)\s+[^,;:.!?]+?)\s+"
+    r"(?P<modal>may|must|shall)\s+be\s+(?:proved|established|shown)\s+by\s+"
+    r"(?P<means>[^,;:.!?]+)\.",
+    re.I,
+)
+_EVIDENCE_MEANS = re.compile(
+    r"(?:(?:primary|secondary|direct|oral|documentary|electronic|expert|written)"
+    r"(?:\s+or\s+(?:by\s+)?(?:primary|secondary|direct|oral|documentary|electronic|expert|written))?"
+    r"\s+evidence|"
+    r"(?:an?|the|any)\s+(?:(?:certified|authenticated|written|oral|electronic)\s+)?"
+    r"(?:admission|affidavit|certificate|copy|declaration|evidence|original|statement|testimony)"
+    r"(?:\s+(?:of|from|by)\s+[^,;:.!?]+)?)",
+    re.I,
+)
+
+
+def _proof_by_evidence(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    match = _PROOF_BY_EVIDENCE.fullmatch(passage.text)
+    if not match:
+        raise _Unmatched
+    subject = " ".join(match["subject"].split())
+    means = " ".join(match["means"].split())
+    if (
+        not simple_modal_actor(subject)
+        or re.search(r"\b(?:is|are|was|were|has|have|be)\b", subject, re.I)
+        or not coordinated.valid_condition(f"if {subject}")
+        or not coordinated.valid_condition(f"if {means}")
+        or not complete_clause_fragment(subject)
+        or not complete_clause_fragment(means)
+    ):
+        raise _Unmatched
+    # Alternatives are means of proving one thing, with one modal.
+    if not _EVIDENCE_MEANS.fullmatch(means):
+        methods = re.split(r"\s+or\s+by\s+", means, flags=re.I)
+        if len(methods) != 2 or not all(
+            _EVIDENCE_MEANS.fullmatch(method) for method in methods
+        ):
+            raise _Unmatched
+    mode: Literal["permit", "require"] = (
+        "permit" if match["modal"].casefold() == "may" else "require"
+    )
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    return [mentions(graph.effect(mode, passage), passage)]
+
+
 _PRESERVED_POWER = re.compile(
     r"(?:an?|any|the)\s+(?:delegation|appointment|authorisation|transfer)\b[^,;:.!?]*?"
     r"\s+does\s+not\s+(?:prevent|preclude)\s+(?:the|an?)\s+[^,;:.!?]+?"
@@ -28084,6 +28132,7 @@ def propose_structured(
             _parallel_effects_with_overrides,
             _alternative_trigger,
             _evidentiary_branches,
+            _proof_by_evidence,
             _preserved_power,
             _document_contents,
             _lettered_local_modals,
