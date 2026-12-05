@@ -30,11 +30,13 @@ For pasted text or a complete offline analysis archive, see the [offline analysi
 | Decode saved AST | `validate.load_artifact` checks size, JSON structure, duplicate keys, version and strict tagged types. `Artifact.model_json_schema()` exports the Pydantic schema. |
 | Validate | `validate.validate_artifact` checks typed records for source evidence, ownership, cycles, limits and interpretation contracts. Most independent errors are collected. Missing prerequisite structure and resource limits stop the relevant work. |
 | Project | `graph.project` visits containment in declared root and operand order. Cross links become edges without expanding their targets. `graph.project_for_rendering` groups permits with a sole local reference and an exact shared opening under a common permission or a shared opening card. `graph.source_map` records the originating AST node and evidence for every emitted item. |
-| Serialize | `mermaid.to_mermaid` emits a flowchart with escaped labels, safe IDs and native edge IDs. Shared permissions lead into options that stack beside them. Dotted lines distinguish citations in that layout. Labels are capped at 160 characters, with the complete byte ranges in the map. |
+| Serialize | `mermaid.to_mermaid` emits escaped labels, safe IDs and native edge IDs. Native projection labels use a 160-character limit. The reading view can wrap complete labels and show long wording in source-linked cards within a bounded budget. |
 
 The Mermaid view makes guard and consequence roles explicit. For example, a conditional has a `when` edge and a `then` edge. The chart gets an `otherwise` edge only when that relationship is supplied in the AST. An exception points to its exact target. An external reference is shown as an external reference, without an invented expansion.
 
 The AST and graph are separate because a rendering choice should not change the interpretation. The native projection preserves AST topology. The product reading view can group shared conditions, combine repeated citations with distinct local destinations and attach a warning to an unresolved alternative. Inspect the product map to see which ranges a reader opens. The graph carries source records by reference for map generation. The serialized map has source IDs, digests and optional metadata. Recover exact text from the original artifact with a matching digest.
+
+The reading view can display approval, instrument, stated options and shared limits under one statutory power when the source establishes those divisions. These cards quote the source and retain the effect's AST ID. An option describes what the power may cover. It establishes no separate authority. Long exact conditions and effects either display their wording under the owning node or explicitly direct the reader to the full source evidence when the card budget is exhausted. Continuation edges carry wording and do not add conditions.
 
 
 ## Tracing a raw-text rule

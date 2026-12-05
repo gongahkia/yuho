@@ -11,6 +11,7 @@ from .ast import (
     Conditional,
     Definition,
     Effect,
+    ExceptionModifier,
     Interpretation,
     Issue,
     Link,
@@ -21,6 +22,7 @@ from .ast import (
     containment,
     cross_links,
 )
+from .clause_scope import source_clauses
 from .coordinated import actor_restriction_anchor, restricted_power
 from .layout import (
     SENTENCING_CAP_EFFECT,
@@ -28,6 +30,8 @@ from .layout import (
     schedule_entries,
     sentencing_context_starts,
 )
+from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
+from .rule_passage import Passage
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
 
@@ -48,6 +52,8 @@ _EDGE_LABELS = {
 }
 _LABEL_LIMIT = 160
 _CASE_LABEL_LIMIT = 320
+_WORDING_CARDS_PER_NODE = 8
+_WORDING_CARDS_TOTAL = 48
 _LIST_OPENING = re.compile(r"[—–:]\s*\n[^\S\r\n]*\((a|1)\)[^\S\r\n]+\Z")
 _LIST_NEXT = re.compile(r";[^\S\r\n]*\r?\n[^\S\r\n]*\((b|2)\)[^\S\r\n]+")
 _PUNISHMENT = re.compile(r"shall\s+be\s+punished\s+with\b", re.I)
@@ -97,6 +103,7 @@ class GraphNode:
     kind: str
     label: str
     anchors: tuple[Anchor, ...]
+    wrap: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1699,7 +1706,345 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         reading_view = _link_bracketed_scope(reading_view, roots, sources, by_id)
         reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
         reading_view = _link_sentencing_context(reading_view, roots, by_id)
-    return _label_dependencies(_share_local_citations(reading_view), by_id, sources)
+    reading_view = _label_dependencies(
+        _share_local_citations(reading_view), by_id, sources
+    )
+    reading_view = _show_operative_scopes(reading_view, by_id, roots, sources)
+    return _show_complete_wording(reading_view, by_id, sources, set(subjects))
+
+
+def _show_operative_scopes(
+    graph: DiagramGraph,
+    by_id: dict[str, Node],
+    roots: tuple[Node, ...],
+    raw: dict[str, bytes],
+) -> DiagramGraph:
+    nodes = {node.id: node for node in graph.nodes}
+    edges = {edge.id: edge for edge in graph.edges}
+    serial = count(1)
+
+    def card(
+        owner: GraphNode, kind: str, label: str, evidence: Anchor, link: str
+    ) -> GraphNode:
+        while True:
+            suffix = next(serial)
+            node_id, edge_id = f"n_operative_{suffix}", f"e_operative_{suffix}"
+            if node_id not in nodes and edge_id not in edges:
+                break
+        result = GraphNode(node_id, owner.ast_id, kind, label, (evidence,))
+        nodes[node_id] = result
+        edges[edge_id] = GraphEdge(
+            edge_id, owner.id, node_id, owner.ast_id, kind, link, (evidence,)
+        )
+        return result
+
+    for source in graph.sources:
+        if not OPERATIVE_CUE.search(source.text):
+            continue
+        clauses = [
+            clause
+            for clause in source_clauses(source)
+            if isinstance(clause, (LimitedPower, SplitDuties))
+        ]
+        if not clauses:
+            continue
+        offsets = [0]
+        for char in source.text:
+            offsets.append(offsets[-1] + len(char.encode()))
+
+        def span(part: Passage) -> Anchor:
+            return Anchor(
+                source_id=source.id,
+                start=offsets[part.start],
+                end=offsets[part.start + len(part.text)],
+            )
+
+        def covers(anchors: tuple[Anchor, ...], evidence: Anchor) -> bool:
+            start = evidence.start
+            for anchor in sorted(anchors, key=lambda item: item.start):
+                if anchor.source_id != source.id or anchor.end <= start:
+                    continue
+                if (
+                    anchor.start >= evidence.end
+                    or raw[source.id][start : anchor.start].decode().strip()
+                ):
+                    return False
+                start = max(start, anchor.end)
+                if start >= evidence.end:
+                    return True
+            return False
+
+        for clause in clauses:
+            whole = span(clause.wording)
+            if isinstance(clause, LimitedPower):
+                matching = [
+                    nodes[f"n_{node.id}"]
+                    for node in roots
+                    if isinstance(node, Effect)
+                    and node.mode == "permit"
+                    and f"n_{node.id}" in nodes
+                    and all(
+                        covers(node.anchors, span(part)) for part in clause.evidence
+                    )
+                    and all(
+                        a.source_id == source.id
+                        and whole.start <= a.start < a.end <= whole.end
+                        for a in node.anchors
+                    )
+                ]
+                if len(matching) != 1:
+                    continue
+                (owner,) = matching
+                grant = span(clause.grant)
+                nodes[owner.id] = replace(
+                    owner,
+                    label="PERMIT: " + clause.grant.text,
+                    anchors=tuple(dict.fromkeys((grant, *owner.anchors))),
+                )
+                card(
+                    owner,
+                    "power_approval",
+                    clause.approval.text,
+                    span(clause.approval),
+                    "approval",
+                )
+                card(
+                    owner,
+                    "power_instrument",
+                    clause.instrument.text,
+                    span(clause.instrument),
+                    "instrument",
+                )
+                options = card(
+                    owner,
+                    "power_choice",
+                    "Alternative actions",
+                    span(clause.choice),
+                    "actions",
+                )
+                for option in clause.options:
+                    card(options, "power_option", option.text, span(option), "option")
+                if clause.limits:
+                    card(
+                        owner,
+                        "power_limit",
+                        clause.limits.text,
+                        span(clause.limits),
+                        "limits every option",
+                    )
+                continue
+
+            # Older replay artifacts can cite words from the preceding duty
+            # when attempting to recover the implicit actor of the second.
+            common, actor, first, second, exception = map(
+                span,
+                (
+                    clause.trigger,
+                    clause.actor,
+                    clause.first,
+                    clause.second,
+                    clause.proviso,
+                ),
+            )
+            guarded = [
+                by_id[node.then.to]
+                for node in roots
+                if isinstance(node, Conditional)
+                and node.otherwise is None
+                and isinstance(test := by_id[node.condition.to], Atom)
+                and covers(test.anchors, common)
+                and all(
+                    a.source_id == source.id
+                    and common.start <= a.start < a.end <= common.end
+                    for a in test.anchors
+                )
+            ]
+            if not any(
+                isinstance(node, Effect) and covers(node.anchors, first)
+                for node in guarded
+            ):
+                continue
+            for qualified in guarded:
+                if not isinstance(qualified, Qualified) or not covers(
+                    qualified.target.anchors, second
+                ):
+                    continue
+                effect = by_id[qualified.target.to]
+                if not (
+                    isinstance(effect, Effect)
+                    and effect.mode == "require"
+                    and (display := nodes.get(f"n_{effect.id}"))
+                    and covers(effect.anchors, second)
+                    and any(
+                        isinstance(modifier := by_id[link.to], ExceptionModifier)
+                        and covers(modifier.anchors, exception)
+                        for link in qualified.modifiers
+                    )
+                ):
+                    continue
+                shared = tuple(
+                    anchor
+                    for anchor in display.anchors
+                    if anchor.source_id == source.id
+                    and first.start <= anchor.start < first.end
+                    and anchor.end > actor.end
+                )
+                if not shared or not all(
+                    a.source_id == source.id
+                    and (
+                        first.start <= a.start < a.end <= first.end
+                        or second.start <= a.start < a.end <= whole.end
+                    )
+                    for a in effect.anchors
+                ):
+                    continue
+                wording = (
+                    (actor, second)
+                    if clause.inherits_actor and covers(shared, actor)
+                    else (second,)
+                )
+                nodes[display.id] = replace(
+                    display,
+                    label="REQUIRE: "
+                    + " … ".join(source.recover_text(a) for a in wording),
+                    anchors=tuple(dict.fromkeys((second, *display.anchors))),
+                )
+    return replace(graph, nodes=tuple(nodes.values()), edges=tuple(edges.values()))
+
+
+def _wording_cards(
+    anchors: tuple[Anchor, ...], sources: dict[str, bytes], limit: int
+) -> list[tuple[Anchor, str]]:
+    chunks: list[tuple[Anchor, str]] = []
+    for anchor in anchors:
+        text = sources[anchor.source_id][anchor.start : anchor.end].decode()
+        offset = anchor.start
+        while text:
+            if len(chunks) == limit:
+                return []
+            stop = min(len(text), _CASE_LABEL_LIMIT)
+            if stop < len(text) and not text[stop].isspace():
+                stop = text.rfind(" ", 0, stop) + 1 or stop
+            section, text = text[:stop], text[stop:]
+            start = offset + len(
+                section[: len(section) - len(section.lstrip())].encode()
+            )
+            end = offset + len(section.rstrip().encode())
+            offset += len(section.encode())
+            if start < end:
+                chunks.append(
+                    (
+                        Anchor(source_id=anchor.source_id, start=start, end=end),
+                        section.strip(),
+                    )
+                )
+    return chunks
+
+
+def _show_complete_wording(
+    graph: DiagramGraph,
+    by_id: dict[str, Node],
+    sources: dict[str, bytes],
+    scoped: set[str],
+) -> DiagramGraph:
+    ids = {node.id for node in graph.nodes} | {edge.id for edge in graph.edges}
+    nodes = []
+    edges = list(graph.edges)
+    serial = count(1)
+    budget = _WORDING_CARDS_TOTAL
+    for node in graph.nodes:
+        original = by_id[node.ast_id]
+        if (
+            node.kind == "effect"
+            and isinstance(original, Effect)
+            and node.ast_id not in scoped
+        ):
+            mode = f"{original.mode.upper()}: "
+            candidate = node.label in {
+                _label(original, sources),
+                _source_caption(original.mode, original.anchors, sources),
+            } and not _compound_lower(
+                original.mode, _caption_parts(original.anchors, sources)
+            )
+        elif node.kind == "atom" and isinstance(original, Atom):
+            mode = ""
+            candidate = node.label in {
+                _label(original, sources),
+                _label(original, sources, _CASE_LABEL_LIMIT),
+            }
+        elif node.kind in {
+            "power_approval",
+            "power_instrument",
+            "power_option",
+            "power_limit",
+        }:
+            mode, candidate = "", True
+        else:
+            nodes.append(node)
+            continue
+        if not candidate:
+            nodes.append(node)
+            continue
+        evidence = node.anchors
+        complete = mode + " … ".join(
+            sources[a.source_id][a.start : a.end].decode() for a in evidence
+        )
+        if mode and len(complete) > _LABEL_LIMIT and len(evidence) > 1:
+            # Adjacent excerpts with only intervening whitespace can read
+            # continuously without an artificial ellipsis.
+            first = evidence[0]
+            parts = [sources[first.source_id][first.start : first.end].decode()]
+            for left, right in pairwise(evidence):
+                separator = (
+                    " "
+                    if left.source_id == right.source_id
+                    and left.end <= right.start
+                    and not sources[left.source_id][left.end : right.start]
+                    .decode()
+                    .strip()
+                    else " … "
+                )
+                parts.extend(
+                    (
+                        separator,
+                        sources[right.source_id][right.start : right.end].decode(),
+                    )
+                )
+            complete = mode + "".join(parts)
+        if len(complete) <= _CASE_LABEL_LIMIT:
+            nodes.append(
+                replace(node, label=complete, wrap=len(complete) > _LABEL_LIMIT)
+            )
+            continue
+        chunks = _wording_cards(evidence, sources, min(budget, _WORDING_CARDS_PER_NODE))
+        if not chunks:
+            nodes.append(
+                replace(node, label=mode + "Read the full wording in source evidence")
+            )
+            continue
+        nodes.append(replace(node, label=mode + "Full wording shown below"))
+        budget -= len(chunks)
+        for anchor, text in chunks:
+            while True:
+                suffix = next(serial)
+                node_id, edge_id = f"n_wording_{suffix}", f"e_wording_{suffix}"
+                if node_id not in ids and edge_id not in ids:
+                    break
+            nodes.append(
+                GraphNode(node_id, node.ast_id, "wording", text, (anchor,), wrap=True)
+            )
+            edges.append(
+                GraphEdge(
+                    edge_id,
+                    node.id,
+                    node_id,
+                    node.ast_id,
+                    "wording",
+                    "wording",
+                    (anchor,),
+                )
+            )
+    return replace(graph, nodes=tuple(nodes), edges=tuple(edges))
 
 
 def _shared_opening(options: list[_PermitOption]) -> tuple[Anchor, ...]:
@@ -1714,27 +2059,35 @@ def _shared_opening(options: list[_PermitOption]) -> tuple[Anchor, ...]:
     return tuple(opening)
 
 
-def _source_caption(
-    mode: str, anchors: tuple[Anchor, ...], sources: dict[str, bytes]
-) -> str:
-    parts = [
+def _caption_parts(anchors: tuple[Anchor, ...], sources: dict[str, bytes]) -> list[str]:
+    return [
         " ".join(sources[anchor.source_id][anchor.start : anchor.end].decode().split())
         for anchor in anchors
     ]
+
+
+def _compound_lower(mode: str, parts: list[str]) -> re.Match[str] | None:
     if (
         mode == "permit"
         and len(parts) == 4
         and re.search(r"\bmay compound\b", parts[0], re.I)
     ):
-        lower = re.search(
+        return re.search(
             r"\bnot exceeding the lower of(?= the following:$)", parts[1], re.I
         )
-        if lower:
-            # The suspect's description is already a condition in the diagram.
-            caption = f"PERMIT: {parts[0]} … {lower[0]} {parts[2]} and {parts[3]}"
-            if len(caption) <= _CASE_LABEL_LIMIT:
-                return caption
-            parts[1] = lower[0]
+    return None
+
+
+def _source_caption(
+    mode: str, anchors: tuple[Anchor, ...], sources: dict[str, bytes]
+) -> str:
+    parts = _caption_parts(anchors, sources)
+    if lower := _compound_lower(mode, parts):
+        # The suspect's description is already a condition in the diagram.
+        caption = f"PERMIT: {parts[0]} … {lower[0]} {parts[2]} and {parts[3]}"
+        if len(caption) <= _CASE_LABEL_LIMIT:
+            return caption
+        parts[1] = lower[0]
     prefix = f"{mode.upper()}: " if mode else ""
     separator = " … "
     if len(anchors) == 3 and actor_restriction_anchor(

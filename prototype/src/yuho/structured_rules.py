@@ -14,6 +14,7 @@ from .alternative_triggers import (
 from .ast import SanctionGroupMode
 from .citations import SUBSECTION_ID, citation_mentions
 from .clause_scope import BasisClause, LetteredScope, bounded_scope
+from .operative_scope import LimitedPower, SplitDuties
 from .diagnostics import CompilerError
 from .document_contents import match_document_contents
 from .enrich import (
@@ -27381,6 +27382,27 @@ def _bounded_clause_scope(
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     if isinstance(clause, BasisClause):
         return [mentions(graph.effect(clause.mode, clause.wording), clause.wording)]
+    if isinstance(clause, LimitedPower):
+        effect = graph.effect("permit", *clause.evidence)
+        for part in clause.evidence:
+            mentions(effect, part)
+        return [effect]
+    if isinstance(clause, SplitDuties):
+        first = mentions(graph.effect("require", clause.first), clause.first)
+        second_parts = (
+            (clause.actor, clause.second) if clause.inherits_actor else (clause.second,)
+        )
+        second = mentions(graph.effect("require", *second_parts), clause.second)
+        exception = mentions(graph.atom(clause.criterion), clause.criterion)
+        target = graph.exceptions(second, (clause.proviso, exception))
+        return [
+            graph.rule(
+                mentions(graph.atom(clause.trigger), clause.trigger),
+                effect,
+                wording=clause.wording,
+            )
+            for effect in (first, target)
+        ]
     if isinstance(clause, UnresolvedTrailingChoice):
         return [
             graph.issue(

@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from textwrap import wrap
 
 from .diagnostics import CompilerError, Diagnostic
 from .graph import DiagramGraph
@@ -44,9 +45,21 @@ def to_mermaid(graph: DiagramGraph) -> str:
         )
     powers = {edge.source for edge in graph.edges if edge.kind == "scope"}
     lines = ["flowchart LR" if powers else "flowchart TD"]
-    lines.extend(f'    {node.id}["{escape_label(node.label)}"]' for node in graph.nodes)
+    for node in graph.nodes:
+        # Only generated line breaks use markup. The original wording stays escaped.
+        if node.wrap and "\n" not in node.label and "\r" not in node.label:
+            parts = wrap(node.label, 80, break_long_words=False, break_on_hyphens=False)
+            caption = "<br/>".join(map(escape_label, parts))
+        else:
+            caption = escape_label(node.label)
+        lines.append(f'    {node.id}["{caption}"]')
     for edge in graph.edges:
-        if edge.kind in {"scope_note", "unresolved_alternative", "sentencing_context"}:
+        if edge.kind in {
+            "scope_note",
+            "unresolved_alternative",
+            "sentencing_context",
+            "wording",
+        }:
             arrow = "-.-"
         elif powers and edge.kind in ("mentions", "refers_to"):
             arrow = "-.->"

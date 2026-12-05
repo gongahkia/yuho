@@ -38,6 +38,8 @@ Grounding v73 also checks supported lettered permission lists with a written `or
 
 Grounding v74 and rules v298 distinguish alternative tests for one effect from alternative actions. In a supported lettered `if either` clause, an opening common condition applies to both alternatives. A `while` condition written within one test applies to that test. Grounding checks both paths against the source occurrences. A bounded trailing `if` with mixed `and` and `or` and no grouping evidence is withheld, with the ambiguous test wording cited.
 
+Grounding v75 and rules v299 recognize two duties with one opening trigger and an intervening, comma-delimited exception before the repeated modal. Each duty cites its own action. The second may inherit the actor's noun phrase, and the exception qualifies only the second duty. In a supported power followed by alternatives, grounding checks that the permission cites the approval, instrument, each option, the choice and any written common limits. A dedented closing phrase or a separate line after tab-delimited paragraph rows can establish a common limit. If the paste loses the layout that establishes scope, the bounded rule leaves the attachment open.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

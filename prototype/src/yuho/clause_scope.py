@@ -18,8 +18,10 @@ from .ast import (
     Conditional,
     Effect,
     EnrichedArtifact,
+    ExceptionModifier,
     Issue,
     Node,
+    Qualified,
     containment,
 )
 from .diagnostics import CompilerError, Diagnostic
@@ -30,6 +32,7 @@ from .layout import (
     SECTION_HEADING,
 )
 from .modal import EffectMode, complete_clause_fragment, effect_mode
+from .operative_scope import LimitedPower, SplitDuties, limited_power, split_duties
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
 
@@ -129,6 +132,8 @@ type ClauseScope = (
     | LetteredScope
     | TrailingAlternatives
     | UnresolvedTrailingChoice
+    | LimitedPower
+    | SplitDuties
 )
 
 
@@ -268,7 +273,9 @@ def bounded_scope(passage: Passage) -> ClauseScope | None:
         )
     else:
         return (
-            match_trailing_alternatives(passage)
+            split_duties(passage)
+            or limited_power(passage)
+            or match_trailing_alternatives(passage)
             or match_mixed_trailing_tests(passage)
             or _lettered_scope(passage)
         )
@@ -326,14 +333,18 @@ def _without_cue(qualifier: Passage) -> Passage:
     return qualifier.slice(len(qualifier.text.split(maxsplit=1)[0]))
 
 
-def check_clause_scope(
-    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> None:
-    clauses = tuple(
+def source_clauses(source: Source) -> tuple[ClauseScope, ...]:
+    return tuple(
         clause
         for sentence in _SENTENCE.finditer(source.text)
         if (clause := bounded_scope(Passage(sentence.start(), sentence[0]))) is not None
     )
+
+
+def check_clause_scope(
+    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+) -> None:
+    clauses = source_clauses(source)
     if not clauses:
         return
     nodes = {node.id: node for node in artifact.nodes}
@@ -369,8 +380,20 @@ def check_clause_scope(
         return False
 
     def supports(
-        node: Node, clause: BasisClause | SharedAlternatives | TrailingAlternatives
+        node: Node,
+        clause: BasisClause | SharedAlternatives | TrailingAlternatives | LimitedPower,
     ) -> bool:
+        if isinstance(clause, LimitedPower):
+            start, end = bounds(clause.wording)
+            return (
+                isinstance(node, Effect)
+                and node.mode == "permit"
+                and all(covers(node.anchors, part) for part in clause.evidence)
+                and all(
+                    a.source_id == source.id and start <= a.start < a.end <= end
+                    for a in node.anchors
+                )
+            )
         if isinstance(clause, BasisClause):
             return (
                 isinstance(node, Effect)
@@ -449,6 +472,70 @@ def check_clause_scope(
             represented.add(actions[0])
         return True
 
+    def supports_split_duties(clause: SplitDuties, connected: list[Node]) -> bool:
+        def within(anchors: tuple[Anchor, ...], *parts: Passage) -> bool:
+            ranges = [bounds(part) for part in parts]
+            return all(
+                a.source_id == source.id
+                and any(left <= a.start < a.end <= right for left, right in ranges)
+                for a in anchors
+            )
+
+        if len(connected) != 2:
+            return False
+        roles: set[str] = set()
+        for root in connected:
+            if not isinstance(root, Conditional) or root.otherwise is not None:
+                return False
+            test = nodes[root.condition.to]
+            if not (
+                isinstance(test, Atom)
+                and covers(test.anchors, _without_cue(clause.trigger))
+                and within(test.anchors, clause.trigger)
+                and within(root.condition.anchors, clause.trigger)
+            ):
+                return False
+            after = nodes[root.then.to]
+            if isinstance(after, Effect):
+                if not (
+                    after.mode == "require"
+                    and covers(after.anchors, clause.first)
+                    and within(after.anchors + root.then.anchors, clause.first)
+                ):
+                    return False
+                roles.add("first")
+                continue
+            if not isinstance(after, Qualified) or len(after.modifiers) != 1:
+                return False
+            effect = nodes[after.target.to]
+            exception = nodes[after.modifiers[0].to]
+            if not (
+                isinstance(effect, Effect)
+                and effect.mode == "require"
+                and covers(effect.anchors, clause.second)
+                and (not clause.inherits_actor or covers(effect.anchors, clause.actor))
+                and within(
+                    effect.anchors + after.target.anchors, clause.actor, clause.second
+                )
+                and covers(after.target.anchors, clause.second)
+                and isinstance(exception, ExceptionModifier)
+                and covers(
+                    exception.target.anchors, clause.proviso.slice(0, len("unless"))
+                )
+            ):
+                return False
+            criterion = nodes[exception.condition.to]
+            if not (
+                isinstance(criterion, Atom)
+                and covers(criterion.anchors, clause.criterion)
+                and within(
+                    criterion.anchors + exception.condition.anchors, clause.proviso
+                )
+            ):
+                return False
+            roles.add("second")
+        return roles == {"first", "second"}
+
     def supports_lettered(clause: LetteredScope, connected: list[Node]) -> bool:
         represented: set[int] = set()
         for root in connected:
@@ -516,7 +603,11 @@ def check_clause_scope(
             (node,) = connected
             if isinstance(node, Issue) and covers(node.anchors, clause.wording):
                 continue
-        if isinstance(clause, LetteredScope):
+        if isinstance(clause, SplitDuties):
+            if supports_split_duties(clause, connected):
+                continue
+            requirement = "two separate duties on the shared trigger, with the exception limited to the second"
+        elif isinstance(clause, LetteredScope):
             if supports_lettered(clause, connected):
                 continue
             requirement = (
@@ -531,6 +622,8 @@ def check_clause_scope(
                 continue
             if isinstance(clause, BasisClause):
                 requirement = "the complete coordinated basis on its effect"
+            elif isinstance(clause, LimitedPower):
+                requirement = "the complete power, approval, instrument, alternatives and written limits on their common effect"
             elif isinstance(clause, TrailingAlternatives):
                 requirement = "each alternative condition with its own qualification and any common qualification"
             else:
