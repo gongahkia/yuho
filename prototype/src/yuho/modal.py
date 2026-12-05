@@ -120,6 +120,19 @@ EXPRESS_DISCRETION = re.compile(
     rf"(?P<actor>{_NOUN})[^\S\r\n]+may,\s*{_DISCRETION},\s*(?P<action>[^,;:.!?]+)\.",
     re.I,
 )
+TIMED_MODAL = re.compile(
+    rf"(?P<actor>{_NOUN}|{_OFFICE})[^\S\r\n]+(?P<modal>may|must|shall),\s*"
+    r"within\s+(?:[1-9][0-9]{0,4}|one|two|three|four|five|six|seven|eight|nine|ten)"
+    r"\s+(?:hours?|days?|weeks?|months?|years?)\s+(?:after|of|from)"
+    r"\s+(?P<event>[^,;:.!?]+),\s*(?P<action>[^,;:.!?]+)\.",
+    re.I,
+)
+_NOMINAL_DEADLINE_EVENT = re.compile(
+    r"(?:(?:the\s+)?"
+    r"(?:date|time|receipt|service|publication|issue|making|filing|delivery|commencement|notification|expiry)"
+    r"\s+of\s+|(?:its|his|her|their)\s+(?:making|receiving|issuing|serving|filing|publishing|delivering)\s+)\S",
+    re.I,
+)
 DISCRETION_BEFORE_MODAL = re.compile(
     rf"(?P<actor>{_NOUN}),\s*{_DISCRETION},\s*may\s+(?P<action>[^,;:.!?]+)\.",
     re.I,
@@ -177,6 +190,13 @@ def ordinary_modal_action(text: str) -> bool:
 
 def simple_modal_actor(text: str) -> bool:
     return not re.search(r"\b(?:and|or|nor|who|which|that|only)\b", text, re.I)
+
+
+def nominal_deadline_event(text: str) -> bool:
+    return bool(
+        _NOMINAL_DEADLINE_EVENT.match(text)
+        and not re.search(r"\b(?:is|are|was|were|has|have|might|would)\b", text, re.I)
+    )
 
 
 _MODAL_SENTENCE = re.compile(

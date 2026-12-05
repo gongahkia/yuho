@@ -73,10 +73,12 @@ from .modal import (
     PASSIVE_AUTHORIZATION_BAR,
     PASSIVE_TEST_BAR,
     SHARED_OBJECT_PROHIBITION,
+    TIMED_MODAL,
     TRAILING_MODAL_CONDITION,
     complete_clause_fragment,
     complete_interrupted_test,
     effect_mode,
+    nominal_deadline_event,
     ordinary_modal_action,
     simple_modal_actor,
 )
@@ -27539,6 +27541,48 @@ def _qualified_discretion(
     return [graph.rule(test, effect, wording=passage)]
 
 
+_DEADLINE_AUTHORITY = re.compile(
+    rf"\s+under\s+(?:this\s+(?:Act|Part|Division|section)|section\s+\d+[A-Z]*(?:{SUBSECTION_ID})?"
+    rf"|subsection\s+{SUBSECTION_ID})\Z",
+    re.I,
+)
+
+
+def _timed_modal(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    match = TIMED_MODAL.fullmatch(passage.text)
+    if not match or not simple_modal_actor(match["actor"]):
+        raise _Unmatched
+    event = " ".join(match["event"].split())
+    action = " ".join(match["action"].split())
+    mode: Literal["permit", "require"] = (
+        "permit" if match["modal"].casefold() == "may" else "require"
+    )
+    if (
+        not complete_clause_fragment(event)
+        or not coordinated.valid_condition(f"if {event}")
+        or not (
+            complete_interrupted_test(f"if {event}")
+            or (
+                nominal_deadline_event(event)
+                and not coordinated.has_separate_action(
+                    _DEADLINE_AUTHORITY.sub("", event)
+                )
+            )
+        )
+        or not coordinated.valid_action(action)
+        or not ordinary_modal_action(action)
+        or coordinated.has_separate_action(action)
+        or effect_mode(match["actor"], match["modal"], action) != mode
+    ):
+        raise _Unmatched
+    # A deadline specifies how to exercise or satisfy the effect. It does not
+    # turn the act into a separate prerequisite with its own consequence.
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    return [mentions(graph.effect(mode, passage), passage)]
+
+
 _LOCAL_MODAL_ACTOR = (
     r"(?P<actor>(?:the|an?|any|every)\s+[\w’'‑-]+(?:\s+[\w’'‑-]+){0,4})"
 )
@@ -28129,6 +28173,7 @@ def propose_structured(
             _compact_modal_exception,
             _express_discretion,
             _qualified_discretion,
+            _timed_modal,
             _parallel_effects_with_overrides,
             _alternative_trigger,
             _evidentiary_branches,

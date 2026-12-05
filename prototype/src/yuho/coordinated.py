@@ -233,7 +233,7 @@ def valid_action(text: str) -> bool:
 
 
 _NOMINAL_OBJECT_PAIR = re.compile(
-    r"\b(?:any|the|an?)\s+[\w’-]+\s+(?:and|or)\s+(?P<last>[\w’-]+)\Z", re.I
+    r"\b(?:any|the|an?|such)\s+[\w’-]+\s+(?:and|or)\s+(?P<last>[\w’-]+)\Z", re.I
 )
 _INTRANSITIVE_ACTION = re.compile(
     r"act|appear|attend|depart|escape|leave|testify", re.I
