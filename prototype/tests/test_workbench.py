@@ -8,8 +8,9 @@ from threading import Thread
 
 import pytest
 from yuho.ast import Artifact, Effect, Link, Reference
+from yuho.review_overlay import ReviewAttribution, build_review_overlay
 from yuho.source import MAX_SOURCE_BYTES, Anchor, SourceMetadata, ingest_source
-from yuho.validate import MAX_ARTIFACT_BYTES
+from yuho.validate import MAX_ARTIFACT_BYTES, validate_artifact
 from yuho.workbench import create_server
 
 
@@ -139,6 +140,61 @@ def test_workbench_inspects_a_saved_cross_provision_artifact(workbench):
     response = workbench.getresponse()
     assert response.status == 422
     assert json.loads(response.read())["diagnostics"][0]["code"] == "SOURCE_DIGEST"
+
+
+def test_workbench_opens_an_attributed_review_with_both_readings(workbench):
+    raw = b"No person may retain a record."
+    source = ingest_source("selection", raw)
+    effect = Effect(
+        id="effect",
+        kind="effect",
+        mode="permit",
+        anchors=(Anchor(source_id=source.id, start=0, end=len(raw)),),
+    )
+    prediction = Artifact(
+        schema_version="yuho.semantic-ast/v1",
+        status="interpreted",
+        sources=(source,),
+        roots=(effect.id,),
+        nodes=(effect,),
+    )
+    reviewed = prediction.model_copy(
+        update={"nodes": (effect.model_copy(update={"mode": "prohibit"}),)}
+    )
+    body = build_review_overlay(
+        validate_artifact(prediction),
+        validate_artifact(reviewed),
+        ReviewAttribution(
+            reviewer="Synthetic fixture reviewer",
+            reviewer_kind="model",
+            review_status="independently_reviewed",
+            reviewed_on="2026-01-02",
+            independent_of_predictions=True,
+        ),
+    )
+    workbench.request(
+        "POST", "/api/inspect", body, {"Content-Type": "application/octet-stream"}
+    )
+    response = workbench.getresponse()
+    assert response.status == 200
+    original = json.loads(response.read())
+    review = original["review"]
+    reviewed_payload = review["reading"]
+    assert (
+        original["sources"] == reviewed_payload["sources"] == {source.id: raw.decode()}
+    )
+    assert (
+        original["source_map"]["sources"] == reviewed_payload["source_map"]["sources"]
+    )
+    assert "PERMIT" in original["diagram"]
+    assert "PROHIBIT" in reviewed_payload["diagram"]
+    assert review["attribution"] == {
+        "reviewer": "Synthetic fixture reviewer",
+        "reviewer_kind": "model",
+        "review_status": "independently_reviewed",
+        "reviewed_on": "2026-01-02",
+        "independent_of_predictions": True,
+    }
 
 
 @pytest.mark.parametrize(

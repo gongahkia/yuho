@@ -21,11 +21,13 @@ uv run --project prototype --offline --locked --python 3.12 yuho serve \
   --mermaid-bundle prototype/out/browser-assets/node_modules/mermaid/dist/mermaid.min.js
 ```
 
-Paste a provision with its indentation and punctuation. **Analyze text** uses the whole editor. **Analyze selection** uses the highlighted excerpt. Click a diagram node or edge or select it under **Source evidence**. If the item has multiple anchors, use the byte range buttons to select them individually. Ranges are zero-based, half-open UTF-8 offsets relative to the analyzed excerpt. The editor highlights the matching text in the full paste.
+Paste a provision with its indentation and punctuation. **Analyze text** uses the whole editor. With text highlighted, **Focus in context** finds the corresponding evidence within that full diagram, keeping conditions, qualifications and related provisions available. **Analyze isolated excerpt** compiles the highlighted bytes alone and identifies the result as an excerpt.
+
+Click a diagram node, edge or warning to open its **Source evidence**. Use **Related evidence** to follow a consequence to its governing test or qualification. If an item has multiple anchors, use the byte range buttons to select them individually. Ranges are zero-based, half-open UTF-8 offsets into the analyzed source. The editor highlights the matching text in the full paste.
 
 The workbench accepts requests on IPv4 loopback and serves Mermaid locally. The compiler receives the pasted bytes available to the browser and keeps the analysis in memory. The result shows ambiguous or unsupported regions, unresolved references, and grounded parts of partial interpretations. Where a relationship has no explicit source span, the evidence panel says so.
 
-Use **Open AST JSON** to inspect a saved analysis or authored reference. The workbench validates it and renders the diagram from the saved AST. Each source opens read-only, and clicking an anchored node or edge switches to the cited provision. **Back to paste** returns to your earlier text.
+Use **Open analysis or review JSON** to inspect a saved analysis or an attributed review. The workbench validates it and renders the diagram from the saved AST. Each source opens read-only with its known version and capture details. The result identifies a missing version and distinguishes a saved artifact from an automatic reading. When a review is attached, use **Reading** to switch between the original prediction and its reviewed interpretation. Both versions use the same statute bytes. Clicking an anchored node or edge switches to the cited source, and **Focus in context** can trace an excerpt within an open artifact. **Back to paste** returns to your earlier text.
 
 Explicitly labelled illustrations appear in a separate Mermaid mind map. Select a branch to read its exact source wording. Yuho analyzes the rule text before a clearly marked illustration suffix. When illustrations occur between rule passages, an explicit subsection, exception, explanation or proviso can mark where the rule text resumes. If the boundaries remain unclear, the workbench asks you to select the rule passage. Both diagrams link to the original selection.
 
@@ -42,12 +44,12 @@ uv run --project prototype --offline --locked --python 3.12 yuho import-sso \
 
 The ZIP indexes every numbered section, the schedule, and the front matter in the saved capture. Its manifest records the archived HTML digest, the displayed version, the generation date, and each selection's path and digest. Selections preserve the wording and punctuation in document order. The import converts HTML spacing and indentation to text and omits editorial amendment notes. Table rows and cells retain half-open UTF-8 byte ranges into each text file, including explanations, illustration headings, examples and other table rows. When consecutively numbered schedule entries match their labelled HTML cells, the manifest records the separate byte ranges of each entry's number and text. Analyzing the intact schedule shows each entry with those ranges while flagging that the schedule's legal effect depends on the provision that invokes it.
 
-Paste a selection from the ZIP into the workbench or pipe it into the CLI. Preserve the original ZIP and the HTML when comparing different analyses of the capture.
+Pass the ZIP and its selection ID to the CLI to carry the source context into the AST and diagram map. The command checks the selected member against its recorded size and digest and retains the exact indexed text. The version label and HTML generation label come from the saved capture. Use `--captured-on` and `--in-force-on` with `import-sso` when those dates are known. Keep the original ZIP and HTML with the analysis.
 
 ~~~sh
-unzip -p prototype/out/intake/penal-code.zip selections/s378.txt |
-  uv run --project prototype --offline --locked --python 3.12 yuho analyze - \
-    --provision 378 --output prototype/out/intake/s378-analysis.zip
+uv run --project prototype --offline --locked --python 3.12 yuho analyze \
+  prototype/out/intake/penal-code.zip --sso-selection s378 \
+  --output prototype/out/intake/s378-analysis.zip
 ~~~
 
 Import measures source coverage. Use independently reviewed references to evaluate the interpretation of those selections. Confirm the conditions for use and retention of a capture before sharing it. [Singapore Statutes Online terms](https://sso.agc.gov.sg/Terms-of-Use)
@@ -66,9 +68,15 @@ The archive contains the exact selection, its validated AST, Mermaid diagram, so
 
 When present, the illustration mind map and its byte ranges are saved as \`illustrations.mmd\` and \`illustrations.map.json\`. \`yuho render\` also writes the two illustration files alongside its flowchart, using the requested output path as the filename prefix.
 
-If a known statutory excerpt omits its section heading, you can supply a label such as `--provision '175A(10)'`. The compiler keeps the label in the AST's source metadata and uses it to distinguish citations to other provisions. The selection bytes stay unchanged. Reuse the same context when reproducing the archive.
+If a raw excerpt omits its heading, you can supply its `--statute`, `--jurisdiction` and `--provision` as known. The compiler records this context in the AST and can use the statute and provision to resolve citations. You can also record a known `--version-label`, `--in-force-on` or `--captured-on`. These flags are available for raw `analyze` and `extract` inputs. Bundles carrying provenance include an `interpretation_input_sha256` over the selection digest, context and compiler pass versions. Identical bytes can have different interpretation inputs. Reuse the same context when reproducing the archive.
 
 To verify a bundle, compare each member's byte length and SHA-256 to the manifest. Compare `source.txt` to the input and the embedded source digest in `ast.json`. Run `yuho validate` on the AST and re-render it with `yuho render` to compare the diagram bytes and decoded source map. Test renderer compatibility with the configured Mermaid parser. A second run with the same pinned environment and source bytes can be compared byte for byte while retaining both archives.
+
+## Compare a reviewed reading
+
+Use `yuho review-overlay prediction.ast.json reviewed.ast.json --reviewer 'Study reviewer' --reviewer-kind human --reviewed-on 2026-11-24 --review-status provisional --output review.json` to retain a second reading alongside the original compiler result. Both inputs must be valid semantic ASTs with identical source records, including exact text, provision and version context. The review's ranges therefore identify statutory bytes. If a reviewer works in indented notation, transfer their reading to an AST aligned to the statutory source before pairing it with a prediction.
+
+Choose the status supported by the actual review. Supply `--independent-of-predictions` only when the reviewer formed their reading without seeing the prediction. An adjudicated status requires human attribution. Open the resulting JSON in the local workbench to inspect either reading and its source links.
 
 ## Release and transition
 

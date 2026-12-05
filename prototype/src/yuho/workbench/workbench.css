@@ -61,6 +61,7 @@ textarea {
 textarea::selection { background: #d9ccff; color: #252038; }
 .actions, #anchors { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .9rem; }
 .source-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .65rem; }
+.source-context { color: var(--ink-muted); font-size: .85rem; margin: 0 0 .65rem; overflow-wrap: anywhere; }
 #illustrations { margin-top: 1rem; }
 button, select {
   border: 1px solid var(--border);
@@ -89,6 +90,7 @@ button:disabled { color: #6b6879; background: #f4f3f7; }
 }
 #issues { padding: 0 0 0 1.2rem; font-size: .9rem; }
 #issues li + li { margin-top: .35rem; }
+#issues button { text-align: start; }
 .diagram {
   min-height: 21rem;
   max-height: 35rem;
@@ -102,10 +104,16 @@ button:disabled { color: #6b6879; background: #f4f3f7; }
 .diagram path[data-evidence-id] { pointer-events: stroke; }
 .diagram [data-evidence-id]:hover,
 .diagram [data-evidence-id][aria-pressed="true"] { filter: drop-shadow(0 0 3px #8067c5); }
+.diagram [data-context-match="true"] { filter: drop-shadow(0 0 3px #6751aa); }
 #diagram-error { color: #894500; font-size: .9rem; }
 #evidence { margin-top: 1.15rem; }
 #evidence label { display: block; color: var(--ink-muted); font-size: .82rem; margin-bottom: .35rem; }
 #evidence-item { width: 100%; }
+#relationships { margin-top: .9rem; font-size: .9rem; }
+#relationships summary { cursor: pointer; }
+#relationship-items { padding-inline-start: 1.2rem; }
+#relationship-items li + li { margin-top: .35rem; }
+#relationship-items button { text-align: start; }
 pre {
   margin: .6rem 0 0;
   padding: .75rem;

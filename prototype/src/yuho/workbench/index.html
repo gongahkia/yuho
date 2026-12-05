@@ -17,7 +17,7 @@
   <main>
     <div class="intro">
       <h1>Explore statutory text</h1>
-      <p>Paste a provision or highlight an excerpt to trace its conditions, effects and references.</p>
+      <p>Paste a provision and highlight a passage to trace its conditions, effects and references in context.</p>
     </div>
     <div class="workspace">
       <section class="panel source" aria-labelledby="source-heading">
@@ -26,18 +26,29 @@
           <label for="source-picker">Artifact source</label>
           <select id="source-picker"></select>
         </div>
+        <p class="source-context" id="source-context" hidden></p>
         <textarea id="source" placeholder="Paste statutory text here…" spellcheck="false" autocomplete="off"></textarea>
         <div class="actions">
           <button type="button" id="analyze" disabled>Analyze text</button>
-          <button type="button" id="selection" disabled>Analyze selection</button>
+          <button type="button" id="focus-selection" disabled>Focus in context</button>
+          <button type="button" id="selection" disabled>Analyze isolated excerpt</button>
           <button type="button" id="return-to-paste" hidden>Back to paste</button>
-          <button type="button" id="open-artifact">Open AST JSON</button>
+          <button type="button" id="open-artifact">Open analysis or review JSON</button>
           <input id="artifact-file" type="file" accept="application/json,.json" hidden>
         </div>
       </section>
       <section class="panel output" aria-labelledby="diagram-heading">
         <h2 id="diagram-heading">Diagram</h2>
+        <div class="source-picker" id="reading-switch" hidden>
+          <label for="reading-picker">Reading</label>
+          <select id="reading-picker">
+            <option value="prediction">Original prediction</option>
+            <option value="reviewed">Reviewed reading</option>
+          </select>
+        </div>
+        <p class="source-context" id="review-credit" hidden></p>
         <p class="status" id="status" role="status">Ready to analyze</p>
+        <p class="source-context" id="focus-status" role="status" hidden></p>
         <ul id="issues" hidden></ul>
         <div id="diagram" class="diagram" role="region" aria-label="Source-linked flowchart" tabindex="0"></div>
         <p id="diagram-error" role="status" hidden></p>
@@ -52,6 +63,10 @@
           <select id="evidence-item"></select>
           <div id="anchors" aria-label="Source ranges"></div>
           <pre id="excerpt" tabindex="0" aria-label="Exact excerpt"></pre>
+          <details id="relationships" hidden>
+            <summary>Related evidence</summary>
+            <ul id="relationship-items"></ul>
+          </details>
         </section>
       </section>
     </div>

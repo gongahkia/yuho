@@ -2,12 +2,18 @@
 
 const editor = document.querySelector("#source");
 const analyzeButton = document.querySelector("#analyze");
+const focusButton = document.querySelector("#focus-selection");
 const selectionButton = document.querySelector("#selection");
 const pasteButton = document.querySelector("#return-to-paste");
 const openButton = document.querySelector("#open-artifact");
 const fileInput = document.querySelector("#artifact-file");
 const sourcePicker = document.querySelector("#source-picker");
 const sourceSwitch = document.querySelector("#source-switch");
+const sourceContext = document.querySelector("#source-context");
+const readingSwitch = document.querySelector("#reading-switch");
+const readingPicker = document.querySelector("#reading-picker");
+const reviewCredit = document.querySelector("#review-credit");
+const focusStatus = document.querySelector("#focus-status");
 const status = document.querySelector("#status");
 const issues = document.querySelector("#issues");
 const diagram = document.querySelector("#diagram");
@@ -19,6 +25,8 @@ const evidence = document.querySelector("#evidence");
 const itemPicker = document.querySelector("#evidence-item");
 const ranges = document.querySelector("#anchors");
 const excerpt = document.querySelector("#excerpt");
+const relationships = document.querySelector("#relationships");
+const relationshipItems = document.querySelector("#relationship-items");
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const renderer = window.mermaid;
@@ -51,15 +59,16 @@ let requestNumber = 0;
 let pending;
 let pendingEdit;
 let result;
+let savedReview;
 
 function display(value) {
   return value.replace(/\r\n?/g, "\n");
 }
 
-function rawOffset(offset) {
+function rawOffset(offset, text = rawText) {
   let cursor = 0;
   for (let index = 0; index < offset; index += 1) {
-    cursor += rawText.startsWith("\r\n", cursor) ? 2 : 1;
+    cursor += text.startsWith("\r\n", cursor) ? 2 : 1;
   }
   return cursor;
 }
@@ -81,7 +90,10 @@ function setStatus(kind, text) {
 
 function updateButtons() {
   analyzeButton.disabled = !displayText.trim();
-  selectionButton.disabled = editor.selectionStart === editor.selectionEnd;
+  const { selectionStart, selectionEnd } = editor;
+  const selected = editor.value.slice(selectionStart, selectionEnd).trim();
+  focusButton.disabled = !selected || (editor.readOnly && !result?.sources);
+  selectionButton.disabled = !selected;
 }
 
 function resetResult() {
@@ -98,6 +110,11 @@ function resetResult() {
   itemPicker.replaceChildren();
   ranges.replaceChildren();
   excerpt.textContent = "";
+  focusStatus.hidden = true;
+  sourceContext.hidden = true;
+  relationships.hidden = true;
+  relationships.open = false;
+  relationshipItems.replaceChildren();
 }
 
 function textChanged() {
@@ -105,9 +122,16 @@ function textChanged() {
   displayText = editor.value;
   requestNumber += 1;
   pending?.abort();
+  clearReview();
   resetResult();
   setStatus("ready", "Ready to analyze");
   updateButtons();
+}
+
+function clearReview() {
+  savedReview = undefined;
+  readingSwitch.hidden = true;
+  reviewCredit.hidden = true;
 }
 
 editor.addEventListener("paste", (event) => {
@@ -162,7 +186,24 @@ document.addEventListener("selectionchange", updateButtons);
 editor.addEventListener("select", updateButtons);
 analyzeButton.addEventListener("click", () => analyzeRange(0, rawText.length));
 selectionButton.addEventListener("click", () => {
-  analyzeRange(rawOffset(editor.selectionStart), rawOffset(editor.selectionEnd));
+  analyzeRange(rawOffset(editor.selectionStart), rawOffset(editor.selectionEnd), true);
+});
+focusButton.addEventListener("click", () => {
+  if (editor.readOnly && !result?.sources) return;
+  const sourceId = result?.sources ? sourcePicker.value : "selection";
+  const text = result?.sources?.get(sourceId)?.text ?? rawText;
+  const start = rawOffset(editor.selectionStart, text);
+  const end = rawOffset(editor.selectionEnd, text);
+  const focus = {
+    source_id: sourceId,
+    start: encoder.encode(text.slice(0, start)).length,
+    end: encoder.encode(text.slice(0, end)).length,
+  };
+  if (result && !result.isolated) {
+    focusEvidence(focus);
+  } else {
+    run("/api/analyze", encoder.encode(rawText), { focus });
+  }
 });
 itemPicker.addEventListener("change", () => showEvidence(itemPicker.value));
 openButton.addEventListener("click", () => fileInput.click());
@@ -181,19 +222,39 @@ pasteButton.addEventListener("click", () => {
 sourcePicker.addEventListener("change", () => {
   if (result?.sources) displaySource(sourcePicker.value);
 });
+readingPicker.addEventListener("change", () => {
+  if (savedReview) displayReview();
+});
 
 function displaySource(id) {
   sourcePicker.value = id;
-  editor.value = display(result.sources.get(id).text);
+  const source = result.sources.get(id);
+  editor.value = display(source.text);
+  describeSource(source.origin);
+  updateButtons();
+}
+
+function describeSource(origin) {
+  const provenance = origin?.provenance;
+  const authority = [origin?.statute, origin?.provision && "Provision " + origin.provision,
+    origin?.jurisdiction].filter(Boolean).join(" · ");
+  const version = [provenance?.version_label, provenance?.in_force_on && "In force on " + provenance.in_force_on]
+    .filter(Boolean).join(" · ");
+  sourceContext.textContent = [authority, version || "Statutory version unknown",
+    provenance?.captured_on && "Captured on " + provenance.captured_on,
+    provenance?.generated_label].filter(Boolean).join(" · ");
+  sourceContext.hidden = false;
 }
 
 function openSources(texts, metadata) {
   const sources = new Map();
   sourcePicker.replaceChildren();
   for (const {id, metadata: origin} of metadata) {
-    const label = origin?.provision ? "Provision " + origin.provision : id;
-    sources.set(id, {text: texts[id], bytes: encoder.encode(texts[id]), label});
-    sourcePicker.add(new Option(label, id));
+    const label = [origin?.statute, origin?.provision && "Provision " + origin.provision]
+      .filter(Boolean).join(" · ") || id;
+    sources.set(id, {text: texts[id], bytes: encoder.encode(texts[id]), label, origin});
+    const version = origin?.provenance?.version_label ?? origin?.provenance?.in_force_on;
+    sourcePicker.add(new Option([label, version].filter(Boolean).join(" · "), id));
   }
   editor.readOnly = true;
   pasteButton.hidden = false;
@@ -221,7 +282,7 @@ function showRange(anchor, button, highlight) {
   }
 }
 
-function showEvidence(id, highlight = true) {
+function showEvidence(id, highlight = true, preferredAnchor = null) {
   const item = result.items.get(id);
   itemPicker.value = id;
   for (const target of document.querySelectorAll(".diagram [data-evidence-id]")) {
@@ -239,10 +300,73 @@ function showEvidence(id, highlight = true) {
     ranges.append(button);
   }
   if (item.anchors.length > 0) {
-    showRange(item.anchors[0], ranges.firstElementChild, highlight);
+    const index = preferredAnchor === null ? 0 : item.anchors.indexOf(preferredAnchor);
+    showRange(item.anchors[index], ranges.children[index], highlight);
   } else {
     excerpt.textContent = "No explicit source span for this item.";
   }
+  showRelationships(item);
+}
+
+function showRelationships(item) {
+  const { related } = result;
+  const direct = related.get(item.id) ?? [];
+  // A consequence's siblings can supply its governing test or qualification.
+  const owners = direct.filter(edge => edge.target === item.id &&
+    ["then", "otherwise", "qualifies"].includes(edge.kind));
+  const neighbors = new Set(direct);
+  for (const owner of owners) {
+    for (const edge of related.get(owner.source)) {
+      if (edge.source === owner.source &&
+          ["when", "modifier"].includes(edge.kind)) neighbors.add(edge);
+    }
+  }
+  const entries = item.source ? [result.items.get(item.source), result.items.get(item.target)] : [...neighbors];
+  relationshipItems.replaceChildren();
+  relationships.hidden = entries.length === 0;
+  for (const entry of entries) {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = entry.label;
+    button.addEventListener("click", () => {
+      showEvidence(entry.id);
+      itemPicker.focus({ preventScroll: true });
+    });
+    row.append(button);
+    relationshipItems.append(row);
+  }
+}
+
+function updateContextMatches(container) {
+  for (const target of container.querySelectorAll("[data-evidence-id]")) {
+    target.dataset.contextMatch = String(result.matches.has(target.dataset.evidenceId));
+  }
+}
+
+function focusEvidence(focus) {
+  const matches = new Set();
+  let best;
+  for (const item of result.items.values()) {
+    if (item.source) continue;
+    for (const anchor of item.anchors) {
+      const overlap = Math.min(focus.end, anchor.end) - Math.max(focus.start, anchor.start);
+      if (anchor.source_id !== focus.source_id || overlap <= 0) continue;
+      matches.add(item.id);
+      if (!best || overlap > best.overlap || (overlap === best.overlap &&
+          anchor.end - anchor.start < best.anchor.end - best.anchor.start)) {
+        best = { item, anchor, overlap };
+      }
+    }
+  }
+  result.matches = matches;
+  updateContextMatches(diagram);
+  updateContextMatches(illustrationDiagram);
+  focusStatus.hidden = false;
+  focusStatus.textContent = best
+    ? "Highlighted passage shown within the full source."
+    : "The highlighted passage has no linked diagram item. The full source remains in view.";
+  if (best) showEvidence(best.item.id, false, best.anchor);
 }
 
 function bindDiagram(container, items) {
@@ -274,8 +398,8 @@ function bindDiagram(container, items) {
   return bound.size === items.size;
 }
 
-function analyzeRange(offset, end) {
-  run("/api/analyze", encoder.encode(rawText.slice(offset, end)), offset);
+function analyzeRange(offset, end, isolated = false) {
+  run("/api/analyze", encoder.encode(rawText.slice(offset, end)), { offset, isolated });
 }
 
 async function drawDiagram(container, errorField, text, items, job) {
@@ -291,6 +415,7 @@ async function drawDiagram(container, errorField, text, items, job) {
     if (job !== requestNumber) return;
     container.innerHTML = svg;
     if (!bindDiagram(container, items)) throw new Error("Incomplete evidence links.");
+    updateContextMatches(container);
   } catch {
     if (job !== requestNumber) return;
     container.replaceChildren();
@@ -303,10 +428,11 @@ function addOptions(items, parent) {
   for (const [id, item] of items) parent.append(new Option(item.label, id));
 }
 
-async function run(path, bytes, offset = 0) {
+async function run(path, bytes, { offset = 0, isolated = false, focus = null } = {}) {
   const job = ++requestNumber;
   pending?.abort();
   pending = new AbortController();
+  clearReview();
   resetResult();
   const inspecting = path === "/api/inspect";
   setStatus("working", inspecting ? "Opening artifact…" : "Analyzing text…");
@@ -328,36 +454,60 @@ async function run(path, bytes, offset = 0) {
   }
   if (job !== requestNumber) return;
 
-  setStatus(payload.status, (inspecting ? "Opened artifact · " : "") + statusText[payload.status]);
-  for (const issue of payload.issues) {
-    const line = document.createElement("li");
-    line.textContent = issue.reason;
-    issues.append(line);
+  if (inspecting && payload.review) {
+    const { review, ...prediction } = payload;
+    savedReview = { prediction, reviewed: review.reading, attribution: review.attribution };
+    readingPicker.value = "prediction";
+    readingSwitch.hidden = false;
+    await displayReview();
+    return;
   }
-  if (payload.unresolved_references > 0) {
-    const line = document.createElement("li");
-    const count = payload.unresolved_references;
-    line.textContent = count === 1
-      ? "One reference remains unresolved."
-      : count + " references remain unresolved.";
-    issues.append(line);
-  }
-  issues.hidden = issues.childElementCount === 0;
+  const reading = inspecting ? "Saved artifact · Review status unknown" :
+    isolated ? "Isolated excerpt" : "Automatic reading";
+  await displayReading(payload, { reading, inspecting, offset, isolated, focus, bytes }, job);
+}
 
+async function displayReview() {
+  const job = ++requestNumber;
+  const choice = readingPicker.value;
+  const preferredSource = sourcePicker.value;
+  const { attribution } = savedReview;
+  const role = attribution.reviewer_kind === "model" ? "Model review" : "Human review";
+  const reviewStatus = attribution.review_status.replaceAll("_", " ");
+  reviewCredit.textContent = [role, attribution.reviewer, attribution.reviewed_on, reviewStatus].join(" · ");
+  reviewCredit.hidden = false;
+  resetResult();
+  await displayReading(savedReview[choice], {
+    reading: readingPicker.selectedOptions[0].textContent, inspecting: true, offset: 0, preferredSource,
+  }, job);
+}
+
+async function displayReading(payload, { reading, inspecting, offset, isolated, focus, bytes, preferredSource }, job) {
+  setStatus(payload.status, reading + " · " + statusText[payload.status]);
+  if (isolated) {
+    focusStatus.hidden = false;
+    focusStatus.textContent = "This diagram uses the selected bytes alone. Context elsewhere in the source may affect this passage.";
+  }
   const { nodes, edges } = payload.source_map;
   const labels = new Map(nodes.map((node) => [node.id, node.label]));
   const items = new Map(nodes.map((node) => [node.id, node]));
+  const related = new Map(nodes.map(node => [node.id, []]));
   for (const edge of edges) {
     const label = edge.kind.replaceAll("_", " ") + " · " +
       labels.get(edge.source) + " → " + labels.get(edge.target);
-    items.set(edge.id, { ...edge, label });
+    const item = { ...edge, label };
+    items.set(edge.id, item);
+    related.get(edge.source).push(item);
+    related.get(edge.target).push(item);
   }
   const sources = inspecting ? openSources(payload.sources, payload.source_map.sources) : null;
   const illustrationItems = new Map(
     (payload.illustrations?.source_map.nodes ?? []).map((node) => [node.id, node]),
   );
-  result = { offset, bytes, items: new Map([...items, ...illustrationItems]), sources };
-  if (sources) displaySource(sourcePicker.value);
+  result = { offset, bytes, items: new Map([...items, ...illustrationItems]), sources,
+    related, isolated, matches: new Set() };
+  if (sources) displaySource(sources.has(preferredSource) ? preferredSource : sourcePicker.value);
+  else describeSource(payload.source_map.sources?.[0]?.metadata);
   if (illustrationItems.size > 0) {
     const ruleOptions = document.createElement("optgroup");
     ruleOptions.label = "Rule evidence";
@@ -371,8 +521,31 @@ async function run(path, bytes, offset = 0) {
   }
   if (result.items.size > 0) {
     evidence.hidden = false;
-    showEvidence(itemPicker.value, false);
+    if (focus) focusEvidence(focus);
+    if (!result.matches.size) showEvidence(itemPicker.value, false);
   }
+  for (const issue of payload.issues) {
+    const line = document.createElement("li");
+    if (result.items.has(issue.id)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = issue.reason;
+      button.addEventListener("click", () => showEvidence(issue.id));
+      line.append(button);
+    } else {
+      line.textContent = issue.reason;
+    }
+    issues.append(line);
+  }
+  if (payload.unresolved_references > 0) {
+    const line = document.createElement("li");
+    const count = payload.unresolved_references;
+    line.textContent = count === 1
+      ? "One reference remains unresolved."
+      : count + " references remain unresolved.";
+    issues.append(line);
+  }
+  issues.hidden = issues.childElementCount === 0;
 
   diagram.hidden = !!payload.illustrations && !["interpreted", "partial"].includes(payload.status);
   illustrations.hidden = !payload.illustrations;

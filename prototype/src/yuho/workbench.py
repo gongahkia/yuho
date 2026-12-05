@@ -8,11 +8,52 @@ from importlib.resources import files
 from pathlib import Path
 from socket import socket
 
-from .analysis import analyze, render_analysis
+from .analysis import Analysis, analyze, render_analysis
 from .ast import Issue, Reference
 from .diagnostics import CompilerError, Diagnostic
+from .review_overlay import REVIEW_OVERLAY_VERSION, load_review_overlay
 from .source import MAX_SOURCE_BYTES
-from .validate import MAX_ARTIFACT_BYTES, load_artifact
+from .validate import MAX_ARTIFACT_BYTES, decode_document_json, load_artifact
+
+
+def _reading(analysis: Analysis, *, inspect: bool) -> dict[str, object]:
+    artifact = analysis.validated.artifact
+    return {
+        "status": artifact.status,
+        "diagram": analysis.diagram,
+        "source_map": analysis.source_map,
+        "illustrations": (
+            asdict(analysis.illustrations) if analysis.illustrations else None
+        ),
+        "sources": (
+            {source.id: source.text for source in artifact.sources} if inspect else None
+        ),
+        "unresolved_references": sum(
+            isinstance(node, Reference) and node.resolution == "unresolved"
+            for node in artifact.nodes
+        ),
+        "issues": [
+            {"id": f"n_{node.id}", "status": node.status, "reason": node.reason}
+            for node in artifact.nodes
+            if isinstance(node, Issue)
+        ],
+    }
+
+
+def _inspect_reading(data: bytes) -> dict[str, object]:
+    document = decode_document_json(data)
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != REVIEW_OVERLAY_VERSION
+    ):
+        return _reading(render_analysis(load_artifact(data)), inspect=True)
+    prediction, reviewed, attribution = load_review_overlay(data)
+    result = _reading(render_analysis(prediction), inspect=True)
+    result["review"] = {
+        "reading": _reading(render_analysis(reviewed), inspect=True),
+        "attribution": attribution,
+    }
+    return result
 
 
 class _WorkbenchHandler(BaseHTTPRequestHandler):
@@ -103,38 +144,15 @@ class _WorkbenchHandler(BaseHTTPRequestHandler):
             self._error(400, "The request ended before the input was received.")
             return
         try:
-            analysis = (
-                render_analysis(load_artifact(data)) if inspect else analyze(data)
+            reading = (
+                _inspect_reading(data)
+                if inspect
+                else _reading(analyze(data), inspect=False)
             )
         except CompilerError as error:
             self._json(422, {"diagnostics": [asdict(d) for d in error.diagnostics]})
             return
-        artifact = analysis.validated.artifact
-        self._json(
-            200,
-            {
-                "status": artifact.status,
-                "diagram": analysis.diagram,
-                "source_map": analysis.source_map,
-                "illustrations": (
-                    asdict(analysis.illustrations) if analysis.illustrations else None
-                ),
-                "sources": (
-                    {source.id: source.text for source in artifact.sources}
-                    if inspect
-                    else None
-                ),
-                "unresolved_references": sum(
-                    isinstance(node, Reference) and node.resolution == "unresolved"
-                    for node in artifact.nodes
-                ),
-                "issues": [
-                    {"id": f"n_{node.id}", "status": node.status, "reason": node.reason}
-                    for node in artifact.nodes
-                    if isinstance(node, Issue)
-                ],
-            },
-        )
+        self._json(200, reading)
 
 
 def create_server(mermaid_bundle: Path, port: int) -> ThreadingHTTPServer:

@@ -10,14 +10,16 @@ const load = file => readFileSync(new URL(file, assets), "utf8");
 const { window } = new JSDOM(load("index.html"), { runScripts: "outside-only" });
 const field = id => window.document.getElementById(id);
 let bytes, calls = 0;
+let requests = 0;
 const node = { id: "n_rule", label: "Rule", anchors: [{ source_id: "selection", start: 0, end: 1 }] };
 const payload = { status: "interpreted", issues: [], unresolved_references: 0,
   diagram: "flowchart TD", source_map: { nodes: [node], edges: [] } };
 let svg = '<svg><g class="node" id="flowchart-n_rule-0"></g></svg>';
 window.TextEncoder = TextEncoder;
 window.TextDecoder = TextDecoder;
-window.fetch = async (_, options) => {
-  bytes = Buffer.from(options.body);
+window.fetch = async (path, options) => {
+  requests++;
+  if (path === "/api/analyze") bytes = Buffer.from(options.body);
   return { ok: true, json: async () => payload };
 };
 window.mermaid = {
@@ -34,6 +36,12 @@ function paste(value) {
 }
 async function analyze() {
   field("analyze").click();
+  await new Promise(done => setImmediate(done));
+}
+async function select(start, end, action) {
+  editor.setSelectionRange(start, end);
+  editor.dispatchEvent(new window.Event("select"));
+  field(action).click();
   await new Promise(done => setImmediate(done));
 }
 try {
@@ -68,6 +76,93 @@ try {
   assert.equal(field("diagram-error").hidden, false);
   assert.equal(field("diagram").childElementCount, 0);
   assert.equal(field("excerpt").textContent, "A");
+
+  const guard = "the café permit is current", effect = "the clerk may issue a copy";
+  const prefix = "If " + guard + ",\r\n";
+  const full = prefix + effect + ".";
+  const anchor = (start, end) => ({ source_id: "selection", start, end });
+  const guardBytes = anchor(3, Buffer.byteLength("If " + guard));
+  const effectBytes = anchor(Buffer.byteLength(prefix), Buffer.byteLength(full) - 1);
+  const effectNode = { id: "n_effect", label: "PERMIT: " + effect, anchors: [effectBytes] };
+  payload.source_map = {
+    sources: [{ metadata: null }],
+    nodes: [
+      { id: "n_rule", label: "IF", anchors: [anchor(0, Buffer.byteLength(full) - 1)] },
+      { id: "n_guard", label: guard, anchors: [guardBytes] },
+      effectNode,
+    ],
+    edges: [
+      { id: "e_when", source: "n_rule", target: "n_guard", kind: "when", anchors: [guardBytes] },
+      { id: "e_then", source: "n_rule", target: "n_effect", kind: "then", anchors: [effectBytes] },
+    ],
+  };
+  svg = '<svg><g class="node" id="flowchart-n_rule-0"></g><g class="node" id="flowchart-n_guard-1"></g>' +
+    '<g class="node" id="flowchart-n_effect-2"></g><path class="flowchart-link" data-id="e_when"></path>' +
+    '<path class="flowchart-link" data-id="e_then"></path></svg>';
+  paste(full);
+  const start = editor.value.indexOf(effect);
+  await select(start, start + effect.length, "focus-selection");
+  assert.deepEqual(bytes, Buffer.from(full));
+  assert.equal(field("diagram").querySelector('[data-evidence-id="n_guard"]').dataset.contextMatch, "false");
+  assert.equal(field("diagram").querySelector('[data-evidence-id="n_effect"]').dataset.contextMatch, "true");
+  assert.equal(field("evidence-item").value, "n_effect");
+  assert.equal(editor.value.slice(editor.selectionStart, editor.selectionEnd), effect);
+  const linkedGuard = [...field("relationship-items").querySelectorAll("button")]
+    .find(button => button.textContent.startsWith("when"));
+  linkedGuard.click();
+  assert.equal(field("excerpt").textContent, guard);
+  assert.equal(window.document.activeElement, field("evidence-item"));
+
+  // The explicit isolated mode keeps the same source selection behavior.
+  payload.source_map = { nodes: [{ ...effectNode, anchors: [anchor(0, effect.length)] }], edges: [] };
+  svg = '<svg><g class="node" id="flowchart-n_effect-0"></g></svg>';
+  await select(start, start + effect.length, "selection");
+  assert.deepEqual(bytes, Buffer.from(effect));
+  assert.match(field("status").textContent, /^Isolated excerpt/);
+  assert.equal(field("focus-status").hidden, false);
+  assert.equal(field("diagram").querySelector('[data-evidence-id="n_guard"]'), null);
+  field("diagram").querySelector('[data-evidence-id="n_effect"]').dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "Enter" }),
+  );
+  assert.equal(field("excerpt").textContent, effect);
+  assert.equal(editor.value.slice(editor.selectionStart, editor.selectionEnd), effect);
+  payload.status = "ambiguous";
+  payload.issues.push({ id: "n_effect", reason: "Scope could not be resolved." });
+  await select(start, start + effect.length, "selection");
+  field("issues").querySelector("button").click();
+  assert.equal(field("excerpt").textContent, effect);
+
+  payload.status = "interpreted";
+  payload.issues = [];
+  payload.sources = { selection: effect };
+  payload.source_map.sources = [{ id: "selection", metadata: null }];
+  payload.review = {
+    attribution: { reviewer_kind: "model", reviewer: "Test reader", reviewed_on: "2026-01-02",
+      review_status: "independently_reviewed" },
+    reading: {
+      ...payload,
+      source_map: { ...payload.source_map,
+        nodes: [{ ...payload.source_map.nodes[0], label: "Reviewed permission" }] },
+    },
+  };
+  Object.defineProperty(field("artifact-file"), "files", { value: [new window.File(["{}"], "review.json")] });
+  field("artifact-file").dispatchEvent(new window.Event("change"));
+  await new Promise(done => setImmediate(done));
+  assert.equal(field("reading-switch").hidden, false);
+  assert.match(field("status").textContent, /^Original prediction/);
+  assert.match(field("review-credit").textContent, /Model review.*Test reader.*independently reviewed/);
+  const beforeToggle = requests;
+  const reading = field("reading-picker");
+  reading.value = "reviewed";
+  reading.dispatchEvent(new window.Event("change"));
+  await new Promise(done => setImmediate(done));
+  assert.equal(requests, beforeToggle);
+  assert.match(field("status").textContent, /^Reviewed reading/);
+  assert.equal(field("evidence-item").selectedOptions[0].textContent, "Reviewed permission");
+  assert.equal(field("excerpt").textContent, effect);
+  field("return-to-paste").click();
+  assert.equal(field("reading-switch").hidden, true);
+  assert.equal(editor.value, full.replace("\r\n", "\n"));
 } finally {
   window.close();
 }
