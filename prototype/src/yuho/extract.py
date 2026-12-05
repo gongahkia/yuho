@@ -53,7 +53,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v67"
+GROUNDING_VERSION = "yuho.source-grounding/v68"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -932,7 +932,7 @@ _EXCEPTION_OVERRIDE = re.compile(
 _EXCEPTION_OTHERWISE = (
     re.compile(
         r"\b(?P<trigger>unless)[^\S\r\n]+"
-        r"(?P<context>(?:(?!unless\b|otherwise\b|if\b)\w+[^\S\r\n]+){0,16}"
+        r"(?P<context>(?:(?!unless\b|otherwise\b|if\b)[\w’'‑-]+[^\S\r\n]+){0,16}"
         r"(?P<cue>otherwise)\b(?:[^\S\r\n]+(?!unless\b|otherwise\b|if\b)\w+)?)",
         re.IGNORECASE,
     ),

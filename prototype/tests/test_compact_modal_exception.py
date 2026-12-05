@@ -44,3 +44,55 @@ def test_compact_exception_keeps_the_prohibition_and_its_authority(cue):
 def test_compact_exception_does_not_release_a_prohibition_with_unsettled_scope(tail):
     raw = f"The custodian must not destroy a record {tail}".encode()
     assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
+
+
+@pytest.mark.parametrize("gap", [" ", "\r\n  "])
+def test_parallel_overrides_target_their_own_decisions(gap):
+    first = "The interim order continues in force despite an objection"
+    second = "The final order takes effect despite an appeal under subsection (4)"
+    raw = (
+        f"(5) {first}, unless the District-Judge otherwise orders; and{gap}"
+        f"{second}, unless the High Court otherwise directs."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    assert len(artifact.roots) == 2
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    for root, wording, criterion in zip(
+        artifact.roots,
+        (first, second),
+        ("the District-Judge otherwise orders", "the High Court otherwise directs"),
+        strict=True,
+    ):
+        rule = nodes[root]
+        assert isinstance(rule, Qualified)
+        effect, exception = nodes[rule.target.to], nodes[rule.modifiers[0].to]
+        assert isinstance(effect, Effect) and effect.mode == "state"
+        assert source.recover_text(effect.anchors[0]) == wording
+        assert (
+            isinstance(exception, ExceptionModifier)
+            and exception.target.to == effect.id
+        )
+        assert (
+            source.recover_text(nodes[exception.condition.to].anchors[0]) == criterion
+        )
+    assert (
+        len(
+            [
+                edge
+                for edge in result.source_map["edges"]
+                if edge["kind"] == "exception_to"
+            ]
+        )
+        == 2
+    )
+
+
+def test_mixed_alternative_overrides_are_withheld():
+    raw = (
+        b"The interim order continues in force despite an objection, unless the judge otherwise orders; "
+        b"or the final order takes effect despite an appeal, unless the Court otherwise directs."
+    )
+    assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}

@@ -27417,6 +27417,41 @@ def _compact_modal_exception(
     return [graph.exception(effect, parts["exception"], condition)]
 
 
+_CONTINUING_EFFECT = (
+    r"(?P<effect>(?P<subject>(?:the|an?)\s+[\w’'‑-]+(?:[^\S\r\n]+[\w’'‑-]+){0,5})\s+"
+    r"(?:takes\s+effect|continues\s+in\s+force)\s+"
+    r"(?P<challenge>despite\s+[^,;:.!?]+)),\s*"
+    r"(?P<exception>unless\s+(?P<direction>the\s+[\w’'‑-]+"
+    r"(?:[^\S\r\n]+[\w’'‑-]+){0,5}\s+otherwise\s+(?:directs|orders)))"
+)
+
+
+def _parallel_effects_with_overrides(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    clauses = list(re.finditer(r";\s*and\s+", passage.text, re.I))
+    if len(clauses) != 1 or not passage.text.endswith("."):
+        raise _Unmatched
+    split = clauses[0]
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    roots = []
+    for clause in (passage.slice(0, split.start()), passage.slice(split.end(), -1)):
+        parts = clause.match(_CONTINUING_EFFECT)
+        if (
+            not coordinated.valid_condition(" ".join(parts["challenge"].text.split()))
+            or not simple_modal_actor(parts["subject"].text)
+            or not simple_modal_actor(parts["direction"].text)
+            or re.search(
+                r"\b(?:unless|except|if|otherwise)\b", parts["effect"].text, re.I
+            )
+        ):
+            raise _Unmatched
+        effect = mentions(graph.effect("state", parts["effect"]), parts["effect"])
+        condition = graph.atom(parts["direction"])
+        roots.append(graph.exception(effect, parts["exception"], condition))
+    return roots
+
+
 def _coordinated_actions(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
@@ -27698,6 +27733,7 @@ def propose_structured(
             _coordinated_actions,
             _interrupted_modal,
             _compact_modal_exception,
+            _parallel_effects_with_overrides,
         ):
             graph.draft = Draft()
             try:
