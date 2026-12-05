@@ -1,0 +1,313 @@
+"""Bounded source scopes shared by recognition and proposal grounding."""
+
+import re
+from dataclasses import dataclass
+
+from .ast import (
+    All,
+    Any,
+    Artifact,
+    Atom,
+    Conditional,
+    Effect,
+    EnrichedArtifact,
+    Issue,
+    Node,
+    containment,
+)
+from .diagnostics import CompilerError, Diagnostic
+from .layout import (
+    MAX_RULE_CHARACTERS,
+    MAX_SCOPE_BLOCKS,
+    NUMBERED_SUBSECTION,
+    SECTION_HEADING,
+)
+from .modal import EffectMode, complete_clause_fragment, effect_mode
+from .rule_passage import Capture, Passage
+from .source import Anchor, Source
+
+_SUBJECT = r"(?:the|an?|any|every|each)(?:\s+[\w’'‑-]+){1,5}?"
+_MODAL = r"(?:must|shall)\s+not|must|shall|may"
+_CONSEQUENCE = rf"(?P<subject>{_SUBJECT})\s+(?P<modal>{_MODAL})\s+(?P<body>[^.,:;!?]+)"
+_BASIS = re.compile(
+    rf"(?P<subject>{_SUBJECT})\s+(?P<modal>{_MODAL})\s+"
+    r"(?P<body>(?:be\s+(?:based|founded)\s+(?:on|upon)|be\s+supported\s+by|"
+    r"rely\s+(?:on|upon))\s+(?P<basis>[^.,:;!?]+))\.",
+    re.I,
+)
+_COORDINATION = re.compile(r"\s+(?:and|or)\s+", re.I)
+_BASIS_MEMBER = re.compile(
+    r"(?:(?:the|an?|any|each)\s+\w|"
+    r"(?:(?:duly|properly|previously|lawfully|personally)\s+)?"
+    r"(?:[a-z]{2,}(?:ed|en)|sworn|made|sent|read|given|held)\b)",
+    re.I,
+)
+_ADDITIONAL_CLAUSE = re.compile(r"\b(?:is|are|was|were|has|have)\b", re.I)
+_OTHER_SCOPE = re.compile(
+    r"\b(?:if|unless|except|only|where|whenever|provided|but|subject\s+to|"
+    r"otherwise|despite|notwithstanding|must|shall|may)\b",
+    re.I,
+)
+# Bare coordinated verb heads can share a single following object. An earlier
+# alternative with its own object or condition stays outside this grammar.
+_ACTION = (
+    r"[a-z]{2,}s(?:\s+to(?:\s+[a-z]+){1,4}\s+(?:to|with|for|of)|\s+(?:to|with|for))?"
+)
+_ALTERNATIVES = rf"(?P<actions>{_ACTION}(?:\s*,\s*(?:or\s+)?{_ACTION}){{0,6}}\s*,?\s+or\s+{_ACTION})"
+_ACTION_TOKEN = re.compile(_ACTION, re.I)
+_SHARED = (
+    r"(?P<object>(?:the|an?|any|every|each)\s+[^.;:!?]+?),\s*"
+    r"(?P<qualifier>(?:in\s+the\s+(?:discharge|performance|exercise|course)\s+of|"
+    r"in\s+(?:either|each|every)\s+case|during|while|without)\s+[^.;:!?]+?)"
+)
+_RELATIVE_OFFENCE = re.compile(
+    rf"(?P<actor>{_SUBJECT})\s+who\s+{_ALTERNATIVES}\s+{_SHARED}\s*,?\s+"
+    r"(?P<consequence>(?:(?:is|shall\s+be)\s+guilty\s+of|commits)\s+an?\s+offence)\.",
+    re.I,
+)
+_CONDITIONAL_ALTERNATIVES = re.compile(
+    rf"if\s+(?P<actor>{_SUBJECT})\s+{_ALTERNATIVES}\s+{_SHARED}\s*,\s*"
+    rf"(?P<consequence>{_CONSEQUENCE})\.",
+    re.I,
+)
+_SENTENCE = re.compile(
+    rf"(?:(?:\s|\ufeff)*{SECTION_HEADING.pattern})?[^.!?]+\.(?=\s|$)"
+)
+_NUMBERED_CONTINUATION = re.compile(r"[—–]\s*(?=\(\d+[A-Z]?\))")
+
+
+@dataclass(frozen=True, slots=True)
+class BasisClause:
+    wording: Passage
+    mode: EffectMode
+
+
+@dataclass(frozen=True, slots=True)
+class SharedAlternatives:
+    wording: Passage
+    actor: Passage
+    actions: tuple[Passage, ...]
+    object: Passage
+    qualifier: Passage
+    consequence: Passage
+    mode: EffectMode
+    relative: bool
+
+    @property
+    def guard(self) -> Passage:
+        return self.wording.slice(
+            0, self.qualifier.start - self.wording.start + len(self.qualifier.text)
+        )
+
+
+def bounded_scope(passage: Passage) -> BasisClause | SharedAlternatives | None:
+    """Find only the bounded forms whose owning text can be checked locally."""
+    passage = passage.slice(0)
+    if passage.text.startswith("\ufeff"):
+        passage = passage.slice(1)
+    if lead := SECTION_HEADING.match(passage.text) or _NUMBERED_CONTINUATION.match(
+        passage.text
+    ):
+        passage = passage.slice(lead.end())
+    if subsection := NUMBERED_SUBSECTION.match(passage.text):
+        passage = passage.slice(subsection.end())
+    if len(passage.text) > MAX_RULE_CHARACTERS:
+        return None
+    if match := _BASIS.fullmatch(passage.text):
+        body = match["body"]
+        mode = effect_mode(match["subject"], match["modal"], body)
+        _, *members = _COORDINATION.split(match["basis"])
+        if (
+            mode is not None
+            and members
+            and all(
+                _BASIS_MEMBER.match(member) and not _ADDITIONAL_CLAUSE.search(member)
+                for member in members
+            )
+            and not _OTHER_SCOPE.search(body)
+            and complete_clause_fragment(body)
+        ):
+            return BasisClause(passage, mode)
+    if match := _RELATIVE_OFFENCE.fullmatch(passage.text):
+        mode, relative = "state", True
+    elif match := _CONDITIONAL_ALTERNATIVES.fullmatch(passage.text):
+        if _OTHER_SCOPE.search(match["body"]):
+            return None
+        mode, relative = (
+            effect_mode(match["subject"], match["modal"], match["body"]),
+            False,
+        )
+    else:
+        return None
+    if (
+        mode is None
+        or _OTHER_SCOPE.search(match["object"] + " " + match["qualifier"])
+        or not complete_clause_fragment(match["qualifier"].strip())
+    ):
+        return None
+    parts = Capture(passage, match)
+    alternatives = parts["actions"]
+    return SharedAlternatives(
+        passage,
+        parts["actor"],
+        tuple(
+            alternatives.slice(*item.span())
+            for item in _ACTION_TOKEN.finditer(alternatives.text)
+        ),
+        parts["object"],
+        parts["qualifier"],
+        parts["consequence"],
+        mode,
+        relative,
+    )
+
+
+def _alternatives(
+    node: Node, nodes: dict[str, Node]
+) -> tuple[tuple[Anchor, ...], ...] | None:
+    """Enumerate positive branches with at most one disjunction per conjunction."""
+    if isinstance(node, Atom):
+        return (node.anchors,)
+    if not isinstance(node, (All, Any)):
+        return None
+    shared: tuple[Anchor, ...] = ()
+    branches: tuple[tuple[Anchor, ...], ...] = ()
+    for member in node.members:
+        paths = _alternatives(nodes[member.to], nodes)
+        if paths is None:
+            return None
+        if isinstance(node, Any):
+            if len(branches) + len(paths) > MAX_SCOPE_BLOCKS:
+                return None
+            branches += paths
+        elif len(paths) == 1:
+            shared += paths[0]
+        elif branches:
+            return None
+        else:
+            branches = paths
+    return tuple(shared + path for path in branches) if branches else (shared,)
+
+
+def check_clause_scope(
+    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+) -> None:
+    clauses = tuple(
+        clause
+        for sentence in _SENTENCE.finditer(source.text)
+        if (clause := bounded_scope(Passage(sentence.start(), sentence[0]))) is not None
+    )
+    if not clauses:
+        return
+    nodes = {node.id: node for node in artifact.nodes}
+    roots = tuple(nodes[key] for key in artifact.roots)
+    raw = source.original_bytes()
+    char_to_byte = [0]
+    for char in source.text:
+        char_to_byte.append(char_to_byte[-1] + len(char.encode()))
+
+    def material_anchors(node: Node) -> tuple[Anchor, ...]:
+        return node.anchors + tuple(
+            anchor
+            for role, link in containment(node)
+            if role not in {"mentions", "subject_to"}
+            for anchor in material_anchors(nodes[link.to])
+        )
+
+    root_spans = {root.id: material_anchors(root) for root in roots}
+
+    def bounds(piece: Passage) -> tuple[int, int]:
+        return char_to_byte[piece.start], char_to_byte[piece.start + len(piece.text)]
+
+    def covers(anchors: tuple[Anchor, ...], piece: Passage) -> bool:
+        cursor, end = bounds(piece)
+        for span in sorted(anchors, key=lambda item: item.start):
+            if span.source_id != source.id or span.end <= cursor:
+                continue
+            if span.start >= end or raw[cursor : span.start].decode().strip():
+                return False
+            cursor = max(cursor, span.end)
+            if cursor >= end:
+                return True
+        return False
+
+    def supports(node: Node, clause: BasisClause | SharedAlternatives) -> bool:
+        if isinstance(clause, BasisClause):
+            return (
+                isinstance(node, Effect)
+                and node.mode == clause.mode
+                and covers(node.anchors, clause.wording.slice(0, -1))
+            )
+        if not isinstance(node, Conditional) or node.otherwise is not None:
+            return False
+        consequence = nodes[node.then.to]
+        guard = nodes[node.condition.to]
+        if not (
+            isinstance(consequence, Effect)
+            and consequence.mode == clause.mode
+            and covers(consequence.anchors, clause.consequence)
+            and (
+                not clause.relative
+                or covers(consequence.anchors, clause.actor)
+                or covers(guard.anchors, clause.actor)
+            )
+        ):
+            return False
+        if isinstance(guard, Atom):
+            return covers(guard.anchors, clause.guard)
+        paths = _alternatives(guard, nodes)
+        if paths is None or len(paths) != len(clause.actions):
+            return False
+        represented = set()
+        for anchors in paths:
+            if not (
+                covers(anchors, clause.object)
+                and covers(anchors, clause.qualifier)
+                and (
+                    covers(anchors, clause.actor)
+                    or (clause.relative and covers(consequence.anchors, clause.actor))
+                )
+            ):
+                return False
+            actions = [
+                index
+                for index, action in enumerate(clause.actions)
+                if covers(anchors, action)
+            ]
+            if len(actions) != 1 or actions[0] in represented:
+                return False
+            represented.add(actions[0])
+        return True
+
+    for clause in clauses:
+        start, end = bounds(clause.wording)
+        if any(a.start <= start and end <= a.end for a in excluded):
+            continue
+        connected = [
+            node
+            for node in roots
+            if any(
+                a.source_id == source.id and a.start < end and start < a.end
+                for a in root_spans[node.id]
+            )
+        ]
+        if len(connected) == 1:
+            (node,) = connected
+            if (
+                covers(node.anchors, clause.wording)
+                if isinstance(node, Issue)
+                else supports(node, clause)
+            ):
+                continue
+        requirement = (
+            "the complete coordinated basis on its effect"
+            if isinstance(clause, BasisClause)
+            else "every alternative with its shared object and qualification on the same condition"
+        )
+        raise CompilerError(
+            Diagnostic(
+                "EVIDENCE_SCOPE",
+                f"The clause at bytes [{start}, {end}) needs {requirement}, or a withheld region covering the clause.",
+                source_id=source.id,
+            )
+        )

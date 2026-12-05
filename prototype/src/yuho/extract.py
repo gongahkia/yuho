@@ -25,6 +25,7 @@ from .ast import (
     SubjectTo,
 )
 from .citations import citation_mentions
+from .clause_scope import check_clause_scope
 from .coordinated import actor_restriction_anchor
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import ADDITIONAL_SANCTION_CHOICE
@@ -53,7 +54,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v71"
+GROUNDING_VERSION = "yuho.source-grounding/v72"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1354,6 +1355,7 @@ def _check_qualifiers(
     ):
         examples = spans
     _check_independent_clauses(result, source)
+    check_clause_scope(result.artifact, source, examples)
     embedded_cues = {
         match.start("cue"): (match, kind)
         for patterns, kind in (

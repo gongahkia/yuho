@@ -71,7 +71,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v295"
+RULES_VERSION = "yuho.rules-baseline/v296"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2242,6 +2242,7 @@ def _scoped_proposal(
             diagnostic.code
             in {
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_SCOPE",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",
                 "RESOURCE_LIMIT",
@@ -2545,6 +2546,7 @@ def _segmented_proposal(
                 not in {
                     "ILLUSTRATION_EVIDENCE",
                     "EVIDENCE_CLAUSE",
+                    "EVIDENCE_SCOPE",
                     "UNACCOUNTED_QUALIFIER",
                     "WITHHELD_QUALIFIER_SCOPE",
                     "RESOURCE_LIMIT",

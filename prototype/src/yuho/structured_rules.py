@@ -9,6 +9,7 @@ from . import coordinated
 from .alternative_triggers import match_alternative_trigger
 from .ast import SanctionGroupMode
 from .citations import SUBSECTION_ID, citation_mentions
+from .clause_scope import BasisClause, bounded_scope
 from .diagnostics import CompilerError
 from .document_contents import match_document_contents
 from .enrich import (
@@ -27367,6 +27368,37 @@ def _single_subsection_citations(
     return mentions, citations, unresolved
 
 
+def _bounded_clause_scope(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    clause = bounded_scope(passage)
+    if clause is None:
+        raise _Unmatched
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    if isinstance(clause, BasisClause):
+        return [mentions(graph.effect(clause.mode, clause.wording), clause.wording)]
+    alternatives = graph.group(
+        "any", *(graph.atom(clause.actor, action) for action in clause.actions)
+    )
+    guard = graph.group(
+        "all",
+        alternatives,
+        mentions(graph.atom(clause.object), clause.object),
+        mentions(graph.atom(clause.qualifier), clause.qualifier),
+        wording=(clause.guard,),
+    )
+    consequence = (
+        graph.effect(clause.mode, clause.actor, clause.consequence)
+        if clause.relative
+        else graph.effect(clause.mode, clause.consequence)
+    )
+    return [
+        graph.rule(
+            guard, mentions(consequence, clause.consequence), wording=clause.wording
+        )
+    ]
+
+
 def _explicit_modal_condition(
     graph: _Graph,
     condition: _Passage,
@@ -28356,6 +28388,7 @@ def propose_structured(
             _preserved_power,
             _document_contents,
             _lettered_local_modals,
+            _bounded_clause_scope,
         ):
             graph.draft = Draft()
             try:
@@ -28796,6 +28829,7 @@ def _grounded_structured(
             d.code
             in {
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_SCOPE",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",
                 "RESOURCE_LIMIT",
