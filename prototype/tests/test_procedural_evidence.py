@@ -1,6 +1,6 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Effect
+from yuho.ast import Effect, ExceptionModifier, Qualified
 
 
 @pytest.mark.parametrize(
@@ -37,6 +37,67 @@ def test_proof_rule_does_not_add_a_freestanding_power(tail):
     raw = f"The contents of an exhibit or a statement may be proved by {tail}".encode()
     result = analyze(raw).validated.artifact
     assert result.status in {"unsupported", "ambiguous"}
+
+
+def test_exception_to_the_required_means_of_proof_owns_the_citation():
+    duty = "Records must be proved by documentary evidence"
+    exclusion = "except in the circumstances specified in subsection (3)"
+    raw = f"43.—(4)\u00a0{duty}\r\n{exclusion}.".encode()
+    a = analyze(raw).validated.artifact
+    nodes = {node.id: node for node in a.nodes}
+    root = nodes[a.roots[0]]
+    assert isinstance(root, Qualified)
+    (modifier,) = root.modifiers
+    exception = nodes[modifier.to]
+    assert isinstance(exception, ExceptionModifier)
+    effect, condition = nodes[exception.target.to], nodes[exception.condition.to]
+    assert isinstance(effect, Effect) and effect.mode == "require"
+    assert not effect.references
+    (citation,) = condition.references
+    source = a.sources[0]
+    assert source.recover_text(effect.anchors[0]) == duty
+    assert source.recover_text(exception.anchors[0]) == exclusion
+    assert source.recover_text(citation.anchors[0]) == "subsection (3)"
+    assert source.original_bytes() == raw
+
+
+@pytest.mark.parametrize(
+    ("wording", "mode"),
+    [
+        (
+            "Such authenticated copies may be produced in proof of the exhibit.",
+            "permit",
+        ),
+        (
+            "A signed inventory is prima facie evidence of the items recorded in it.",
+            "state",
+        ),
+        ("The authenticated transcript shall be admissible in evidence.", "state"),
+        ("Written affidavits must be received as evidence.", "require"),
+    ],
+)
+def test_evidentiary_permission_or_status_uses_the_entire_statement(wording, mode):
+    a = analyze(wording.encode()).validated.artifact
+    (root,) = a.nodes
+    assert isinstance(root, Effect) and root.mode == mode
+    assert a.sources[0].recover_text(root.anchors[0]).removesuffix(".") == wording[:-1]
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "A receipt is admissible in evidence unless the judge directs otherwise.",
+        "Copies may be produced in proof of the exhibit; ask the judge.",
+        "The certificate shall be prima facie evidence of ownership and the judge must dismiss the case.",
+        "No receipt is admissible in evidence.",
+        "An invoice must be proved by written evidence except in circumstances the Court decides.",
+    ],
+)
+def test_evidence_rule_leaves_incomplete_or_overlapping_scope_uninterpreted(wording):
+    assert analyze(wording.encode()).validated.artifact.status in {
+        "unsupported",
+        "ambiguous",
+    }
 
 
 @pytest.mark.parametrize(

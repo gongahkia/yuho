@@ -9,6 +9,8 @@ _COMPUTATION_EXCLUSION = re.compile(
     r"be\s+(?:reckoned|counted|included)\s+in\s+the\s+(?:computation|calculation)\b",
     re.IGNORECASE,
 )
+EVIDENTIARY_STATUS = r"(?:admissible\s+in\s+evidence|(?:prima\s+facie\s+)?evidence)"
+_DECLARED_EVIDENTIARY_STATUS = re.compile(rf"be\s+{EVIDENTIARY_STATUS}\b", re.I)
 MODAL_VERB = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
 _NEGATED_SUBJECT = re.compile(r"(?:no\s+|no[-‑]one\b|nobody\b)", re.IGNORECASE)
 _NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
@@ -45,6 +47,8 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
         if re.match(r"only\b", body, re.I):
             return None
         return "require" if _COMPUTATION_EXCLUSION.match(body) else "prohibit"
+    if modal == "shall" and _DECLARED_EVIDENTIARY_STATUS.match(body):
+        return "state"
     return {"must": "require", "shall": "require", "may": "permit"}.get(modal, "state")
 
 

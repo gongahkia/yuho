@@ -67,6 +67,7 @@ from .layout import (
 from .modal import (
     COMPACT_MODAL_EXCEPTION,
     DISCRETION_BEFORE_MODAL,
+    EVIDENTIARY_STATUS,
     EXPRESS_DISCRETION,
     INTERRUPTED_MODAL,
     NEGATIVE_PASSIVE_BAR,
@@ -27740,10 +27741,15 @@ def _evidentiary_branches(
     ]
 
 
+_EVIDENTIARY_SUBJECT = (
+    r"(?:\b(?:the|an?|any|every|all|such)\s+[^,;:.!?]+?|"
+    r"(?:(?:certified|authenticated|written|oral|electronic)\s+)?"
+    r"(?:documents|records|copies|certificates|admissions|affidavits|statements|facts))"
+)
 _PROOF_BY_EVIDENCE = re.compile(
-    r"(?P<subject>(?:the|an?|any|every|all)\s+[^,;:.!?]+?)\s+"
+    rf"(?P<subject>{_EVIDENTIARY_SUBJECT})\s+"
     r"(?P<modal>may|must|shall)\s+be\s+(?:proved|established|shown)\s+by\s+"
-    r"(?P<means>[^,;:.!?]+)\.",
+    r"(?P<means>[^,;:.!?]+)",
     re.I,
 )
 _EVIDENCE_MEANS = re.compile(
@@ -27755,12 +27761,32 @@ _EVIDENCE_MEANS = re.compile(
     r"(?:\s+(?:of|from|by)\s+[^,;:.!?]+)?)",
     re.I,
 )
+_CITED_PROOF_EXCEPTION = re.compile(
+    r"(?P<rule>.+?)\s+(?P<exception>except\s+"
+    r"(?P<condition>in\s+the\s+(?:cases?|circumstances)\s+"
+    r"(?:mentioned|specified|set\s+out|referred\s+to|provided\s+for)\s+"
+    rf"in\s+(?:section\s+\d+[A-Z]*(?:{SUBSECTION_ID})?|subsection\s+{SUBSECTION_ID})"
+    r"(?:\([a-z]+\))*))\.",
+    re.I | re.S,
+)
+_EVIDENTIARY_USE = re.compile(
+    rf"(?P<subject>{_EVIDENTIARY_SUBJECT})\s+"
+    rf"(?:(?:is|are|shall\s+be)\s+{EVIDENTIARY_STATUS}"
+    r"|(?P<modal>may|shall|must)\s+be\s+(?:produced|received|admitted|given|used)\s+"
+    r"(?:in\s+evidence|as\s+evidence|in\s+proof(?=\s+of\b)))"
+    r"(?:\s+(?P<basis>(?:of|as\s+(?:proof|evidence)\s+of|for|in)\s+[^,;:.!?]+))?\.",
+    re.I,
+)
 
 
 def _proof_by_evidence(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
-    match = _PROOF_BY_EVIDENCE.fullmatch(passage.text)
+    if not passage.text.endswith("."):
+        raise _Unmatched
+    exclusion = _CITED_PROOF_EXCEPTION.fullmatch(passage.text)
+    operative = passage.slice(*exclusion.span("rule")) if exclusion else passage
+    match = _PROOF_BY_EVIDENCE.fullmatch(operative.text.removesuffix("."))
     if not match:
         raise _Unmatched
     subject = " ".join(match["subject"].split())
@@ -27784,6 +27810,46 @@ def _proof_by_evidence(
     mode: Literal["permit", "require"] = (
         "permit" if match["modal"].casefold() == "may" else "require"
     )
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    effect = mentions(graph.effect(mode, operative), operative)
+    if exclusion:
+        parts = _Capture(passage, exclusion)
+        return [
+            graph.exception(
+                effect,
+                parts["exception"],
+                mentions(graph.atom(parts["condition"]), parts["condition"]),
+            )
+        ]
+    return [effect]
+
+
+def _evidentiary_use(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    match = _EVIDENTIARY_USE.fullmatch(passage.text)
+    if not match:
+        raise _Unmatched
+    subject = " ".join(match["subject"].split())
+    basis = " ".join((match["basis"] or "").split())
+    if (
+        not simple_modal_actor(subject)
+        or not coordinated.valid_condition(f"if {subject}")
+        or re.search(r"\b(?:is|are|was|were|has|have|be|does|do)\b", subject, re.I)
+        or not complete_clause_fragment(subject)
+        or (
+            basis
+            and (
+                not coordinated.valid_condition(basis)
+                or not complete_clause_fragment(basis)
+                or re.search(r"\b(?:and|or|nor|but)\b", basis, re.I)
+            )
+        )
+    ):
+        raise _Unmatched
+    mode: Literal["state", "permit", "require"] = "state"
+    if match["modal"]:
+        mode = "permit" if match["modal"].casefold() == "may" else "require"
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     return [mentions(graph.effect(mode, passage), passage)]
 
@@ -28178,6 +28244,7 @@ def propose_structured(
             _alternative_trigger,
             _evidentiary_branches,
             _proof_by_evidence,
+            _evidentiary_use,
             _preserved_power,
             _document_contents,
             _lettered_local_modals,
