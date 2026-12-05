@@ -328,6 +328,18 @@ def test_proviso_can_name_its_scope_after_provided_that():
     assert "complete criterion" in issue.reason
 
 
+def test_alternative_actions_stay_in_one_permission():
+    text = "The court may — (a) adjourn the hearing; or (b) discharge the witness."
+    ast, nodes = compile_text(text)
+    assert ast.status == "interpreted"
+    (effect,) = (nodes[root] for root in ast.roots)
+    assert effect.kind == "effect" and effect.mode == "permit"
+    assert quotes(text, effect) == [
+        "The court may",
+        "(a) adjourn the hearing; or (b) discharge the witness.",
+    ]
+
+
 @pytest.mark.parametrize("gap", ["\r\n  ", " "])
 def test_unfinished_local_condition_retains_complete_siblings(gap):
     s = f"The café keeper must —{gap}(a) seal the copy;{gap}(b) if requested, seal the copy; and{gap}(c) if the barometer"

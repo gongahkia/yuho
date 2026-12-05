@@ -118,3 +118,39 @@ def test_trailing_question_remains_part_of_the_action():
     ).validated.artifact
     assert artifact.status == "interpreted"
     assert isinstance(artifact.nodes[0], Effect)
+
+
+@pytest.mark.parametrize("gaps", [("\r\n  ", "\r\n"), (" ", " ")])
+def test_two_alternative_findings_lead_to_one_time_limited_permission(gaps):
+    item, finish = gaps
+    raw = (
+        f"If the court finds —{item}(a) that the record is missing; or{item}"
+        f"(b) that the seal is broken,{finish}"
+        "the clerk may, within 7 days after the notice is served, file a replacement."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert isinstance(rule, Conditional)
+    guard = nodes[rule.condition.to]
+    assert guard.kind == "all"
+    choices, deadline = (nodes[link.to] for link in guard.members)
+    assert choices.kind == "any"
+    (source,) = artifact.sources
+    assert [source.recover_text(link.anchors[-1]) for link in choices.members] == [
+        "that the record is missing",
+        "that the seal is broken",
+    ]
+    assert (
+        source.recover_text(deadline.anchors[0])
+        == "within 7 days after the notice is served"
+    )
+    assert [node.mode for node in artifact.nodes if isinstance(node, Effect)] == [
+        "permit"
+    ]
+    assert [source.recover_text(a) for a in rule.then.anchors] == [
+        "may",
+        "file a replacement",
+    ]

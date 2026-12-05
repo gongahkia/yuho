@@ -6,6 +6,7 @@ from functools import partial
 from typing import Literal, cast
 
 from . import coordinated
+from .alternative_triggers import match_alternative_trigger
 from .ast import SanctionGroupMode
 from .citations import citation_mentions
 from .diagnostics import CompilerError
@@ -66,9 +67,9 @@ from .modal import (
     COMPACT_MODAL_EXCEPTION,
     INTERRUPTED_MODAL,
     TRAILING_MODAL_CONDITION,
+    complete_clause_fragment,
     complete_interrupted_test,
     effect_mode,
-    has_separate_action,
     ordinary_modal_action,
     simple_modal_actor,
 )
@@ -27405,8 +27406,9 @@ def _compact_modal_exception(
     if (
         not coordinated.valid_action(action)
         or not ordinary_modal_action(action)
-        or has_separate_action(action)
+        or coordinated.has_separate_action(action)
         or not coordinated.valid_condition(exception)
+        or not complete_clause_fragment(exception)
         or effect_mode(match["actor"], match["modal"], action) != "prohibit"
     ):
         raise _Unmatched
@@ -27439,6 +27441,7 @@ def _parallel_effects_with_overrides(
         parts = clause.match(_CONTINUING_EFFECT)
         if (
             not coordinated.valid_condition(" ".join(parts["challenge"].text.split()))
+            or not complete_clause_fragment(" ".join(parts["challenge"].text.split()))
             or not simple_modal_actor(parts["subject"].text)
             or not simple_modal_actor(parts["direction"].text)
             or re.search(
@@ -27450,6 +27453,42 @@ def _parallel_effects_with_overrides(
         condition = graph.atom(parts["direction"])
         roots.append(graph.exception(effect, parts["exception"], condition))
     return roots
+
+
+def _alternative_trigger(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    parsed = match_alternative_trigger(passage)
+    if parsed is None:
+        raise _Unmatched
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    alternatives = [
+        mentions(
+            graph.atom(parsed.lead, option)
+            if parsed.shared_trigger
+            else graph.atom(option),
+            option,
+        )
+        for option in parsed.alternatives
+    ]
+    guard = graph.group("any", *alternatives, wording=(parsed.condition,))
+    if parsed.interrupted is not None:
+        guard = graph.group(
+            "all", guard, mentions(graph.atom(parsed.interrupted), parsed.interrupted)
+        )
+    mode: Literal["permit", "require"] = (
+        "permit" if parsed.modal.text.casefold() == "may" else "require"
+    )
+    effect = mentions(
+        graph.effect(mode, parsed.actor, parsed.modal, parsed.action), parsed.action
+    )
+    evidence = (graph.evidence(passage),)
+    return [
+        (
+            guarded(graph.draft, guard, effect[0], effect[1][1:], excerpts=evidence),
+            evidence,
+        )
+    ]
 
 
 def _coordinated_actions(
@@ -27577,14 +27616,23 @@ def _coordinated_actions(
     except coordinated.UnsupportedBranch as error:
         return [graph.issue("unsupported", error.reason, error.wording, passage)]
     if alternatives:
-        return [
-            graph.issue(
-                "unsupported",
-                "These paragraphs state alternatives. The grammar cannot distribute the shared modal across this choice.",
-                items[-2],
-                passage,
-            )
-        ]
+        if (
+            restriction
+            or match["predicate"]
+            or match["modal"].casefold() != "may"
+            or any(conditions != shared for _, conditions in branches)
+        ):
+            return [
+                graph.issue(
+                    "unsupported",
+                    "These paragraphs state alternatives. The grammar cannot distribute the shared modal across this choice.",
+                    items[-2],
+                    passage,
+                )
+            ]
+        # Keep the alternative actions in one permission. Two effects would
+        # hide the authored choice and look like separately stated powers.
+        branches = [(passage.slice(marks[0].start(2) - 1), shared)]
     roots = []
     mode: Literal["permit", "require"] = (
         "permit" if match["modal"].casefold() == "may" else "require"
@@ -27734,6 +27782,7 @@ def propose_structured(
             _interrupted_modal,
             _compact_modal_exception,
             _parallel_effects_with_overrides,
+            _alternative_trigger,
         ):
             graph.draft = Draft()
             try:

@@ -39,6 +39,11 @@ def test_compact_exception_keeps_the_prohibition_and_its_authority(cue):
         "unless with consent of the Board, subject to the Court's directions.",
         "unless with the prior consent or the record is sealed.",
         "and the clerk enters the date unless with consent of the Board.",
+        "unless with the approval of the prosecutor under.",
+        "except with the approval of the prosecutor / the court grants leave.",
+        "except with the approval of the prosecutor (the court grants leave).",
+        "or inspect except with the consent of the prosecutor.",
+        "and withdraw except with the consent of the prosecutor.",
     ],
 )
 def test_compact_exception_does_not_release_a_prohibition_with_unsettled_scope(tail):

@@ -56,12 +56,9 @@ COMPACT_MODAL_EXCEPTION = re.compile(
     rf"(?P<actor>{_NOUN})\s+(?P<modal>must\s+not|shall\s+not)\s+"
     r"(?P<action>[^,;:.!?]+?)\s+(?P<exception>(?:unless|except)\s+"
     r"(?P<condition>with\s+(?:(?:the|a)\s+)?(?:prior\s+)?(?:written\s+)?"
-    r"(?:consent|authori[sz]ation|approval|permission)\s+"
+    r"(?:consent|authori[sz]ation|approval|permission|leave)\s+"
     r"(?:of|from)\s+[^,;:.!?]+))\.",
     re.I,
-)
-_NOMINAL_OBJECT_PAIR = re.compile(
-    r"\b(?:any|the|an?)\s+[\w’-]+\s+(?:and|or)\s+[\w’-]+\Z", re.I
 )
 INTERRUPTED_MODAL = re.compile(
     rf"(?P<actor>{_NOUN})[^\S\r\n]+(?P<modal>may|must|shall),\s*"
@@ -95,30 +92,25 @@ def _has_uncited_parentheses(text: str) -> bool:
 
 
 def complete_interrupted_test(text: str) -> bool:
-    if (
-        not _INTERRUPTED_TEST.fullmatch(text)
-        or _INCOMPLETE_CLAUSE_END.search(text)
-        or "/" in text
-        or _has_uncited_parentheses(text)
-    ):
+    if not _INTERRUPTED_TEST.fullmatch(text) or not complete_clause_fragment(text):
         return False
     # The paired pronouns name a single officeholder.
     single_subject = re.sub(r"\bhe\s+or\s+she\b", "they", text, count=1, flags=re.I)
     return not _TEST_CONNECTIVE.search(single_subject)
 
 
-def has_separate_action(text: str) -> bool:
-    """Reject coordination outside a single bounded object phrase."""
-    return bool(_TEST_CONNECTIVE.search(_NOMINAL_OBJECT_PAIR.sub("the items", text)))
+def complete_clause_fragment(text: str) -> bool:
+    return not (
+        _INCOMPLETE_CLAUSE_END.search(text)
+        or "/" in text
+        or _has_uncited_parentheses(text)
+    )
 
 
 def ordinary_modal_action(text: str) -> bool:
     # Liability, deemed status and passive custody need their own scope rules.
-    return not (
-        re.match(r"(?:be|stand\s+(?:convicted|liable))\b", text, re.I)
-        or _INCOMPLETE_CLAUSE_END.search(text)
-        or "/" in text
-        or _has_uncited_parentheses(text)
+    return complete_clause_fragment(text) and not re.match(
+        r"(?:be|stand\s+(?:convicted|liable))\b", text, re.I
     )
 
 

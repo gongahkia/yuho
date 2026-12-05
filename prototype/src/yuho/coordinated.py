@@ -232,6 +232,25 @@ def valid_action(text: str) -> bool:
     )
 
 
+_NOMINAL_OBJECT_PAIR = re.compile(
+    r"\b(?:any|the|an?)\s+[\w’-]+\s+(?:and|or)\s+(?P<last>[\w’-]+)\Z", re.I
+)
+_INTRANSITIVE_ACTION = re.compile(
+    r"act|appear|attend|depart|escape|leave|testify", re.I
+)
+
+
+def has_separate_action(text: str) -> bool:
+    """Check coordination for a possible second predicate rather than a paired object."""
+    pair = _NOMINAL_OBJECT_PAIR.search(text)
+    if pair and not (
+        _ACTION.match(pair["last"] + " a copy")
+        or _INTRANSITIVE_ACTION.fullmatch(pair["last"])
+    ):
+        text = text[: pair.start()]
+    return bool(re.search(r"\b(?:and|or|nor)\b", text, re.I))
+
+
 def _stated_content(text: str) -> bool:
     # A modal within an expressly reported proposition or relative clause
     # belongs to the content of the notice. Keep it under the reporting verb.
