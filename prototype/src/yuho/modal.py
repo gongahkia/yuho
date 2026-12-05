@@ -2,6 +2,7 @@
 
 import re
 
+from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 
 _COMPUTATION_EXCLUSION = re.compile(
@@ -68,6 +69,12 @@ INTERRUPTED_MODAL = re.compile(
     r"(?P<action>[^,;:.!?]+)\.",
     re.I,
 )
+TRAILING_MODAL_CONDITION = re.compile(
+    rf"(?P<actor>{_NOUN})[^\S\r\n]+(?P<modal>may|must|shall)\s+"
+    r"(?P<action>[\w’'-]+\s+(?:the|an?|any|its)\s+[\w’'-]+)\s+"
+    r"(?P<condition>if\s+[^,;:.!?]+)\.",
+    re.I,
+)
 # A finite test can qualify the modal. A fragment such as "if any" can
 # instead qualify a noun in the sentence and does not fit this form.
 _INTERRUPTED_TEST = re.compile(
@@ -82,11 +89,17 @@ _INCOMPLETE_CLAUSE_END = re.compile(
 )
 
 
+def _has_uncited_parentheses(text: str) -> bool:
+    plain = SECTION_CITATION.sub("", SUBSECTION_CITATION.sub("", text))
+    return "(" in plain or ")" in plain
+
+
 def complete_interrupted_test(text: str) -> bool:
     if (
         not _INTERRUPTED_TEST.fullmatch(text)
         or _INCOMPLETE_CLAUSE_END.search(text)
         or "/" in text
+        or _has_uncited_parentheses(text)
     ):
         return False
     # The paired pronouns name a single officeholder.
@@ -105,7 +118,12 @@ def ordinary_modal_action(text: str) -> bool:
         re.match(r"(?:be|stand\s+(?:convicted|liable))\b", text, re.I)
         or _INCOMPLETE_CLAUSE_END.search(text)
         or "/" in text
+        or _has_uncited_parentheses(text)
     )
+
+
+def simple_modal_actor(text: str) -> bool:
+    return not re.search(r"\b(?:and|or|nor|who|which|that|only)\b", text, re.I)
 
 
 _MODAL_SENTENCE = re.compile(

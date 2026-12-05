@@ -86,9 +86,35 @@ def test_interrupted_modal_disambiguates_repeated_words_and_citations(gap):
         "A document shall, if the prosecutor consents, be deemed to be admissible.",
         "The court may, if the accused is present / the seal is broken, issue a summons.",
         "The court may, if the prosecutor consents, issue a summons under.",
+        "The court may, if the witness is present (the prosecutor objects), issue a summons.",
     ],
 )
 def test_interrupted_modal_withholds_incomplete_or_unsupported_scope(text):
     artifact = analyze(text.encode()).validated.artifact
     assert artifact.status in {"ambiguous", "unsupported"}
     assert artifact.sources[0].original_bytes() == text.encode()
+
+
+def test_short_trailing_condition_governs_the_single_stated_action():
+    raw = b"The registrar may appoint a deputy if the seal is broken."
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    by_id = {node.id: node for node in artifact.nodes}
+    rule = by_id[artifact.roots[0]]
+    assert isinstance(rule, Conditional)
+    source = artifact.sources[0]
+    assert [source.recover_text(a) for a in rule.condition.anchors] == [
+        "if the seal is broken"
+    ]
+    assert [source.recover_text(a) for a in rule.then.anchors] == [
+        "may",
+        "appoint a deputy",
+    ]
+
+
+def test_trailing_question_remains_part_of_the_action():
+    artifact = analyze(
+        b"The registrar must determine if the seal is broken."
+    ).validated.artifact
+    assert artifact.status == "interpreted"
+    assert isinstance(artifact.nodes[0], Effect)

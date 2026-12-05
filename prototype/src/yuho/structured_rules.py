@@ -65,10 +65,12 @@ from .layout import (
 from .modal import (
     COMPACT_MODAL_EXCEPTION,
     INTERRUPTED_MODAL,
+    TRAILING_MODAL_CONDITION,
     complete_interrupted_test,
     effect_mode,
     has_separate_action,
     ordinary_modal_action,
+    simple_modal_actor,
 )
 from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
 from .rule_passage import Capture as _Capture
@@ -27352,10 +27354,10 @@ def _single_subsection_citations(
 def _interrupted_modal(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
-    match = INTERRUPTED_MODAL.fullmatch(passage.text)
-    if not match or re.search(
-        r"\b(?:and|or|nor|who|which|that|only)\b", match["actor"], re.I
-    ):
+    match = INTERRUPTED_MODAL.fullmatch(
+        passage.text
+    ) or TRAILING_MODAL_CONDITION.fullmatch(passage.text)
+    if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     parts = _Capture(passage, match)
     condition = " ".join(parts["condition"].text.split())
@@ -27395,9 +27397,7 @@ def _compact_modal_exception(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
     match = COMPACT_MODAL_EXCEPTION.fullmatch(passage.text)
-    if not match or re.search(
-        r"\b(?:and|or|nor|who|which|that|only)\b", match["actor"], re.I
-    ):
+    if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     parts = _Capture(passage, match)
     action = " ".join(parts["action"].text.split())
