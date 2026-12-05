@@ -67,6 +67,7 @@ from .layout import (
 from .modal import (
     COMPACT_MODAL_EXCEPTION,
     INTERRUPTED_MODAL,
+    PASSIVE_AUTHORIZATION_BAR,
     SHARED_OBJECT_PROHIBITION,
     TRAILING_MODAL_CONDITION,
     complete_clause_fragment,
@@ -27399,10 +27400,10 @@ def _interrupted_modal(
 def _compact_modal_exception(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
-    match = COMPACT_MODAL_EXCEPTION.fullmatch(passage.text)
-    object_list = match is None
-    if object_list:
-        match = SHARED_OBJECT_PROHIBITION.fullmatch(passage.text)
+    active = COMPACT_MODAL_EXCEPTION.fullmatch(passage.text)
+    passive = PASSIVE_AUTHORIZATION_BAR.fullmatch(passage.text)
+    object_list = SHARED_OBJECT_PROHIBITION.fullmatch(passage.text)
+    match = active or passive or object_list
     if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     parts = _Capture(passage, match)
@@ -27414,7 +27415,7 @@ def _compact_modal_exception(
         or effect_mode(match["actor"], match["modal"], action) != "prohibit"
     ):
         raise _Unmatched
-    if object_list:
+    if match is object_list:
         if (
             not complete_interrupted_test(
                 f"if {' '.join(parts['condition'].text.split())}"
@@ -27429,6 +27430,16 @@ def _compact_modal_exception(
             )
             or not complete_clause_fragment(parts["object"].text)
             or re.search(r"\b(?:and|or|nor)\b", parts["object"].text, re.I)
+        ):
+            raise _Unmatched
+    elif match is passive:
+        subject = " ".join(parts["actor"].text.split())
+        if (
+            not complete_clause_fragment(subject)
+            or not complete_clause_fragment(action)
+            or not coordinated.valid_condition(f"if {subject}")
+            or not coordinated.valid_condition(f"if {action}")
+            or re.search(r"\b(?:and|or|nor)\b", action, re.I)
         ):
             raise _Unmatched
     elif (

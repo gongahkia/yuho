@@ -52,12 +52,24 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
 # coordination: either can make a consequence depend on a different clause.
 _NOUN = r"(?:[A-Z]|(?i:nobody|no[-‑]one)|(?i:(?:a|an|the|no)(?:\s+(?!(?:must|may|shall|is|are)\b)[^\W\d_]+){1,4}))"
 SIMPLE_SUBJECT = re.compile(_NOUN)
-COMPACT_MODAL_EXCEPTION = re.compile(
-    rf"(?P<actor>{_NOUN})\s+(?P<modal>must\s+not|shall\s+not)\s+"
-    r"(?P<action>[^,;:.!?]+?)\s+(?P<exception>(?:unless|except)\s+"
+_AUTHORIZATION_EXCEPTION = (
+    r"(?P<exception>(?:unless|except)\s+"
     r"(?P<condition>with\s+(?:(?:the|a)\s+)?(?:prior\s+)?(?:written\s+)?"
     r"(?:consent|authori[sz]ation|approval|permission|leave)\s+"
-    r"(?:of|from)\s+[^,;:.!?]+))\.",
+    r"(?:of|from)\s+[^,;:.!?]+))"
+)
+COMPACT_MODAL_EXCEPTION = re.compile(
+    rf"(?P<actor>{_NOUN})\s+(?P<modal>must\s+not|shall\s+not)\s+"
+    rf"(?P<action>[^,;:.!?]+?)\s+{_AUTHORIZATION_EXCEPTION}\.",
+    re.I,
+)
+PASSIVE_AUTHORIZATION_BAR = re.compile(
+    r"(?P<actor>no\s+(?:prosecution|proceedings?|action|arrest|search|entry|seizure|"
+    r"disclosure|publication|application)(?:\s+(?:for|against|under|of)\s+[^,;:.!?]+?)?)"
+    r"\s+(?P<modal>may|shall)\s+"
+    r"(?P<action>be\s+(?:instituted|brought|commenced|made|conducted|effected|published|"
+    r"disclosed|filed)(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
+    rf"\s+{_AUTHORIZATION_EXCEPTION}\.",
     re.I,
 )
 _SHARED_OBJECT_VERB = (

@@ -183,3 +183,29 @@ def test_clipped_or_branch_specific_words_do_not_expand_scope(text):
         "ambiguous",
         "unsupported",
     }
+
+
+def test_passive_consent_bar_preserves_the_prohibited_act_without_inventing_an_actor():
+    prohibition = "No proceeding under subsection (1) shall be commenced"
+    event = "with the consent of the prosecutor under subsection (2)"
+    raw = f"(3) {prohibition} except {event}.".encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {n.id: n for n in artifact.nodes}
+    (rule,) = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Qualified)
+    effect = nodes[rule.target.to]
+    assert isinstance(effect, Effect) and effect.mode == "prohibit"
+    assert source.recover_text(effect.anchors[0]) == prohibition
+    assert source.recover_text(effect.references[0].anchors[0]) == "subsection (1)"
+    modifier = nodes[rule.modifiers[0].to]
+    assert isinstance(modifier, ExceptionModifier) and modifier.target.to == effect.id
+    condition = nodes[modifier.condition.to]
+    assert source.recover_text(condition.anchors[0]) == event
+    assert source.recover_text(condition.references[0].anchors[0]) == "subsection (2)"
+
+
+def test_passive_bar_does_not_treat_the_accused_as_the_actor():
+    raw = b"The accused may be held in custody except with the consent of the court."
+    assert analyze(raw).validated.artifact.status in {"ambiguous", "unsupported"}
