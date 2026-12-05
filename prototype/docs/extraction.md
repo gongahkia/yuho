@@ -87,12 +87,11 @@ record” describes a possible state of affairs. An officer who “may delay the
 transfer” can express a permission. Either can sit beside an independent
 duty, retaining its own wording and modality.
 
-Rules v313 and grounding v89 require affirmative active “may” to have a
-supported bearer and a reading other than possible perception or accident
-before assigning permission. An independently bounded clause can carry a
-warning when the evidence does not distinguish possibility from discretion.
-Express permission, negative prohibitions and supported passive constructions
-have their own cues.
+Rules v313 and grounding v89 apply a stricter check to ordinary active
+“may” sentences. An independently bounded clause can carry a warning when
+its bearer or predicate leaves possibility and discretion unresolved.
+Specialized constructions still use their written scope, discretion or
+procedural cues.
 
 ## Deterministic coverage
 

@@ -558,6 +558,9 @@ def _effect(draft: _Draft, text: str, *, wrapped: bool = False) -> str | None:
     if not _plain(plain_body, wrapped=wrapped):
         return None
     mode = effect_mode(parts[1], parts[2], body)
+    if mode == "permit" and (claims := bounded_claims(text + ".")):
+        # Unmarked sentences lack the extra scope evidence of specialized rules.
+        mode = claims[0][1]
     return draft.node("effect", text, value=mode) if mode else None
 
 
@@ -3171,10 +3174,10 @@ def _independent_statements(
     segments = modal_sentence_segments(selection)
     if len(segments) != len(claims):
         return None
-    for (sentence, _), segment in zip(claims, segments, strict=True):
+    for (sentence, mode), segment in zip(claims, segments, strict=True):
         draft.segment = segment.id
         node_count, link_count = len(draft.nodes), len(draft.links)
-        root = _statement(draft, sentence["clause"])
+        root = _statement(draft, sentence["clause"]) if mode else None
         if root is None:
             del draft.nodes[node_count:]
             del draft.links[link_count:]

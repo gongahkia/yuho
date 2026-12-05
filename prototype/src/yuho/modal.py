@@ -158,8 +158,6 @@ def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
         return "state"
     if modal in {"must", "shall"}:
         return "require"
-    if modal == "may" and unresolved_active_may(subject, body):
-        return None
     return "permit" if modal == "may" else "state"
 
 
@@ -394,8 +392,13 @@ def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
             mode = effect_mode(match["subject"], match["verb"], match["body"])
             if (test := match["test"]) and _DEPENDENT_WORD.search(test):
                 return []
-            if (test and not complete_simple_test(test)) or _OBJECT_RESTRICTION.search(
-                match["effect"]
+            if (
+                (test and not complete_simple_test(test))
+                or _OBJECT_RESTRICTION.search(match["effect"])
+                or (
+                    mode == "permit"
+                    and unresolved_active_may(match["subject"], match["body"])
+                )
             ):
                 # A bounded clause with unresolved scope must be withheld.
                 mode = None
