@@ -10,6 +10,7 @@ from .alternative_triggers import match_alternative_trigger
 from .ast import SanctionGroupMode
 from .citations import citation_mentions
 from .diagnostics import CompilerError
+from .document_contents import match_document_contents
 from .enrich import (
     ADDITIONAL_SANCTION_CHOICE,
     CONDITIONAL_FINE,
@@ -27581,6 +27582,33 @@ def _alternative_trigger(
     ]
 
 
+def _document_contents(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    parsed = match_document_contents(passage)
+    if parsed is None:
+        raise _Unmatched
+    mode: Literal["permit", "require"] = (
+        "permit" if parsed.modal.text.casefold() == "may" else "require"
+    )
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    effect = graph.effect(
+        mode, parsed.actor, parsed.modal, parsed.action, parsed.content_list
+    )
+    for part in (parsed.actor, *parsed.contents):
+        mentions(effect, part)
+    if parsed.restriction is None:
+        return [effect]
+    test = mentions(graph.atom(parsed.restriction), parsed.restriction)
+    evidence = (graph.evidence(passage),)
+    return [
+        (
+            guarded(graph.draft, test, effect[0], effect[1][1:], excerpts=evidence),
+            evidence,
+        )
+    ]
+
+
 def _coordinated_actions(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
@@ -27877,6 +27905,7 @@ def propose_structured(
             _alternative_trigger,
             _evidentiary_branches,
             _preserved_power,
+            _document_contents,
         ):
             graph.draft = Draft()
             try:
