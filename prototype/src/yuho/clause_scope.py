@@ -422,6 +422,11 @@ def check_clause_scope(
             and within(issues[0].anchors, clause.withheld)
         ):
             return False
+        offset = clause.first.start - clause.wording.start
+        end = offset + len(clause.first.text)
+        first_with_punctuation = clause.wording.slice(
+            offset, end + int(clause.wording.text[end : end + 1] == ".")
+        )
         (owner,) = (node for node in connected if not isinstance(node, Issue))
         effect: Node = owner
         if clause.trigger is not None:
@@ -434,8 +439,8 @@ def check_clause_scope(
                 and covers(owner.condition.anchors, clause.trigger)
                 and within(guard.anchors + owner.condition.anchors, clause.trigger)
                 and covers(owner.then.anchors, clause.first)
-                and within(owner.then.anchors, clause.first)
-                and within(owner.anchors, clause.trigger, clause.first)
+                and within(owner.then.anchors, first_with_punctuation)
+                and within(owner.anchors, clause.trigger, first_with_punctuation)
             ):
                 return False
             effect = nodes[owner.then.to]
@@ -443,7 +448,7 @@ def check_clause_scope(
             isinstance(effect, Effect)
             and effect.mode == clause.mode
             and covers(effect.anchors, clause.first)
-            and within(effect.anchors, clause.first)
+            and within(effect.anchors, first_with_punctuation)
         )
 
     def supports(

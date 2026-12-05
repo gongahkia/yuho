@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from itertools import count, pairwise
 
+from .alternative_triggers import UnresolvedTrailingChoice
 from .ast import (
     All,
     Atom,
@@ -1741,13 +1742,23 @@ def _show_operative_scopes(
 
     for source in graph.sources:
         if not (
-            OPERATIVE_CUE.search(source.text) or PARTIAL_DUTY_CUE.search(source.text)
+            OPERATIVE_CUE.search(source.text)
+            or PARTIAL_DUTY_CUE.search(source.text)
+            or (
+                any(isinstance(root, Issue) for root in roots)
+                and re.search(r"\bif\b", source.text, re.I)
+                and re.search(r"\band\b", source.text, re.I)
+                and re.search(r"\bor\b", source.text, re.I)
+            )
         ):
             continue
         clauses = [
             clause
             for clause in source_clauses(source)
-            if isinstance(clause, (LimitedPower, SplitDuties, PartialDuties))
+            if isinstance(
+                clause,
+                (LimitedPower, SplitDuties, PartialDuties, UnresolvedTrailingChoice),
+            )
         ]
         if not clauses:
             continue
@@ -1779,8 +1790,26 @@ def _show_operative_scopes(
 
         for clause in clauses:
             whole = span(clause.wording)
-            if isinstance(clause, PartialDuties):
-                withheld = span(clause.withheld)
+            if isinstance(clause, (PartialDuties, UnresolvedTrailingChoice)):
+                if isinstance(clause, PartialDuties):
+                    withheld = span(clause.withheld)
+                    reason = clause.reason
+                    context = (
+                        (clause.trigger, "opening condition"),
+                        (clause.first, "withheld first statement"),
+                        (clause.second, "withheld second statement"),
+                        (clause.qualifier, "unresolved qualification"),
+                    )
+                else:
+                    withheld = whole
+                    effect = clause.wording.slice(
+                        0, clause.condition.start - clause.wording.start
+                    )
+                    reason = "The wording uses both 'and' and 'or' without establishing which tests form an alternative."
+                    context = (
+                        (effect, "withheld statement"),
+                        (clause.condition, "unresolved qualification"),
+                    )
                 matching_issues = [
                     node
                     for node in roots
@@ -1797,15 +1826,10 @@ def _show_operative_scopes(
                 (issue,) = matching_issues
                 issue_node = nodes[f"n_{issue.id}"]
                 nodes[issue_node.id] = replace(
-                    issue_node, label=issue.status.upper() + ": " + clause.reason
+                    issue_node, label=issue.status.upper() + ": " + reason
                 )
                 # This context is a quotation under the warning, never an effect.
-                for part, label in (
-                    (clause.trigger, "opening condition"),
-                    (clause.first, "withheld first statement"),
-                    (clause.second, "withheld second statement"),
-                    (clause.qualifier, "unresolved qualification"),
-                ):
+                for part, label in context:
                     if part is not None and covers(issue.anchors, span(part)):
                         card(issue_node, "withheld_quote", part.text, span(part), label)
                 continue

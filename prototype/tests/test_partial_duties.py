@@ -146,3 +146,56 @@ def test_a_clear_local_exception_keeps_its_interpreted_result():
     assert (
         len([e for e in result.source_map["edges"] if e["kind"] == "exception_to"]) == 1
     )
+
+
+@pytest.mark.parametrize("termination", ["unless", "if the", "only if the notice is"])
+def test_separate_modal_sentence_with_clipped_tail_keeps_the_complete_sibling(
+    termination,
+):
+    first = "The registrar must catalogue the exhibits."
+    second = f"The interpreter must provide the translation {termination}"
+    text = first + "\r\n" + second
+    result = analyze(text.encode())
+    assert result.validated.artifact.status == "partial"
+    graph = project_for_rendering(result.validated)
+    quotes = [n.label for n in graph.nodes if n.kind == "withheld_quote"]
+    assert quotes == ["The interpreter must provide the translation", termination]
+    assert any(n.label == "REQUIRE: " + first[:-1] for n in graph.nodes)
+    selection = prepare_selection(graph.sources[0])
+    draft = Draft()
+    effect = draft.node("effect", first, value="require")
+    issue = draft.node(
+        "issue", second, value="ambiguous", reason="Incomplete qualifier."
+    )
+    assert (
+        ground_proposal(
+            selection, draft.proposal(selection, effect, issue)
+        ).artifact.status
+        == "partial"
+    )
+
+
+def test_authorisation_at_the_end_of_alternatives_is_never_assumed_local():
+    text = (
+        "The marshal may seal the ticket or the warden may inspect the crate "
+        "with written consent of the coroner."
+    )
+    result = analyze(text.encode())
+    assert result.validated.artifact.status == "ambiguous"
+    graph = project_for_rendering(result.validated)
+    assert {n.label for n in graph.nodes if n.kind == "withheld_quote"} == {
+        "The marshal may seal the ticket",
+        "the warden may inspect the crate",
+        "with written consent of the coroner",
+    }
+
+
+def test_a_single_unresolved_condition_exposes_the_exact_nonassertive_context():
+    text = f"The keeper must return the exhibit if {CRITERION}."
+    result = analyze(text.encode())
+    assert result.validated.artifact.status == "ambiguous"
+    graph = project_for_rendering(result.validated)
+    assert {n.label for n in graph.nodes if n.kind == "withheld_quote"} == {
+        "The keeper must return the exhibit",
+        f"if {CRITERION}",
+    }

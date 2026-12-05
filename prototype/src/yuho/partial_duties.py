@@ -9,16 +9,15 @@ from .rule_passage import Capture, Passage
 
 _ACTOR = r"(?:the|an?|any|every|each)(?:\s+[^\W\d_][\w’'‑-]*){1,10}?"
 _MODAL = r"(?:must|shall)(?:\s+not)?|may"
-_QUALIFIER_CUE = (
-    r"only\s+if|if|when|unless|subject\s+to|before|after|until|during|within"
-)
+_APPROVAL = r"with(?=\s+(?:[^\s,;.!?]+\s+){0,9}(?:approval|consent|permission|authori[sz]ation)\b)"
+_QUALIFIER_CUE = rf"only\s+if|if|when|unless|subject\s+to|before|after|until|during|within|{_APPROVAL}"
 AFTER_SENTENCE = re.compile(
-    rf"\s*(?:(?:{_QUALIFIER_CUE})\b|{_ACTOR}\s+(?:{_MODAL}),\s*(?:{_QUALIFIER_CUE})\b)",
+    rf"\s*(?:(?:{_QUALIFIER_CUE})\b|{_ACTOR}\s+(?:{_MODAL})\b)",
     re.I,
 )
 PARTIAL_DUTY_CUE = re.compile(
     rf"(?:\band,|[.;])\s*(?:and\s+)?(?:{_QUALIFIER_CUE})\b"
-    rf"|(?:\band\s+|[.;]\s*)(?:{_ACTOR}\s+)?(?:{_MODAL})\b",
+    rf"|(?:\b(?:and|or)\s+|[.;]\s*)(?:{_ACTOR}\s+)?(?:{_MODAL})\b",
     re.I,
 )
 _FIRST = (
@@ -49,12 +48,16 @@ _LOCAL_CLIPPED = re.compile(
     _FIRST + r"(?:\s+and,\s*|;\s*(?:and\s+)?|\.\s+)" + _QUALIFIER, re.I
 )
 _TRAILING = re.compile(
-    _FIRST + r"\s+and\s+" + _SECOND + r"(?:,\s*|\s+)" + _QUALIFIER + r"\.",
+    _FIRST + r"\s+(?:and|or)\s+" + _SECOND + r"(?:,\s*|\s+)" + _QUALIFIER + r"\.",
+    re.I,
+)
+_SEPARATE_TRAILING = re.compile(
+    _FIRST + r"\.\s+" + _SECOND + r"(?:,\s*|\s+)" + _QUALIFIER + r"\.?",
     re.I,
 )
 _SCOPE_WORD = re.compile(
-    r"\b(?:if|when|where|unless|otherwise|except|only|subject\s+to|provided|"
-    r"despite|notwithstanding|must|shall|may|before|after|during|within|until)\b",
+    rf"\b(?:if|when|where|unless|otherwise|except|only|subject\s+to|provided|"
+    rf"despite|notwithstanding|must|shall|may|before|after|during|within|until|{_APPROVAL})\b",
     re.I,
 )
 _BACKWARD = re.compile(
@@ -92,6 +95,7 @@ def match_partial_duties(passage: Passage) -> PartialDuties | None:
         _LOCAL.fullmatch(passage.text)
         or _INTERRUPTED.fullmatch(passage.text)
         or _TRAILING.fullmatch(passage.text)
+        or _SEPARATE_TRAILING.fullmatch(passage.text)
     )
     if not match and not passage.text.endswith("."):
         match = _LOCAL_CLIPPED.fullmatch(passage.text)
@@ -160,11 +164,12 @@ def match_partial_duties(passage: Passage) -> PartialDuties | None:
         and not _INCOMPLETE.search(criterion)
     ):
         return None
-    if second is not None and joins != {"and", "or"} and criterion:
+    incomplete = not criterion or _INCOMPLETE.search(criterion) is not None
+    if second is not None and not incomplete and joins != {"and", "or"}:
         return None
     reason = (
         "The second statement's qualification is incomplete in this selection."
-        if second is None or not criterion
+        if incomplete
         else "The second statement's qualification mixes 'and' and 'or'. Its grouping remains unresolved."
     )
     start = min(second.start, qualifier.start) if second else qualifier.start

@@ -44,6 +44,8 @@ Grounding v76 also accepts the second duty's sentence-ending period in the effec
 
 Grounding v77 and rules v300 can retain the first of two modal statements when punctuation establishes a separate, unresolved qualification for the second. A written condition on the first statement stays attached. The issue covers the second statement and its qualification, or the visible qualification alone if the consequent is missing. A closing qualifier that could reach both statements keeps both withheld. The check rejects a proposal that asserts the affected duty or narrows its warning to just the uncertain words while omitting the affected statement.
 
+Grounding v78 and rules v301 also recognize a separate modal sentence that starts its own action and then ends with an incomplete qualification. The first sentence can retain its closing punctuation in evidence. A trailing approval on coordinated alternatives can remain unresolved, with both alternatives shown as quotes. The reading view also shows the stated consequence and disputed tests for a single bounded mixed-connective condition.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
