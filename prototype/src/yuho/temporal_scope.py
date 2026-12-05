@@ -18,7 +18,7 @@ from .ast import (
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
-from .modal import EffectMode, effect_mode
+from .modal import EffectMode, effect_mode, factual_cause
 from .numbered_scope import numbered_parts
 from .quantity_wording import DURATION_UNIT_WORDING, NUMBER_WORDING
 from .record_scope import record_body
@@ -223,7 +223,7 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
             return "require"
         return "permit"
     if cue in {"may", "may not"}:
-        if _FACTUAL.match(body):
+        if _FACTUAL.match(body) or factual_cause(actor, body):
             if (
                 cue == "may"
                 and not re.match(r"no\b", actor, re.I)

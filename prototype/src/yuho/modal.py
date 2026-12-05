@@ -40,6 +40,15 @@ _FACTUAL_POSSIBILITY = re.compile(
     r"false|true|unaware|uncertain|incomplete|wrong)\b)",
     re.I,
 )
+_NON_AGENTIVE_CAUSE = re.compile(
+    r"\b(?:absence|accident|apparatus|breakage|damage|defect|device|equipment|error|"
+    r"failure|fault|interruption|leak|malfunction|omission|outage|seal|sensor)\Z",
+    re.I,
+)
+_CAUSAL_PREDICATE = re.compile(
+    r"(?:affect|cause|delay|damage|distort|interrupt|obscure|prevent|result\s+in|trigger)\b",
+    re.I,
+)
 _PERFECT_MODAL = re.compile(
     r"have\s+(?:(?:already|previously)\s+)?"
     r"(?P<participle>[a-z]{2,}(?:ed|en)|(?:mis)?understood|known|seen|heard|taken|"
@@ -64,6 +73,14 @@ EMBEDDED_QUESTION = re.compile(
 type EffectMode = Literal["require", "prohibit", "permit", "state"]
 
 
+def factual_cause(subject: str, body: str) -> bool:
+    return bool(
+        not _NEGATED_SUBJECT.match(subject)
+        and _NON_AGENTIVE_CAUSE.search(subject)
+        and _CAUSAL_PREDICATE.match(body)
+    )
+
+
 def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
     modal = " ".join(verb.casefold().split())
     if body.rstrip(".").strip().casefold() in {"be", "have been", "have to", "not"}:
@@ -77,7 +94,9 @@ def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
         _DECLARED_STATUS.match(body) or _DECLARED_RIGHT.match(body)
     ):
         return "state"
-    if modal == "may" and _FACTUAL_POSSIBILITY.match(body):
+    if modal == "may" and (
+        _FACTUAL_POSSIBILITY.match(body) or factual_cause(subject, body)
+    ):
         return "state"
     if modal == "may" and (perfect := _PERFECT_MODAL.match(body)):
         # A form like "have printed notices" could describe possession or a past act.

@@ -81,6 +81,12 @@ to “the notice filed with the court” may instead describe which notice is
 meant. Grounding v87 uses the same attachment checks before accepting the
 typed timing.
 
+Rules v312 and grounding v88 distinguish bounded statements of possible
+physical causation from discretionary power. A sensor that “may distort the
+record” describes a possible state of affairs. An officer who “may delay the
+transfer” can express a permission. Either can sit beside an independent
+duty, retaining its own wording and modality.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

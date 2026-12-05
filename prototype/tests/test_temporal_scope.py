@@ -180,3 +180,35 @@ def test_grounding_rejects_relabelled_temporal_relation():
     )
     with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
         ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))
+
+
+@pytest.mark.parametrize(
+    ("sentence", "mode"),
+    [
+        ("A defective sensor may distort the recording.", "state"),
+        ("The registrar may delay the inspection.", "permit"),
+    ],
+)
+def test_possible_physical_causation_and_legal_permission_keep_their_own_force(
+    sentence, mode
+):
+    data = f"{sentence} If the recording is lost, the clerk must retain the transcript."
+    source = ingest_source("selection", data.encode())
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    assert artifact.status == "interpreted"
+    first, second = (nodes[root] for root in artifact.roots)
+    assert isinstance(first, Effect)
+    assert first.mode == mode
+    assert isinstance(second, Conditional)
+    assert nodes[second.then.to].mode == "require"
+
+    if mode == "state":
+        forged = tuple(
+            node.model_copy(update={"value": "permit"}) if node.id == first.id else node
+            for node in proposal.nodes
+        )
+        with pytest.raises(CompilerError, match="EVIDENCE_CLAUSE"):
+            ground_proposal(selection, proposal.model_copy(update={"nodes": forged}))
