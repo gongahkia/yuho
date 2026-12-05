@@ -60,6 +60,18 @@ COMPACT_MODAL_EXCEPTION = re.compile(
     r"(?:of|from)\s+[^,;:.!?]+))\.",
     re.I,
 )
+_SHARED_OBJECT_VERB = (
+    r"(?:accept|acquire|carry|destroy|disclose|display|distribute|export|give|hold|"
+    r"import|keep|manufacture|offer|possess|publish|receive|remove|retain|sell|"
+    r"store|supply|transfer|transport)(?:\s+for\s+sale)?"
+)
+SHARED_OBJECT_PROHIBITION = re.compile(
+    rf"(?P<actor>{_NOUN})\s+(?P<modal>must\s+not|shall\s+not)\s+"
+    rf"(?P<action>{_SHARED_OBJECT_VERB}(?:,\s*{_SHARED_OBJECT_VERB}){{0,8}},?\s+"
+    rf"or\s+{_SHARED_OBJECT_VERB}\s+(?P<object>(?:the|an?|any)\s+[^,;:.!?]+?))"
+    r"\s+(?P<exception>unless\s+(?P<condition>[^,;:.!?]+))\.",
+    re.I,
+)
 INTERRUPTED_MODAL = re.compile(
     rf"(?P<actor>{_NOUN})[^\S\r\n]+(?P<modal>may|must|shall),\s*"
     r"(?P<condition>(?:if|when|where)\s+[^,;:.!?]+),\s*"
@@ -77,7 +89,7 @@ TRAILING_MODAL_CONDITION = re.compile(
 _INTERRUPTED_TEST = re.compile(
     rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
     r"(?:(?:agrees|consents|objects|exists)|(?:is|are|was|were|has|have|thinks|"
-    r"approves?|certifies|receives?|finds?|determines?|signs?)\s+\S(?:.*\S)?)",
+    r"approves?|certifies|holds?|receives?|finds?|determines?|signs?)\s+\S(?:.*\S)?)",
     re.I,
 )
 _TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)

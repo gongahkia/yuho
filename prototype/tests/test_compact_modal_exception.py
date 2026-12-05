@@ -101,3 +101,32 @@ def test_mixed_alternative_overrides_are_withheld():
         b"or the final order takes effect despite an appeal, unless the Court otherwise directs."
     )
     assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
+
+
+def test_license_exception_governs_the_whole_shared_object_prohibition():
+    action = "A person must not carry, store or sell any restricted article"
+    raw = (
+        f"—(1) {action} unless the person holds a permit under subsection (2).".encode()
+    )
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    by_id = {n.id: n for n in artifact.nodes}
+    (rule,) = (by_id[root] for root in artifact.roots)
+    assert isinstance(rule, Qualified)
+    effect = by_id[rule.target.to]
+    (source,) = artifact.sources
+    assert isinstance(effect, Effect) and effect.mode == "prohibit"
+    assert source.recover_text(effect.anchors[0]) == action
+    modifier = by_id[rule.modifiers[0].to]
+    assert isinstance(modifier, ExceptionModifier) and modifier.target.to == effect.id
+    condition = by_id[modifier.condition.to]
+    assert (
+        source.recover_text(condition.anchors[0])
+        == "the person holds a permit under subsection (2)"
+    )
+    assert by_id[condition.references[0].to].resolution == "outside_selection"
+
+
+def test_shared_object_rule_does_not_merge_actions_with_separate_objects():
+    raw = b"A person must not carry a knife, store a firearm or sell the ammunition unless the person holds a permit."
+    assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}

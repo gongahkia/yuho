@@ -66,6 +66,7 @@ from .layout import (
 from .modal import (
     COMPACT_MODAL_EXCEPTION,
     INTERRUPTED_MODAL,
+    SHARED_OBJECT_PROHIBITION,
     TRAILING_MODAL_CONDITION,
     complete_clause_fragment,
     complete_interrupted_test,
@@ -27398,18 +27399,36 @@ def _compact_modal_exception(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
     match = COMPACT_MODAL_EXCEPTION.fullmatch(passage.text)
+    object_list = match is None
+    if object_list:
+        match = SHARED_OBJECT_PROHIBITION.fullmatch(passage.text)
     if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     parts = _Capture(passage, match)
     action = " ".join(parts["action"].text.split())
     exception = " ".join(parts["exception"].text.split())
     if (
+        not coordinated.valid_condition(exception)
+        or not complete_clause_fragment(exception)
+        or effect_mode(match["actor"], match["modal"], action) != "prohibit"
+    ):
+        raise _Unmatched
+    if object_list:
+        if (
+            not complete_interrupted_test(
+                f"if {' '.join(parts['condition'].text.split())}"
+            )
+            or not coordinated.valid_condition(
+                f"if {' '.join(parts['object'].text.split())}"
+            )
+            or not complete_clause_fragment(parts["object"].text)
+            or re.search(r"\b(?:and|or|nor)\b", parts["object"].text, re.I)
+        ):
+            raise _Unmatched
+    elif (
         not coordinated.valid_action(action)
         or not ordinary_modal_action(action)
         or coordinated.has_separate_action(action)
-        or not coordinated.valid_condition(exception)
-        or not complete_clause_fragment(exception)
-        or effect_mode(match["actor"], match["modal"], action) != "prohibit"
     ):
         raise _Unmatched
     mentions, _, _ = _single_subsection_citations(graph, subsection)
@@ -27707,6 +27726,8 @@ def propose_structured(
 ) -> ExtractionProposal | None:
     raw = selection.source.text if text is None else text
     passage = _provision_body(raw)
+    if re.match(r"[—–]\s*(?=\(\d+[A-Z]?\))", passage.text):
+        passage = passage.slice(1)
     fragment = TRAILING_NUMERIC_FRAGMENT.search(passage.text)
     if fragment:
         operative = passage.slice(0, fragment.start())
