@@ -22,9 +22,10 @@ from .ast import (
     Node,
     Not,
     Qualified,
+    Reference,
     SubjectTo,
 )
-from .citations import citation_mentions
+from .citations import citation_mentions, reproduced_wording
 from .clause_scope import check_clause_scope
 from .coordinated import actor_restriction_anchor
 from .diagnostics import CompilerError, Diagnostic
@@ -55,7 +56,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v82"
+GROUNDING_VERSION = "yuho.source-grounding/v83"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1374,6 +1375,24 @@ def _check_qualifiers(
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     isolated = check_clause_scope(result.artifact, source, examples)
+    literal_ranges = tuple(
+        (len(source.text[:lo].encode()), len(source.text[:hi].encode()))
+        for lo, hi in reproduced_wording(source.text)
+    )
+    if literal_ranges and any(
+        isinstance(node, Reference)
+        and any(
+            anchor.source_id == source.id
+            and any(lo <= anchor.start < anchor.end <= hi for lo, hi in literal_ranges)
+            for anchor in node.anchors
+        )
+        for node in result.artifact.nodes
+    ):
+        raise _failure(
+            "EVIDENCE_SCOPE",
+            "Wording reproduced as an inscription does not supply an operative citation.",
+            source_id=source.id,
+        )
     embedded_cues = {
         match.start("cue"): (match, kind)
         for patterns, kind in (

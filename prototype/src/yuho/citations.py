@@ -46,6 +46,20 @@ _SECTION_RECALL = re.compile(
     r"\breferred\s+to\s+in\s+(this\s+section)\b", re.IGNORECASE
 )
 _ACT_REFERENCE = re.compile(r"\bprovision\s+of\s+(this\s+Act)\b", re.IGNORECASE)
+_REPRODUCED_WORDING = re.compile(
+    r"\b(?:copy|reproduce|print|write|inscribe|display)\s+(?:the\s+)?"
+    r"(?:following\s+)?(?:words|wording|phrase|text|inscription)\s*(?:[:—–]\s*)?"
+    r'(?P<quote>“[^”\r\n]+”|‘[^’\r\n]+’|"[^"\r\n]+")',
+    re.I,
+)
+
+
+def reproduced_wording(text: str) -> tuple[tuple[int, int], ...]:
+    """Locate an inscription whose words the statement directs someone to reproduce."""
+    return tuple(
+        (match.start("quote"), match.end("quote"))
+        for match in _REPRODUCED_WORDING.finditer(text)
+    )
 
 
 def _group_contains(match: re.Match[str], section: str) -> bool:
@@ -96,6 +110,7 @@ def citation_mentions(
     citations: list[tuple[int, str, str]] = []
     named_act = None
     consumed = 0
+    quoted = reproduced_wording(text)
     matches = sorted(
         (
             *SECTION_CITATION.finditer(text),
@@ -105,7 +120,9 @@ def citation_mentions(
         key=lambda m: m.start(),
     )
     for match in matches:
-        if match.start() < consumed:
+        if match.start() < consumed or any(
+            lo <= match.start() < hi for lo, hi in quoted
+        ):
             continue
         end = match.end()
         if match.re is GROUPED_SECTION_CITATION:
@@ -205,4 +222,8 @@ def citation_mentions(
                 citations.append((other.end(1), other[1], other[1]))
     citations.extend((m.end(), m[1], section) for m in _SECTION_RECALL.finditer(text))
     citations.extend((m.end(), m[1], "this Act") for m in _ACT_REFERENCE.finditer(text))
-    return sorted(citations)
+    return sorted(
+        (end, phrase, destination)
+        for end, phrase, destination in citations
+        if not any(lo <= end - len(phrase) < hi for lo, hi in quoted)
+    )

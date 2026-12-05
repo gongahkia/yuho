@@ -490,3 +490,26 @@ def test_narrow_or_incompatible_targets_cannot_broadcast_over_a_list(
         "REQUIRE: The clerk must preserve the docket"
     ]
     assert not any(edge.kind in {"scope", "exception_to"} for edge in graph.edges)
+
+
+@pytest.mark.parametrize(
+    "quote", ['"see subsection (1)"', "“see subsection (1)”", "‘see subsection (1)’"]
+)
+def test_words_reproduced_on_an_object_remain_literal(quote):
+    directive = f"The attendant must print the words {quote} on the café receipt"
+    text = f"(1) The keeper must seal the file.\r\n(2) {directive}."
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    assert len(artifact.nodes) == 2
+    assert all(isinstance(node, Effect) for node in artifact.nodes)
+    assert directive in artifact.sources[0].recover_text(artifact.nodes[1].anchors[0])
+
+    draft = Draft()
+    first = draft.node("effect", "The keeper must seal the file", value="require")
+    second = draft.node("effect", directive, value="require")
+    reference = draft.node("reference", "subsection (1)", value="local")
+    draft.link(second, "mentions", reference, "subsection (1)")
+    draft.link(reference, "refers_to", first, "subsection (1)")
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*inscription"):
+        ground_proposal(selection, draft.proposal(selection, first, second))
