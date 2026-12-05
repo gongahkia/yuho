@@ -21,7 +21,7 @@ from .ast import (
     containment,
     cross_links,
 )
-from .coordinated import restricted_power
+from .coordinated import actor_restriction_anchor, restricted_power
 from .layout import (
     SENTENCING_CAP_EFFECT,
     dispersal_context,
@@ -1737,6 +1737,19 @@ def _source_caption(
             parts[1] = lower[0]
     prefix = f"{mode.upper()}: " if mode else ""
     separator = " … "
+    if len(anchors) == 3 and actor_restriction_anchor(
+        anchors[0], anchors[1], sources[anchors[0].source_id]
+    ):
+        caption = prefix + separator.join(parts)
+        if len(caption) <= _CASE_LABEL_LIMIT:
+            return caption
+        if len(prefix + separator.join(parts[:2])) > _CASE_LABEL_LIMIT - 48:
+            caption = prefix + separator.join(("[actor in source]", *parts[1:]))
+        return (
+            caption
+            if len(caption) <= _CASE_LABEL_LIMIT
+            else caption[: _CASE_LABEL_LIMIT - 1].rsplit(" ", 1)[0] + "…"
+        )
     if len(parts) == 2 and (power := restricted_power(parts[0])):
         # A clipped actor can make a duty look universal. Keep the qualification visible.
         caption = prefix + separator.join(parts)

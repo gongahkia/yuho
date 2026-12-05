@@ -25,6 +25,7 @@ from .ast import (
     SubjectTo,
 )
 from .citations import citation_mentions
+from .coordinated import actor_restriction_anchor
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import ADDITIONAL_SANCTION_CHOICE
 from .illustrations import (
@@ -52,7 +53,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v65"
+GROUNDING_VERSION = "yuho.source-grounding/v66"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1289,14 +1290,30 @@ def _unfinished_sibling_boundaries(source: Source, nodes: dict[str, Node]) -> li
     stop = len(source.text[: tail.start()].encode())
     previous = chr(ord(tail["label"]) - 1)
     raw = source.original_bytes()
+    conditions: dict[str, set[Anchor]] = {}
+    for rule in nodes.values():
+        if isinstance(rule, Conditional):
+            guard = nodes[rule.condition.to]
+            tests = guard.members if isinstance(guard, All) else (rule.condition,)
+            conditions[rule.then.to] = {
+                atom.anchors[0]
+                for test in tests
+                if isinstance(atom := nodes[test.to], Atom)
+                and len(atom.anchors) == 1
+                and test.anchors == atom.anchors
+            }
     for node in nodes.values():
         if (
             not isinstance(node, Effect)
             or node.mode not in {"permit", "require"}
-            or len(node.anchors) != 2
+            or len(node.anchors) not in {2, 3}
         ):
             continue
-        lead, action = node.anchors
+        lead, action = node.anchors[-2:]
+        if len(node.anchors) == 3:
+            relative = actor_restriction_anchor(node.anchors[0], lead, raw)
+            if relative is None or relative not in conditions.get(node.id, set()):
+                continue
         if (
             lead.source_id == action.source_id == source.id
             and action.end == stop

@@ -3,6 +3,7 @@
 import re
 
 from .rule_passage import Capture, Passage
+from .source import Anchor
 
 # Only an affirmative modal can distribute over this list. For example,
 # "must not both" and "must do one of" have scope over the combination.
@@ -116,10 +117,10 @@ _DANGLING = re.compile(
 )
 
 
-def _restricted_actor(subject: str) -> bool:
+def _restricted_actor(subject: str) -> re.Match[str] | None:
     relative = _RELATIVE.search(subject)
     if not relative:
-        return False
+        return None
     noun = subject[: relative.start()].strip()
     clause = subject[relative.end() :].strip()
     if (
@@ -127,27 +128,54 @@ def _restricted_actor(subject: str) -> bool:
         or _UNSAFE_SUBJECT.search(noun)
         or _UNSAFE_SUBJECT.search(clause)
     ):
-        return False
+        return None
     predicate = (
         _RELATIVE_PREDICATE
         if relative[0].casefold() in {"who", "which", "that"}
         else _NOMINAL_PREDICATE
     )
-    return bool(predicate.match(clause) and not _DANGLING.search(clause))
+    return (
+        relative if predicate.match(clause) and not _DANGLING.search(clause) else None
+    )
+
+
+def restriction_span(lead: re.Match[str]) -> tuple[int, int] | None:
+    """Locate the supported relative clause within the original actor wording."""
+    relative = _restricted_actor(lead["subject"])
+    if relative:
+        return lead.start("subject") + relative.start(), lead.end("subject")
+    return None
 
 
 def restricted_power(text: str) -> re.Match[str] | None:
     power = _POWER.fullmatch(text)
-    return power if power and _restricted_actor(power["subject"]) else None
+    return power if power and restriction_span(power) else None
+
+
+def actor_restriction_anchor(actor: Anchor, modal: Anchor, raw: bytes) -> Anchor | None:
+    """Confirm the source gap between a split actor and modal is the restriction."""
+    if actor.source_id != modal.source_id or actor.end >= modal.start:
+        return None
+    power = _POWER.fullmatch(raw[actor.start : modal.end].decode())
+    if not power or not (span := restriction_span(power)):
+        return None
+    start, end = span
+    if actor.end != actor.start + len(
+        power[0][:start].rstrip().encode()
+    ) or modal.start != actor.start + len(power[0][: power.start("modal")].encode()):
+        return None
+    return Anchor(
+        source_id=actor.source_id,
+        start=actor.start + len(power[0][:start].encode()),
+        end=actor.start + len(power[0][:end].encode()),
+    )
 
 
 def lead_match(opening: Passage) -> re.Match[str] | None:
     lead = _LEAD.fullmatch(opening.text)
     if not lead:
         return None
-    if _UNSAFE_SUBJECT.search(lead["subject"]) and not _restricted_actor(
-        lead["subject"]
-    ):
+    if _UNSAFE_SUBJECT.search(lead["subject"]) and not restriction_span(lead):
         raise UnsupportedBranch(
             opening.slice(*lead.span("subject")),
             "The grammar cannot establish a single shared actor for these paragraphs.",
@@ -156,6 +184,19 @@ def lead_match(opening: Passage) -> re.Match[str] | None:
         if scope and not valid_condition(scope):
             return None
     return lead
+
+
+def unfinished_shared_proviso(text: str, paragraph_count: int) -> re.Match[str] | None:
+    """Recognize an expressly list-wide proviso at the end of a clipped paste."""
+    scope = r"(?:both|all)" if paragraph_count == 2 else "all"
+    phrase = rf"for\s+{scope}(?:\s+the)?\s+paragraphs,"
+    return re.fullmatch(
+        rf"[^;.\r\n“”\"]+,\s*(?P<proviso>"
+        rf"(?:provided,\s*{phrase}\s*that|provided\s+that,\s*{phrase})"
+        r"(?:\s+[^;.!?]+)?)",
+        text,
+        re.I,
+    )
 
 
 def valid_condition(text: str) -> bool:

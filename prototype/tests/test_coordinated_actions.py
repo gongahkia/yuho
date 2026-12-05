@@ -261,31 +261,71 @@ def test_uncertain_disjunctive_attachment_preserves_the_choice():
         "The custodian on whom a notice is served under this section",
     ],
 )
-def test_restrictive_actor_on_every_effect_and_reference(gap, actor):
+def test_restrictive_actor_guards_every_effect_and_owns_its_reference(gap, actor):
     head = actor + "\u00a0must"
     s = f"7.—(2) {head} —{gap}(a) sign the entry; and{gap}(b) if notified, sign the entry."
     ast, nodes = compile_text(s)
     assert ast.status == "interpreted"
     first, second = (nodes[r] for r in ast.roots)
-    assert first.kind == "effect"
-    assert quotes(s, nodes[second.condition.to]) == ["if notified"]
-    for effect in (first, nodes[second.then.to]):
-        assert quotes(s, effect) == [head, "sign the entry"]
-        (link,) = effect.references
+    assert first.kind == second.kind == "conditional"
+    first_guard = nodes[first.condition.to]
+    relative, local = (nodes[m.to] for m in nodes[second.condition.to].members)
+    assert quotes(s, local) == ["if notified"]
+    article, name, restriction = actor.split(" ", 2)
+    noun = f"{article} {name}"
+    for root, guard in ((first, first_guard), (second, relative)):
+        effect = nodes[root.then.to]
+        assert quotes(s, effect) == [noun, "must", "sign the entry"]
+        assert quotes(s, root.then) == ["must", "sign the entry"]
+        assert not effect.references
+        assert quotes(s, guard) == [restriction]
+        (link,) = guard.references
         ref = nodes[link.to]
         assert quotes(s, ref) == quotes(s, link) == ["this section"]
         assert ref.resolution == "outside_selection"
-    assert first.anchors[-1].end < nodes[second.then.to].anchors[-1].start
+    assert quotes(s, first)[-1] == "(a) sign the entry; and"
+    assert quotes(s, second)[-1] == "(b) if notified, sign the entry."
+    assert (
+        nodes[first.then.to].anchors[-1].end < nodes[second.then.to].anchors[-1].start
+    )
 
 
 def test_long_action_preserves_the_visible_qualified_actor():
-    actor = "A holder of a licence for the operation of a café who has received the written notice from the registrar must"
+    actor = "A holder of a licence for the operation of a café"
+    restriction = "who has received the written notice from the registrar"
     action = "submit the complete register together with the records of all the inspections of the premises carried out during the previous financial year"
-    result = analyze(f"{actor} — (a) {action}; and (b) retain the original.".encode())
+    result = analyze(
+        f"{actor} {restriction} must — (a) {action}; and (b) retain the original.".encode()
+    )
     effects = [n for n in result.source_map["nodes"] if n["kind"] == "effect"]
     assert len(effects) == 2
-    assert effects[0]["label"] == f"REQUIRE: {actor} … {action}"
+    assert effects[0]["label"] == f"REQUIRE: {actor} … must … {action}"
     assert actor in effects[1]["label"]
+    assert restriction in result.diagram
+
+
+@pytest.mark.parametrize("gap", ["\r\n  ", " "])
+def test_repeated_citation_keeps_distinct_condition_and_effect_owners(gap):
+    s = f"7.—(1) An inspector who receives a notice under section 8 may —{gap}(a) keep the receipt; and{gap}(b) issue a direction under section 8."
+    ast, nodes = compile_text(s)
+    assert ast.status == "interpreted"
+    first, second = (nodes[r] for r in ast.roots)
+    for rule in (first, second):
+        condition = nodes[rule.condition.to]
+        (link,) = condition.references
+        assert link.anchors[0].start == s.encode().index(b"section 8")
+    (link,) = nodes[second.then.to].references
+    assert link.anchors[0].start == s.encode().rindex(b"section 8")
+
+
+def test_proviso_can_name_its_scope_after_provided_that():
+    proviso = "provided that, for all the paragraphs, the commissioner"
+    s = f"The keeper must — (a) record the date; and (b) issue a receipt, {proviso}"
+    ast, nodes = compile_text(s)
+    assert ast.status == "unsupported"
+    (issue,) = nodes.values()
+    assert quotes(s, issue) == [proviso, s]
+    assert "complete criterion" in issue.reason
 
 
 @pytest.mark.parametrize("gap", ["\r\n  ", " "])
@@ -322,6 +362,48 @@ def test_incomplete_list_without_independent_scope_withholds_all(join, tail):
     assert quotes(s, issue) == [tail, s]
 
 
+@pytest.mark.parametrize("gap", ["\r\n  ", " "])
+def test_qualified_actor_still_governs_the_retained_duty_in_a_partial_result(gap):
+    s = f"A keeper who receives a café notice must —{gap}(a) record the date; and{gap}(b) if the cabinet"
+    ast, nodes = compile_text(s)
+    assert ast.status == "partial"
+    rule, issue = (nodes[r] for r in ast.roots)
+    assert quotes(s, nodes[rule.condition.to]) == ["who receives a café notice"]
+    assert quotes(s, nodes[rule.then.to]) == ["A keeper", "must", "record the date"]
+    assert quotes(s, issue) == ["(b) if the cabinet"]
+
+
+@pytest.mark.parametrize("gap", ["\r\n  ", " "])
+@pytest.mark.parametrize(
+    ("scope", "complete"),
+    [("both", True), ("all", True), ("these", False), ("some", False)],
+)
+def test_common_proviso_distinguishes_explicit_scope_from_missing_criterion(
+    gap, scope, complete
+):
+    proviso = f"provided, for\u00a0{scope} paragraphs, that the complainant"
+    s = f"A keeper who receives a notice must —{gap}(a) record the date; and{gap}(b) issue a receipt,{gap}{proviso}"
+    ast, nodes = compile_text(s)
+    assert ast.status == "unsupported"
+    (issue,) = nodes.values()
+    assert (
+        "applies to all paragraphs" in issue.reason
+        if complete
+        else "scope cannot be established" in issue.reason
+    )
+    assert quotes(s, issue) == (
+        [proviso, s] if complete else [f"issue a receipt,{gap}{proviso}", s]
+    )
+
+
+def test_both_paragraphs_does_not_resolve_the_scope_of_a_three_paragraph_list():
+    s = "A keeper must — (a) record the date; (b) file a copy; and (c) issue a receipt, provided, for both paragraphs, that the complainant"
+    ast, nodes = compile_text(s)
+    assert ast.status == "unsupported"
+    (issue,) = nodes.values()
+    assert "scope cannot be established" in issue.reason
+
+
 @pytest.mark.parametrize(
     "subject",
     [
@@ -345,8 +427,8 @@ def test_specifying_a_form_stays_inside_the_submission():
     s = f"The holder who receives a permit must — (a) sign the record; and (b) {action}."
     ast, nodes = compile_text(s)
     assert ast.status == "interpreted"
-    assert len(nodes) == 2
-    assert quotes(s, nodes[ast.roots[1]])[-1] == action
+    assert sum(n.kind == "effect" for n in nodes.values()) == 2
+    assert quotes(s, nodes[nodes[ast.roots[1]].then.to])[-1] == action
     s = s.replace("a record in", "a record and the clerk must seal it in")
     ast, nodes = compile_text(s)
     assert ast.status == "unsupported"

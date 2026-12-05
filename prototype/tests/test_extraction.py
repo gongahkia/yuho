@@ -2213,6 +2213,19 @@ def test_unfinished_sibling_needs_adjacent_evidence_and_a_local_condition(
         _replay(text, _payload(text, [effect, issue], roots=["duty", "gap"]))
 
 
+def test_partial_replay_cannot_drop_the_actor_restriction_from_split_evidence():
+    ending = "(b) if the bell"
+    text = f"The keeper who holds a permit must — (a) seal the copy; and {ending}"
+    effect = _proposed_node("duty", "effect", "The keeper", value="require")
+    effect["evidence"].extend(
+        {"segment": "s0", "excerpt": wording} for wording in ("must", "seal the copy")
+    )
+    issue = _proposed_node("gap", "issue", ending, value="unsupported")
+    issue["reason"] = "The final paragraph is incomplete."
+    with pytest.raises(CompilerError, match="WITHHELD_QUALIFIER_SCOPE"):
+        _replay(text, _payload(text, [effect, issue], roots=["duty", "gap"]))
+
+
 def test_offline_replay_is_reproducible_with_complete_withholding():
     original = (FIXTURES / "partial.txt").read_bytes()
     data = (FIXTURES / "partial.proposal.json").read_bytes()

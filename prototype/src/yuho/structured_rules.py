@@ -27347,6 +27347,12 @@ def _coordinated_actions(
         raise _Unmatched
     head = _Capture(opening, match)
     shared = [head[key] for key in ("before", "after") if match[key]]
+    restriction = coordinated.restriction_span(match)
+    if restriction:
+        actor = opening.slice(match.start("subject"), restriction[0])
+        relative = opening.slice(*restriction)
+        modal = opening.slice(match.start("modal"), match.end("power"))
+        shared.insert(1 if match["before"] else 0, relative)
 
     # A closing clause below the paragraph indentation has list-wide scope.
     # Retain that distinction when the same words arrive as a flattened paste.
@@ -27363,6 +27369,16 @@ def _coordinated_actions(
         withheld = passage.slice(unfinished.start("marker"))
         wording = _list_wording(items[:-1], final=r";\s*and")
     elif not passage.text.endswith("."):
+        if proviso := coordinated.unfinished_shared_proviso(items[-1].text, len(items)):
+            parts = _Capture(items[-1], proviso)
+            return [
+                graph.issue(
+                    "unsupported",
+                    "The proviso applies to all paragraphs. The selection does not establish its complete criterion.",
+                    parts["proviso"],
+                    passage,
+                )
+            ]
         return [
             graph.issue(
                 "unsupported",
@@ -27447,13 +27463,16 @@ def _coordinated_actions(
             )
         ]
     roots = []
-    for action, conditions in branches:
-        effect = graph.effect(
-            "permit" if match["modal"].casefold() == "may" else "require",
-            head["power"],
-            action,
-        )
-        rule = mentions(mentions(effect, head["power"]), action)
+    mode: Literal["permit", "require"] = (
+        "permit" if match["modal"].casefold() == "may" else "require"
+    )
+    for index, (action, conditions) in enumerate(branches):
+        if restriction:
+            effect = graph.effect(mode, actor, modal, action)
+            rule = mentions(mentions(mentions(effect, actor), modal), action)
+        else:
+            effect = graph.effect(mode, head["power"], action)
+            rule = mentions(mentions(effect, head["power"]), action)
         guards, modifiers = [], []
         for scope in conditions:
             target = coordinated.qualification_target(scope.text)
@@ -27462,9 +27481,24 @@ def _coordinated_actions(
             else:
                 guards.append(mentions(graph.atom(scope), scope))
         if guards:
-            rule = graph.rule(
-                guards[0] if len(guards) == 1 else graph.group("all", *guards), rule
-            )
+            guard = guards[0] if len(guards) == 1 else graph.group("all", *guards)
+            if restriction:
+                item = items[index]
+                end = (
+                    wording[index].start + len(wording[index].text)
+                    if closing and index == len(items) - 1
+                    else item.start + len(item.text)
+                )
+                paragraph = passage.slice(marks[index].start(), end - passage.start)
+                evidence = (*guard[1], graph.evidence(paragraph))
+                rule = (
+                    guarded(
+                        graph.draft, guard, rule[0], rule[1][1:], excerpts=evidence
+                    ),
+                    evidence,
+                )
+            else:
+                rule = graph.rule(guard, rule)
         for scope, target in modifiers:
             if target:
                 referent = scope.slice(*target.span("target"))
