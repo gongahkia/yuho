@@ -20,6 +20,7 @@ from .ast import (
     Qualified,
     Reference,
     SanctionGroup,
+    SubjectTo,
     containment,
     cross_links,
 )
@@ -32,7 +33,7 @@ from .layout import (
     sentencing_context_starts,
 )
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
-from .numbered_scope import numbered_parts
+from .numbered_scope import numbered_parts, subsection_restrictions
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
 from .source import Anchor, Source
@@ -1709,11 +1710,117 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         reading_view = _link_bracketed_scope(reading_view, roots, sources, by_id)
         reading_view = _show_unresolved_alternatives(reading_view, roots, sources)
         reading_view = _link_sentencing_context(reading_view, roots, by_id)
+    reading_view = _show_numbered_powers(reading_view, by_id)
     reading_view = _label_dependencies(
         _share_local_citations(reading_view), by_id, sources
     )
     reading_view = _show_operative_scopes(reading_view, by_id, roots, sources)
     return _show_complete_wording(reading_view, by_id, sources, set(subjects))
+
+
+def _show_numbered_powers(graph: DiagramGraph, by_id: dict[str, Node]) -> DiagramGraph:
+    """Show a shared relief power on its eligible duties using the AST links."""
+    qualified = [
+        (node, by_id[node.modifiers[0].to])
+        for node in by_id.values()
+        if isinstance(node, Qualified) and len(node.modifiers) == 1
+    ]
+    if not any(isinstance(modifier, SubjectTo) for _, modifier in qualified):
+        return graph
+    cues = {
+        Anchor(
+            source_id=source.id,
+            start=len(source.text[: scope.cue.start].encode()),
+            end=len(source.text[: scope.cue.start + len(scope.cue.text)].encode()),
+        )
+        for source in graph.sources
+        for scope in subsection_restrictions(numbered_parts(source)[1]).values()
+        if scope.mode == "power"
+    }
+    redirects: dict[str, str] = {}
+    hidden: set[str] = set()
+    links = []
+    available = {node.id for node in graph.nodes}
+    for owner, modifier in qualified:
+        if not isinstance(modifier, SubjectTo) or not cues.intersection(
+            modifier.anchors
+        ):
+            continue
+        reference = by_id[modifier.reference.to]
+        if not isinstance(reference, Reference) or reference.target is None:
+            continue
+        power_node = by_id[reference.target.to]
+        if isinstance(power_node, Conditional):
+            power_node = by_id[power_node.then.to]
+        if isinstance(power_node, Qualified):
+            power_node = by_id[power_node.target.to]
+        if not isinstance(power_node, Effect) or power_node.mode != "permit":
+            continue
+        wrapper, duty, power = (
+            f"n_{owner.id}",
+            f"n_{owner.target.to}",
+            f"n_{power_node.id}",
+        )
+        if not {wrapper, duty, power, f"n_{reference.id}"} <= available:
+            continue
+        redirects[wrapper] = duty
+        hidden.update((wrapper, f"n_{modifier.id}", f"n_{reference.id}"))
+        links.append(
+            GraphEdge(
+                f"e_{reference.id}_1",
+                power,
+                duty,
+                modifier.id,
+                "scope",
+                "may modify",
+                tuple(dict.fromkeys((*reference.anchors, *modifier.reference.anchors))),
+            )
+        )
+    if not links:
+        return graph
+
+    def endpoint(key: str) -> str:
+        while key in redirects:
+            key = redirects[key]
+        return key
+
+    power_citations = {
+        (link.source, endpoint(link.target), anchor)
+        for link in links
+        for anchor in link.anchors
+    }
+    mirrored_refs = {
+        f"n_{node.id}": endpoint(f"n_{node.target.to}")
+        for node in by_id.values()
+        if isinstance(node, Reference) and node.target is not None
+    }
+    hidden.update(
+        edge.target
+        for edge in graph.edges
+        if edge.kind == "mentions"
+        and (destination := mirrored_refs.get(edge.target)) is not None
+        and all(
+            (edge.source, destination, anchor) in power_citations
+            for anchor in edge.anchors
+        )
+    )
+    return replace(
+        graph,
+        roots=tuple(endpoint(root) for root in graph.roots),
+        nodes=tuple(node for node in graph.nodes if node.id not in hidden),
+        edges=tuple(
+            replace(edge, source=endpoint(edge.source), target=endpoint(edge.target))
+            for edge in (
+                *(
+                    edge
+                    for edge in graph.edges
+                    if edge.source not in hidden
+                    and (edge.target not in hidden or edge.target in redirects)
+                ),
+                *links,
+            )
+        ),
+    )
 
 
 def _show_operative_scopes(

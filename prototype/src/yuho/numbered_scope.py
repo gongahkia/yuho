@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Literal
 
 from .ast import (
+    All,
+    Atom,
     Artifact,
+    Conditional,
+    Effect,
     EnrichedArtifact,
+    ExceptionModifier,
     Issue,
     Node,
+    Not,
     Qualified,
     Reference,
     SubjectTo,
@@ -57,6 +65,47 @@ _WIDER = re.compile(
     r"for\s+the\s+purposes\s+of\s+subsection|"
     r"(?:this|the\s+(?:preceding|previous|foregoing|earlier))\s+"
     r"(?:section|subsection|provision|requirement|rule|duty))\b",
+    re.I,
+)
+_DUTY_NOUN = r"(?:steps?|dut(?:y|ies)|obligations?|requirements?|restrictions?)"
+_CITED_DUTY = rf"(?:the\s+(?:[\w’-]+\s+){{0,2}}{_DUTY_NOUN}\s+(?:in|under|of)\s+)?"
+_SCOPE_CUE = r"(?P<cue>(?:do(?:es)?\s+not\s+apply\s+(?P<excluding>to|if|when|where)|appl(?:y|ies)\s+only\s+(?:if|when|where)))"
+_DIRECT_RESTRICTION = re.compile(
+    rf"{_CITED_DUTY}(?P<targets>{SUBSECTION_CITATION.pattern})\s+{_SCOPE_CUE}"
+    r"\s+(?P<condition>[^.!?;]+)\.",
+    re.I,
+)
+_CLASS_EXEMPTION = re.compile(
+    r"(?P<condition>(?:an?|any|the)\s+[^,.;!?]+?)\s+"
+    rf"(?P<cue>is\s+exempt\s+from|falls\s+outside)\s+{_CITED_DUTY}"
+    rf"(?P<targets>{SUBSECTION_CITATION.pattern})\.",
+    re.I,
+)
+_RELIEF_VERB = r"(?:waive|suspend|postpone|disapply|dispense\s+with)"
+_RELIEF_PARTICIPLE = r"(?:waived|suspended|postponed|disapplied|dispensed\s+with)"
+_DISCRETIONARY_TARGET = (
+    rf"(?:(?:(?:an?|the|any|each)\s+|(?:either|both|any|all)\s+(?:of\s+the\s+)?)?"
+    rf"{_DUTY_NOUN}\s+(?:in|under|of)\s+)?"
+)
+_CITED_POWER = re.compile(
+    r"(?:(?:if|when|where)\s+[^,.;!?]+,\s*)?(?:the|an?|any)\s+"
+    r"[\w’'-]+(?:\s+[\w’'-]+){0,5}?\s+"
+    rf"(?P<cue>may\s+{_RELIEF_VERB})\s+{_DISCRETIONARY_TARGET}"
+    rf"(?P<targets>{SUBSECTION_CITATION.pattern})"
+    r"(?=\.$|\s+(?:by|if|when|where|only\s+if|until|for|on)\b)[^.!?;]*\.",
+    re.I,
+)
+_PAIRED_POWER = re.compile(
+    rf"(?P<target_words>(?:either|both)(?:\s+of\s+the)?\s+{_DUTY_NOUN})"
+    rf"\s+(?P<cue>may\s+be\s+{_RELIEF_PARTICIPLE})"
+    r"(?=\.$|\s+(?:by|if|when|where|only\s+if|until|for|on)\b)[^.!?;]*\.",
+    re.I,
+)
+_LEADING_RELIEF_GUARD = re.compile(
+    r"(?P<guard>(?:if|when|where)\s+(?P<test>[^,]+)),\s*", re.I
+)
+_TRAILING_RELIEF_GUARD = re.compile(
+    r"\s+(?P<guard>(?:(?P<only>only)\s+if|if|when|where)\s+(?P<test>[^,;.!?]+))\.$",
     re.I,
 )
 
@@ -119,6 +168,106 @@ class NumberedPart:
             target_text = " ".join(target.clause.text.casefold().split())
             return term in target_text
         return True
+
+
+@dataclass(frozen=True, slots=True)
+class SubsectionRestriction:
+    mode: Literal["exclude", "only_if", "power"]
+    wording: Passage
+    cue: Passage
+    targets: tuple[NumberedCitation, ...]
+    condition: Passage | None = None
+    paired: bool = False
+    nominal: bool = False
+
+    def relief(self) -> tuple[Passage, Passage | None, Passage | None, bool]:
+        """Return the permission wording, its test and cue, and necessity."""
+        text = self.wording.text
+        tail = self.cue.start + len(self.cue.text) - self.wording.start
+        if match := _TRAILING_RELIEF_GUARD.search(text, tail):
+            capture = Capture(self.wording, match)
+            return (
+                self.wording.slice(0, len(text[: match.start()].rstrip(", "))),
+                capture["test"],
+                capture["guard"],
+                bool(match["only"]),
+            )
+        if match := _LEADING_RELIEF_GUARD.match(text):
+            capture = Capture(self.wording, match)
+            return (
+                self.wording.slice(match.end(), -1),
+                capture["test"],
+                capture["guard"],
+                False,
+            )
+        return self.wording.slice(0, -1), None, None, False
+
+
+def subsection_restrictions(
+    parts: tuple[NumberedPart, ...],
+) -> dict[str, SubsectionRestriction]:
+    restrictions = {}
+    for index, part in enumerate(parts):
+        if part.qualification:
+            continue
+        text = part.clause.text
+        if match := _PAIRED_POWER.fullmatch(text):
+            capture = Capture(part.clause, match)
+            targets = (
+                tuple(
+                    NumberedCitation(capture["target_words"], f"({earlier.label})")
+                    for earlier in parts[:index]
+                )
+                if index == 2
+                and not re.search(
+                    r"\brestrictions?\Z", capture["target_words"].text, re.I
+                )
+                else ()
+            )
+            restrictions[part.label] = SubsectionRestriction(
+                "power", part.clause, capture["cue"], targets, paired=True
+            )
+            continue
+        match = (
+            _DIRECT_RESTRICTION.fullmatch(text)
+            or _CLASS_EXEMPTION.fullmatch(text)
+            or _CITED_POWER.fullmatch(text)
+        )
+        if not match:
+            continue
+        capture = Capture(part.clause, match)
+        target_words = capture["targets"]
+        targets = tuple(
+            ref
+            for ref in part.references
+            if target_words.start <= ref.wording.start
+            and ref.wording.start + len(ref.wording.text)
+            <= target_words.start + len(target_words.text)
+        )
+        if not targets or any(
+            ref.label.upper() != f"({ref.local_number})"
+            or ref.local_number == part.label
+            for ref in targets
+        ):
+            continue
+        if match.re is _CITED_POWER:
+            restriction = SubsectionRestriction(
+                "power", part.clause, capture["cue"], targets
+            )
+        else:
+            class_exemption = match.re is _CLASS_EXEMPTION
+            excluding = None if class_exemption else match["excluding"]
+            restriction = SubsectionRestriction(
+                "exclude" if excluding or class_exemption else "only_if",
+                part.clause,
+                capture["cue"],
+                targets,
+                capture["condition"],
+                nominal=class_exemption
+                or bool(excluding and excluding.casefold() == "to"),
+            )
+        restrictions[part.label] = restriction
+    return restrictions
 
 
 def _citations(
@@ -241,9 +390,11 @@ def check_numbered_scope(
 ) -> None:
     """Verify ownership of literal leading qualifications and withheld overrides."""
     section, parts = numbered_parts(source)
+    restrictions = subsection_restrictions(parts)
     if not any(
         part.qualification
         or part.section_override
+        or part.label in restrictions
         or any(ref.local_number for ref in part.references)
         for part in parts
     ):
@@ -281,6 +432,140 @@ def check_numbered_scope(
             if role in {"then", "otherwise", "qualifies", "sanction"}
             for anchor in statements(by_id[link.to])
         )
+
+    def base(node: Node) -> Node:
+        while isinstance(node, Qualified):
+            node = by_id[node.target.to]
+        return node
+
+    def attached_modifiers(node: Node) -> Iterator[Node]:
+        while isinstance(node, Qualified):
+            yield from (by_id[link.to] for link in node.modifiers)
+            node = by_id[node.target.to]
+
+    def tested_wording(test: Node, wording: Passage) -> bool:
+        return contains(test.anchors, wording) and (
+            not isinstance(test, Not) or bool(re.search(r"\bnot\b", wording.text, re.I))
+        )
+
+    def mandatory_test(test: Node, wording: Passage) -> bool:
+        if isinstance(test, All):
+            return any(mandatory_test(by_id[link.to], wording) for link in test.members)
+        return tested_wording(test, wording)
+
+    def power_effect(owner: Node, scope: SubsectionRestriction) -> Effect | None:
+        wording, test, guard, necessary = scope.relief()
+        if test is not None and guard is not None:
+            if necessary:
+                if not isinstance(owner, Qualified):
+                    return None
+                matches = []
+                for modifier in attached_modifiers(owner):
+                    if isinstance(modifier, ExceptionModifier) and contains(
+                        modifier.anchors, guard
+                    ):
+                        check = by_id[modifier.condition.to]
+                        matches.append(
+                            isinstance(check, Not)
+                            and tested_wording(by_id[check.operand.to], test)
+                        )
+                if matches != [True]:
+                    return None
+                owner = base(owner)
+            else:
+                if not (
+                    isinstance(owner, Conditional)
+                    and contains(owner.condition.anchors, guard)
+                    and tested_wording(by_id[owner.condition.to], test)
+                ):
+                    return None
+                owner = base(by_id[owner.then.to])
+        if (
+            isinstance(owner, Effect)
+            and owner.mode == "permit"
+            and contains(owner.anchors, wording)
+        ):
+            return owner
+        return None
+
+    def valid_restriction(
+        modifier: Node, scope: SubsectionRestriction, designation: NumberedCitation
+    ) -> bool:
+        if scope.mode == "power" and isinstance(modifier, SubjectTo):
+            ref = by_id[modifier.reference.to]
+            if (
+                not isinstance(ref, Reference)
+                or ref.target is None
+                or not contains(ref.anchors, designation.wording)
+            ):
+                return False
+            return power_effect(by_id[ref.target.to], scope) is not None
+        if scope.mode == "power" or not isinstance(modifier, ExceptionModifier):
+            return False
+        test = by_id[modifier.condition.to]
+        if scope.mode == "only_if":
+            if not isinstance(test, Not):
+                return False
+            test = by_id[test.operand.to]
+        # A negative test can be written literally as part of an exclusion.
+        return bool(
+            scope.condition
+            and tested_wording(test, scope.condition)
+            and (not scope.nominal or isinstance(test, Atom))
+        )
+
+    if restrictions:
+        operative = {
+            part.label: tuple(
+                root
+                for root in roots
+                if not isinstance(root, Issue)
+                and overlaps(statements(base(root)), part.clause)
+            )
+            for part in parts
+        }
+        for scope in restrictions.values():
+            if contains(excluded, scope.wording):
+                continue
+            targets = {target.local_number: target for target in scope.targets}
+            if scope.paired and not targets and any(operative.values()):
+                reject(
+                    "The paired override has no identifiable pair of earlier duties."
+                )
+            cue = scope.cue
+            if scope.nominal and re.search(r"\bapply\s+to\Z", cue.text, re.I):
+                cue = cue.slice(0, cue.text.lower().rindex("to"))
+            for label, owners in operative.items():
+                designation = targets.get(label)
+                for owner in owners:
+                    matches = [
+                        m for m in attached_modifiers(owner) if contains(m.anchors, cue)
+                    ]
+                    if designation is None:
+                        if matches:
+                            reject(f"The override does not name subsection ({label}).")
+                        continue
+                    if scope.paired and not (
+                        isinstance(effect := base(owner), Effect)
+                        and effect.mode in {"require", "prohibit"}
+                    ):
+                        reject(
+                            "The paired override must target two identifiable duties."
+                        )
+                    if (
+                        not matches
+                        and scope.mode == "only_if"
+                        and scope.condition is not None
+                        and isinstance(rule := base(owner), Conditional)
+                        and mandatory_test(by_id[rule.condition.to], scope.condition)
+                    ):
+                        continue
+                    if len(matches) != 1 or not valid_restriction(
+                        matches[0], scope, designation
+                    ):
+                        reject(
+                            f"Attach the written override to the rule in subsection ({label})."
+                        )
 
     retained = {
         part.label: tuple(

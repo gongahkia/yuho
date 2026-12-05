@@ -57,7 +57,11 @@ from .modal import (
     effect_mode,
     shared_receipt,
 )
-from .numbered_scope import numbered_parts
+from .numbered_scope import (
+    SubsectionRestriction,
+    numbered_parts,
+    subsection_restrictions,
+)
 from .rule_draft import RULE_LOG, Test
 from .rule_draft import Draft as _Draft
 from .rule_draft import except_when as _except_when
@@ -73,7 +77,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v304"
+RULES_VERSION = "yuho.rules-baseline/v305"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2424,12 +2428,53 @@ def _independent_subsection_partial(
     return proposal if _unique_evidence(proposal, evidence) else None
 
 
+def _numbered_power(draft: _Draft, scope: SubsectionRestriction) -> str | None:
+    wording, test, guard, necessary = scope.relief()
+    if test is None or guard is None:
+        return _bounded_local_statement(draft, scope.wording.text)
+    effect = _effect(draft, wording.text)
+    condition = _test(draft, test.text)
+    if effect is None or condition is None:
+        return None
+    if necessary:
+        negated = draft.node("not", guard.text)
+        draft.link(negated, "operand", condition, test.text)
+        return _except_when(
+            draft,
+            effect,
+            guard.text,
+            (negated, (guard.text, test.text)),
+            target_evidence=(wording.text,),
+        )
+    return _guarded(draft, (condition, (guard.text,)), effect, (wording.text,))
+
+
+def _numbered_test(draft: _Draft, scope: SubsectionRestriction) -> Test | None:
+    assert scope.condition is not None
+    text = scope.condition.text
+    if scope.nominal:
+        return _leaf(draft, text) if _plain(text) else None
+    result = _test(draft, text)
+    if result is None:
+        return None
+    if scope.mode == "only_if":
+        cue = scope.cue.text
+        negated = draft.node("not", cue)
+        draft.link(negated, "operand", result, text)
+        result = negated
+    return result, (text, scope.cue.text)
+
+
 def _numbered_remainder(
     selection: Selection, operative: str
 ) -> ExtractionProposal | None:
     section, parts = numbered_parts(selection.source, stop=len(operative))
+    restrictions = subsection_restrictions(parts)
+    if any(scope.paired and not scope.targets for scope in restrictions.values()):
+        return None
     if not parts or not any(
-        p.qualification or p.overrides or p.references for p in parts
+        p.qualification or p.overrides or p.references or p.label in restrictions
+        for p in parts
     ):
         return None
     segments = numbered_scope_segments(selection)
@@ -2445,9 +2490,22 @@ def _numbered_remainder(
     roots: dict[str, str] = {}
     reasons: dict[str, str] = {}
     declarations: dict[str, tuple[str, str]] = {}
+    bounded_duties = set()
     for part, segment in zip(parts, segments, strict=True):
         qualifier = part.qualification
         body = qualifier.consequence.text if qualifier else part.clause.text
+        if scope := restrictions.get(part.label):
+            trial = _Draft()
+            supported_restriction = (
+                _numbered_power(trial, scope)
+                if scope.mode == "power"
+                else _numbered_test(trial, scope)
+            )
+            if not (scope.targets and supported_restriction):
+                reasons[part.label] = (
+                    "The restriction is written here, but its action or target could not be resolved."
+                )
+            continue
         if part.overrides:
             reasons[part.label] = (
                 "The effect of this override on the cited subsection is unresolved."
@@ -2456,7 +2514,7 @@ def _numbered_remainder(
         trial = _Draft()
         supported = _statement(trial, body.removesuffix(".")) or (
             len(list(MODAL_VERB.finditer(body))) <= 1
-            and _bounded_local_statement(_Draft(), body)
+            and _bounded_local_statement(trial, body)
         )
         if part.wider or not (part.locally_stated or supported):
             return None
@@ -2466,6 +2524,13 @@ def _numbered_remainder(
                 if qualifier
                 else "The wording of this subsection could not be resolved."
             )
+        elif any(
+            node.id == supported
+            and node.kind == "effect"
+            and node.value in {"require", "prohibit"}
+            for node in trial.nodes
+        ):
+            bounded_duties.add(part.label)
 
     by_label = {part.label: part for part in parts}
     # A subject-to wrapper preserves the direction of a dependency. When we
@@ -2474,14 +2539,36 @@ def _numbered_remainder(
     while True:
         added: dict[str, str] = {}
         for part in parts:
-            for reference in part.other_references:
+            scope = restrictions.get(part.label)
+            if (
+                scope
+                and part.label not in reasons
+                and any(
+                    ref.local_number not in by_label
+                    or ref.local_number in reasons
+                    or (
+                        ref.local_number in restrictions
+                        and restrictions[ref.local_number].mode != "power"
+                    )
+                    or (scope.paired and ref.local_number not in bounded_duties)
+                    for ref in scope.targets
+                )
+            ):
+                added[part.label] = (
+                    "The restriction's target is outside the excerpt or could not be resolved."
+                )
+            dependencies = scope.targets if scope else part.other_references
+            for reference in dependencies:
                 target = reference.local_number
                 if target is None or target not in by_label or target == part.label:
                     continue
                 if (
                     part.label in reasons
                     and target not in reasons
-                    and part.may_restrict(reference, by_label[target])
+                    and (
+                        scope is not None
+                        or part.may_restrict(reference, by_label[target])
+                    )
                 ):
                     added.setdefault(
                         target,
@@ -2497,7 +2584,11 @@ def _numbered_remainder(
         if not added:
             break
         reasons.update(added)
-    if not reasons and not any(part.qualification for part in parts):
+    if (
+        not reasons
+        and not restrictions
+        and not any(part.qualification for part in parts)
+    ):
         return None
     if len(reasons) == len(parts):
         return None
@@ -2512,18 +2603,58 @@ def _numbered_remainder(
                 reason=reasons[part.label],
             )
             continue
+        if scope := restrictions.get(part.label):
+            if scope.mode == "power":
+                power = _numbered_power(draft, scope)
+                assert power is not None
+                roots[part.label] = power
+            continue
         qual = part.qualification
         body = qual.consequence.text if qual else part.clause.text
         root = _bounded_local_statement(draft, body)
         assert root is not None
         if qual:
-            scope = draft.node("qualified", part.clause.text)
+            qualified = draft.node("qualified", part.clause.text)
             modifier = draft.node("subject_to", qual.cue.text)
-            draft.link(scope, "qualifies", root, body)
-            draft.link(scope, "modifier", modifier, qual.cue.text)
+            draft.link(qualified, "qualifies", root, body)
+            draft.link(qualified, "modifier", modifier, qual.cue.text)
             declarations[part.label] = (modifier, segment.id)
-            root = scope
+            root = qualified
         roots[part.label] = root
+    retained = {label: root for label, root in roots.items() if label not in reasons}
+    for part, segment in zip(parts, segments, strict=True):
+        scope = restrictions.get(part.label)
+        if scope is not None and part.label not in reasons:
+            draft.segment = segment.id
+            for designation in scope.targets:
+                label = designation.local_number
+                assert label is not None
+                target = roots[label]
+                words = designation.wording.text
+                target_segment = segments[parts.index(by_label[label])]
+                target_words = Evidence(
+                    segment=target_segment.id, excerpt=by_label[label].clause.text
+                )
+                if scope.mode == "power":
+                    wrapper = draft.node("qualified", target_words)
+                    modifier = draft.node("subject_to", scope.cue.text)
+                    ref = draft.node("reference", words, value="local")
+                    draft.link(wrapper, "qualifies", target, target_words)
+                    draft.link(wrapper, "modifier", modifier, scope.cue.text, words)
+                    draft.link(modifier, "subject_to", ref, scope.cue.text, words)
+                    draft.link(ref, "refers_to", retained[part.label], words)
+                else:
+                    test = _numbered_test(draft, scope)
+                    assert test is not None
+                    wrapper = _except_when(
+                        draft,
+                        target,
+                        scope.cue.text,
+                        test,
+                        target_evidence=(target_words, words),
+                        excerpts=(words, scope.cue.text),
+                    )
+                roots[label] = wrapper
     retained = {label: root for label, root in roots.items() if label not in reasons}
     for label, (modifier, segment_id) in declarations.items():
         draft.segment = segment_id
