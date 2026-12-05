@@ -52,6 +52,8 @@ Rules v304 can recover independently supported statements in consecutive numbere
 
 Rules v305 attaches express nonapplication and necessary conditions to each identified subsection. A separate permission to waive, suspend or postpone a rule stays a permission. Each eligible duty is qualified by a local reference to the entire permission, including its own condition. A bounded written pair such as “either duty” resolves only when the preceding two subsections supply distinct supported duties. Grounding v81 checks the destination, polarity, written instrument and condition. An older interpretation that already carries the necessary condition in each affected rule's mandatory guard remains valid.
 
+Rules v306 reuses the bounded action recognizers inside complete numbered subsections. Two identical tests in separate subsections open their own occurrences. A restriction that designates a whole subsection reaches every supported action in its complete lettered list. Grounding v82 checks whether the text designates the whole group, a single duty or an unresolved description. A subsection citation with several possible destinations stays unresolved unless the wording establishes that relationship across the group.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

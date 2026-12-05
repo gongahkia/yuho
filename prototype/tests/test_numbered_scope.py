@@ -406,3 +406,87 @@ def test_unclear_reference_to_two_restrictions_does_not_select_two_plain_duties(
     ).encode()
     result = analyze(data)
     assert result.validated.artifact.status in {"unsupported", "ambiguous"}
+
+
+def test_repeated_subsection_conditions_open_their_own_source_ranges():
+    guard = "Where the article has a café stamp,"
+    text = (
+        f"(1) {guard} the clerk must enter its number.\r\n"
+        f"(2) {guard} the archivist must retain a copy.\r\n"
+        f"(3) {guard} the usher must notify the applicant."
+    )
+    data = text.encode()
+    result = analyze(data)
+    assert result.validated.artifact.status == "interpreted"
+    edges = [
+        edge
+        for edge in project_for_rendering(result.validated).edges
+        if edge.kind == "when"
+    ]
+    assert len(edges) == 3
+    assert [edge.anchors[0].start for edge in edges] == [
+        data.index(guard.encode(), data.index(f"({index})".encode()))
+        for index in (1, 2, 3)
+    ]
+
+
+@pytest.mark.parametrize("relief", [False, True])
+def test_restriction_reaches_each_action_in_its_cited_subsection(relief):
+    limit = (
+        "The court may waive the duties in subsection (2) by written order."
+        if relief
+        else "Subsection (2) does not apply if the court is closed."
+    )
+    data = (
+        "(1) The clerk must preserve the docket.\n"
+        "(2) The registrar must —\n"
+        "  (a) seal the exhibit; and\n"
+        "  (b) stamp the form.\n"
+        f"(3) {limit}"
+    ).encode()
+    result = analyze(data)
+    assert result.validated.artifact.status == "interpreted"
+    graph = project_for_rendering(result.validated)
+    scope_edges = [
+        edge
+        for edge in graph.edges
+        if edge.kind == ("scope" if relief else "exception_to")
+    ]
+    labels = {node.id: node.label for node in graph.nodes}
+    assert {labels[edge.target] for edge in scope_edges} == {
+        "REQUIRE: The registrar must … seal the exhibit",
+        "REQUIRE: The registrar must … stamp the form",
+    }
+    assert not any(
+        node.kind == "reference" and node.label.startswith("unresolved")
+        for node in graph.nodes
+    )
+
+
+@pytest.mark.parametrize(
+    ("modal", "restriction"),
+    [
+        (
+            "must",
+            "The sealing duty in subsection (2) does not apply if the court is closed.",
+        ),
+        ("may", "The court may waive the duties in subsection (2) by written order."),
+    ],
+)
+def test_narrow_or_incompatible_targets_cannot_broadcast_over_a_list(
+    modal, restriction
+):
+    data = (
+        "(1) The clerk must preserve the docket.\n"
+        f"(2) The registrar {modal} —\n"
+        "  (a) seal the exhibit; and\n"
+        "  (b) stamp the form.\n"
+        f"(3) {restriction}"
+    ).encode()
+    result = analyze(data)
+    assert result.validated.artifact.status == "partial"
+    graph = project_for_rendering(result.validated)
+    assert [node.label for node in graph.nodes if node.kind == "effect"] == [
+        "REQUIRE: The clerk must preserve the docket"
+    ]
+    assert not any(edge.kind in {"scope", "exception_to"} for edge in graph.edges)

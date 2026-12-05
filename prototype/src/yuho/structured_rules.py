@@ -28362,6 +28362,30 @@ def _coordinated_actions(
     return roots
 
 
+def append_local_actions(
+    selection: Selection, draft: Draft, passage: _Passage
+) -> list[str]:
+    """Reuse bounded action recognizers inside a proved subsection boundary."""
+    graph = _Graph(selection)
+    graph.draft = draft
+    for recognize in (
+        _coordinated_actions,
+        _lettered_local_modals,
+        _evidentiary_branches,
+    ):
+        node_count, link_count = len(draft.nodes), len(draft.links)
+        try:
+            roots = recognize(graph, passage, None)
+        except _Unmatched:
+            pass
+        else:
+            if roots and all(node.kind != "issue" for node in draft.nodes[node_count:]):
+                return [root for root, _ in roots]
+        del draft.nodes[node_count:]
+        del draft.links[link_count:]
+    return []
+
+
 def propose_structured(
     selection: Selection,
     *,

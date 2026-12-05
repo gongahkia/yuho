@@ -108,6 +108,16 @@ _TRAILING_RELIEF_GUARD = re.compile(
     r"\s+(?P<guard>(?:(?P<only>only)\s+if|if|when|where)\s+(?P<test>[^,;.!?]+))\.$",
     re.I,
 )
+_WHOLE_DUTIES = re.compile(
+    r"(?:(?:the|all|both|either|any)(?:\s+of\s+the)?\s+)?"
+    r"(?:steps|duties|obligations|requirements|restrictions)\s+(?:in|under|of)",
+    re.I,
+)
+_SINGLE_DUTY = re.compile(
+    r"(?:(?:the|an?|any|each|either)\s+)?"
+    r"(?:step|duty|obligation|requirement|restriction)\s+(?:in|under|of)",
+    re.I,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +189,9 @@ class SubsectionRestriction:
     condition: Passage | None = None
     paired: bool = False
     nominal: bool = False
+    target_scope: Literal["all_rules", "duties", "specific_duty", "unresolved_duty"] = (
+        "all_rules"
+    )
 
     def relief(self) -> tuple[Passage, Passage | None, Passage | None, bool]:
         """Return the permission wording, its test and cue, and necessity."""
@@ -225,7 +238,12 @@ def subsection_restrictions(
                 else ()
             )
             restrictions[part.label] = SubsectionRestriction(
-                "power", part.clause, capture["cue"], targets, paired=True
+                "power",
+                part.clause,
+                capture["cue"],
+                targets,
+                paired=True,
+                target_scope="duties",
             )
             continue
         match = (
@@ -250,9 +268,27 @@ def subsection_restrictions(
             for ref in targets
         ):
             continue
+        start = 0 if match.re is _DIRECT_RESTRICTION else match.end("cue")
+        description = text[start : match.start("targets")].strip()
+        target_scope: Literal[
+            "all_rules", "duties", "specific_duty", "unresolved_duty"
+        ] = "all_rules"
+        if description:
+            if _WHOLE_DUTIES.fullmatch(description):
+                target_scope = "duties"
+            elif _SINGLE_DUTY.fullmatch(description):
+                target_scope = "specific_duty"
+            else:
+                target_scope = "unresolved_duty"
+        paired = bool(re.match(r"(?:both|either)\b", description, re.I))
         if match.re is _CITED_POWER:
             restriction = SubsectionRestriction(
-                "power", part.clause, capture["cue"], targets
+                "power",
+                part.clause,
+                capture["cue"],
+                targets,
+                paired=paired,
+                target_scope=target_scope,
             )
         else:
             class_exemption = match.re is _CLASS_EXEMPTION
@@ -263,8 +299,10 @@ def subsection_restrictions(
                 capture["cue"],
                 targets,
                 capture["condition"],
+                paired=paired,
                 nominal=class_exemption
                 or bool(excluding and excluding.casefold() == "to"),
+                target_scope=target_scope,
             )
         restrictions[part.label] = restriction
     return restrictions
@@ -438,6 +476,14 @@ def check_numbered_scope(
             node = by_id[node.target.to]
         return node
 
+    def duty(node: Node) -> bool:
+        node = base(node)
+        if isinstance(node, Conditional):
+            return duty(by_id[node.then.to]) and (
+                node.otherwise is None or duty(by_id[node.otherwise.to])
+            )
+        return isinstance(node, Effect) and node.mode in {"require", "prohibit"}
+
     def attached_modifiers(node: Node) -> Iterator[Node]:
         while isinstance(node, Qualified):
             yield from (by_id[link.to] for link in node.modifiers)
@@ -528,7 +574,7 @@ def check_numbered_scope(
             if contains(excluded, scope.wording):
                 continue
             targets = {target.local_number: target for target in scope.targets}
-            if scope.paired and not targets and any(operative.values()):
+            if scope.paired and len(targets) != 2 and any(operative.values()):
                 reject(
                     "The paired override has no identifiable pair of earlier duties."
                 )
@@ -537,6 +583,20 @@ def check_numbered_scope(
                 cue = cue.slice(0, cue.text.lower().rindex("to"))
             for label, owners in operative.items():
                 designation = targets.get(label)
+                if (
+                    designation is not None
+                    and owners
+                    and scope.target_scope != "all_rules"
+                ):
+                    if (
+                        scope.target_scope == "unresolved_duty"
+                        or scope.target_scope == "specific_duty"
+                        and len(owners) != 1
+                        or not all(duty(owner) for owner in owners)
+                    ):
+                        reject(
+                            f"The written override does not identify those rules in subsection ({label}) as its duties."
+                        )
                 for owner in owners:
                     matches = [
                         m for m in attached_modifiers(owner) if contains(m.anchors, cue)
