@@ -96,6 +96,13 @@ TRAILING_MODAL_CONDITION = re.compile(
     r"(?P<condition>if\s+[^,;:.!?]+)\.",
     re.I,
 )
+EXPRESS_DISCRETION = re.compile(
+    rf"(?P<actor>{_NOUN})[^\S\r\n]+may,\s*"
+    r"(?:in|at)\s+(?:its|his|her|their|his\s+or\s+her|"
+    r"(?P<possessor>[^,;:.!?]+?)[’']s)\s+(?:absolute\s+)?discretion,\s*"
+    r"(?P<action>[^,;:.!?]+)\.",
+    re.I,
+)
 # A finite test can qualify the modal. A fragment such as "if any" can
 # instead qualify a noun in the sentence and does not fit this form.
 _INTERRUPTED_TEST = re.compile(

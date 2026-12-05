@@ -120,6 +120,21 @@ def test_trailing_question_remains_part_of_the_action():
     assert isinstance(artifact.nodes[0], Effect)
 
 
+@pytest.mark.parametrize("phrase", ["in its discretion", "at the court’s discretion"])
+def test_express_discretion_stays_with_the_permission(phrase):
+    text = f"The court may, {phrase}, permit the prosecutor to put questions to him or her."
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    (effect,) = artifact.nodes
+    assert isinstance(effect, Effect) and effect.mode == "permit"
+    assert artifact.sources[0].recover_text(effect.anchors[0]) == text
+
+
+def test_permission_subject_to_another_actors_discretion_is_withheld():
+    raw = b"The officer may, in the court's discretion, keep the exhibits."
+    assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
+
+
 @pytest.mark.parametrize("gaps", [("\r\n  ", "\r\n"), (" ", " ")])
 def test_two_alternative_findings_lead_to_one_time_limited_permission(gaps):
     item, finish = gaps

@@ -66,6 +66,7 @@ from .layout import (
 )
 from .modal import (
     COMPACT_MODAL_EXCEPTION,
+    EXPRESS_DISCRETION,
     INTERRUPTED_MODAL,
     PASSIVE_AUTHORIZATION_BAR,
     SHARED_OBJECT_PROHIBITION,
@@ -27455,6 +27456,29 @@ def _compact_modal_exception(
     return [graph.exception(effect, parts["exception"], condition)]
 
 
+def _express_discretion(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    match = EXPRESS_DISCRETION.fullmatch(passage.text)
+    if not match or not simple_modal_actor(match["actor"]):
+        raise _Unmatched
+    if (
+        match["possessor"]
+        and match["possessor"].casefold().split() != match["actor"].casefold().split()
+    ):
+        raise _Unmatched
+    action = " ".join(match["action"].split())
+    if (
+        not ordinary_modal_action(action)
+        or not coordinated.valid_action(action)
+        or coordinated.has_separate_action(action)
+        or effect_mode(match["actor"], "may", action) != "permit"
+    ):
+        raise _Unmatched
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    return [mentions(graph.effect("permit", passage), passage)]
+
+
 _CONTINUING_EFFECT = (
     r"(?P<effect>(?P<subject>(?:the|an?)\s+[\w’'‑-]+(?:[^\S\r\n]+[\w’'‑-]+){0,5})\s+"
     r"(?:takes\s+effect|continues\s+in\s+force)\s+"
@@ -27926,6 +27950,7 @@ def propose_structured(
             _coordinated_actions,
             _interrupted_modal,
             _compact_modal_exception,
+            _express_discretion,
             _parallel_effects_with_overrides,
             _alternative_trigger,
             _evidentiary_branches,

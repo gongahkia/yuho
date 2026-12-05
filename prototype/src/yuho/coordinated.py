@@ -242,6 +242,9 @@ _INTRANSITIVE_ACTION = re.compile(
 
 def has_separate_action(text: str) -> bool:
     """Check coordination for a possible second predicate rather than a paired object."""
+    text = re.sub(
+        r"\b(?:he\s+or\s+she|him\s+or\s+her|his\s+or\s+her)\b", "they", text, flags=re.I
+    )
     pair = _NOMINAL_OBJECT_PAIR.search(text)
     if pair and not (
         _ACTION.match(pair["last"] + " a copy")
