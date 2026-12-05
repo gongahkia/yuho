@@ -305,3 +305,25 @@ def test_finite_decision_is_not_swallowed_as_the_common_hearing_context():
         "(a) the accused may inspect the exhibits; and (b) the registrar must record the examination."
     ).encode()
     assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
+
+
+@pytest.mark.parametrize("gap", [" ", "\r\n  "])
+def test_cited_hearing_context_stays_with_its_two_local_actors(gap):
+    text = (
+        f"(4) During the hearing under subsection (2) —{gap}"
+        f"(a) the accused may inspect the exhibits; and{gap}"
+        "(b) the registrar must record the examination under subsection (3)."
+    )
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second = (nodes[root] for root in artifact.roots)
+    for rule in (first, second):
+        guard = nodes[rule.condition.to]
+        assert source.recover_text(guard.references[0].anchors[0]) == "subsection (2)"
+    assert not nodes[first.then.to].references
+    assert (
+        source.recover_text(nodes[second.then.to].references[0].anchors[0])
+        == "subsection (3)"
+    )

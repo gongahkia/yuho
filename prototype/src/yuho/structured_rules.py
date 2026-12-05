@@ -8,7 +8,7 @@ from typing import Literal, cast
 from . import coordinated
 from .alternative_triggers import match_alternative_trigger
 from .ast import SanctionGroupMode
-from .citations import citation_mentions
+from .citations import SUBSECTION_ID, citation_mentions
 from .diagnostics import CompilerError
 from .document_contents import match_document_contents
 from .enrich import (
@@ -27547,7 +27547,9 @@ _LOCAL_MODAL_SCOPE = (
     r"\s+[^,;:.!?—–]+?|during\s+(?:the|an?)\s+"
     r"(?:(?!(?:the|an?|its|his|her|their)\b)[\w’'‑-]+\s+){0,3}"
     r"(?:hearing|trial|review|inquiry|enquiry|proceedings?|investigation|inspection|"
-    r"appeal|examination|interview|assessment)))"
+    r"appeal|examination|interview|assessment)"
+    rf"(?:\s+under\s+(?:section\s+\d+[A-Z]*(?:{SUBSECTION_ID})?|"
+    rf"subsection\s+{SUBSECTION_ID})(?:\([a-z]+\))*)?))"
 )
 _LOCAL_MODAL_LEAD = rf"(?:(?:{_LOCAL_MODAL_SCOPE},\s*)?{_LOCAL_MODAL_ACTOR})\s*[—–:]"
 
