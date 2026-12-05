@@ -181,6 +181,19 @@ def test_alternative_branches_with_different_modals_are_withheld():
     assert analyze(raw).validated.artifact.status in {"ambiguous", "unsupported"}
 
 
+@pytest.mark.parametrize(
+    "criterion", ["the warrant expires", "the deputy delivers the notice"]
+)
+def test_complete_finite_verbal_test_with_or_without_an_object(criterion):
+    raw = f"If {criterion}, the clerk — (a) may retain the exhibit; and (b) must notify the prosecutor.".encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    assert {node.mode for node in artifact.nodes if isinstance(node, Effect)} == {
+        "permit",
+        "require",
+    }
+
+
 @pytest.mark.parametrize(("join", "kind"), [("and", "all"), ("or", "any")])
 def test_complete_interrupted_tests_explicitly_keep_their_connective(join, kind):
     clause = f"if he or she carries out the inspection {join} the notice is withdrawn"

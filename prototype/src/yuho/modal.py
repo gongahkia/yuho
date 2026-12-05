@@ -65,7 +65,7 @@ COMPACT_MODAL_EXCEPTION = re.compile(
     re.I,
 )
 _PASSIVE_BAR = (
-    r"(?P<actor>no\s+(?:(?:sealed|certified|recorded|protected|privileged)\s+)?"
+    r"(?P<actor>no\s+(?:[^\W\d_][\w’'‑-]*\s+){0,3}"
     r"(?:prosecution|proceedings?|action|arrest|search|entry|seizure|disclosure|"
     r"publication|application|interview|statement|transcript|record|document|exhibit|"
     r"communication|evidence)(?:\s+(?:for|against|under|of)\s+[^,;:.!?]+?)?)"
@@ -115,8 +115,11 @@ EXPRESS_DISCRETION = re.compile(
 # instead qualify a noun in the sentence and does not fit this form.
 _INTERRUPTED_TEST = re.compile(
     rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
-    r"(?:(?:agrees|consents(?:\s+in\s+writing)?|objects|exists)|(?:is|are|was|were|has|have|thinks|"
-    r"approves?|carries\s+out|certifies|holds?|receives?|finds?|determines?|signs?)\s+\S(?:.*\S)?)",
+    r"(?:(?:agrees|appears|arrives|begins|breaks|ceases|closes|"
+    r"consents(?:\s+in\s+writing)?|departs|dies|ends|exists|expires|fails|lapses|"
+    r"objects|occurs|opens|returns|succeeds)|(?:is|are|was|were|has|have|thinks|"
+    r"approves?|carries\s+out|certifies|delivers?|determines?|enters?|files?|finds?|"
+    r"holds?|leaves?|makes?|produces?|receives?|requests?|signs?)\s+\S(?:.*\S)?)",
     re.I,
 )
 _TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)

@@ -212,7 +212,7 @@ def test_passive_bar_does_not_treat_the_accused_as_the_actor():
 
 
 def test_passive_disclosure_bar_can_take_a_finite_exception():
-    text = "No protected statement shall be disclosed unless the witness consents in writing."
+    text = "No certified victim interview shall be disclosed unless the witness consents in writing."
     artifact = analyze(text.encode()).validated.artifact
     assert artifact.status == "interpreted"
     nodes = {node.id: node for node in artifact.nodes}
