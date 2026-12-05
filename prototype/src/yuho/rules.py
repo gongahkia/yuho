@@ -48,8 +48,11 @@ from .modal import (
     MODAL_VERB,
     QUESTION_VERB,
     SIMPLE_SUBJECT,
+    bounded_claims,
+    complete_clause_fragment,
+    complete_interrupted_test,
+    declared_state,
     effect_mode,
-    independent_modal_sentences,
 )
 from .rule_draft import RULE_LOG, Test
 from .rule_draft import Draft as _Draft
@@ -66,7 +69,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v291"
+RULES_VERSION = "yuho.rules-baseline/v292"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -124,12 +127,13 @@ _UNLESS = re.compile(r"(.+?)\s+(unless\s+(.+))", re.I)
 _CONNECTOR = re.compile(r"\s+(and|or)\s+", re.I)
 _COPULA = re.compile(r"(.+?)\s+(is|are)\s+(.+)", re.I | re.S)
 _NEGATED = re.compile(r"(.+?\s+(?:is|are))\s+(not\s+(.+))", re.I | re.S)
-_SIMPLE_CLAUSE = re.compile(r"(?:a|an|the)\s+[\w-]+\s+[\w-]+", re.I)
 _AMBIGUOUS = re.compile(
     r"\b(?:and|or)\b[^.]*\b(?:who|which|that)\b|\bmay\s+not\b", re.I
 )
 _QUALIFYING_PHRASE = re.compile(
-    r"\b(in\s+case|in\s+the\s+event|on\s+condition|as\s+long\s+as)\b", re.I
+    r"\b(?:in\s+case|in\s+the\s+event|on\s+condition|as\s+long\s+as|"
+    r"other\s+than|conditional\s+(?:on|upon)|on\s+the\s+condition)\b",
+    re.I,
 )
 _PARAGRAPH = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _OTHER_INLINE_MARKER = re.compile(r"(?<!\S)\((?:\d+[A-Z]?|[ivx]{2,})\)[^\S\r\n]+")
@@ -507,6 +511,8 @@ def _plain(text: str, *, wrapped: bool = False) -> bool:
 
 
 def _effect(draft: _Draft, text: str, *, wrapped: bool = False) -> str | None:
+    if declared_state(text) and _plain(text, wrapped=wrapped):
+        return draft.node("effect", text, value="state")
     parts = _EFFECT.fullmatch(text)
     if parts is None or not _plain(parts[1], wrapped=wrapped):
         return None
@@ -560,8 +566,11 @@ def _test(
         atom = draft.node("atom", text, excerpts=(negated[1], negated[3]))
         draft.link(root, "operand", atom, negated[2])
         return root
-    if _plain(text, wrapped=wrapped) and (
-        _COPULA.fullmatch(text) or _SIMPLE_CLAUSE.fullmatch(text)
+    if (
+        _plain(text, wrapped=wrapped)
+        and complete_clause_fragment(text)
+        and not re.search(r"\b(?:is|are|was|were|has|have|does|do)\Z", text, re.I)
+        and (_COPULA.fullmatch(text) or complete_interrupted_test(f"if {text}"))
     ):
         return draft.node("atom", text)
     return None
@@ -2573,17 +2582,17 @@ def _before_trailing_section_fragment(
 def _independent_statements(
     selection: Selection, wording: str
 ) -> ExtractionProposal | None:
-    sentences = independent_modal_sentences(wording)
-    if not sentences or any(
-        sentence.start() != sentence.start("clause") for sentence in sentences
+    claims = bounded_claims(wording)
+    if len(claims) < 2 or any(
+        sentence.start() != sentence.start("clause") for sentence, _ in claims
     ):
         return None  # numbered clauses already have their own scope and reference pass
     draft = _Draft()
     roots = []
     segments = modal_sentence_segments(selection)
-    if len(segments) != len(sentences):
+    if len(segments) != len(claims):
         return None
-    for sentence, segment in zip(sentences, segments, strict=True):
+    for (sentence, _), segment in zip(claims, segments, strict=True):
         draft.segment = segment.id
         node_count, link_count = len(draft.nodes), len(draft.links)
         root = _statement(draft, sentence["clause"])
@@ -2594,7 +2603,7 @@ def _independent_statements(
                 "issue",
                 sentence[0],
                 value="ambiguous" if _AMBIGUOUS.search(sentence[0]) else "unsupported",
-                reason="The wording of this duty could not be resolved.",
+                reason="The wording of this clause could not be resolved.",
             )
         roots.append(root)
     proposal = draft.proposal(selection, *roots)

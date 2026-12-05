@@ -997,6 +997,66 @@ def _replay(text, payload):
     return extract(_source(text), ReplayExtractor(json.dumps(payload).encode()))
 
 
+@pytest.mark.parametrize(
+    ("text", "mode"),
+    [
+        ("The accused shall be entitled to an interpreter.", "state"),
+        ("A person shall be liable to a fine.", "state"),
+        ("A person shall be guilty of an offence.", "state"),
+        ("The officer may be mistaken.", "state"),
+        ("A record shall not be deemed to be valid.", "state"),
+        ("The accused shall attend the hearing.", "require"),
+        ("The officer may inspect the ledger.", "permit"),
+        ("No party may enter the archive.", "prohibit"),
+    ],
+)
+def test_bounded_claims_preserve_legal_force(text, mode):
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    (node,) = artifact.nodes
+    assert artifact.status == "interpreted"
+    assert node.kind == "effect" and node.mode == mode
+    assert artifact.sources[0].recover_text(node.anchors[0]) == text[:-1]
+
+
+@pytest.mark.parametrize(
+    ("text", "excerpt", "mode"),
+    [
+        ("No party may file a copy.", "file a copy", "permit"),
+        ("No party may file a copy.", "No party may file a copy", "permit"),
+        (
+            "The accused shall be entitled to counsel.",
+            "The accused shall be entitled to counsel",
+            "require",
+        ),
+        (
+            "The clerk must file the notice. Altering the notice is an offence.",
+            "The clerk must file the notice",
+            "require",
+        ),
+    ],
+)
+def test_replay_rejects_mistyped_or_missing_operative_claims(text, excerpt, mode):
+    payload = _payload(text, [_proposed_node("claim", "effect", excerpt, value=mode)])
+    with pytest.raises(CompilerError, match="EVIDENCE_CLAUSE"):
+        _replay(text, payload)
+
+
+def test_independent_duty_and_declaration_keep_their_own_legal_force():
+    text = "The clerk must file the notice. Altering the notice is an offence."
+    artifact = extract(_source(text), RulesExtractor()).artifact
+    assert artifact.status == "interpreted"
+    assert [node.mode for node in artifact.nodes] == ["require", "state"]
+    assert [
+        artifact.sources[0].recover_text(node.anchors[0]) for node in artifact.nodes
+    ] == text[:-1].split(". ")
+
+
+@pytest.mark.parametrize("guard", ["the court is", "the broken seal"])
+def test_incomplete_guard_does_not_release_an_operative_consequence(guard):
+    text = f"If {guard}, the officer must release the accused."
+    assert extract(_source(text), RulesExtractor()).artifact.status == "unsupported"
+
+
 def test_replay_local_reference_to_condition_in_both_formats():
     condition = "the fee is paid"
     mention = "that condition"

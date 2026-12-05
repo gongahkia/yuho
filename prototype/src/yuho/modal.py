@@ -1,6 +1,7 @@
 """Bounded English modal clauses shared by recognition and source grounding."""
 
 import re
+from typing import Literal
 
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
@@ -22,6 +23,15 @@ EVIDENTIARY_EVENT_CUE = re.compile(
     re.I,
 )
 _DECLARED_EVIDENTIARY_STATUS = re.compile(rf"be\s+{EVIDENTIARY_STATUS}\b", re.I)
+_LEGAL_STATUS = (
+    r"(?:entitled\s+to\s+\S|liable\s+to\s+\S|"
+    r"guilty\s+of\s+\S|deemed\s+to\s+\S|deemed\s+\w+|"
+    r"treated\s+as\s+\S|taken\s+to\s+be\s+\S)"
+)
+_DECLARED_STATUS = re.compile(rf"be\s+{_LEGAL_STATUS}", re.I)
+_FACTUAL_POSSIBILITY = re.compile(
+    r"be\s+(?:mistaken|incorrect|unavailable|absent|present|false|true)\Z", re.I
+)
 _EVIDENTIARY_PASSIVE = re.compile(
     rf"be\s+(?:{EVIDENTIARY_STATUS}|{EVIDENTIARY_ACTION})\b", re.I
 )
@@ -37,7 +47,10 @@ EMBEDDED_QUESTION = re.compile(
 )
 
 
-def effect_mode(subject: str, verb: str, body: str) -> str | None:
+type EffectMode = Literal["require", "prohibit", "permit", "state"]
+
+
+def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
     modal = " ".join(verb.casefold().split())
     if body.rstrip(".").strip().casefold() in {"be", "have been", "have to", "not"}:
         return None
@@ -46,6 +59,10 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
     # The admissibility recognizer checks the attachment before releasing a rule.
     if _EVIDENTIARY_PASSIVE.match(body) and EVIDENTIARY_EVENT_CUE.search(body):
         return None
+    if modal in {"shall", "shall not", "may"} and _DECLARED_STATUS.match(body):
+        return "state"
+    if modal == "may" and _FACTUAL_POSSIBILITY.fullmatch(body.rstrip(".").strip()):
+        return "state"
     if re.match(r"never\b", body, re.I):
         return (
             "prohibit"
@@ -66,7 +83,9 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
         return "require" if _COMPUTATION_EXCLUSION.match(body) else "prohibit"
     if modal == "shall" and _DECLARED_EVIDENTIARY_STATUS.match(body):
         return "state"
-    return {"must": "require", "shall": "require", "may": "permit"}.get(modal, "state")
+    if modal in {"must", "shall"}:
+        return "require"
+    return "permit" if modal == "may" else "state"
 
 
 # A complete selection of independent modal sentences. Exclude references and
@@ -225,6 +244,12 @@ _MODAL_SENTENCE = re.compile(
     rf"[^\W\d_]+),\s*)?(?P<effect>(?P<subject>{_NOUN})\s+(?P<verb>(?i:(?:must|shall)\s+not|must|may|shall))\s+"
     r"(?P<body>[\w’'-]+(?:\s+[\w’'-]+)*)))\.(?=\s|$)"
 )
+_STATUS_SENTENCE = re.compile(
+    rf"(?P<clause>(?P<effect>{_NOUN}\s+(?:is|are)\s+{_LEGAL_STATUS}[^.;:!?]*|"
+    rf"(?:{_NOUN}|\w+ing\s+(?:the|an?|any)(?:\s+[^\W\d_]+){{1,4}})\s+"
+    r"(?:is|constitutes|commits)\s+an?\s+offence))\.(?=\s|$)",
+    re.I,
+)
 _DEPENDENT_WORD = re.compile(
     r"\b(?:and|or|nor|but|if|unless|except|subject|otherwise|when|where|before|after|"
     r"provided|only|under|section|subsection|that|such|same|above|below|previous|"
@@ -233,19 +258,27 @@ _DEPENDENT_WORD = re.compile(
 )
 
 
-def independent_modal_sentences(text: str) -> list[re.Match[str]]:
-    """Return original character spans only when every sentence fits this grammar."""
-    if len(text) > MAX_RULE_CHARACTERS or text.count(".") < 2:
+def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
+    """Recognize a complete sequence of independently checkable claims."""
+    if len(text) > MAX_RULE_CHARACTERS:
         return []
-    matches = []
+    next_word = re.compile(r"\S")
+    claims = []
     pos = 0
-    for match in _MODAL_SENTENCE.finditer(text):
-        if text[pos : match.start()].strip() or _DEPENDENT_WORD.search(match["effect"]):
+    while first := next_word.search(text, pos):
+        pos = first.start()
+        if match := _MODAL_SENTENCE.match(text, pos):
+            mode = effect_mode(match["subject"], match["verb"], match["body"])
+        elif match := _STATUS_SENTENCE.match(text, pos):
+            mode = "state"
+        else:
             return []
-        matches.append(match)
+        if len(claims) >= MAX_SCOPE_BLOCKS or _DEPENDENT_WORD.search(match["effect"]):
+            return []
+        claims.append((match, mode))
         pos = match.end()
-    return (
-        matches
-        if 2 <= len(matches) <= MAX_SCOPE_BLOCKS and not text[pos:].strip()
-        else []
-    )
+    return claims
+
+
+def declared_state(text: str) -> bool:
+    return _STATUS_SENTENCE.fullmatch(text.removesuffix(".") + ".") is not None

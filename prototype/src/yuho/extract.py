@@ -35,7 +35,7 @@ from .illustrations import (
     terminal_illustration_prefix,
 )
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
-from .modal import EMBEDDED_QUESTION, effect_mode, independent_modal_sentences
+from .modal import EMBEDDED_QUESTION, bounded_claims
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .validate import (
     MAX_ANCHORS,
@@ -53,7 +53,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v68"
+GROUNDING_VERSION = "yuho.source-grounding/v69"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -202,15 +202,15 @@ def citation_segments(selection: Selection) -> tuple[Segment, ...]:
 
 def modal_sentence_segments(selection: Selection) -> tuple[Segment, ...]:
     text = selection.source.text
-    sentences = independent_modal_sentences(text)
+    claims = bounded_claims(text)
     if (
-        not sentences
+        not claims
         and (prefix := terminal_illustration_prefix(selection.source)) is not None
     ):
-        sentences = independent_modal_sentences(prefix.decode())
+        claims = bounded_claims(prefix.decode())
     return tuple(
         Segment(f"t{index}", len(text[: sentence.start()].encode()), sentence[0])
-        for index, sentence in enumerate(sentences, 1)
+        for index, (sentence, _) in enumerate(claims, 1)
     )
 
 
@@ -660,9 +660,9 @@ def ground_proposal(
 
 
 def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> None:
-    """Exact quotations can still omit a duty or connect it to another guard."""
-    sentences = independent_modal_sentences(source.text)
-    if not sentences:
+    """Check force and operative coverage wherever the clause scan is complete."""
+    claims = bounded_claims(source.text)
+    if not claims:
         return
     nodes = {node.id: node for node in result.artifact.nodes}
     roots = [nodes[key] for key in result.artifact.roots]
@@ -686,7 +686,8 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
         return all(start <= a.start and a.end <= end for a in anchors)
 
     claimed = set()
-    for sentence in sentences:
+    for sentence, mode in claims:
+        has_test = "test" in sentence.re.groupindex and sentence["test"] is not None
         start, end = byte_span(sentence, "clause")
         issues = [
             root.id
@@ -697,14 +698,9 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
             claimed.update(issues)
             continue
         effect_start, effect_end = byte_span(sentence, "effect")
-        mode = effect_mode(sentence["subject"], sentence["verb"], sentence["body"])
         for root in roots:
             effect = root
-            if (
-                sentence["test"]
-                and isinstance(root, Conditional)
-                and root.otherwise is None
-            ):
+            if has_test and isinstance(root, Conditional) and root.otherwise is None:
                 test_span = byte_span(sentence, "test")
                 guard = nodes[root.condition.to]
                 if not (
@@ -718,7 +714,7 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
                 ):
                     continue
                 effect = nodes[root.then.to]
-            elif sentence["test"] or not isinstance(root, Effect):
+            elif has_test or not isinstance(root, Effect):
                 continue
             if (
                 isinstance(effect, Effect)
@@ -731,7 +727,7 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
         else:
             raise _failure(
                 "EVIDENCE_CLAUSE",
-                f"The independent duty at bytes [{start}, {end}) needs its own supported consequence and guard, or a withheld region.",
+                f"The independent clause at bytes [{start}, {end}) needs its own supported legal force and guard, or a withheld region.",
                 source_id=source.id,
             )
     if set(result.artifact.roots) != claimed:
