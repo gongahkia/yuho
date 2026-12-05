@@ -39,6 +39,7 @@ from .illustrations import (
 from .numbered_scope import check_numbered_scope, numbered_parts
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
 from .modal import EMBEDDED_QUESTION, bounded_claims
+from .partial_lists import check_partial_lists
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .validate import (
     MAX_ANCHORS,
@@ -56,7 +57,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v83"
+GROUNDING_VERSION = "yuho.source-grounding/v84"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1374,7 +1375,10 @@ def _check_qualifiers(
         examples = spans
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
-    isolated = check_clause_scope(result.artifact, source, examples)
+    isolated = (
+        *check_clause_scope(result.artifact, source, examples),
+        *check_partial_lists(result.artifact, source, examples),
+    )
     literal_ranges = tuple(
         (len(source.text[:lo].encode()), len(source.text[:hi].encode()))
         for lo, hi in reproduced_wording(source.text)

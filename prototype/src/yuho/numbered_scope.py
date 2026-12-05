@@ -24,6 +24,7 @@ from .ast import (
     containment,
 )
 from .citations import SUBSECTION_CITATION, SUBSECTION_ID, citation_mentions
+from .coordinated import independently_scoped_action, mixed_connectives
 from .diagnostics import CompilerError, Diagnostic
 from .layout import (
     SECTION_HEADING,
@@ -31,6 +32,7 @@ from .layout import (
     inline_subsections,
     subsection_body_end,
 )
+from .modal import bounded_claims
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
 
@@ -38,8 +40,32 @@ _LEADING = re.compile(
     r"(?P<cue>subject\s+to\s+(?P<citation>[^,;]+)),\s*(?P<body>.+)", re.I | re.S
 )
 _LOCAL_HEAD = re.compile(
-    r"(?:if|when|where)\b|(?:the|an?|any|every|each)\s+[^.;!?]+?"
+    r"(?:if|when|where)\b|(?:the|an?|any|every|each|such)\s+[^.;!?]+?"
     r"\s+(?:must|shall|may|is|are|does|has)\b",
+    re.I,
+)
+_NONLIMITING = re.compile(
+    r"without\s+limiting\s+(?P<citation>[^,;]+),\s*(?P<body>.+)", re.I | re.S
+)
+_LOCAL_NAME = re.compile(
+    r"\(\s*(?:called\s+in\s+this\s+section|in\s+this\s+section\s+called)\s+"
+    r"(?:the\s+)?[\w’'-]+(?:\s+[\w’'-]+){0,5}\s*\)",
+    re.I,
+)
+_PROCEEDING_REMEDY = re.compile(
+    r"in\s+(?:such|those|the)\s+proceedings,\s*"
+    r"(?:(?:if|when|where)\s+[^,;.!?]+,\s*)?(?:the|a)\s+(?:court|tribunal|judge)\s+"
+    r"(?:may|must|shall)\s+(?:award|grant)\s+(?:such\s+|the\s+)?"
+    r"(?:damages|compensation|costs|relief|a\s+remedy)\b",
+    re.I,
+)
+_CONDITIONAL = re.compile(
+    r"(?:if|when|where)\s+(?P<test>[^,.;!?]+),\s*(?P<consequence>[^,;!?]+\.)", re.I
+)
+_SCOPE_CHANGE = re.compile(
+    r"\b(?:alter|amend|cancel|cease|change|dispense|disapply|exempt|limit|modify|omit|"
+    r"override|postpone|repeal|replace|restrict|revoke|set\s+aside|substitute|"
+    r"suspend|vary|waive)\b",
     re.I,
 )
 _RESTRICTS = re.compile(
@@ -148,11 +174,39 @@ class NumberedPart:
     overrides: tuple[NumberedCitation, ...]
     wider: bool
     section_override: bool
+    nonlimiting: NumberedCitation | None
 
     @property
     def locally_stated(self) -> bool:
         body = self.qualification.consequence if self.qualification else self.clause
-        return not self.wider and bool(_LOCAL_HEAD.match(body.text))
+        if self.nonlimiting and (lead := _NONLIMITING.fullmatch(body.text)):
+            body = Capture(body, lead)["body"]
+            if _SCOPE_CHANGE.search(body.text):
+                return False
+        return not self.wider and bool(
+            _LOCAL_HEAD.match(body.text) or self.proceeding_remedy
+        )
+
+    @property
+    def proceeding_remedy(self) -> bool:
+        return bool(
+            _PROCEEDING_REMEDY.match(self.clause.text)
+            and not _SCOPE_CHANGE.search(self.clause.text)
+        )
+
+    @property
+    def isolated_mixed_condition(self) -> bool:
+        if self.references or self.wider or _SCOPE_CHANGE.search(self.clause.text):
+            return False
+        match = _CONDITIONAL.fullmatch(self.clause.text)
+        if not match or not mixed_connectives(match["test"]):
+            return False
+        claims = bounded_claims(match["consequence"])
+        return (
+            len(claims) == 1
+            and claims[0][1] in {"require", "prohibit", "permit"}
+            and independently_scoped_action(claims[0][0]["body"])
+        )
 
     @property
     def other_references(self) -> tuple[NumberedCitation, ...]:
@@ -164,6 +218,8 @@ class NumberedPart:
         return tuple(ref for ref in self.references if ref.wording.start >= start)
 
     def may_restrict(self, reference: NumberedCitation, target: NumberedPart) -> bool:
+        if reference == self.nonlimiting:
+            return False
         if reference in self.overrides:
             return True
         start = reference.wording.start - self.clause.start
@@ -401,9 +457,13 @@ def numbered_parts(
         region = passage.slice(mark.start(), stop)
         qualification = _qualification(clause, section, statute)
         refs = _citations(clause, section, statute)
+        nonlimiting = None
+        if nonlimit := _NONLIMITING.fullmatch(clause.text):
+            citation = Capture(clause, nonlimit)["citation"]
+            nonlimiting = next((ref for ref in refs if ref.wording == citation), None)
         overrides = _overrides(clause, refs)
         remainder = qualification.consequence.text if qualification else clause.text
-        wider = bool(not overrides and _WIDER.search(remainder))
+        wider = bool(not overrides and _WIDER.search(_LOCAL_NAME.sub("", remainder)))
         section_wording = _THIS_SECTION.match(clause.text)
         section_override = bool(
             section_wording and _RESTRICTS.match(clause.text, section_wording.end())
@@ -418,6 +478,7 @@ def numbered_parts(
                 overrides,
                 wider,
                 section_override,
+                nonlimiting,
             )
         )
     return section, tuple(parts)
@@ -432,6 +493,7 @@ def check_numbered_scope(
     if not any(
         part.qualification
         or part.section_override
+        or part.isolated_mixed_condition
         or part.label in restrictions
         or any(ref.local_number for ref in part.references)
         for part in parts
@@ -648,6 +710,12 @@ def check_numbered_scope(
         if contains(excluded, part.clause):
             continue
 
+        if part.isolated_mixed_condition and (
+            part.label not in withheld or retained[part.label]
+        ):
+            reject(
+                f"The condition in subsection ({part.label}) mixes unresolved conjunction and disjunction."
+            )
         if part.label in withheld:
             if part.section_override and any(retained.values()):
                 reject(

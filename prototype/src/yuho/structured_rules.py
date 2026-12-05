@@ -16,6 +16,7 @@ from .citations import SUBSECTION_ID, citation_mentions
 from .clause_scope import BasisClause, LetteredScope, bounded_scope
 from .operative_scope import LimitedPower, SplitDuties
 from .partial_duties import PartialDuties
+from .partial_lists import PartialList, partial_list
 from .diagnostics import CompilerError
 from .document_contents import match_document_contents
 from .enrich import (
@@ -28153,10 +28154,31 @@ def _document_contents(
     ]
 
 
+def _recover_list_actions(graph: _Graph, model: PartialList) -> list[Test]:
+    ordered = []
+    for item in model.actions:
+        root = graph.effect(model.mode, model.lead, item.action)
+        tests = [graph.atom(condition) for condition in item.conditions]
+        if tests:
+            test = tests[0] if len(tests) == 1 else graph.group("all", *tests)
+            root = graph.rule(test, root)
+        ordered.append((item.region.start, root))
+    for region in model.withheld:
+        issue = graph.issue(
+            "ambiguous",
+            f"Paragraph {region.text[:3]} mixes 'and' and 'or' without establishing their grouping.",
+            region,
+        )
+        ordered.append((region.start, issue))
+    return [root for _, root in sorted(ordered)]
+
+
 def _coordinated_actions(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
     """Distribute an affirmative modal over independently grounded conjuncts."""
+    if model := partial_list(passage):
+        return _recover_list_actions(graph, model)
     marks = list(_LETTER.finditer(passage.text)) or inline_paragraphs(
         passage.text, allow_fragment=True
     )
@@ -28368,10 +28390,25 @@ def append_local_actions(
     """Reuse bounded action recognizers inside a proved subsection boundary."""
     graph = _Graph(selection)
     graph.draft = draft
+    if model := partial_list(passage):
+        node_count, link_count = len(draft.nodes), len(draft.links)
+        try:
+            return [root for root, _ in _recover_list_actions(graph, model)]
+        except _Unmatched:
+            del draft.nodes[node_count:]
+            del draft.links[link_count:]
+            return []
     for recognize in (
         _coordinated_actions,
         _lettered_local_modals,
         _evidentiary_branches,
+        _proof_by_evidence,
+        _evidentiary_use,
+        _interrupted_modal,
+        _compact_modal_exception,
+        _qualified_discretion,
+        _express_discretion,
+        _timed_modal,
     ):
         node_count, link_count = len(draft.nodes), len(draft.links)
         try:

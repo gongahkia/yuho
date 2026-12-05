@@ -120,6 +120,26 @@ _TARGET = re.compile(
 _DANGLING = re.compile(
     r"\b(?:and|or|the|a|an|to|of|if|when|unless|with|for|by|not)$", re.I
 )
+_JOINS = re.compile(r"\b(?:and|or)\b", re.I)
+_DOCUMENT_ACTION = re.compile(
+    r"(?:copy|deliver|enter|file|keep|mark|notify|preserve|print|produce|publish|"
+    r"record|register|retain|seal|send|serve|sign|stamp|store|submit|supply|write)\s+\S",
+    re.I,
+)
+_LEGAL_CHANGE = re.compile(
+    r"\b(?:obligations?|dut(?:y|ies)|requirements?|exceptions?|waivers?|"
+    r"(?:revok|rescind|disappl|suspend|repeal|exempt|dispens|cancel|reliev)\w*)\b",
+    re.I,
+)
+
+
+def mixed_connectives(text: str) -> bool:
+    return len({match[0].casefold() for match in _JOINS.finditer(text)}) > 1
+
+
+def independently_scoped_action(text: str) -> bool:
+    """Recognize actions whose wording supports isolating an unresolved branch."""
+    return bool(_DOCUMENT_ACTION.match(text) and not _LEGAL_CHANGE.search(text))
 
 
 def _restricted_actor(subject: str) -> re.Match[str] | None:
@@ -186,7 +206,7 @@ def lead_match(opening: Passage) -> re.Match[str] | None:
             "The grammar cannot establish a single shared actor for these paragraphs.",
         )
     for scope in (lead["before"], lead["after"]):
-        if scope and not valid_condition(scope):
+        if scope and (not valid_condition(scope) or mixed_connectives(scope)):
             return None
     return lead
 
@@ -331,7 +351,7 @@ def branches(
         if local:
             parts = Capture(branch, local)
             action, condition = parts["action"], parts["condition"]
-            if not valid_condition(condition.text):
+            if not valid_condition(condition.text) or mixed_connectives(condition.text):
                 raise UnsupportedBranch(
                     condition,
                     "The grammar cannot separate the conditions in this paragraph.",

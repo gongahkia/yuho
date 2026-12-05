@@ -79,7 +79,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v307"
+RULES_VERSION = "yuho.rules-baseline/v308"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2492,6 +2492,9 @@ def _numbered_actions(
         leading[1]
     ):
         return []
+    if not any(ref.local_number for ref in part.other_references):
+        if local := append_local_actions(selection, draft, body):
+            return local
     node_count, link_count = len(draft.nodes), len(draft.links)
     if root := _statement(draft, body.text.removesuffix(".")):
         return [root]
@@ -2502,8 +2505,6 @@ def _numbered_actions(
             return [root]
         del draft.nodes[node_count:]
         del draft.links[link_count:]
-    if not part.other_references:
-        return append_local_actions(selection, draft, body)
     return []
 
 
@@ -2531,6 +2532,7 @@ def _numbered_remainder(
     declarations: list[tuple[NumberedPart, str, str]] = []
     bounded_duties = set()
     duty_parts = set()
+    partially_withheld = set()
     local_counts: dict[str, int] = {}
     for part, segment in zip(parts, segments, strict=True):
         qualifier = part.qualification
@@ -2571,6 +2573,8 @@ def _numbered_remainder(
             bounded_duties.add(part.label)
         if supported:
             local_counts[part.label] = len(local_roots)
+            if any(node.kind == "issue" for node in trial.nodes):
+                partially_withheld.add(part.label)
             effects = [node for node in trial.nodes if node.kind == "effect"]
             if effects and all(
                 node.value in {"require", "prohibit"} for node in effects
@@ -2591,6 +2595,7 @@ def _numbered_remainder(
                 and any(
                     ref.local_number not in by_label
                     or ref.local_number in reasons
+                    or ref.local_number in partially_withheld
                     or (
                         ref.local_number in restrictions
                         and restrictions[ref.local_number].mode != "power"
@@ -2631,7 +2636,9 @@ def _numbered_remainder(
                         if reference in part.overrides
                         else f"The effect of the withheld citation in subsection ({part.label}) on this duty is unknown.",
                     )
-                elif target in reasons and part.label not in reasons:
+                elif (
+                    target in reasons or target in partially_withheld
+                ) and part.label not in reasons:
                     added.setdefault(
                         part.label,
                         f"This clause cites subsection ({target}), whose meaning is withheld.",
@@ -2645,6 +2652,11 @@ def _numbered_remainder(
         reasons
         and not restrictions
         and not any(part.qualification or part.references for part in parts)
+        and not all(
+            by_label[label].isolated_mixed_condition
+            or by_label[label].proceeding_remedy
+            for label in reasons
+        )
     ):
         return None
 
@@ -2673,7 +2685,11 @@ def _numbered_remainder(
             roots[part.label] = local_roots
             continue
         qualified_roots = []
+        issues = {node.id for node in draft.nodes if node.kind == "issue"}
         for root in local_roots:
+            if root in issues:
+                qualified_roots.append(root)
+                continue
             qualified = draft.node("qualified", part.clause.text)
             modifier = draft.node("subject_to", qual.cue.text)
             draft.link(qualified, "qualifies", root, qual.consequence.text)
@@ -2736,7 +2752,7 @@ def _numbered_remainder(
     retained = {
         label: nodes[0]
         for label, nodes in roots.items()
-        if label not in reasons and len(nodes) == 1
+        if label not in reasons and label not in partially_withheld and len(nodes) == 1
     }
     for part, modifier, segment_id in declarations:
         draft.segment = segment_id

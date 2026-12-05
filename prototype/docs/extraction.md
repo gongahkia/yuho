@@ -56,6 +56,8 @@ Rules v306 reuses the bounded action recognizers inside complete numbered subsec
 
 Rules v307 keeps citations inside expressly reproduced wording as part of the action's exact source text. Grounding v83 rejects an operative reference whose evidence is wholly within such an inscription.
 
+Rules v308 can retain source-supported siblings of an unresolved condition in a physically marked conjunctive list. Each retained action keeps its shared and local conditions. The unresolved paragraph opens its own source range. Grounding v84 checks the list's action, modal, condition and ownership against the same source boundaries. A potentially shared trailing proviso, unclear group choice or cross-duty action leaves the affected list withheld. Complete numbered excerpts can also preserve a separate rule where a mixed condition, a nonlimiting introduction or a downstream remedy has an independently bounded scope.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
