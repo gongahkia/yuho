@@ -4,6 +4,12 @@ import re
 from dataclasses import dataclass
 
 from . import coordinated
+from .alternative_triggers import (
+    TrailingAlternatives,
+    UnresolvedTrailingChoice,
+    match_mixed_trailing_tests,
+    match_trailing_alternatives,
+)
 from .ast import (
     All,
     Any,
@@ -117,7 +123,13 @@ class LetteredScope:
     choice: Passage
 
 
-type ClauseScope = BasisClause | SharedAlternatives | LetteredScope
+type ClauseScope = (
+    BasisClause
+    | SharedAlternatives
+    | LetteredScope
+    | TrailingAlternatives
+    | UnresolvedTrailingChoice
+)
 
 
 def _lettered_scope(passage: Passage) -> LetteredScope | None:
@@ -255,7 +267,11 @@ def bounded_scope(passage: Passage) -> ClauseScope | None:
             False,
         )
     else:
-        return _lettered_scope(passage)
+        return (
+            match_trailing_alternatives(passage)
+            or match_mixed_trailing_tests(passage)
+            or _lettered_scope(passage)
+        )
     if (
         mode is None
         or _OTHER_SCOPE.search(match["object"] + " " + match["qualifier"])
@@ -306,6 +322,10 @@ def _alternatives(
     return tuple(shared + path for path in branches) if branches else (shared,)
 
 
+def _without_cue(qualifier: Passage) -> Passage:
+    return qualifier.slice(len(qualifier.text.split(maxsplit=1)[0]))
+
+
 def check_clause_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
 ) -> None:
@@ -348,7 +368,9 @@ def check_clause_scope(
                 return True
         return False
 
-    def supports(node: Node, clause: BasisClause | SharedAlternatives) -> bool:
+    def supports(
+        node: Node, clause: BasisClause | SharedAlternatives | TrailingAlternatives
+    ) -> bool:
         if isinstance(clause, BasisClause):
             return (
                 isinstance(node, Effect)
@@ -359,6 +381,37 @@ def check_clause_scope(
             return False
         consequence = nodes[node.then.to]
         guard = nodes[node.condition.to]
+        if isinstance(clause, TrailingAlternatives):
+            if not (
+                isinstance(consequence, Effect)
+                and consequence.mode == clause.mode
+                and covers(consequence.anchors, clause.effect)
+            ):
+                return False
+            paths = _alternatives(guard, nodes)
+            if paths is None or len(paths) != len(clause.options):
+                return False
+            represented = set()
+            for path in paths:
+                if clause.common is not None and not covers(
+                    path, _without_cue(clause.common)
+                ):
+                    return False
+                tests = [
+                    i
+                    for i, (test, _) in enumerate(clause.options)
+                    if covers(path, test)
+                ]
+                if len(tests) != 1 or tests[0] in represented:
+                    return False
+                i = tests[0]
+                for j, (_, local) in enumerate(clause.options):
+                    if local is not None and covers(path, _without_cue(local)) != (
+                        i == j
+                    ):
+                        return False
+                represented.add(i)
+            return True
         if not (
             isinstance(consequence, Effect)
             and consequence.mode == clause.mode
@@ -469,14 +522,19 @@ def check_clause_scope(
             requirement = (
                 "the shared power and the written conditions on their own paragraphs"
             )
+        elif isinstance(clause, UnresolvedTrailingChoice):
+            requirement = (
+                "a withheld region for the unresolved combination of conditions"
+            )
         else:
             if len(connected) == 1 and supports(connected[0], clause):
                 continue
-            requirement = (
-                "the complete coordinated basis on its effect"
-                if isinstance(clause, BasisClause)
-                else "every alternative with its shared object and qualification on the same condition"
-            )
+            if isinstance(clause, BasisClause):
+                requirement = "the complete coordinated basis on its effect"
+            elif isinstance(clause, TrailingAlternatives):
+                requirement = "each alternative condition with its own qualification and any common qualification"
+            else:
+                requirement = "every alternative with its shared object and qualification on the same condition"
         raise CompilerError(
             Diagnostic(
                 "EVIDENCE_SCOPE",

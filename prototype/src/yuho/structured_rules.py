@@ -6,7 +6,11 @@ from functools import partial
 from typing import Literal, cast
 
 from . import coordinated
-from .alternative_triggers import match_alternative_trigger
+from .alternative_triggers import (
+    TrailingAlternatives,
+    UnresolvedTrailingChoice,
+    match_alternative_trigger,
+)
 from .ast import SanctionGroupMode
 from .citations import SUBSECTION_ID, citation_mentions
 from .clause_scope import BasisClause, LetteredScope, bounded_scope
@@ -27377,6 +27381,37 @@ def _bounded_clause_scope(
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     if isinstance(clause, BasisClause):
         return [mentions(graph.effect(clause.mode, clause.wording), clause.wording)]
+    if isinstance(clause, UnresolvedTrailingChoice):
+        return [
+            graph.issue(
+                "ambiguous",
+                "The wording uses both 'and' and 'or' without establishing which tests form an alternative.",
+                clause.condition,
+                clause.wording,
+            )
+        ]
+    if isinstance(clause, TrailingAlternatives):
+        branches = []
+        for predicate, local in clause.options:
+            test = mentions(graph.atom(predicate), predicate)
+            if local is not None:
+                test = graph.group("all", test, mentions(graph.atom(local), local))
+            branches.append(test)
+        guard = graph.group("any", *branches, wording=(clause.condition,))
+        if clause.common is not None:
+            guard = graph.group(
+                "all",
+                mentions(graph.atom(clause.common), clause.common),
+                guard,
+                wording=(clause.common, clause.condition),
+            )
+        return [
+            graph.rule(
+                guard,
+                mentions(graph.effect(clause.mode, clause.effect), clause.effect),
+                wording=clause.wording,
+            )
+        ]
     alternatives = graph.group(
         "any", *(graph.atom(clause.actor, action) for action in clause.actions)
     )

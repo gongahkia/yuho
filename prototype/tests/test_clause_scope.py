@@ -1,6 +1,6 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import All, Any, Conditional, Effect
+from yuho.ast import All, Any, Conditional, Effect, Issue
 from yuho.clause_scope import bounded_scope
 from yuho.diagnostics import CompilerError
 from yuho.extract import Evidence, ground_proposal, prepare_selection
@@ -286,3 +286,71 @@ def test_rule_render_keeps_disjunctive_actions_and_the_dedented_guard():
         "The officer may",
         "(a) retain the form; or\n  (b) submit the form",
     ]
+
+
+@pytest.mark.parametrize("layout", ["inline", "crlf"])
+@pytest.mark.parametrize("scope", ["shared", "local"])
+def test_alternative_tests_keep_qualifier_on_its_expected_paths(layout, scope):
+    first, second = "a monitor flashes", "a cable snaps"
+    criterion = "the enclosure is open"
+    effect_text = "a supervisor must not unlock the café door"
+    first_written = first + (f" while {criterion}" if scope == "local" else "")
+    choice = (
+        f"if either (a) {first_written} or (b) {second}"
+        if layout == "inline"
+        else f"if either—\r\n  (a) {first_written}; or\r\n  (b) {second}"
+    )
+    lead = f"While {criterion}, " if scope == "shared" else ""
+    text = f"{lead}{effect_text} {choice}."
+    result = analyze(text.encode()).validated.artifact
+    assert result.status == "interpreted"
+    assert next(n for n in result.nodes if isinstance(n, Effect)).mode == "prohibit"
+    root = next(n for n in result.nodes if n.id == result.roots[0])
+    assert isinstance(root, Conditional)
+    nodes = {n.id: n for n in result.nodes}
+    condition = nodes[root.condition.to]
+    assert isinstance(condition, All if scope == "shared" else Any)
+    selection = prepare_selection(result.sources[0])
+    for style in ("complete", "omitted", "misattached"):
+        draft = Draft()
+        a, b = leaf(draft, first), leaf(draft, second)
+        if (scope, style) in {("shared", "misattached"), ("local", "complete")}:
+            a = group(draft, "all", [a, leaf(draft, criterion)])
+        elif scope == "local" and style == "misattached":
+            b = group(draft, "all", [b, leaf(draft, criterion)])
+        guard = group(draft, "any", [a, b], excerpts=(choice,))
+        if scope == "shared" and style == "complete":
+            guard = group(
+                draft,
+                "all",
+                [leaf(draft, criterion), guard],
+                excerpts=(lead[:-2], choice),
+            )
+        effect = draft.node("effect", effect_text, value="prohibit")
+        conditional = guarded(draft, guard, effect, (effect_text,))
+        proposal = draft.proposal(selection, conditional)
+        if style == "complete":
+            assert ground_proposal(selection, proposal).artifact.status == "interpreted"
+        else:
+            with pytest.raises(
+                CompilerError, match="EVIDENCE_SCOPE.*alternative condition"
+            ):
+                ground_proposal(selection, proposal)
+
+
+def test_mixed_connectives_withhold_unresolved_attachments():
+    effect_text = "The guard may close the gate"
+    condition = "if a truck arrives or a latch breaks and the door is open"
+    text = f"{effect_text} {condition}."
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "ambiguous"
+    (issue,) = artifact.nodes
+    assert isinstance(issue, Issue)
+    assert "which tests form an alternative" in issue.reason
+    selection = prepare_selection(artifact.sources[0])
+    draft = Draft()
+    guard = leaf(draft, condition)
+    effect = draft.node("effect", effect_text, value="permit")
+    rule = guarded(draft, guard, effect, (effect_text,))
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*unresolved combination"):
+        ground_proposal(selection, draft.proposal(selection, rule))

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from .coordinated import valid_action, valid_condition
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
+    EffectMode,
     complete_interrupted_test,
     effect_mode,
     ordinary_modal_action,
@@ -55,6 +56,26 @@ _RECEIPT_EVENT = re.compile(
     r"(?:\s+of\s+(?:the|that)\s+[\w’'‑-]+)?",
     re.I,
 )
+_TRAILING_EFFECT = (
+    rf"(?P<effect>(?P<actor>{_SUBJECT})\s+(?P<modal>(?:(?:must|shall)\s+not|may|must|shall))"
+    r"\s+(?P<action>[^,;:.!?]+?))\s+"
+)
+_CLOSED_TESTS = re.compile(
+    r"(?:(?P<common>(?:while|when|where)\s+[^,;:.!?]+),\s*)?"
+    + _TRAILING_EFFECT
+    + r"(?P<condition>if\s+either\s*(?:[—–:]\s*)?"
+    r"(?P<first_marker>\(a\))\s+(?P<first>[^,;:.!?\r\n]+?)\s*"
+    r";?\s+or\s+(?P<second_marker>\(b\))\s+(?P<second>[^,;:.!?\r\n]+))\.",
+    re.I,
+)
+_WHILE = re.compile(r"(?P<test>.+?)\s+(?P<local>while\s+.+)", re.I)
+_INDEFINITE_EVENT = re.compile(r"an?\s+[^\W\d_]+\s+[^\W\d_]{2,}s", re.I)
+_MIXED_TESTS = re.compile(
+    _TRAILING_EFFECT
+    + r"(?P<condition>if\s+(?P<first>[^,;:.!?]+?)\s+(?P<join>and|or)\s+"
+    r"(?P<second>[^,;:.!?]+?)\s+(?P<last_join>and|or)\s+(?P<last>[^,;:.!?]+))\.",
+    re.I,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +91,22 @@ class AlternativeTrigger:
     interrupted: Passage | None
 
 
+@dataclass(frozen=True, slots=True)
+class TrailingAlternatives:
+    wording: Passage
+    effect: Passage
+    mode: EffectMode
+    condition: Passage
+    common: Passage | None
+    options: tuple[tuple[Passage, Passage | None], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class UnresolvedTrailingChoice:
+    wording: Passage
+    condition: Passage
+
+
 def _indent(text: str, start: int) -> str | None:
     """Return an own-line marker's indentation, or None for an inline marker."""
     prefix = text[text.rfind("\n", 0, start) + 1 : start]
@@ -83,6 +120,72 @@ def _test(text: str) -> bool:
         and not _INCOMPLETE_END.search(text)
         and valid_condition(text)
         and complete_interrupted_test(text)
+    )
+
+
+def _trailing_mode(match: re.Match[str]) -> EffectMode | None:
+    if (
+        not simple_modal_actor(match["actor"])
+        or _UNSAFE_ACTOR.search(match["actor"])
+        or not valid_action(match["action"])
+        or not ordinary_modal_action(match["action"])
+        or _CONNECTIVE.search(match["action"])
+    ):
+        return None
+    mode = effect_mode(match["actor"], match["modal"], match["action"])
+    return mode if mode in {"require", "permit", "prohibit"} else None
+
+
+def _marked_event(text: str) -> bool:
+    # An explicit predicate slot can take an unfamiliar inflected event with
+    # a simple indefinite singular subject.
+    return _test("if " + text) or bool(
+        _INDEFINITE_EVENT.fullmatch(text) and valid_condition("if " + text)
+    )
+
+
+def match_mixed_trailing_tests(passage: Passage) -> UnresolvedTrailingChoice | None:
+    if (
+        (match := _MIXED_TESTS.fullmatch(passage.text))
+        and match["join"].casefold() != match["last_join"].casefold()
+        and _trailing_mode(match) is not None
+        and all(
+            not _CONNECTIVE.search(match[part]) and _marked_event(match[part])
+            for part in ("first", "second", "last")
+        )
+    ):
+        return UnresolvedTrailingChoice(passage, Capture(passage, match)["condition"])
+    return None
+
+
+def match_trailing_alternatives(passage: Passage) -> TrailingAlternatives | None:
+    match = _CLOSED_TESTS.fullmatch(passage.text)
+    if (
+        not match
+        or (mode := _trailing_mode(match)) is None
+        or _indent(passage.text, match.start("first_marker"))
+        != _indent(passage.text, match.start("second_marker"))
+    ):
+        return None
+    parts = Capture(passage, match)
+    common = parts["common"] if match["common"] else None
+    if common and not _test("if " + common.text.split(maxsplit=1)[1]):
+        return None
+    options: list[tuple[Passage, Passage | None]] = []
+    for label in ("first", "second"):
+        test, local = parts[label], None
+        if condition := _WHILE.fullmatch(test.text):
+            member = Capture(test, condition)
+            test, local = member["test"], member["local"]
+        if not _marked_event(test.text) or (
+            local is not None and not _test("if " + local.text.split(maxsplit=1)[1])
+        ):
+            return None
+        options.append((test, local))
+    if common is None and not any(local for _, local in options):
+        return None
+    return TrailingAlternatives(
+        passage, parts["effect"], mode, parts["condition"], common, tuple(options)
     )
 
 

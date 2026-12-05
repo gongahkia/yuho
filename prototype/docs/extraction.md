@@ -36,6 +36,8 @@ Grounding v72 checks ownership in two bounded clause forms. The effect of a stan
 
 Grounding v73 also checks supported lettered permission lists with a written `or`. A dedented closing condition qualifies every action, while a condition clearly written inside one paragraph stays on that paragraph. Every effect must cite the governing permission and its own action. A merged effect must retain the written choice, and its condition must apply to all represented actions. Rules v297 can emit one permission for a complete disjunctive list with a shared dedented guard. Flattening removes the indentation evidence for this form, and the rules path can withhold alternatives with separate guards.
 
+Grounding v74 and rules v298 distinguish alternative tests for one effect from alternative actions. In a supported lettered `if either` clause, an opening common condition applies to both alternatives. A `while` condition written within one test applies to that test. Grounding checks both paths against the source occurrences. A bounded trailing `if` with mixed `and` and `or` and no grouping evidence is withheld, with the ambiguous test wording cited.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
