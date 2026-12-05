@@ -79,9 +79,7 @@ PASSIVE_AUTHORIZATION_BAR = re.compile(
     rf"{_PASSIVE_BAR}\s+{_AUTHORIZATION_EXCEPTION}\.", re.I
 )
 NEGATIVE_PASSIVE_BAR = re.compile(
-    r"(?P<actor>(?:the|an?|any)\s+(?:[^\W\d_][\w’'‑-]*\s+){0,3}"
-    r"(?:photograph|interview|statement|transcript|record|document|exhibit|"
-    r"communication|evidence))"
+    r"(?P<actor>(?:the|an?|any|every)(?:\s+[^\W\d_][\w’'‑-]*){1,5})"
     rf"\s+(?P<modal>must\s+not|shall\s+not)\s+{_PASSIVE_ACTION}"
     rf"\s+{_AUTHORIZATION_EXCEPTION}\.",
     re.I,
@@ -128,22 +126,22 @@ DISCRETION_BEFORE_MODAL = re.compile(
 )
 # A finite test can qualify the modal. A fragment such as "if any" can
 # instead qualify a noun in the sentence and does not fit this form.
+_TEST_SUBJECT = (
+    r"(?:he\s+or\s+she|he|she|it|they|[A-Z]|"
+    r"(?:an?|the|no)(?:\s+(?!(?:a|an|the|its|his|her|their|may|must|shall|is|are)\b)"
+    r"[^\W\d_]+){1,4})"
+)
 _INTERRUPTED_TEST = re.compile(
-    rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
+    rf"(?:if|when|where)\s+{_TEST_SUBJECT}\s+"
     r"(?:(?:agrees|appears|arrives|begins|breaks|ceases|closes|"
     r"consents(?:\s+in\s+writing)?|departs|dies|ends|exists|expires|fails|lapses|"
     r"objects|occurs|opens|returns|succeeds)|(?:is|are|was|were|has|have|thinks|"
-    r"approves?|carries\s+out|certifies|delivers?|determines?|enters?|files?|finds?|"
-    r"holds?|leaves?|makes?|produces?|receives?|requests?|signs?)\s+\S(?:.*\S)?)",
+    r"approves?|carries\s+out|certifies|confirms?|delivers?|determines?|enters?|files?|finds?|"
+    r"holds?|issues?|leaves?|makes?|notes?|produces?|receives?|records?|requests?|signs?|"
+    r"submits?|tenders?)\s+\S(?:.*\S)?)",
     re.I,
 )
 _TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)
-_FINITE_TRANSITIVE_TEST = re.compile(
-    rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
-    r"(?!(?:as|is|has|was|does|goes|this|unless)\b)[a-z]{2,}s"
-    r"\s+(?:the|an?|its|his|her|their|any)\s+[^\W\d_][\w’'‑-]*(?:\s+[^\s,;]+)*",
-    re.I,
-)
 _INCOMPLETE_CLAUSE_END = re.compile(
     r"\b(?:against|at|been|being|from|in|into|of|on|under|within)\Z", re.I
 )
@@ -155,9 +153,7 @@ def _has_uncited_parentheses(text: str) -> bool:
 
 
 def complete_interrupted_test(text: str) -> bool:
-    if not (
-        _INTERRUPTED_TEST.fullmatch(text) or _FINITE_TRANSITIVE_TEST.fullmatch(text)
-    ) or not complete_clause_fragment(text):
+    if not _INTERRUPTED_TEST.fullmatch(text) or not complete_clause_fragment(text):
         return False
     # The paired pronouns name a single officeholder.
     single_subject = re.sub(r"\bhe\s+or\s+she\b", "they", text, count=1, flags=re.I)

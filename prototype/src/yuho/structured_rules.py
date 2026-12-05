@@ -27543,8 +27543,11 @@ _LOCAL_MODAL_ACTOR = (
     r"(?P<actor>(?:the|an?|any|every)\s+[\w’'‑-]+(?:\s+[\w’'‑-]+){0,4})"
 )
 _LOCAL_MODAL_SCOPE = (
-    r"(?P<scope>(?:if|when|where|during\s+(?:the|an?)|"
-    r"in\s+(?:making|considering|hearing|determining))\s+[^,;:.!?—–]+?)"
+    r"(?P<scope>(?:(?:if|when|where|in\s+(?:making|considering|hearing|determining))"
+    r"\s+[^,;:.!?—–]+?|during\s+(?:the|an?)\s+"
+    r"(?:(?!(?:the|an?|its|his|her|their)\b)[\w’'‑-]+\s+){0,3}"
+    r"(?:hearing|trial|review|inquiry|enquiry|proceedings?|investigation|inspection|"
+    r"appeal|examination|interview|assessment)))"
 )
 _LOCAL_MODAL_LEAD = rf"(?:(?:{_LOCAL_MODAL_SCOPE},\s*)?{_LOCAL_MODAL_ACTOR})\s*[—–:]"
 

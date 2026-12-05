@@ -87,6 +87,8 @@ def test_interrupted_modal_disambiguates_repeated_words_and_citations(gap):
         "The court may, if the accused is present / the seal is broken, issue a summons.",
         "The court may, if the prosecutor consents, issue a summons under.",
         "The court may, if the witness is present (the prosecutor objects), issue a summons.",
+        "The court may, if the forms the officer has completed, adjourn the hearing.",
+        "The court may, if the current regulations the procedure, adjourn the hearing.",
     ],
 )
 def test_interrupted_modal_withholds_incomplete_or_unsupported_scope(text):
@@ -295,3 +297,11 @@ def test_common_context_can_leave_both_actors_in_their_own_paragraphs():
         effect = nodes[rule.then.to]
         assert isinstance(effect, Effect) and effect.mode == mode
         assert source.recover_text(effect.anchors[0]) == actor
+
+
+def test_finite_decision_is_not_swallowed_as_the_common_hearing_context():
+    raw = (
+        "During the hearing the magistrate suspends proceedings — "
+        "(a) the accused may inspect the exhibits; and (b) the registrar must record the examination."
+    ).encode()
+    assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
