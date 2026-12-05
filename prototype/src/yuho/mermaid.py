@@ -59,6 +59,7 @@ def to_mermaid(graph: DiagramGraph) -> str:
             "unresolved_alternative",
             "sentencing_context",
             "wording",
+            "withheld_quote",
         }:
             arrow = "-.-"
         elif powers and edge.kind in ("mentions", "refers_to"):

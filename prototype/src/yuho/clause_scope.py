@@ -33,6 +33,7 @@ from .layout import (
 )
 from .modal import EffectMode, complete_clause_fragment, effect_mode
 from .operative_scope import LimitedPower, SplitDuties, limited_power, split_duties
+from .partial_duties import AFTER_SENTENCE, PartialDuties, match_partial_duties
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
 
@@ -134,6 +135,7 @@ type ClauseScope = (
     | UnresolvedTrailingChoice
     | LimitedPower
     | SplitDuties
+    | PartialDuties
 )
 
 
@@ -273,7 +275,8 @@ def bounded_scope(passage: Passage) -> ClauseScope | None:
         )
     else:
         return (
-            split_duties(passage)
+            match_partial_duties(passage)
+            or split_duties(passage)
             or limited_power(passage)
             or match_trailing_alternatives(passage)
             or match_mixed_trailing_tests(passage)
@@ -334,19 +337,42 @@ def _without_cue(qualifier: Passage) -> Passage:
 
 
 def source_clauses(source: Source) -> tuple[ClauseScope, ...]:
-    return tuple(
-        clause
+    sentences = [
+        (sentence.start(), sentence.end())
         for sentence in _SENTENCE.finditer(source.text)
-        if (clause := bounded_scope(Passage(sentence.start(), sentence[0]))) is not None
-    )
+    ]
+    tail = sentences[-1][1] if sentences else 0
+    if source.text[tail:].strip():
+        sentences.append((tail, len(source.text)))
+    clauses: list[ClauseScope] = []
+    index = 0
+    while index < len(sentences):
+        start, end = sentences[index]
+        if index + 1 < len(sentences):
+            next_end = sentences[index + 1][1]
+            if (
+                next_end - start <= MAX_RULE_CHARACTERS
+                and AFTER_SENTENCE.match(source.text, end, next_end)
+                and isinstance(
+                    pair := bounded_scope(Passage(start, source.text[start:next_end])),
+                    PartialDuties,
+                )
+            ):
+                clauses.append(pair)
+                index += 2
+                continue
+        if clause := bounded_scope(Passage(start, source.text[start:end])):
+            clauses.append(clause)
+        index += 1
+    return tuple(clauses)
 
 
 def check_clause_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> None:
+) -> tuple[tuple[int, int], ...]:
     clauses = source_clauses(source)
     if not clauses:
-        return
+        return ()
     nodes = {node.id: node for node in artifact.nodes}
     roots = tuple(nodes[key] for key in artifact.roots)
     raw = source.original_bytes()
@@ -378,6 +404,47 @@ def check_clause_scope(
             if cursor >= end:
                 return True
         return False
+
+    def within(anchors: tuple[Anchor, ...], *parts: Passage) -> bool:
+        ranges = [bounds(part) for part in parts]
+        return all(
+            a.source_id == source.id
+            and any(left <= a.start < a.end <= right for left, right in ranges)
+            for a in anchors
+        )
+
+    def supports_partial_duties(connected: list[Node], clause: PartialDuties) -> bool:
+        if not clause.local or len(connected) != 2:
+            return False
+        issues = [node for node in connected if isinstance(node, Issue)]
+        if len(issues) != 1 or not (
+            covers(issues[0].anchors, clause.withheld)
+            and within(issues[0].anchors, clause.withheld)
+        ):
+            return False
+        (owner,) = (node for node in connected if not isinstance(node, Issue))
+        effect: Node = owner
+        if clause.trigger is not None:
+            if not isinstance(owner, Conditional) or owner.otherwise is not None:
+                return False
+            guard = nodes[owner.condition.to]
+            if not (
+                isinstance(guard, Atom)
+                and covers(guard.anchors, _without_cue(clause.trigger))
+                and covers(owner.condition.anchors, clause.trigger)
+                and within(guard.anchors + owner.condition.anchors, clause.trigger)
+                and covers(owner.then.anchors, clause.first)
+                and within(owner.then.anchors, clause.first)
+                and within(owner.anchors, clause.trigger, clause.first)
+            ):
+                return False
+            effect = nodes[owner.then.to]
+        return (
+            isinstance(effect, Effect)
+            and effect.mode == clause.mode
+            and covers(effect.anchors, clause.first)
+            and within(effect.anchors, clause.first)
+        )
 
     def supports(
         node: Node,
@@ -473,14 +540,6 @@ def check_clause_scope(
         return True
 
     def supports_split_duties(clause: SplitDuties, connected: list[Node]) -> bool:
-        def within(anchors: tuple[Anchor, ...], *parts: Passage) -> bool:
-            ranges = [bounds(part) for part in parts]
-            return all(
-                a.source_id == source.id
-                and any(left <= a.start < a.end <= right for left, right in ranges)
-                for a in anchors
-            )
-
         if len(connected) != 2:
             return False
         second_with_punctuation = clause.wording.slice(
@@ -592,6 +651,7 @@ def check_clause_scope(
             represented.update(indices)
         return len(represented) == len(clause.actions)
 
+    isolated = []
     for clause in clauses:
         start, end = bounds(clause.wording)
         if any(a.start <= start and end <= a.end for a in excluded):
@@ -608,7 +668,12 @@ def check_clause_scope(
             (node,) = connected
             if isinstance(node, Issue) and covers(node.anchors, clause.wording):
                 continue
-        if isinstance(clause, SplitDuties):
+        if isinstance(clause, PartialDuties):
+            if supports_partial_duties(connected, clause):
+                isolated.append(bounds(clause.withheld))
+                continue
+            requirement = "a warning covering every statement that the unresolved qualification could govern"
+        elif isinstance(clause, SplitDuties):
             if supports_split_duties(clause, connected):
                 continue
             requirement = "two separate duties on the shared trigger, with the exception limited to the second"
@@ -640,3 +705,4 @@ def check_clause_scope(
                 source_id=source.id,
             )
         )
+    return tuple(isolated)

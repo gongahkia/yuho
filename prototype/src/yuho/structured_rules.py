@@ -15,6 +15,7 @@ from .ast import SanctionGroupMode
 from .citations import SUBSECTION_ID, citation_mentions
 from .clause_scope import BasisClause, LetteredScope, bounded_scope
 from .operative_scope import LimitedPower, SplitDuties
+from .partial_duties import PartialDuties
 from .diagnostics import CompilerError
 from .document_contents import match_document_contents
 from .enrich import (
@@ -27380,6 +27381,16 @@ def _bounded_clause_scope(
     if clause is None or isinstance(clause, LetteredScope):
         raise _Unmatched
     mentions, _, _ = _single_subsection_citations(graph, subsection)
+    if isinstance(clause, PartialDuties):
+        issue = graph.issue("ambiguous", clause.reason, clause.withheld)
+        if not clause.local:
+            return [issue]
+        effect = mentions(graph.effect(clause.mode, clause.first), clause.first)
+        if clause.trigger is not None:
+            effect = graph.rule(
+                mentions(graph.atom(clause.trigger), clause.trigger), effect
+            )
+        return [effect, issue]
     if isinstance(clause, BasisClause):
         return [mentions(graph.effect(clause.mode, clause.wording), clause.wording)]
     if isinstance(clause, LimitedPower):

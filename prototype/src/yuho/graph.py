@@ -31,6 +31,7 @@ from .layout import (
     sentencing_context_starts,
 )
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
+from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
@@ -1739,12 +1740,14 @@ def _show_operative_scopes(
         return result
 
     for source in graph.sources:
-        if not OPERATIVE_CUE.search(source.text):
+        if not (
+            OPERATIVE_CUE.search(source.text) or PARTIAL_DUTY_CUE.search(source.text)
+        ):
             continue
         clauses = [
             clause
             for clause in source_clauses(source)
-            if isinstance(clause, (LimitedPower, SplitDuties))
+            if isinstance(clause, (LimitedPower, SplitDuties, PartialDuties))
         ]
         if not clauses:
             continue
@@ -1776,6 +1779,36 @@ def _show_operative_scopes(
 
         for clause in clauses:
             whole = span(clause.wording)
+            if isinstance(clause, PartialDuties):
+                withheld = span(clause.withheld)
+                matching_issues = [
+                    node
+                    for node in roots
+                    if isinstance(node, Issue)
+                    and covers(node.anchors, withheld)
+                    and all(
+                        a.source_id == source.id
+                        and whole.start <= a.start < a.end <= whole.end
+                        for a in node.anchors
+                    )
+                ]
+                if len(matching_issues) != 1:
+                    continue
+                (issue,) = matching_issues
+                issue_node = nodes[f"n_{issue.id}"]
+                nodes[issue_node.id] = replace(
+                    issue_node, label=issue.status.upper() + ": " + clause.reason
+                )
+                # This context is a quotation under the warning, never an effect.
+                for part, label in (
+                    (clause.trigger, "opening condition"),
+                    (clause.first, "withheld first statement"),
+                    (clause.second, "withheld second statement"),
+                    (clause.qualifier, "unresolved qualification"),
+                ):
+                    if part is not None and covers(issue.anchors, span(part)):
+                        card(issue_node, "withheld_quote", part.text, span(part), label)
+                continue
             if isinstance(clause, LimitedPower):
                 matching = [
                     nodes[f"n_{node.id}"]
@@ -1977,6 +2010,7 @@ def _show_complete_wording(
             "power_instrument",
             "power_option",
             "power_limit",
+            "withheld_quote",
         }:
             mode, candidate = "", True
         else:
