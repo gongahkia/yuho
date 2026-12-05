@@ -28163,10 +28163,11 @@ def _recover_list_actions(graph: _Graph, model: PartialList) -> list[Test]:
             test = tests[0] if len(tests) == 1 else graph.group("all", *tests)
             root = graph.rule(test, root)
         ordered.append((item.region.start, root))
-    for region in model.withheld:
+    for held in model.withheld:
+        region = held.region
         issue = graph.issue(
-            "ambiguous",
-            f"Paragraph {region.text[:3]} mixes 'and' and 'or' without establishing their grouping.",
+            held.status,
+            f"Paragraph {region.text[:3]} {held.reason}",
             region,
         )
         ordered.append((region.start, issue))

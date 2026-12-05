@@ -157,3 +157,83 @@ def test_proceeding_remedy_does_not_erase_the_separately_stated_permission():
     permission, held = (by_id[key] for key in artifact.roots)
     assert isinstance(permission, Effect) and permission.mode == "permit"
     assert isinstance(held, Issue)
+
+
+@pytest.mark.parametrize(
+    "trigger", ["When the registrar returns the exhibit", "Upon signing the receipt"]
+)
+@pytest.mark.parametrize("prefix", ["", "33.—", "33.—(2) "])
+def test_fronted_event_conditions_are_grounded(trigger, prefix):
+    text = f"{prefix}{trigger}, the clerk must enter the time in the café ledger."
+    source = ingest_source("selection", text.encode())
+    selection = prepare_selection(source)
+    result = analyze(text.encode()).validated.artifact
+    assert result.status == "interpreted"
+    by_id = {node.id: node for node in result.nodes}
+    (rule_id,) = result.roots
+    rule = by_id[rule_id]
+    assert isinstance(rule, Conditional)
+    assert source.recover_text(rule.condition.anchors[0]) == trigger
+
+    proposal = RulesExtractor().propose(selection)
+    effect = next(node for node in proposal.nodes if node.kind == "effect")
+    unsafe = proposal.model_copy(
+        update={
+            "roots": (effect.id,),
+            "nodes": (effect,),
+            "links": (),
+        }
+    )
+    with pytest.raises(CompilerError, match="written trigger"):
+        ground_proposal(selection, unsafe)
+
+
+def test_recording_duty_survives_an_independent_unresolved_release_permission():
+    text = (
+        "On returning the reel, the attendant must record its condition in the log.\r\n\r\n"
+        "The custodian may release a certified copy under whichever undertaking is sufficient."
+    )
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    duty, held = (nodes[key] for key in artifact.roots)
+    assert isinstance(duty, Conditional)
+    assert isinstance(held, Issue)
+    assert (
+        artifact.sources[0].recover_text(duty.condition.anchors[0])
+        == "On returning the reel"
+    )
+    assert (
+        artifact.sources[0]
+        .recover_text(held.anchors[0])
+        .startswith("The custodian may release")
+    )
+
+    wider = text.replace(
+        "The custodian", "Except where directed otherwise, the custodian"
+    )
+    affected = analyze(wider.encode()).validated.artifact
+    assert affected.status in {"unsupported", "ambiguous"}
+
+
+@pytest.mark.parametrize("note", ["", "\r\n\r\n[remainder of paragraph (c) missing]"])
+def test_clipped_final_action_retains_the_previous_conjuncts_with_the_trigger(note):
+    lead = "When the court seals the packet"
+    text = (
+        f"{lead}, the clerk must —\r\n"
+        "(a) record the café reference;\r\n"
+        "(b) retain the original; and\r\n"
+        f"(c) deliver a copy to{note}"
+    )
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second, held = (nodes[key] for key in artifact.roots)
+    assert isinstance(held, Issue) and held.status == "unsupported"
+    assert (
+        artifact.sources[0].recover_text(held.anchors[0])
+        == f"(c) deliver a copy to{note}"
+    )
+    for rule in (first, second):
+        assert isinstance(rule, Conditional)
+        assert artifact.sources[0].recover_text(rule.condition.anchors[0]) == lead

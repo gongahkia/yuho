@@ -25,6 +25,7 @@ from .extract import (
     interrupted_verb_segments,
     modal_sentence_segments,
     numbered_scope_segments,
+    record_paragraph_segments,
 )
 from .illustrations import (
     find_illustrations,
@@ -63,6 +64,7 @@ from .numbered_scope import (
     numbered_parts,
     subsection_restrictions,
 )
+from .record_scope import RecordClaim, record_body, record_claim, record_paragraphs
 from .rule_draft import RULE_LOG, Test
 from .rule_draft import Draft as _Draft
 from .rule_draft import except_when as _except_when
@@ -79,7 +81,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v308"
+RULES_VERSION = "yuho.rules-baseline/v309"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2482,6 +2484,70 @@ def _numbered_test(draft: _Draft, scope: SubsectionRestriction) -> Test | None:
     return result, (text, scope.cue.text)
 
 
+def _record_result(draft: _Draft, claim: RecordClaim) -> str:
+    if claim.unresolved:
+        return draft.node(
+            "issue",
+            claim.wording.text,
+            value="ambiguous",
+            reason="The permission depends on a choice stated by reference. Its criterion remains unresolved.",
+        )
+    action = draft.node("effect", claim.effect.text, value=claim.mode)
+    if claim.trigger:
+        return _guarded(
+            draft, _leaf(draft, claim.trigger.text), action, (claim.effect.text,)
+        )
+    return action
+
+
+def _record_proposal(selection: Selection, operative: str) -> ExtractionProposal | None:
+    paragraphs = record_paragraphs(selection.source)
+    draft = _Draft()
+    if paragraphs:
+        if all(claim.unresolved for claim in paragraphs):
+            return None
+        segments = record_paragraph_segments(selection)
+        evidence = Selection(selection.source, (*selection.segments, *segments))
+        roots = []
+        for claim, segment in zip(paragraphs, segments, strict=True):
+            draft.segment = segment.id
+            roots.append(_record_result(draft, claim))
+    elif (
+        (standalone := record_claim(record_body(operative)))
+        and standalone.trigger
+        and not standalone.unresolved
+    ):
+        evidence = selection
+        roots = [_record_result(draft, standalone)]
+    else:
+        return None
+    if not _link_citations(
+        draft, evidence, {}, None, _section_from_metadata(selection)
+    ):
+        return None
+    proposal = draft.proposal(evidence, *roots)
+    if not _unique_evidence(proposal, evidence):
+        return None
+    try:
+        ground_proposal(selection, proposal)
+    except CompilerError as error:
+        if all(
+            diagnostic.code
+            in {
+                "EVIDENCE_CLAUSE",
+                "EVIDENCE_SCOPE",
+                "UNACCOUNTED_QUALIFIER",
+                "WITHHELD_QUALIFIER_SCOPE",
+                "UNRESOLVED_OVERLAP",
+                "RESOURCE_LIMIT",
+            }
+            for diagnostic in error.diagnostics
+        ):
+            return None
+        raise
+    return proposal
+
+
 def _numbered_actions(
     selection: Selection, draft: _Draft, part: NumberedPart
 ) -> list[str]:
@@ -2505,6 +2571,8 @@ def _numbered_actions(
             return [root]
         del draft.nodes[node_count:]
         del draft.links[link_count:]
+    if (claim := record_claim(body)) and claim.trigger and not claim.unresolved:
+        return [_record_result(draft, claim)]
     return []
 
 
@@ -3148,6 +3216,9 @@ class RulesExtractor:
         elif remainder := _numbered_remainder(selection, operative):
             RULE_LOG.info("Selected _numbered_remainder")
             return remainder
+        elif records := _record_proposal(selection, operative):
+            RULE_LOG.info("Selected _record_proposal")
+            return records
         elif within_limit and (numbered := _numbered_statement(selection, wording)):
             RULE_LOG.info("Selected _numbered_statement")
             return numbered

@@ -40,6 +40,7 @@ from .numbered_scope import check_numbered_scope, numbered_parts
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
 from .modal import EMBEDDED_QUESTION, bounded_claims
 from .partial_lists import check_partial_lists
+from .record_scope import check_record_scope, record_paragraphs
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .validate import (
     MAX_ANCHORS,
@@ -57,7 +58,7 @@ SANCTION_GROUP_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v3"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v84"
+GROUNDING_VERSION = "yuho.source-grounding/v85"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -295,6 +296,18 @@ def numbered_scope_segments(selection: Selection) -> tuple[Segment, ...]:
     )
 
 
+def record_paragraph_segments(selection: Selection) -> tuple[Segment, ...]:
+    source = selection.source
+    return tuple(
+        Segment(
+            f"v{index}",
+            len(source.text[: claim.wording.start].encode()),
+            claim.wording.text,
+        )
+        for index, claim in enumerate(record_paragraphs(source), 1)
+    )
+
+
 def schedule_number_segments(selection: Selection) -> tuple[Segment, ...]:
     """Cite a physical entry number even when the same number ends its body."""
     segments: list[Segment] = []
@@ -505,7 +518,7 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cdjmnqrtu])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnqrtuv])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
@@ -517,6 +530,7 @@ def ground_proposal(
                     "r": schedule_number_segments,
                     "t": modal_sentence_segments,
                     "u": numbered_scope_segments,
+                    "v": record_paragraph_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
@@ -1375,6 +1389,7 @@ def _check_qualifiers(
         examples = spans
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
+    check_record_scope(result.artifact, source, examples)
     isolated = (
         *check_clause_scope(result.artifact, source, examples),
         *check_partial_lists(result.artifact, source, examples),

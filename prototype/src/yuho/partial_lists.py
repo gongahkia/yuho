@@ -26,6 +26,16 @@ _LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.M)
 _LOCAL_TEST = re.compile(
     r"(?P<test>(?:if|when|where)\s+[^,;.!?]+),\s*(?P<action>[^,]+)", re.I
 )
+_CLIPPING_NOTE = re.compile(
+    r"\s*\[(?:remainder\s+of\s+(?:paragraph\s+\([a-z]\)|this\s+paragraph)\s+missing|"
+    r"text\s+(?:missing|cut\s+off|omitted))\]\Z",
+    re.I,
+)
+_UNFINISHED_OBJECT = re.compile(r"\b(?:to|of|from|in|by|under|for|with)\s*\Z", re.I)
+_CLIPPED_BRANCH_SCOPE = re.compile(
+    r"[,;.!?\r\n]|\b(?:if|when|where|unless|which|while|after|before|or|and)\b",
+    re.I,
+)
 _WIDER = re.compile(
     r"\b(?:otherwise|provided|except|despite|notwithstanding|former|latter|"
     r"paragraphs?|subsections?|instead|apply|disapply|waive|exempt|suspend|override|"
@@ -43,16 +53,23 @@ class LocalAction:
 
 
 @dataclass(frozen=True, slots=True)
+class WithheldAction:
+    region: Passage
+    status: Literal["ambiguous", "unsupported"]
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class PartialList:
     lead: Passage
     mode: Literal["permit", "require"]
     actions: tuple[LocalAction, ...]
-    withheld: tuple[Passage, ...]
+    withheld: tuple[WithheldAction, ...]
 
 
 def partial_list(passage: Passage) -> PartialList | None:
-    if len(passage.text) > MAX_RULE_CHARACTERS or not coordinated.mixed_connectives(
-        passage.text
+    if len(passage.text) > MAX_RULE_CHARACTERS or (
+        passage.text.endswith(".") and not coordinated.mixed_connectives(passage.text)
     ):
         return None
     marks = list(_LETTER.finditer(passage.text))
@@ -83,11 +100,28 @@ def partial_list(passage: Passage) -> PartialList | None:
     for index, (mark, end) in enumerate(zip(marks, ends, strict=True)):
         region = passage.slice(mark.start(), end)
         final = index == len(marks) - 1
+        body = passage.slice(mark.end(), end)
+        if final and not body.text.endswith("."):
+            cut = _CLIPPING_NOTE.search(body.text)
+            readable = body.text[: cut.start()].rstrip() if cut else body.text
+            if not (
+                _UNFINISHED_OBJECT.search(readable)
+                and coordinated.independently_scoped_action(readable)
+                and not _WIDER.search(readable)
+                and not _CLIPPED_BRANCH_SCOPE.search(readable)
+            ):
+                return None
+            withheld.append(
+                WithheldAction(
+                    region,
+                    "unsupported",
+                    "ends before the object or destination of the action is complete.",
+                )
+            )
+            continue
         punctuation = r"\." if final else r";\s*and" if index == len(marks) - 2 else ";"
         try:
-            branch = passage.slice(mark.end(), end).match(
-                rf"(?P<body>[^;.!?\r\n]+?){punctuation}"
-            )["body"]
+            branch = body.match(rf"(?P<body>[^;.!?\r\n]+?){punctuation}")["body"]
         except Unmatched:
             return None
         prefix = _LOCAL_TEST.fullmatch(branch.text)
@@ -100,7 +134,13 @@ def partial_list(passage: Passage) -> PartialList | None:
                 or coordinated.has_separate_action(prefix["action"])
             ):
                 return None
-            withheld.append(region)
+            withheld.append(
+                WithheldAction(
+                    region,
+                    "ambiguous",
+                    "mixes 'and' and 'or' without establishing their grouping.",
+                )
+            )
             continue
         try:
             [(action, conditions)] = coordinated.branches(
@@ -132,9 +172,7 @@ def partial_list(passage: Passage) -> PartialList | None:
 def check_partial_lists(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
 ) -> tuple[tuple[int, int], ...]:
-    if not _LETTER.search(source.text) or not coordinated.mixed_connectives(
-        source.text
-    ):
+    if not _LETTER.search(source.text):
         return ()
     _, numbered = numbered_parts(source)
     passage = Passage(0, source.text).slice(0)
@@ -233,8 +271,12 @@ def check_partial_lists(
         if covers(excluded, model.lead):
             continue
         supported_effects = set()
-        regions = (*model.withheld, *(action.region for action in model.actions))
-        for region in model.withheld:
+        regions = (
+            *(held.region for held in model.withheld),
+            *(action.region for action in model.actions),
+        )
+        for missing in model.withheld:
+            region = missing.region
             if any(
                 overlaps(consequence(node).anchors, region)
                 for node in roots
