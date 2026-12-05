@@ -68,6 +68,7 @@ from .modal import (
     complete_interrupted_test,
     effect_mode,
     has_separate_action,
+    ordinary_modal_action,
 )
 from .rule_draft import RULE_LOG, Draft, Test, except_when, guarded, test_group
 from .rule_passage import Capture as _Capture
@@ -27363,6 +27364,7 @@ def _interrupted_modal(
         not complete_interrupted_test(condition)
         or not coordinated.valid_condition(condition)
         or not coordinated.valid_action(action)
+        or not ordinary_modal_action(action)
         or re.search(r"\b(?:and|or|nor)\b", action, re.I)
     ):
         raise _Unmatched
@@ -27402,6 +27404,7 @@ def _compact_modal_exception(
     exception = " ".join(parts["exception"].text.split())
     if (
         not coordinated.valid_action(action)
+        or not ordinary_modal_action(action)
         or has_separate_action(action)
         or not coordinated.valid_condition(exception)
         or effect_mode(match["actor"], match["modal"], action) != "prohibit"

@@ -81,6 +81,11 @@ def test_interrupted_modal_disambiguates_repeated_words_and_citations(gap):
         "The registrar may, if the seal is broken or the copy is missing and the Board objects, appoint a deputy.",
         "The registrar must not, if the seal is broken, appoint a deputy.",
         "No registrar may, if the seal is broken, appoint a deputy.",
+        "An offender shall, if the court is satisfied, be liable to a fine.",
+        "The accused may, if the court is satisfied, be held in custody.",
+        "A document shall, if the prosecutor consents, be deemed to be admissible.",
+        "The court may, if the accused is present / the seal is broken, issue a summons.",
+        "The court may, if the prosecutor consents, issue a summons under.",
     ],
 )
 def test_interrupted_modal_withholds_incomplete_or_unsupported_scope(text):

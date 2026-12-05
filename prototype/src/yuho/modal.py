@@ -77,11 +77,17 @@ _INTERRUPTED_TEST = re.compile(
     re.I,
 )
 _TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)
-_INCOMPLETE_TEST_END = re.compile(r"\b(?:in|at|under|from|into|been|being)\Z", re.I)
+_INCOMPLETE_CLAUSE_END = re.compile(
+    r"\b(?:against|at|been|being|from|in|into|of|on|under|within)\Z", re.I
+)
 
 
 def complete_interrupted_test(text: str) -> bool:
-    if not _INTERRUPTED_TEST.fullmatch(text) or _INCOMPLETE_TEST_END.search(text):
+    if (
+        not _INTERRUPTED_TEST.fullmatch(text)
+        or _INCOMPLETE_CLAUSE_END.search(text)
+        or "/" in text
+    ):
         return False
     # The paired pronouns name a single officeholder.
     single_subject = re.sub(r"\bhe\s+or\s+she\b", "they", text, count=1, flags=re.I)
@@ -91,6 +97,15 @@ def complete_interrupted_test(text: str) -> bool:
 def has_separate_action(text: str) -> bool:
     """Reject coordination outside a single bounded object phrase."""
     return bool(_TEST_CONNECTIVE.search(_NOMINAL_OBJECT_PAIR.sub("the items", text)))
+
+
+def ordinary_modal_action(text: str) -> bool:
+    # Liability, deemed status and passive custody need their own scope rules.
+    return not (
+        re.match(r"(?:be|stand\s+(?:convicted|liable))\b", text, re.I)
+        or _INCOMPLETE_CLAUSE_END.search(text)
+        or "/" in text
+    )
 
 
 _MODAL_SENTENCE = re.compile(
