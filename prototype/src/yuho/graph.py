@@ -1798,6 +1798,7 @@ def _show_operative_scopes(
                     context = (
                         (clause.trigger, "opening condition"),
                         (clause.first, "withheld first statement"),
+                        (clause.connective, "written connective"),
                         (clause.second, "withheld second statement"),
                         (clause.qualifier, "unresolved qualification"),
                     )

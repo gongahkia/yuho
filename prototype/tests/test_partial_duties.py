@@ -85,11 +85,16 @@ def test_shared_or_backward_qualification_never_turns_a_duty_unconditional(
     (issue,) = result.validated.artifact.nodes
     assert isinstance(issue, Issue)
     graph = project_for_rendering(result.validated)
-    assert {node.label for node in graph.nodes if node.kind == "withheld_quote"} == {
+    wording = {
         "A clerk must log the record",
         "the keeper must lock the box",
         qualifier,
     }
+    if qualifier.startswith("when"):
+        wording.add("and")
+    assert {
+        node.label for node in graph.nodes if node.kind == "withheld_quote"
+    } == wording
     assert all(node.kind != "effect" for node in graph.nodes)
 
     source = prepare_selection(result.validated.artifact.sources[0])
@@ -129,6 +134,10 @@ def test_clipped_local_qualification_is_visible_without_inventing_a_second_duty(
     text = "The registrar must log the exhibit and, unless"
     result = analyze(text.encode())
     assert result.validated.artifact.status == "partial"
+    assert any(
+        isinstance(n, Issue) and n.status == "unsupported"
+        for n in result.validated.artifact.nodes
+    )
     graph = project_for_rendering(result.validated)
     (quote,) = (n for n in graph.nodes if n.kind == "withheld_quote")
     assert quote.label == "unless"
@@ -186,6 +195,7 @@ def test_authorisation_at_the_end_of_alternatives_is_never_assumed_local():
     assert {n.label for n in graph.nodes if n.kind == "withheld_quote"} == {
         "The marshal may seal the ticket",
         "the warden may inspect the crate",
+        "or",
         "with written consent of the coroner",
     }
 

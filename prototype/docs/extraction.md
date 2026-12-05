@@ -46,6 +46,8 @@ Grounding v77 and rules v300 can retain the first of two modal statements when p
 
 Grounding v78 and rules v301 also recognize a separate modal sentence that starts its own action and then ends with an incomplete qualification. The first sentence can retain its closing punctuation in evidence. A trailing approval on coordinated alternatives can remain unresolved, with both alternatives shown as quotes. The reading view also shows the stated consequence and disputed tests for a single bounded mixed-connective condition.
 
+Rules v302 classifies an incomplete qualification as unsupported and leaves attachment ambiguity marked as ambiguous. When the whole pair is withheld, the reading view quotes the written connective alongside the two statements.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

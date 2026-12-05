@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 from .coordinated import valid_action
 from .modal import EffectMode, complete_simple_test, effect_mode, simple_modal_actor
@@ -48,7 +49,7 @@ _LOCAL_CLIPPED = re.compile(
     _FIRST + r"(?:\s+and,\s*|;\s*(?:and\s+)?|\.\s+)" + _QUALIFIER, re.I
 )
 _TRAILING = re.compile(
-    _FIRST + r"\s+(?:and|or)\s+" + _SECOND + r"(?:,\s*|\s+)" + _QUALIFIER + r"\.",
+    _FIRST + r"\s+(?P<join>and|or)\s+" + _SECOND + r"(?:,\s*|\s+)" + _QUALIFIER + r"\.",
     re.I,
 )
 _SEPARATE_TRAILING = re.compile(
@@ -86,6 +87,8 @@ class PartialDuties:
     second: Passage | None
     local: bool
     reason: str
+    status: Literal["ambiguous", "unsupported"] = "ambiguous"
+    connective: Passage | None = None
 
 
 def match_partial_duties(passage: Passage) -> PartialDuties | None:
@@ -139,6 +142,7 @@ def match_partial_duties(passage: Passage) -> PartialDuties | None:
             second,
             False,
             "The final qualification could govern both statements or only the second.",
+            connective=parts["join"],
         )
 
     # Explicit back-references can defeat local punctuation.
@@ -183,4 +187,5 @@ def match_partial_duties(passage: Passage) -> PartialDuties | None:
         second,
         True,
         reason,
+        status="unsupported" if incomplete else "ambiguous",
     )

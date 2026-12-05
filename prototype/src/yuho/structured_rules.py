@@ -27382,7 +27382,7 @@ def _bounded_clause_scope(
         raise _Unmatched
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     if isinstance(clause, PartialDuties):
-        issue = graph.issue("ambiguous", clause.reason, clause.withheld)
+        issue = graph.issue(clause.status, clause.reason, clause.withheld)
         if not clause.local:
             return [issue]
         effect = mentions(graph.effect(clause.mode, clause.first), clause.first)
