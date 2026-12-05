@@ -1791,6 +1791,7 @@ def _show_operative_scopes(
         for clause in clauses:
             whole = span(clause.wording)
             if isinstance(clause, (PartialDuties, UnresolvedTrailingChoice)):
+                context: tuple[tuple[Passage | None, str], ...]
                 if isinstance(clause, PartialDuties):
                     withheld = span(clause.withheld)
                     reason = clause.reason
@@ -1802,12 +1803,12 @@ def _show_operative_scopes(
                     )
                 else:
                     withheld = whole
-                    effect = clause.wording.slice(
+                    quoted_statement = clause.wording.slice(
                         0, clause.condition.start - clause.wording.start
                     )
                     reason = "The wording uses both 'and' and 'or' without establishing which tests form an alternative."
                     context = (
-                        (effect, "withheld statement"),
+                        (quoted_statement, "withheld statement"),
                         (clause.condition, "unresolved qualification"),
                     )
                 matching_issues = [
