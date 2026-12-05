@@ -44,7 +44,7 @@ _NESTED_SCOPE = re.compile(
 # These familiar predicates may take a bare object, a particle or a complement.
 _ACTION = re.compile(
     r"(?:accept|allow|amend|appoint|apply|approve|arrange|assess|authorise|be|cancel|"
-    r"carry|certify|collect|conduct|consider|deliver|determine|direct|disclose|"
+    r"call|carry|certify|collect|conduct|consider|deliver|determine|direct|disclose|"
     r"engage|enter|establish|examine|execute|exercise|file|give|grant|hold|inspect|"
     r"invest|issue|keep|maintain|make|meet|notify|obtain|order|pay|perform|permit|"
     r"prepare|prescribe|produce|provide|publish|receive|record|recover|refuse|"

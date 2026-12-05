@@ -69,6 +69,7 @@ from .modal import (
     EXPRESS_DISCRETION,
     INTERRUPTED_MODAL,
     PASSIVE_AUTHORIZATION_BAR,
+    PASSIVE_TEST_BAR,
     SHARED_OBJECT_PROHIBITION,
     TRAILING_MODAL_CONDITION,
     complete_clause_fragment,
@@ -27437,8 +27438,9 @@ def _compact_modal_exception(
 ) -> list[Test]:
     active = COMPACT_MODAL_EXCEPTION.fullmatch(passage.text)
     passive = PASSIVE_AUTHORIZATION_BAR.fullmatch(passage.text)
+    passive_test = PASSIVE_TEST_BAR.fullmatch(passage.text)
     object_list = SHARED_OBJECT_PROHIBITION.fullmatch(passage.text)
-    match = active or passive or object_list
+    match = active or passive or passive_test or object_list
     if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     parts = _Capture(passage, match)
@@ -27467,7 +27469,7 @@ def _compact_modal_exception(
             or re.search(r"\b(?:and|or|nor)\b", parts["object"].text, re.I)
         ):
             raise _Unmatched
-    elif match is passive:
+    elif match is passive or match is passive_test:
         subject = " ".join(parts["actor"].text.split())
         if (
             not complete_clause_fragment(subject)
@@ -27475,6 +27477,12 @@ def _compact_modal_exception(
             or not coordinated.valid_condition(f"if {subject}")
             or not coordinated.valid_condition(f"if {action}")
             or re.search(r"\b(?:and|or|nor)\b", action, re.I)
+            or (
+                match is passive_test
+                and not complete_interrupted_test(
+                    "if " + " ".join(parts["condition"].text.split())
+                )
+            )
         ):
             raise _Unmatched
     elif (
@@ -27511,6 +27519,71 @@ def _express_discretion(
         raise _Unmatched
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     return [mentions(graph.effect("permit", passage), passage)]
+
+
+def _qualified_discretion(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    parts = passage.match(
+        r"(?P<condition>(?:if|when|where)\s+[^,;:.!?]+),\s*(?P<power>[\s\S]+)"
+    )
+    (effect,) = _express_discretion(graph, parts["power"], subsection)
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    test = _explicit_modal_condition(graph, parts["condition"], mentions)
+    return [graph.rule(test, effect, wording=passage)]
+
+
+_LOCAL_MODAL_LEAD = (
+    r"(?:(?P<scope>(?:if|when|where|in\s+(?:making|considering|hearing|determining))"
+    r"\s+[^,;:.!?]+),\s*)?"
+    r"(?P<actor>(?:the|an?|any|every)\s+[\w’'‑-]+(?:\s+[\w’'‑-]+){0,4})\s*[—–:]"
+)
+
+
+def _lettered_local_modals(
+    graph: _Graph, passage: _Passage, subsection: str | None
+) -> list[Test]:
+    opening, items, _ = _list_parts(passage, ("a", "b"))
+    lead = opening.match(_LOCAL_MODAL_LEAD)
+    actor = lead["actor"]
+    if not simple_modal_actor(actor.text) or re.search(
+        r"\b(?:may|must|shall|if|when|where|no|not)\b", actor.text, re.I
+    ):
+        raise _Unmatched
+    mentions, _, _ = _single_subsection_citations(graph, subsection)
+    roots = []
+    for wording in _list_wording(items, join="and"):
+        branch = wording.match(r"(?P<modal>may|must|shall)\s+(?P<action>[^,;:.!?]+)")
+        action = " ".join(branch["action"].text.split())
+        if (
+            not ordinary_modal_action(action)
+            or not coordinated.valid_action(action)
+            or coordinated.has_separate_action(action)
+        ):
+            raise _Unmatched
+        mode: Literal["permit", "require"] = (
+            "permit" if branch["modal"].text.casefold() == "may" else "require"
+        )
+        if effect_mode(actor.text, branch["modal"].text, action) != mode:
+            raise _Unmatched
+        effect = mentions(
+            graph.effect(mode, actor, branch["modal"], branch["action"]),
+            branch["action"],
+        )
+        if lead.match["scope"]:
+            scope = lead["scope"]
+            if re.match(r"in\s+", scope.text, re.I):
+                text = " ".join(scope.text.split())
+                if not coordinated.valid_condition(
+                    text
+                ) or not complete_clause_fragment(text):
+                    raise _Unmatched
+                test = mentions(graph.atom(scope), scope)
+            else:
+                test = _explicit_modal_condition(graph, scope, mentions)
+            effect = graph.rule(test, effect)
+        roots.append(effect)
+    return roots
 
 
 _CONTINUING_EFFECT = (
@@ -27985,11 +28058,13 @@ def propose_structured(
             _interrupted_modal,
             _compact_modal_exception,
             _express_discretion,
+            _qualified_discretion,
             _parallel_effects_with_overrides,
             _alternative_trigger,
             _evidentiary_branches,
             _preserved_power,
             _document_contents,
+            _lettered_local_modals,
         ):
             graph.draft = Draft()
             try:

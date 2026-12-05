@@ -135,6 +135,52 @@ def test_permission_subject_to_another_actors_discretion_is_withheld():
     assert analyze(raw).validated.artifact.status in {"unsupported", "ambiguous"}
 
 
+def test_leading_condition_governs_a_power_that_remains_discretionary():
+    raw = b"If the exhibit is lost,\r\nthe court may, in its discretion, issue a direction."
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[key] for key in artifact.roots)
+    assert isinstance(rule, Conditional)
+    assert source.recover_text(rule.condition.anchors[0]) == "If the exhibit is lost"
+    effect = nodes[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "permit"
+    assert "in its discretion" in source.recover_text(effect.anchors[0])
+
+
+@pytest.mark.parametrize("gap", [" ", "\r\n  "])
+def test_common_hearing_context_does_not_merge_branch_modals(gap):
+    raw = (
+        f"(4) In hearing an application under subsection (3), the court —{gap}"
+        f"(a) may call for a statement; and{gap}(b) must file the record under subsection (2)."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second = (nodes[key] for key in artifact.roots)
+    assert isinstance(first, Conditional) and isinstance(second, Conditional)
+    for rule, mode in ((first, "permit"), (second, "require")):
+        assert (
+            source.recover_text(rule.condition.anchors[0])
+            == "In hearing an application under subsection (3)"
+        )
+        guard = nodes[rule.condition.to]
+        assert source.recover_text(guard.references[0].anchors[0]) == "subsection (3)"
+        assert nodes[rule.then.to].mode == mode
+    assert not nodes[first.then.to].references
+    assert (
+        source.recover_text(nodes[second.then.to].references[0].anchors[0])
+        == "subsection (2)"
+    )
+
+
+def test_alternative_branches_with_different_modals_are_withheld():
+    raw = "The court — (a) may call for a statement; or (b) must file a copy.".encode()
+    assert analyze(raw).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
 @pytest.mark.parametrize(("join", "kind"), [("and", "all"), ("or", "any")])
 def test_complete_interrupted_tests_explicitly_keep_their_connective(join, kind):
     clause = f"if he or she carries out the inspection {join} the notice is withdrawn"

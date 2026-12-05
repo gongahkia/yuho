@@ -64,13 +64,20 @@ COMPACT_MODAL_EXCEPTION = re.compile(
     rf"(?P<action>[^,;:.!?]+?)\s+{_AUTHORIZATION_EXCEPTION}\.",
     re.I,
 )
-PASSIVE_AUTHORIZATION_BAR = re.compile(
-    r"(?P<actor>no\s+(?:prosecution|proceedings?|action|arrest|search|entry|seizure|"
-    r"disclosure|publication|application)(?:\s+(?:for|against|under|of)\s+[^,;:.!?]+?)?)"
+_PASSIVE_BAR = (
+    r"(?P<actor>no\s+(?:(?:sealed|certified|recorded|protected|privileged)\s+)?"
+    r"(?:prosecution|proceedings?|action|arrest|search|entry|seizure|disclosure|"
+    r"publication|application|interview|statement|transcript|record|document|exhibit|"
+    r"communication|evidence)(?:\s+(?:for|against|under|of)\s+[^,;:.!?]+?)?)"
     r"\s+(?P<modal>may|shall)\s+"
     r"(?P<action>be\s+(?:instituted|brought|commenced|made|conducted|effected|published|"
-    r"disclosed|filed)(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
-    rf"\s+{_AUTHORIZATION_EXCEPTION}\.",
+    r"disclosed|filed|released|destroyed)(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
+)
+PASSIVE_AUTHORIZATION_BAR = re.compile(
+    rf"{_PASSIVE_BAR}\s+{_AUTHORIZATION_EXCEPTION}\.", re.I
+)
+PASSIVE_TEST_BAR = re.compile(
+    rf"{_PASSIVE_BAR}\s+(?P<exception>unless\s+(?P<condition>[^,;:.!?]+))\.",
     re.I,
 )
 _SHARED_OBJECT_VERB = (
@@ -108,7 +115,7 @@ EXPRESS_DISCRETION = re.compile(
 # instead qualify a noun in the sentence and does not fit this form.
 _INTERRUPTED_TEST = re.compile(
     rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
-    r"(?:(?:agrees|consents|objects|exists)|(?:is|are|was|were|has|have|thinks|"
+    r"(?:(?:agrees|consents(?:\s+in\s+writing)?|objects|exists)|(?:is|are|was|were|has|have|thinks|"
     r"approves?|carries\s+out|certifies|holds?|receives?|finds?|determines?|signs?)\s+\S(?:.*\S)?)",
     re.I,
 )

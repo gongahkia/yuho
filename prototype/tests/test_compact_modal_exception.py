@@ -209,3 +209,20 @@ def test_passive_consent_bar_preserves_the_prohibited_act_without_inventing_an_a
 def test_passive_bar_does_not_treat_the_accused_as_the_actor():
     raw = b"The accused may be held in custody except with the consent of the court."
     assert analyze(raw).validated.artifact.status in {"ambiguous", "unsupported"}
+
+
+def test_passive_disclosure_bar_can_take_a_finite_exception():
+    text = "No protected statement shall be disclosed unless the witness consents in writing."
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[root] for root in artifact.roots)
+    assert isinstance(rule, Qualified)
+    effect = nodes[rule.target.to]
+    assert isinstance(effect, Effect) and effect.mode == "prohibit"
+    exception = nodes[rule.modifiers[0].to]
+    assert isinstance(exception, ExceptionModifier) and exception.target.to == effect.id
+    assert (
+        artifact.sources[0].recover_text(exception.condition.anchors[0])
+        == "the witness consents in writing"
+    )

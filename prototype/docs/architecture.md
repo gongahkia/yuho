@@ -49,6 +49,8 @@ For a shared modal followed by lettered actions, start with `_coordinated_action
 
 For a single clause such as “The registrar may, if the seal is broken, appoint a deputy”, `_interrupted_modal` in `structured_rules.py` matches the bounded form from `modal.py`. The `when` link cites the condition with its cue. The effect cites the actor, modal and action as separate source ranges. The `then` link cites the modal and action. Citations within the condition and action follow their respective owners. The rule requires a complete action and leaves nested or unsettled attachments for abstention.
 
+Procedural lists can place modals inside each lettered paragraph. With a shared introduction and “(a) may” followed by “(b) must”, the graph ties both statements to the common context and keeps their own modalities. A passive consent bar cites the prohibited act and the exception separately. An express discretion phrase stays within its permission, and a factual condition outside that permission guards it.
+
 When extending a drafting family, exercise the positive example and a neighbouring example that changes just one scope cue, citation authority or layout boundary. Assert the owning relationship and its recovered UTF-8 text in the reading view. The private product regressions read saved source bytes when `YUHO_REPLAY_BUNDLES` points to the Penal Code bundle directory. Frozen comparisons continue to use their reviewed AST references.
 
 ## Indentation in IF/THEN review notation
