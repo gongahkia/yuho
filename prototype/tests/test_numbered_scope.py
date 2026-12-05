@@ -120,6 +120,44 @@ def test_backward_override_withholds_only_its_affected_duties():
         ground_proposal(selection, draft.proposal(selection, *roots))
 
 
+def test_opaque_citation_cannot_leave_its_possibly_restricted_target_unqualified():
+    original = "The clerk must seal the register"
+    unclear = "(2) The clerk is exempt from subsection (1) on Sundays."
+    local = "Subject to subsection (1), the auditor must file the notice"
+    independent = "The usher must keep the café ledger"
+    data = f"9.—(1) {original}.\n{unclear}\n(3) {local}.\n(4) {independent}.".encode()
+    result = analyze(data)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial"
+    source = artifact.sources[0]
+    nodes = {node.id: node for node in artifact.nodes}
+    target, opaque, qualified, clear = (nodes[key] for key in artifact.roots)
+    assert isinstance(target, Issue) and "subsection (2)" in target.reason
+    assert (
+        isinstance(opaque, Issue) and source.recover_text(opaque.anchors[0]) == unclear
+    )
+    assert isinstance(qualified, Qualified)
+    modifier = nodes[qualified.modifiers[0].to]
+    assert isinstance(modifier, SubjectTo)
+    reference = nodes[modifier.reference.to]
+    assert isinstance(reference, Reference) and reference.resolution == "unresolved"
+    assert (
+        isinstance(clear, Effect)
+        and source.recover_text(clear.anchors[0]) == independent
+    )
+
+    selection = prepare_selection(ingest_source("selection", data))
+    draft = Draft()
+    roots = [
+        draft.node("effect", original, value="require"),
+        draft.node("issue", unclear, value="ambiguous", reason="Exemption withheld."),
+        draft.node("issue", local, value="ambiguous", reason="Qualification withheld."),
+        draft.node("effect", independent, value="require"),
+    ]
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*withheld citation"):
+        ground_proposal(selection, draft.proposal(selection, *roots))
+
+
 def test_numbered_grounding_rejects_borrowed_qualifier_or_wrong_local_target():
     data = (
         "23.—(1) The clerk must seal the exhibit.\n"

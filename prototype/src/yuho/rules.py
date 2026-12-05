@@ -73,7 +73,7 @@ from .structured_rules import (
     propose_structured,
 )
 
-RULES_VERSION = "yuho.rules-baseline/v303"
+RULES_VERSION = "yuho.rules-baseline/v304"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2468,30 +2468,32 @@ def _numbered_remainder(
             )
 
     by_label = {part.label: part for part in parts}
-    for part in parts:
-        for override in part.overrides:
-            target = override.local_number
-            if target in by_label:
-                reasons[target] = (
-                    f"The unresolved override in subsection ({part.label}) can change this duty."
-                )
-
-    # A subject-to wrapper can faithfully retain an unknown dependency. A bare
-    # mention cannot stand in for a law that the operative words depend on.
+    # A subject-to wrapper preserves the direction of a dependency. When we
+    # withhold one side of an unclassified citation, either side may affect
+    # the other. Keep that uncertainty away from independent statements.
     while True:
-        added = {}
+        added: dict[str, str] = {}
         for part in parts:
-            if part.label in reasons:
-                continue
-            qualifying = (
-                part.qualification.citation.wording if part.qualification else None
-            )
-            for ref in part.references:
-                if ref.wording != qualifying and ref.local_number in reasons:
-                    added[part.label] = (
-                        f"This clause depends on subsection ({ref.local_number}), whose meaning is withheld."
+            for reference in part.other_references:
+                target = reference.local_number
+                if target is None or target not in by_label or target == part.label:
+                    continue
+                if (
+                    part.label in reasons
+                    and target not in reasons
+                    and part.may_restrict(reference, by_label[target])
+                ):
+                    added.setdefault(
+                        target,
+                        f"The unresolved override in subsection ({part.label}) can change this duty."
+                        if reference in part.overrides
+                        else f"The effect of the withheld citation in subsection ({part.label}) on this duty is unknown.",
                     )
-                    break
+                elif target in reasons and part.label not in reasons:
+                    added.setdefault(
+                        part.label,
+                        f"This clause cites subsection ({target}), whose meaning is withheld.",
+                    )
         if not added:
             break
         reasons.update(added)
@@ -2528,7 +2530,7 @@ def _numbered_remainder(
         qual = by_label[label].qualification
         assert qual is not None
         citation = qual.citation
-        reference = _reference(
+        reference_node = _reference(
             draft,
             citation.wording.text,
             citation.label,
@@ -2536,7 +2538,7 @@ def _numbered_remainder(
             section,
             present=set(by_label),
         )
-        draft.link(modifier, "subject_to", reference, qual.cue.text)
+        draft.link(modifier, "subject_to", reference_node, qual.cue.text)
     if not _link_citations(draft, context, retained, set(by_label), section):
         return None
     proposal = draft.proposal(context, *roots.values())

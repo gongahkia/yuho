@@ -1,5 +1,7 @@
 """Boundaries and written dependencies in a complete numbered excerpt."""
 
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass
 
@@ -41,6 +43,15 @@ _OVERRIDE_OPENING = re.compile(r"(?:despite|notwithstanding)\s+", re.I)
 _NAMED_RESTRICTION = re.compile(r"the\s+(?:duty|requirement|restriction)\s+in\s+", re.I)
 _THIS_SECTION = re.compile(r"this\s+section\b", re.I)
 _INLINE_LIST_MARKER = re.compile(r"(?<!\S)\([a-z]+\)[^\S\r\n]+")
+_SCOPED_DEFINITION = re.compile(r"for\s+the\s+purposes\s+of\s+", re.I)
+_DEFINES_TERM = re.compile(
+    r'\s*,\s*["“](?P<term>[^"”]+)["”]\s+(?:means|includes)\b', re.I
+)
+_CITED_SUBJECT = re.compile(
+    r"(?:the|an?)\s+[\w\s]+?\s+(?:mentioned\s+in|referred\s+to\s+in|described\s+in)\s+",
+    re.I,
+)
+_SUBJECT_DUTIES = re.compile(r"\s*[—–:]\s*\(a\)\s+(?:must|shall)\b", re.I)
 _WIDER = re.compile(
     r"\b(?:despite|notwithstanding|instead|does\s+not\s+apply|applies\s+only|"
     r"for\s+the\s+purposes\s+of\s+subsection|"
@@ -83,6 +94,31 @@ class NumberedPart:
     def locally_stated(self) -> bool:
         body = self.qualification.consequence if self.qualification else self.clause
         return not self.wider and bool(_LOCAL_HEAD.match(body.text))
+
+    @property
+    def other_references(self) -> tuple[NumberedCitation, ...]:
+        if self.qualification is None:
+            return self.references
+        # The leading qualification limits this clause. Its own citation does
+        # not change the rule in the cited subsection.
+        start = self.qualification.consequence.start
+        return tuple(ref for ref in self.references if ref.wording.start >= start)
+
+    def may_restrict(self, reference: NumberedCitation, target: NumberedPart) -> bool:
+        if reference in self.overrides:
+            return True
+        start = reference.wording.start - self.clause.start
+        before = self.clause.text[:start]
+        after = self.clause.text[start + len(reference.wording.text) :]
+        if _CITED_SUBJECT.fullmatch(before) and _SUBJECT_DUTIES.match(after):
+            return False
+        if _SCOPED_DEFINITION.fullmatch(before) and (
+            definition := _DEFINES_TERM.match(after)
+        ):
+            term = " ".join(definition["term"].casefold().split())
+            target_text = " ".join(target.clause.text.casefold().split())
+            return term in target_text
+        return True
 
 
 def _citations(
@@ -206,7 +242,10 @@ def check_numbered_scope(
     """Verify ownership of literal leading qualifications and withheld overrides."""
     section, parts = numbered_parts(source)
     if not any(
-        part.qualification or part.overrides or part.section_override for part in parts
+        part.qualification
+        or part.section_override
+        or any(ref.local_number for ref in part.references)
+        for part in parts
     ):
         return
     by_id = {node.id: node for node in artifact.nodes}
@@ -259,7 +298,7 @@ def check_numbered_scope(
             for root in roots
         )
     }
-    by_number = {part.label: part.region for part in parts}
+    by_number = {part.label: part for part in parts}
     for part in parts:
         if contains(excluded, part.clause):
             continue
@@ -274,6 +313,14 @@ def check_numbered_scope(
             ):
                 reject(
                     f"Withhold the duty that subsection ({part.label}) may override."
+                )
+            if any(
+                retained.get(number) and part.may_restrict(citation, by_number[number])
+                for citation in part.other_references
+                if (number := citation.local_number) is not None
+            ):
+                reject(
+                    f"A withheld citation in subsection ({part.label}) may affect the cited duty."
                 )
         qualification = part.qualification
         if qualification is None:
@@ -308,7 +355,7 @@ def check_numbered_scope(
             if number and reference.target is not None:
                 destination = by_number.get(number)
                 if destination is None or not overlaps(
-                    by_id[reference.target.to].anchors, destination
+                    by_id[reference.target.to].anchors, destination.region
                 ):
                     reject(
                         f"The local reference in subsection ({part.label}) must cite its actual numbered target."
