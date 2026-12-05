@@ -77,6 +77,19 @@ try {
   assert.equal(field("diagram").childElementCount, 0);
   assert.equal(field("excerpt").textContent, "A");
 
+  for (const [label, rendered, expected] of [
+    ["Use (a); or\r\n(b) <copy>", "Use (a)&amp;#59; or<tspan>⏎(b) &amp;#60;copy&amp;#62;</tspan>", "Use (a); or⏎(b) <copy>"],
+    ["Literal &#59;", "Literal &amp;#59;", "Literal &#59;"],
+    ["Unrelated label", "Other &amp;#59;", "Other &#59;"],
+  ]) {
+    node.label = label;
+    svg = '<svg><g class="node" id="flowchart-n_rule-0"><text>' + rendered + '</text></g></svg>';
+    await analyze();
+    const text = field("diagram").querySelector("text");
+    assert.equal(text.textContent, expected);
+    assert.equal(text.querySelector("copy"), null);
+  }
+
   const guard = "the café permit is current", effect = "the clerk may issue a copy";
   const prefix = "If " + guard + ",\r\n";
   const full = prefix + effect + ".";

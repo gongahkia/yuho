@@ -369,6 +369,26 @@ function focusEvidence(focus) {
   if (best) showEvidence(best.item.id, false, best.anchor);
 }
 
+function restoreLabelPunctuation(target, label) {
+  const text = target.querySelector("text");
+  if (!text?.textContent.includes("&#")) return;
+  const fold = value => value.replace(/\s/g, "");
+  const expected = fold(display(label).replaceAll("\n", "⏎"));
+  if (fold(text.textContent) === expected) return;
+  // Mermaid can leave decimal entities in SVG text. Only restore them when
+  // one decoding pass recovers the mapped label. Keep the result as text.
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  const parts = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const value = node.data.replace(/&#(\d{1,7});/g, (entity, code) =>
+      Number(code) <= 0x10ffff ? String.fromCodePoint(Number(code)) : entity);
+    parts.push([node, value]);
+  }
+  if (fold(parts.map(([, value]) => value).join("")) === expected) {
+    for (const [node, value] of parts) node.data = value;
+  }
+}
+
 function bindDiagram(container, items) {
   const bound = new Set();
   for (const target of container.querySelectorAll("g.node, path.flowchart-link, g.edgeLabel")) {
@@ -381,6 +401,7 @@ function bindDiagram(container, items) {
     const id = nodeId ?? mindmapId ?? target.getAttribute("data-id") ?? target.id;
     const item = items.get(id);
     if (!item) continue;
+    if (nodeId) restoreLabelPunctuation(target, item.label);
     bound.add(id);
     target.dataset.evidenceId = id;
     target.setAttribute("tabindex", "0");
