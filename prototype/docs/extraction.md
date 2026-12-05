@@ -87,6 +87,13 @@ record” describes a possible state of affairs. An officer who “may delay the
 transfer” can express a permission. Either can sit beside an independent
 duty, retaining its own wording and modality.
 
+Rules v313 and grounding v89 require affirmative active “may” to have a
+supported bearer and a reading other than possible perception or accident
+before assigning permission. An independently bounded clause can carry a
+warning when the evidence does not distinguish possibility from discretion.
+Express permission, negative prohibitions and supported passive constructions
+have their own cues.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

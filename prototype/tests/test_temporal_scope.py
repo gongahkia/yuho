@@ -212,3 +212,22 @@ def test_possible_physical_causation_and_legal_permission_keep_their_own_force(
         )
         with pytest.raises(CompilerError, match="EVIDENCE_CLAUSE"):
             ground_proposal(selection, proposal.model_copy(update={"nodes": forged}))
+
+
+@pytest.mark.parametrize(
+    "uncertain",
+    [
+        "A late change may obscure the original answer.",
+        "The loss of a witness may delay the hearing.",
+        "The interpreter may hear the question from the desk.",
+    ],
+)
+def test_unsupported_active_may_does_not_withhold_an_independent_prohibition(uncertain):
+    text = "No clerk may erase a correction. " + uncertain
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "partial"
+    (effect,) = (node for node in artifact.nodes if isinstance(node, Effect))
+    assert effect.mode == "prohibit"
+    (source,) = artifact.sources
+    (warning,) = (node for node in artifact.nodes if node.kind == "issue")
+    assert source.recover_text(warning.anchors[0]).removesuffix(".") == uncertain[:-1]

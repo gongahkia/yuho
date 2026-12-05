@@ -18,7 +18,13 @@ from .ast import (
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
-from .modal import EffectMode, effect_mode, factual_cause
+from .modal import (
+    EffectMode,
+    effect_mode,
+    factual_cause,
+    permission_bearer,
+    unresolved_active_may,
+)
 from .numbered_scope import numbered_parts
 from .quantity_wording import DURATION_UNIT_WORDING, NUMBER_WORDING
 from .record_scope import record_body
@@ -86,12 +92,6 @@ _EMBEDDED = re.compile(
 _DISJUNCTION = re.compile(r"\b(?:and|or|nor)\b", re.I)
 _INCOMPLETE = re.compile(
     r"\b(?:a|an|the|and|or|of|by|to|in|at|for|on|than|as|that|has|is|are|be|been)\Z",
-    re.I,
-)
-_BEARER_ROLE = re.compile(
-    r"\b(?:person|party|applicant|respondent|accused|witness|complainant|offender|"
-    r"court|tribunal|judge|magistrate|registrar|minister|commissioner|officer|"
-    r"clerk|custodian|inspector|prosecutor|counsel|authority|board|committee)\Z",
     re.I,
 )
 _INSTITUTION = re.compile(
@@ -241,7 +241,7 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
                     else None
                 )
             )
-        if not _BEARER_ROLE.search(actor) or not (
+        if unresolved_active_may(actor, body) or not (
             _INSTITUTION.search(actor) or _DIRECT_OBJECT.match(body)
         ):
             return None
@@ -283,7 +283,7 @@ def _action_allows_trailing_time(text: str, timing: Timing) -> bool:
         if not _PREMODIFIER.search(tail[: part.start()]):
             return False
         follows = tail[part.end() :].lstrip()
-        if not _BEARER_ROLE.fullmatch(part[0]) and (
+        if not permission_bearer(part[0]) and (
             not follows or _OBJECT_ATTACHMENT.match(follows)
         ):
             return False

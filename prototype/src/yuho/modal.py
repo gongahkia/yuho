@@ -49,6 +49,22 @@ _CAUSAL_PREDICATE = re.compile(
     r"(?:affect|cause|delay|damage|distort|interrupt|obscure|prevent|result\s+in|trigger)\b",
     re.I,
 )
+_LEGAL_BEARER = re.compile(
+    r"(?:(?:the|an?|each|every|any|no)\s+"
+    r"(?:(?!(?:and|or|of|for|in|to|with|by|under)\b)[^\W\d_][\w’'‑-]*\s+){0,8})?"
+    r"(?:administrator|advocate|agent|appellant|applicant|authority|board|chairperson|"
+    r"clerk|commissioner|committee|complainant|constable|counsel|court|creditor|custodian|"
+    r"defendant|director|employee|employer|executor|holder|inspector|judge|lessee|licen[cs]ee|"
+    r"magistrate|manager|minister|occupant|offender|officer|operator|owner|party|"
+    r"person|practitioner|president|prosecutor|registrar|representative|respondent|secretary|"
+    r"supervisor|tenant|tribunal|trustee|witness|accused)(?:\s+of\s+[^,;.!?]+)?",
+    re.I,
+)
+_ABILITY_OR_ACCIDENT = re.compile(
+    r"(?:believe|collapse|die|faint|hear|mishear|misread|misunderstand|"
+    r"overhear|overlook|remember|see|suffer)\b",
+    re.I,
+)
 _PERFECT_MODAL = re.compile(
     r"have\s+(?:(?:already|previously)\s+)?"
     r"(?P<participle>[a-z]{2,}(?:ed|en)|(?:mis)?understood|known|seen|heard|taken|"
@@ -78,6 +94,21 @@ def factual_cause(subject: str, body: str) -> bool:
         not _NEGATED_SUBJECT.match(subject)
         and _NON_AGENTIVE_CAUSE.search(subject)
         and _CAUSAL_PREDICATE.match(body)
+    )
+
+
+def permission_bearer(subject: str) -> bool:
+    return bool(
+        _LEGAL_BEARER.fullmatch(subject)
+        or re.fullmatch(r"[A-Z]", subject)
+        or subject.casefold() in {"he", "she", "they"}
+    )
+
+
+def unresolved_active_may(subject: str, body: str) -> bool:
+    return bool(
+        not re.match(r"be\b", body, re.I)
+        and (not permission_bearer(subject) or _ABILITY_OR_ACCIDENT.match(body))
     )
 
 
@@ -127,6 +158,8 @@ def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
         return "state"
     if modal in {"must", "shall"}:
         return "require"
+    if modal == "may" and unresolved_active_may(subject, body):
+        return None
     return "permit" if modal == "may" else "state"
 
 
