@@ -1,6 +1,6 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Effect, ExceptionModifier, Qualified
+from yuho.ast import Conditional, Effect, ExceptionModifier, Qualified
 
 
 @pytest.mark.parametrize(
@@ -83,6 +83,34 @@ def test_evidentiary_permission_or_status_uses_the_entire_statement(wording, mod
     assert a.sources[0].recover_text(root.anchors[0]).removesuffix(".") == wording[:-1]
 
 
+@pytest.mark.parametrize("leading", [False, True])
+def test_express_production_event_guards_evidentiary_status(leading):
+    statement = (
+        "The register under subsection (2) shall be admissible in evidence at hearings"
+    )
+    if leading:
+        condition = "On filing of the register"
+        proof = "without proof."
+        raw = f"17.—(3)\u00a0{condition},\r\n{statement} {proof}".encode()
+        expected = [f"{statement} {proof}"]
+    else:
+        statement = statement.replace("at hearings", "in criminal trials")
+        condition = "on its filing"
+        proof = "without proof."
+        raw = f"17.—(3)\u00a0{statement}\r\n{condition}\u00a0{proof}".encode()
+        expected = [statement, proof]
+    a = analyze(raw).validated.artifact
+    nodes = {node.id: node for node in a.nodes}
+    root = nodes[a.roots[0]]
+    assert isinstance(root, Conditional)
+    guard, effect = nodes[root.condition.to], nodes[root.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "state"
+    source = a.sources[0]
+    assert [source.recover_text(anchor) for anchor in guard.anchors] == [condition]
+    assert [source.recover_text(anchor) for anchor in effect.anchors] == expected
+    assert source.recover_text(effect.references[0].anchors[0]) == "subsection (2)"
+
+
 @pytest.mark.parametrize(
     "wording",
     [
@@ -91,6 +119,9 @@ def test_evidentiary_permission_or_status_uses_the_entire_statement(wording, mod
         "The certificate shall be prima facie evidence of ownership and the judge must dismiss the case.",
         "No receipt is admissible in evidence.",
         "An invoice must be proved by written evidence except in circumstances the Court decides.",
+        "The report shall be prima facie evidence of the loss incurred on its production.",
+        "The report is admissible in evidence without further proof on its production.",
+        "On production of the register or disclosure of the file, the transcript is admissible in evidence.",
     ],
 )
 def test_evidence_rule_leaves_incomplete_or_overlapping_scope_uninterpreted(wording):

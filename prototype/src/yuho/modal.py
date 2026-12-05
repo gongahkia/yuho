@@ -10,7 +10,19 @@ _COMPUTATION_EXCLUSION = re.compile(
     re.IGNORECASE,
 )
 EVIDENTIARY_STATUS = r"(?:admissible\s+in\s+evidence|(?:prima\s+facie\s+)?evidence)"
+EVIDENTIARY_ACTION = (
+    r"(?:produced|received|admitted|given|used)\s+"
+    r"(?:in\s+evidence|as\s+evidence|in\s+proof(?=\s+of\b))"
+)
+EVIDENTIARY_EVENT = r"(?:production|filing|submission|tender)"
+EVIDENTIARY_EVENT_CUE = re.compile(
+    rf"\bon\s+(?:its\s+{EVIDENTIARY_EVENT}\b|(?:the\s+)?{EVIDENTIARY_EVENT}\s+of\b)",
+    re.I,
+)
 _DECLARED_EVIDENTIARY_STATUS = re.compile(rf"be\s+{EVIDENTIARY_STATUS}\b", re.I)
+_EVIDENTIARY_PASSIVE = re.compile(
+    rf"be\s+(?:{EVIDENTIARY_STATUS}|{EVIDENTIARY_ACTION})\b", re.I
+)
 MODAL_VERB = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
 _NEGATED_SUBJECT = re.compile(r"(?:no\s+|no[-‑]one\b|nobody\b)", re.IGNORECASE)
 _NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
@@ -28,6 +40,9 @@ def effect_mode(subject: str, verb: str, body: str) -> str | None:
     if body.rstrip(".").strip().casefold() in {"be", "have been", "have to", "not"}:
         return None
     if _NEGATED_BODY.match(body) or MODAL_VERB.search(body):
+        return None
+    # The admissibility recognizer checks the attachment before releasing a rule.
+    if _EVIDENTIARY_PASSIVE.match(body) and EVIDENTIARY_EVENT_CUE.search(body):
         return None
     if re.match(r"never\b", body, re.I):
         return (

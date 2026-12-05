@@ -67,6 +67,9 @@ from .layout import (
 from .modal import (
     COMPACT_MODAL_EXCEPTION,
     DISCRETION_BEFORE_MODAL,
+    EVIDENTIARY_ACTION,
+    EVIDENTIARY_EVENT,
+    EVIDENTIARY_EVENT_CUE,
     EVIDENTIARY_STATUS,
     EXPRESS_DISCRETION,
     INTERRUPTED_MODAL,
@@ -27772,9 +27775,25 @@ _CITED_PROOF_EXCEPTION = re.compile(
 _EVIDENTIARY_USE = re.compile(
     rf"(?P<subject>{_EVIDENTIARY_SUBJECT})\s+"
     rf"(?:(?:is|are|shall\s+be)\s+{EVIDENTIARY_STATUS}"
-    r"|(?P<modal>may|shall|must)\s+be\s+(?:produced|received|admitted|given|used)\s+"
-    r"(?:in\s+evidence|as\s+evidence|in\s+proof(?=\s+of\b)))"
-    r"(?:\s+(?P<basis>(?:of|as\s+(?:proof|evidence)\s+of|for|in)\s+[^,;:.!?]+))?\.",
+    rf"|(?P<modal>may|shall|must)\s+be\s+{EVIDENTIARY_ACTION})"
+    r"(?:\s+(?P<basis>(?:of|as\s+(?:proof|evidence)\s+of|for|in|at)\s+[^,;:.!?]+?))?"
+    r"(?:\s+(?P<unproved>without\s+(?:further\s+)?proof))?",
+    re.I,
+)
+_EVIDENTIARY_LEADING_EVENT = re.compile(
+    rf"(?P<condition>on\s+(?:the\s+)?{EVIDENTIARY_EVENT}\s+of\s+"
+    r"(?:the|an?|that|such)\s+[^,;:.!?]+),\s*(?P<statement>[^,;:.!?]+\.)",
+    re.I,
+)
+_EVIDENTIARY_TRAILING_EVENT = re.compile(
+    rf"(?P<statement>[^,;:.!?]+?)\s+(?P<condition>on\s+its\s+{EVIDENTIARY_EVENT})"
+    r"(?:\s+(?P<proof>without\s+(?:further\s+)?proof\.)|\.)",
+    re.I,
+)
+_EVIDENTIARY_FORUM = re.compile(
+    r"(?:in|at)\s+(?:(?:an?|any|the)\s+)?(?:(?:civil|criminal|judicial)\s+)?"
+    r"(?:proceedings?|hearings?|trials?)"
+    r"(?:\s+before\s+(?:an?|any|the)\s+(?:court|judge|tribunal|magistrate))?",
     re.I,
 )
 
@@ -27827,7 +27846,16 @@ def _proof_by_evidence(
 def _evidentiary_use(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
-    match = _EVIDENTIARY_USE.fullmatch(passage.text)
+    if not passage.text.endswith("."):
+        raise _Unmatched
+    leading = _EVIDENTIARY_LEADING_EVENT.fullmatch(passage.text)
+    trailing = (
+        _EVIDENTIARY_TRAILING_EVENT.fullmatch(passage.text) if not leading else None
+    )
+    timed = leading or trailing
+    parts = _Capture(passage, timed) if timed else None
+    statement = parts["statement"] if parts else passage
+    match = _EVIDENTIARY_USE.fullmatch(statement.text.removesuffix("."))
     if not match:
         raise _Unmatched
     subject = " ".join(match["subject"].split())
@@ -27837,6 +27865,7 @@ def _evidentiary_use(
         or not coordinated.valid_condition(f"if {subject}")
         or re.search(r"\b(?:is|are|was|were|has|have|be|does|do)\b", subject, re.I)
         or not complete_clause_fragment(subject)
+        or EVIDENTIARY_EVENT_CUE.search(statement.text)
         or (
             basis
             and (
@@ -27851,7 +27880,32 @@ def _evidentiary_use(
     if match["modal"]:
         mode = "permit" if match["modal"].casefold() == "may" else "require"
     mentions, _, _ = _single_subsection_citations(graph, subsection)
-    return [mentions(graph.effect(mode, passage), passage)]
+    if parts is None:
+        return [mentions(graph.effect(mode, passage), passage)]
+    condition = parts["condition"]
+    wording = " ".join(condition.text.split())
+    if (
+        not coordinated.valid_condition(wording)
+        or not complete_clause_fragment(wording)
+        or re.search(r"\b(?:and|or|nor|but)\b", wording, re.I)
+        or (
+            trailing
+            and (
+                mode != "state"
+                or match["unproved"]
+                or (basis and not _EVIDENTIARY_FORUM.fullmatch(basis))
+            )
+        )
+    ):
+        raise _Unmatched
+    evidence = (
+        (statement, parts["proof"]) if trailing and trailing["proof"] else (statement,)
+    )
+    effect = graph.effect(mode, *evidence)
+    for part in evidence:
+        mentions(effect, part)
+    guard = mentions(graph.atom(condition), condition)
+    return [graph.rule(guard, effect, wording=passage)]
 
 
 _PRESERVED_POWER = re.compile(
