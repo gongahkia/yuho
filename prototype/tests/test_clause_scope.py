@@ -232,3 +232,57 @@ def test_negated_shared_scope_is_not_positive_branch_evidence():
     rule = guarded(draft, all_tests, effect, (effect_text,))
     with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
         ground_proposal(selection, draft.proposal(selection, rule))
+
+
+@pytest.mark.parametrize("shared", [True, False])
+@pytest.mark.parametrize("mutation", [False, True])
+def test_grounding_uses_layout_to_keep_lettered_qualifiers_on_their_own_actions(
+    shared, mutation
+):
+    power = "An enforcement officer may"
+    condition = "the recorder is present"
+    first = "record the interview and its transcript"
+    second = "retain a copy"
+    if shared:
+        source_text = (
+            f"{power} —\r\n\t(a) {first}; or\r\n\t(b) {second},\r\nif {condition}."
+        )
+    else:
+        source_text = (
+            f"{power} —\r\n\t(a) {first} if {condition}; or\r\n\t(b) {second}."
+        )
+    selection = prepare_selection(ingest_source("selection", source_text.encode()))
+    draft = Draft()
+    roots = []
+    for i, action in enumerate((first, second)):
+        effect = draft.node("effect", action, value="permit", excerpts=(power, action))
+        guarded_action = (shared or i == 0) if not mutation else i == 1
+        if guarded_action:
+            test = (draft.node("atom", condition), ("if " + condition,))
+            roots.append(guarded(draft, test, effect, (power, action)))
+        else:
+            roots.append(effect)
+    proposal = draft.proposal(selection, *roots)
+    if mutation:
+        with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*own paragraphs"):
+            ground_proposal(selection, proposal)
+    else:
+        assert ground_proposal(selection, proposal).artifact.status == "interpreted"
+
+
+def test_rule_render_keeps_disjunctive_actions_and_the_dedented_guard():
+    text = "The officer may —\n  (a) retain the form; or\n  (b) submit the form,\nif the hearing is closed."
+    analysis = analyze(text.encode())
+    artifact = analysis.validated.artifact
+    assert artifact.status == "interpreted"
+    root = next(n for n in artifact.nodes if n.id == artifact.roots[0])
+    effect = next(n for n in artifact.nodes if isinstance(n, Effect))
+    assert isinstance(root, Conditional)
+    (source,) = artifact.sources
+    assert [source.recover_text(a) for a in root.condition.anchors] == [
+        "if the hearing is closed"
+    ]
+    assert [source.recover_text(a) for a in effect.anchors] == [
+        "The officer may",
+        "(a) retain the form; or\n  (b) submit the form",
+    ]

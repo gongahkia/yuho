@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from . import coordinated
 from .ast import (
     All,
     Any,
@@ -74,6 +75,13 @@ _SENTENCE = re.compile(
     rf"(?:(?:\s|\ufeff)*{SECTION_HEADING.pattern})?[^.!?]+\.(?=\s|$)"
 )
 _NUMBERED_CONTINUATION = re.compile(r"[—–]\s*(?=\(\d+[A-Z]?\))")
+_LETTERED = re.compile(r"^([ \t]+)\(([a-z])\)[^\S\r\n]+", re.M)
+_PARAGRAPH_CONDITION = re.compile(
+    r"(?P<action>[^,;:.!?]+?)\s+(?P<condition>(?:if|when|where)\s+[^,;:.!?]+)",
+    re.I,
+)
+_CONDITION_CUE = re.compile(r"(?:if|when|where)\s+", re.I)
+_PARAGRAPH_CHOICE = re.compile(r";\s*(?P<join>and|or)?\Z", re.I)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +108,116 @@ class SharedAlternatives:
         )
 
 
-def bounded_scope(passage: Passage) -> BasisClause | SharedAlternatives | None:
+@dataclass(frozen=True, slots=True)
+class LetteredScope:
+    wording: Passage
+    power: Passage
+    mode: EffectMode
+    actions: tuple[tuple[Passage, tuple[Passage, ...]], ...]
+    choice: Passage
+
+
+type ClauseScope = BasisClause | SharedAlternatives | LetteredScope
+
+
+def _lettered_scope(passage: Passage) -> LetteredScope | None:
+    if "\n" not in passage.text:
+        return None
+    marks = list(_LETTERED.finditer(passage.text))
+    if not 2 <= len(marks) <= MAX_SCOPE_BLOCKS:
+        return None
+    indent = marks[0][1]
+    if any(
+        mark[1] != indent or mark[2] != chr(ord("a") + i)
+        for i, mark in enumerate(marks)
+    ):
+        return None
+    opening = passage.slice(0, marks[0].start())
+    try:
+        lead = coordinated.lead_match(opening)
+    except coordinated.UnsupportedBranch:
+        return None
+    if (
+        not lead
+        or lead["modal"].casefold() != "may"
+        or lead["predicate"]
+        or lead["before"]
+        or lead["after"]
+        or coordinated.restriction_span(lead)
+    ):
+        return None
+    items = [
+        passage.slice(mark.end(), marks[i + 1].start() if i + 1 < len(marks) else None)
+        for i, mark in enumerate(marks)
+    ]
+    closing = coordinated.CLOSING_CONDITION.fullmatch(items[-1].text)
+    shared: tuple[Passage, ...] = ()
+    if closing:
+        qualifier = Capture(items[-1], closing)["condition"]
+        dedent = closing["indent"]
+        if (
+            len(dedent) >= len(indent)
+            or not indent.startswith(dedent)
+            or not _CONDITION_CUE.match(qualifier.text)
+            or not coordinated.valid_condition(qualifier.text)
+        ):
+            return None
+        shared = (qualifier,)
+        items[-1] = Capture(items[-1], closing)["body"]
+    elif not items[-1].text.endswith("."):
+        return None
+    else:
+        items[-1] = items[-1].slice(0, -1)
+    choice = None
+    for i, item in enumerate(items[:-1]):
+        end = _PARAGRAPH_CHOICE.search(item.text)
+        if not end:
+            return None
+        if i == len(items) - 2:
+            if not end["join"] or end["join"].casefold() != "or":
+                return None
+            choice = item.slice(*end.span("join"))
+        elif end["join"]:
+            return None
+        items[i] = item.slice(0, end.start())
+    assert choice is not None
+    actions: list[tuple[Passage, tuple[Passage, ...]]] = []
+    for item in items:
+        local = _PARAGRAPH_CONDITION.fullmatch(item.text)
+        scopes = shared
+        action = item
+        if local:
+            parts = Capture(item, local)
+            action, condition = parts["action"], parts["condition"]
+            if not coordinated.valid_condition(
+                condition.text
+            ) or coordinated.has_separate_action(action.text):
+                return None
+            # An interrogative object can look like a trailing condition.
+            if re.match(
+                r"(?:determine|decide|verify|check|ask|consider|establish|ascertain)\b",
+                action.text,
+                re.I,
+            ):
+                return None
+            if (
+                item is items[-1]
+                and not shared
+                and not any(guards for _, guards in actions)
+            ):
+                return None
+            scopes = (*shared, condition)
+        if not coordinated.valid_action(action.text):
+            return None
+        actions.append((action, scopes))
+    if not any(scopes for _, scopes in actions):
+        return None
+    return LetteredScope(
+        passage, Capture(opening, lead)["power"], "permit", tuple(actions), choice
+    )
+
+
+def bounded_scope(passage: Passage) -> ClauseScope | None:
     """Find only the bounded forms whose owning text can be checked locally."""
     passage = passage.slice(0)
     if passage.text.startswith("\ufeff"):
@@ -138,7 +255,7 @@ def bounded_scope(passage: Passage) -> BasisClause | SharedAlternatives | None:
             False,
         )
     else:
-        return None
+        return _lettered_scope(passage)
     if (
         mode is None
         or _OTHER_SCOPE.search(match["object"] + " " + match["qualifier"])
@@ -279,6 +396,57 @@ def check_clause_scope(
             represented.add(actions[0])
         return True
 
+    def supports_lettered(clause: LetteredScope, connected: list[Node]) -> bool:
+        represented: set[int] = set()
+        for root in connected:
+            if isinstance(root, Conditional) and root.otherwise is None:
+                effect = nodes[root.then.to]
+                paths = _alternatives(nodes[root.condition.to], nodes)
+                if paths is None or len(paths) != 1:
+                    return False
+                (test_evidence,) = paths
+            else:
+                effect = root
+                test_evidence = ()
+            if not (
+                isinstance(effect, Effect)
+                and effect.mode == clause.mode
+                and covers(effect.anchors, clause.power)
+            ):
+                return False
+            indices = {
+                index
+                for index, (action, _) in enumerate(clause.actions)
+                if covers(effect.anchors, action)
+            }
+            if not indices or indices & represented:
+                return False
+            if len(indices) > 1 and (
+                len(indices) != len(clause.actions)
+                or not covers(effect.anchors, clause.choice)
+            ):
+                return False
+            for index in indices:
+                _, scopes = clause.actions[index]
+                if bool(scopes) != bool(test_evidence):
+                    return False
+                for scope in scopes:
+                    cue = _CONDITION_CUE.match(scope.text)
+                    assert cue is not None
+                    if not covers(test_evidence, scope.slice(cue.end())):
+                        return False
+                ranges = [bounds(scope) for scope in scopes]
+                if any(
+                    a.source_id != source.id
+                    or not any(
+                        left <= a.start < a.end <= right for left, right in ranges
+                    )
+                    for a in test_evidence
+                ):
+                    return False
+            represented.update(indices)
+        return len(represented) == len(clause.actions)
+
     for clause in clauses:
         start, end = bounds(clause.wording)
         if any(a.start <= start and end <= a.end for a in excluded):
@@ -293,17 +461,22 @@ def check_clause_scope(
         ]
         if len(connected) == 1:
             (node,) = connected
-            if (
-                covers(node.anchors, clause.wording)
-                if isinstance(node, Issue)
-                else supports(node, clause)
-            ):
+            if isinstance(node, Issue) and covers(node.anchors, clause.wording):
                 continue
-        requirement = (
-            "the complete coordinated basis on its effect"
-            if isinstance(clause, BasisClause)
-            else "every alternative with its shared object and qualification on the same condition"
-        )
+        if isinstance(clause, LetteredScope):
+            if supports_lettered(clause, connected):
+                continue
+            requirement = (
+                "the shared power and the written conditions on their own paragraphs"
+            )
+        else:
+            if len(connected) == 1 and supports(connected[0], clause):
+                continue
+            requirement = (
+                "the complete coordinated basis on its effect"
+                if isinstance(clause, BasisClause)
+                else "every alternative with its shared object and qualification on the same condition"
+            )
         raise CompilerError(
             Diagnostic(
                 "EVIDENCE_SCOPE",

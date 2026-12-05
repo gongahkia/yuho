@@ -9,7 +9,7 @@ from . import coordinated
 from .alternative_triggers import match_alternative_trigger
 from .ast import SanctionGroupMode
 from .citations import SUBSECTION_ID, citation_mentions
-from .clause_scope import BasisClause, bounded_scope
+from .clause_scope import BasisClause, LetteredScope, bounded_scope
 from .diagnostics import CompilerError
 from .document_contents import match_document_contents
 from .enrich import (
@@ -27372,7 +27372,7 @@ def _bounded_clause_scope(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
     clause = bounded_scope(passage)
-    if clause is None:
+    if clause is None or isinstance(clause, LetteredScope):
         raise _Unmatched
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     if isinstance(clause, BasisClause):
@@ -28141,12 +28141,7 @@ def _coordinated_actions(
 
     # A closing clause below the paragraph indentation has list-wide scope.
     # Retain that distinction when the same words arrive as a flattened paste.
-    closing = re.fullmatch(
-        r"(?P<body>[^;:.\r\n]+),(?:[^\S\r\n]*\r?\n)(?P<indent>[ \t]*)"
-        r"(?P<condition>(?:if|when|unless)\s+[^,;:.\r\n]+)\.",
-        items[-1].text,
-        re.I,
-    )
+    closing = coordinated.CLOSING_CONDITION.fullmatch(items[-1].text)
     alternatives = False
     unfinished = unfinished_paragraph(passage.text)
     withheld = None
@@ -28178,7 +28173,12 @@ def _coordinated_actions(
         if not coordinated.valid_condition(tail["condition"].text):
             raise _Unmatched
         shared.append(tail["condition"])
-        wording = _list_wording((*items[:-1], tail["body"]), join="and", final="")
+        closed = (*items[:-1], tail["body"])
+        try:
+            wording = _list_wording(closed, join="and", final="")
+        except _Unmatched:
+            wording = _list_wording(closed, join="or", final="")
+            alternatives = True
     else:
         try:
             wording = _list_wording(items, join="and")
@@ -28226,7 +28226,8 @@ def _coordinated_actions(
             ]
         # Keep the alternative actions in one permission. Two effects would
         # hide the authored choice and look like separately stated powers.
-        branches = [(passage.slice(marks[0].start(2) - 1), shared)]
+        end = items[-1].start - passage.start + closing.end("body") if closing else None
+        branches = [(passage.slice(marks[0].start(2) - 1, end), shared)]
     roots = []
     mode: Literal["permit", "require"] = (
         "permit" if match["modal"].casefold() == "may" else "require"
