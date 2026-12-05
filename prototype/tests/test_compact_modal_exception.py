@@ -226,3 +226,16 @@ def test_passive_disclosure_bar_can_take_a_finite_exception():
         artifact.sources[0].recover_text(exception.condition.anchors[0])
         == "the witness consents in writing"
     )
+
+
+def test_passive_must_not_with_authorization_does_not_invent_a_responsible_actor():
+    text = "An authenticated exhibit must not be destroyed except with the permission of the court."
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    (effect,) = (n for n in artifact.nodes if isinstance(n, Effect))
+    assert effect.mode == "prohibit"
+    assert (
+        source.recover_text(effect.anchors[0])
+        == "An authenticated exhibit must not be destroyed"
+    )

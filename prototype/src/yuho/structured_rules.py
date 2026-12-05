@@ -66,8 +66,10 @@ from .layout import (
 )
 from .modal import (
     COMPACT_MODAL_EXCEPTION,
+    DISCRETION_BEFORE_MODAL,
     EXPRESS_DISCRETION,
     INTERRUPTED_MODAL,
+    NEGATIVE_PASSIVE_BAR,
     PASSIVE_AUTHORIZATION_BAR,
     PASSIVE_TEST_BAR,
     SHARED_OBJECT_PROHIBITION,
@@ -27437,10 +27439,12 @@ def _compact_modal_exception(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
     active = COMPACT_MODAL_EXCEPTION.fullmatch(passage.text)
-    passive = PASSIVE_AUTHORIZATION_BAR.fullmatch(passage.text)
+    passive = PASSIVE_AUTHORIZATION_BAR.fullmatch(
+        passage.text
+    ) or NEGATIVE_PASSIVE_BAR.fullmatch(passage.text)
     passive_test = PASSIVE_TEST_BAR.fullmatch(passage.text)
     object_list = SHARED_OBJECT_PROHIBITION.fullmatch(passage.text)
-    match = active or passive or passive_test or object_list
+    match = passive or active or passive_test or object_list
     if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     parts = _Capture(passage, match)
@@ -27501,7 +27505,9 @@ def _compact_modal_exception(
 def _express_discretion(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
-    match = EXPRESS_DISCRETION.fullmatch(passage.text)
+    match = EXPRESS_DISCRETION.fullmatch(
+        passage.text
+    ) or DISCRETION_BEFORE_MODAL.fullmatch(passage.text)
     if not match or not simple_modal_actor(match["actor"]):
         raise _Unmatched
     if (
@@ -27533,30 +27539,42 @@ def _qualified_discretion(
     return [graph.rule(test, effect, wording=passage)]
 
 
-_LOCAL_MODAL_LEAD = (
-    r"(?:(?P<scope>(?:if|when|where|in\s+(?:making|considering|hearing|determining))"
-    r"\s+[^,;:.!?]+),\s*)?"
-    r"(?P<actor>(?:the|an?|any|every)\s+[\w’'‑-]+(?:\s+[\w’'‑-]+){0,4})\s*[—–:]"
+_LOCAL_MODAL_ACTOR = (
+    r"(?P<actor>(?:the|an?|any|every)\s+[\w’'‑-]+(?:\s+[\w’'‑-]+){0,4})"
 )
+_LOCAL_MODAL_SCOPE = (
+    r"(?P<scope>(?:if|when|where|during\s+(?:the|an?)|"
+    r"in\s+(?:making|considering|hearing|determining))\s+[^,;:.!?—–]+?)"
+)
+_LOCAL_MODAL_LEAD = rf"(?:(?:{_LOCAL_MODAL_SCOPE},\s*)?{_LOCAL_MODAL_ACTOR})\s*[—–:]"
 
 
 def _lettered_local_modals(
     graph: _Graph, passage: _Passage, subsection: str | None
 ) -> list[Test]:
     opening, items, _ = _list_parts(passage, ("a", "b"))
-    lead = opening.match(_LOCAL_MODAL_LEAD)
-    actor = lead["actor"]
-    if not simple_modal_actor(actor.text) or re.search(
-        r"\b(?:may|must|shall|if|when|where|no|not)\b", actor.text, re.I
-    ):
-        raise _Unmatched
+    shared = re.fullmatch(_LOCAL_MODAL_LEAD, opening.text, re.I)
+    if shared:
+        lead = _Capture(opening, shared)
+        scope = lead["scope"] if shared["scope"] else None
+        actor_pattern = ""
+    else:
+        scope = opening.match(rf"{_LOCAL_MODAL_SCOPE}\s*[—–:]")["scope"]
+        actor_pattern = _LOCAL_MODAL_ACTOR + r"\s+"
     mentions, _, _ = _single_subsection_citations(graph, subsection)
     roots = []
     for wording in _list_wording(items, join="and"):
-        branch = wording.match(r"(?P<modal>may|must|shall)\s+(?P<action>[^,;:.!?]+)")
+        branch = wording.match(
+            actor_pattern + r"(?P<modal>may|must|shall)\s+(?P<action>[^,;:.!?]+)"
+        )
+        actor = lead["actor"] if shared else branch["actor"]
         action = " ".join(branch["action"].text.split())
         if (
-            not ordinary_modal_action(action)
+            not simple_modal_actor(actor.text)
+            or re.search(
+                r"\b(?:may|must|shall|if|when|where|no|not)\b", actor.text, re.I
+            )
+            or not ordinary_modal_action(action)
             or not coordinated.valid_action(action)
             or coordinated.has_separate_action(action)
         ):
@@ -27570,9 +27588,8 @@ def _lettered_local_modals(
             graph.effect(mode, actor, branch["modal"], branch["action"]),
             branch["action"],
         )
-        if lead.match["scope"]:
-            scope = lead["scope"]
-            if re.match(r"in\s+", scope.text, re.I):
+        if scope is not None:
+            if re.match(r"(?:in|during)\s+", scope.text, re.I):
                 text = " ".join(scope.text.split())
                 if not coordinated.valid_condition(
                     text

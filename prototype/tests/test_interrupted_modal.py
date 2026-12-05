@@ -248,3 +248,50 @@ def test_two_alternative_findings_lead_to_one_time_limited_permission(gaps):
         "may",
         "file a replacement",
     ]
+
+
+def test_discretion_between_actor_and_modal_stays_inside_the_effect():
+    text = "If the examiner notes a discrepancy, the judge, in her discretion, may order a hearing."
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    (rule,) = (nodes[key] for key in artifact.roots)
+    assert isinstance(rule, Conditional)
+    effect = nodes[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == "permit"
+    assert (
+        source.recover_text(rule.condition.anchors[0])
+        == "If the examiner notes a discrepancy"
+    )
+    assert (
+        source.recover_text(effect.anchors[0])
+        == "the judge, in her discretion, may order a hearing."
+    )
+
+
+def test_common_context_can_leave_both_actors_in_their_own_paragraphs():
+    raw = (
+        "During a preliminary inquiry —\r\n"
+        "(a) the examiner may inspect the exhibits; and\r\n"
+        "(b) the registrar must record the objections."
+    ).encode()
+    artifact = analyze(raw).validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    for root, actor, mode in zip(
+        artifact.roots,
+        ("the examiner", "the registrar"),
+        ("permit", "require"),
+        strict=True,
+    ):
+        rule = nodes[root]
+        assert isinstance(rule, Conditional)
+        assert (
+            source.recover_text(rule.condition.anchors[0])
+            == "During a preliminary inquiry"
+        )
+        effect = nodes[rule.then.to]
+        assert isinstance(effect, Effect) and effect.mode == mode
+        assert source.recover_text(effect.anchors[0]) == actor

@@ -64,17 +64,27 @@ COMPACT_MODAL_EXCEPTION = re.compile(
     rf"(?P<action>[^,;:.!?]+?)\s+{_AUTHORIZATION_EXCEPTION}\.",
     re.I,
 )
+_PASSIVE_ACTION = (
+    r"(?P<action>be\s+(?:instituted|brought|commenced|made|conducted|effected|published|"
+    r"disclosed|filed|released|destroyed)(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
+)
 _PASSIVE_BAR = (
     r"(?P<actor>no\s+(?:[^\W\d_][\w’'‑-]*\s+){0,3}"
     r"(?:prosecution|proceedings?|action|arrest|search|entry|seizure|disclosure|"
     r"publication|application|interview|statement|transcript|record|document|exhibit|"
     r"communication|evidence)(?:\s+(?:for|against|under|of)\s+[^,;:.!?]+?)?)"
-    r"\s+(?P<modal>may|shall)\s+"
-    r"(?P<action>be\s+(?:instituted|brought|commenced|made|conducted|effected|published|"
-    r"disclosed|filed|released|destroyed)(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
+    r"\s+(?P<modal>may|shall)\s+" + _PASSIVE_ACTION
 )
 PASSIVE_AUTHORIZATION_BAR = re.compile(
     rf"{_PASSIVE_BAR}\s+{_AUTHORIZATION_EXCEPTION}\.", re.I
+)
+NEGATIVE_PASSIVE_BAR = re.compile(
+    r"(?P<actor>(?:the|an?|any)\s+(?:[^\W\d_][\w’'‑-]*\s+){0,3}"
+    r"(?:photograph|interview|statement|transcript|record|document|exhibit|"
+    r"communication|evidence))"
+    rf"\s+(?P<modal>must\s+not|shall\s+not)\s+{_PASSIVE_ACTION}"
+    rf"\s+{_AUTHORIZATION_EXCEPTION}\.",
+    re.I,
 )
 PASSIVE_TEST_BAR = re.compile(
     rf"{_PASSIVE_BAR}\s+(?P<exception>unless\s+(?P<condition>[^,;:.!?]+))\.",
@@ -104,11 +114,16 @@ TRAILING_MODAL_CONDITION = re.compile(
     r"(?P<condition>if\s+[^,;:.!?]+)\.",
     re.I,
 )
-EXPRESS_DISCRETION = re.compile(
-    rf"(?P<actor>{_NOUN})[^\S\r\n]+may,\s*"
+_DISCRETION = (
     r"(?:in|at)\s+(?:its|his|her|their|his\s+or\s+her|"
-    r"(?P<possessor>[^,;:.!?]+?)[’']s)\s+(?:absolute\s+)?discretion,\s*"
-    r"(?P<action>[^,;:.!?]+)\.",
+    r"(?P<possessor>[^,;:.!?]+?)[’']s)\s+(?:absolute\s+)?discretion"
+)
+EXPRESS_DISCRETION = re.compile(
+    rf"(?P<actor>{_NOUN})[^\S\r\n]+may,\s*{_DISCRETION},\s*(?P<action>[^,;:.!?]+)\.",
+    re.I,
+)
+DISCRETION_BEFORE_MODAL = re.compile(
+    rf"(?P<actor>{_NOUN}),\s*{_DISCRETION},\s*may\s+(?P<action>[^,;:.!?]+)\.",
     re.I,
 )
 # A finite test can qualify the modal. A fragment such as "if any" can
@@ -123,6 +138,12 @@ _INTERRUPTED_TEST = re.compile(
     re.I,
 )
 _TEST_CONNECTIVE = re.compile(r"\b(?:and|or|nor)\b", re.I)
+_FINITE_TRANSITIVE_TEST = re.compile(
+    rf"(?:if|when|where)\s+(?:he\s+or\s+she|he|she|it|they|{_NOUN})\s+"
+    r"(?!(?:as|is|has|was|does|goes|this|unless)\b)[a-z]{2,}s"
+    r"\s+(?:the|an?|its|his|her|their|any)\s+[^\W\d_][\w’'‑-]*(?:\s+[^\s,;]+)*",
+    re.I,
+)
 _INCOMPLETE_CLAUSE_END = re.compile(
     r"\b(?:against|at|been|being|from|in|into|of|on|under|within)\Z", re.I
 )
@@ -134,7 +155,9 @@ def _has_uncited_parentheses(text: str) -> bool:
 
 
 def complete_interrupted_test(text: str) -> bool:
-    if not _INTERRUPTED_TEST.fullmatch(text) or not complete_clause_fragment(text):
+    if not (
+        _INTERRUPTED_TEST.fullmatch(text) or _FINITE_TRANSITIVE_TEST.fullmatch(text)
+    ) or not complete_clause_fragment(text):
         return False
     # The paired pronouns name a single officeholder.
     single_subject = re.sub(r"\bhe\s+or\s+she\b", "they", text, count=1, flags=re.I)
