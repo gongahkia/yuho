@@ -57,6 +57,13 @@ An express entitlement, liability or factual possibility can carry a state effec
 
 When extending a drafting family, exercise the positive example and a neighbouring example that changes just one scope cue, citation authority or layout boundary. Assert the owning relationship and its recovered UTF-8 text in the reading view. The private product regressions read saved source bytes when `YUHO_REPLAY_BUNDLES` points to the Penal Code bundle directory. Frozen comparisons continue to use their reviewed AST references.
 
+## Expanding statutory coverage
+
+1. Identify a complete operative proposition and its written scope before normalizing its force. Recognize powers, duties, prohibitions and legal effects such as evidentiary status. An unnamed actor in a passive clause stays unnamed. Terms describing the method, authorized instrument or subject matter stay with the proposition even when the compiler leaves their internal wording intact.
+2. Keep legal decisions about scope in the deterministic grounding pass. A candidate needs evidence for the bearer, force, action and each governing relationship. Preserve necessary conditions, exceptions and cited dependencies with their own meanings. An embedded modal can describe an eligible document or the content of an order. Its wording can remain visible under the main proposition.
+3. Withhold the smallest passage whose scope remains uncertain. Retain a neighboring rule when the source establishes its independence. Record missing statutory context separately from uncertain attachment.
+4. Measure transfer with frozen source readings from fresh statutes, grouped by drafting form. Count faithful rule units and useful partial readings, alongside omissions, misleading assertions and correct abstentions. Check UTF-8 evidence and Mermaid acceptance separately. Model judgments can guide development. Use legally reviewed references to establish fidelity for high-stakes use.
+
 ## Indentation in IF/THEN review notation
 
 Put each syntax keyword on its own line and indent its body by two spaces. Dedent to close the block. This applies to every keyword, including `IF`, `THEN`, `AND`, `OR`, `UNLESS` and comparison phrases. A multiword phrase such as `NO MORE THAN` is one keyword. Capitalized names and acronyms are ordinary text.

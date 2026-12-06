@@ -1,0 +1,442 @@
+"""Recover one operative rule whose complete wording has a legible scope."""
+
+import re
+from dataclasses import dataclass
+
+from .ast import (
+    Artifact,
+    Atom,
+    Conditional,
+    Effect,
+    EnrichedArtifact,
+    ExceptionModifier,
+    Issue,
+    Not,
+    Qualified,
+)
+from .citations import SECTION_CITATION, SUBSECTION_CITATION
+from .diagnostics import CompilerError, Diagnostic
+from .layout import MAX_RULE_CHARACTERS
+from .modal import (
+    EffectMode,
+    complete_simple_test,
+    effect_mode,
+    permission_bearer,
+    shared_receipt,
+)
+from .record_scope import record_body
+from .rule_passage import Capture, Passage
+from .source import Anchor, Source
+
+_WORD = r"[^\W\d_][\w’'‐‑-]*"
+_DETERMINER = r"(?:the|an?|any|each|every|no)"
+_PATIENT = re.compile(
+    rf"{_DETERMINER}(?:\s+{_WORD}){{0,5}}\s+"
+    r"(?:application|certificate|communication|copy|document|evidence|instrument|"
+    r"notice|order|record|report|statement|summons|transcript|warrant)\b",
+    re.I,
+)
+_ACTOR_RELATIVE = re.compile(
+    r"\s+(?:who|which|that)\s+(?:is|are|was|were|has|have)\s+", re.I
+)
+_DOC_RELATIVE = re.compile(
+    r"\s+(?:signed|issued|served|made|prepared|recorded|furnished|given|filed)\s+(?:by|under|in)\s+",
+    re.I,
+)
+_MATRIX = re.compile(
+    r"\b(?:says?|states?|believes?|claims?|anticipates?|expects?|thinks?|reports?|"
+    r"shows?|assumes?|suggests?|alleges?|understands?|finds?)\b",
+    re.I,
+)
+_COMMISSION = re.compile(r"[Tt]he\s+(?:[A-Z][a-z]+\s+)*Commission\Z")
+_SUBORDINATE_MODAL = re.compile(
+    r"\b(?:as|which|that)\s+may\s+be\s+(?:necessary|required|prescribed|"
+    r"specified|authori[sz]ed|approved|permitted|applicable)\b",
+    re.I,
+)
+_MODAL_RULE = re.compile(
+    r"(?P<bearer>[^,.;!?]+?)\s+(?P<force>(?:may|must|shall)(?:\s+not)?)"
+    r"(?:,\s*(?P<interruption>[^,.;!?]+),\s*|\s+)(?P<action>[^;]+)",
+    re.I,
+)
+_LEGAL_STATUS = re.compile(
+    r"(?P<bearer>[^,.;!?]+?)\s+(?:is|are|constitutes?)\s+"
+    r"(?P<status>(?:not\s+)?(?:equivalent\s+to\s+\S.+|"
+    r"(?:prima\s+facie|conclusive)\s+evidence\s+of\s+\S.+|"
+    r"(?:in)?admissible\s+in\s+evidence\b.*))",
+    re.I,
+)
+_LEADING_TEST = re.compile(r"(?P<guard>(?:where|when|if)\s+(?P<test>[^,]+)),\s*", re.I)
+_EXCLUSION = re.compile(r"\s+(?P<cue>unless\s+(?P<test>[^,.;!?]+))\Z", re.I)
+_EXCEPTION_ACTION = re.compile(
+    r"(?:be\s+(?:admitted|disclosed|produced|published|released|served|used)|"
+    r"disclose|publish|release|serve|admit|use)\b",
+    re.I,
+)
+_CONTENT_CLAUSE = re.compile(
+    r"\b(?:who|whom|whose|which|that|where|when|whether|to\s+be|"
+    r"(?:is|are|was|were|has|have))\b",
+    re.I,
+)
+_METHOD = re.compile(
+    r"by\s+(?:means\s+of\s+)?(?:(?:an?|the)\s+)?"
+    r"(?:(?:prior|written|sealed|electronic|registered|formal)\s+){0,3}"
+    r"(?:direction|instrument|notice|order|regulations?|rules?|warrant)"
+    r"(?:\s+(?:made|given|issued)\s+under\s+(?:citation|this\s+(?:act|part|section))"
+    r"|\s+of\s+the\s+(?:[A-Z]+\s+){0,5}(?:board|commission|court|tribunal|magistrate|judge|"
+    r"minister|registrar|director(?:[-‑]general)?))?\Z",
+    re.I,
+)
+_METHOD_TAIL = re.compile(
+    rf"\s+(?:in\s+accordance\s+with\s+(?:citation|this\s+(?:act|part|section)|"
+    rf"the\s+(?:(?:{_WORD})\s+){{0,4}}(?:rules|regulations|order))(?:\Z)|{_METHOD.pattern})",
+    re.I,
+)
+_PURPOSE = re.compile(r"(?:for\s+the\s+purpose\s+of|with\s+a\s+view\s+to)\s+\S.+", re.I)
+_COMPLEMENT = re.compile(
+    r"(?:authori[sz]e|cause|direct|empower|order|permit|require)\b", re.I
+)
+_DESCRIPTION = re.compile(
+    r"\b(?:indicating|setting\s+out|specifying|stating)\s+(?:the\s+(?:manner|form|"
+    r"terms|purposes|matters)\b|how\b)",
+    re.I,
+)
+_COORDINATED_CLAUSE = re.compile(
+    rf"\b(?:and|or)\s+(?:the|an?|any|each|every|no|it|they|he|she)"
+    rf"(?:\s+{_WORD}){{0,8}}?\s+(?:is|are|was|were|has|have|will|ceases?|applies|"
+    r"constitutes?|expires?|qualifies|remains?|takes?\s+effect)\b",
+    re.I,
+)
+_CONSENT_TEST = re.compile(
+    rf"{_DETERMINER}(?:\s+{_WORD}){{1,4}}\s+"
+    r"(?:authori[sz]es?|approves?|permits?|consents?\s+to)\s+\S.+",
+    re.I,
+)
+_ACTIVE = re.compile(
+    r"(?:admit|apply|appoint|approve|authori[sz]e|cause|certify|deliver|direct|"
+    r"disclose|exclude|file|give|grant|inspect|issue|keep|lodge|make|notify|order|"
+    r"permit|produce|provide|publish|record|refer|refuse|release|require|retain|"
+    r"return|serve|sign|submit|transfer|vary|withhold)\s+\S",
+    re.I,
+)
+_PASSIVE = re.compile(
+    r"be\s+(?:admitted|disclosed|filed|given|issued|made|produced|published|"
+    r"recorded|released|retained|served|signed|transferred|used|withheld)\b",
+    re.I,
+)
+_CAUSATIVE = re.compile(
+    rf"cause\s+(?:{_DETERMINER}(?:\s+{_WORD}){{1,6}}\s+)?to\s+(?=\S)", re.I
+)
+_ACCIDENTAL = re.compile(
+    r"\b(?:accidentally|inadvertently|unintentionally|by\s+mistake|in\s+error)\b", re.I
+)
+_UNRESOLVED = re.compile(
+    r"\b(?:although|but|despite|except|however|if|must|may|notwithstanding|only|"
+    r"otherwise|provided|respectively|shall|subject\s+to|unless|when|where|whether)\b",
+    re.I,
+)
+_INCOMPLETE = re.compile(
+    r"\b(?:a|an|the|its|their|of|for|to|by|in|under|and|or|with|is|are|be|been|having)\Z",
+    re.I,
+)
+_CITED_SOURCE = re.compile(r"\b(?:this|that)\s+(?:act|part|section|subsection)\b", re.I)
+_LEADING_MARK = re.compile(r"^[—–]\s*\([1-9]\d*[A-Z]?\)\s*", re.I)
+_UNBALANCED_QUOTING = re.compile(r"""["“”‘«»‹›`]|(?<!\w)'(?=\S)""")
+
+
+@dataclass(frozen=True, slots=True)
+class SingleRule:
+    wording: Passage
+    effect: Passage
+    mode: EffectMode
+    guard: Passage | None = None
+    exception: Passage | None = None
+
+    def evidence(self) -> tuple[Passage, ...]:
+        return tuple(
+            p
+            for p in (self.wording, self.effect, self.guard, self.exception)
+            if p is not None
+        )
+
+
+def _without_local_wording(text: str) -> str:
+    return _SUBORDINATE_MODAL.sub(
+        "qualified",
+        SECTION_CITATION.sub("citation", SUBSECTION_CITATION.sub("citation", text)),
+    )
+
+
+def _complete(text: str) -> bool:
+    return not (
+        _UNRESOLVED.search(text)
+        or _INCOMPLETE.search(text)
+        or re.search(r"[():;.!?—–]", text)
+    )
+
+
+def _simple_subject(text: str) -> bool:
+    words = text.split()
+    return bool(
+        words
+        and len(words) <= 12
+        and all(re.fullmatch(_WORD, word) for word in words)
+        and not _MATRIX.search(text)
+        and not any(re.fullmatch(_DETERMINER, word, re.I) for word in words[1:])
+    )
+
+
+def _bearer(text: str, *, passive: bool) -> bool:
+    if passive:
+        head, *rest = _DOC_RELATIVE.split(text, maxsplit=1)
+        if _PATIENT.fullmatch(head) is None or not _simple_subject(head):
+            return False
+    else:
+        head, *rest = _ACTOR_RELATIVE.split(text, maxsplit=1)
+        if not (
+            permission_bearer(head) or _COMMISSION.fullmatch(head)
+        ) or not _simple_subject(head):
+            return False
+    return not rest or _complete(_without_local_wording(rest[0]))
+
+
+def _test(text: str) -> bool:
+    wording = _without_local_wording(text)
+    return (
+        shared_receipt(text) is None
+        and _complete(wording)
+        and not _COORDINATED_CLAUSE.search(wording)
+        and (
+            complete_simple_test(wording)
+            or _CONSENT_TEST.fullmatch(wording) is not None
+        )
+    )
+
+
+def _legal_status(passage: Passage, guard: Passage | None) -> SingleRule | None:
+    match = _LEGAL_STATUS.fullmatch(passage.text)
+    if not match or not _bearer(match["bearer"], passive=True):
+        return None
+    status = _without_local_wording(match["status"])
+    if _complete(status) and not _COORDINATED_CLAUSE.search(status):
+        return SingleRule(passage, passage, "state", guard)
+    return None
+
+
+def _operative(passage: Passage, guard: Passage | None) -> SingleRule | None:
+    exception = None
+    body = passage
+    if unless := _EXCLUSION.search(passage.text):
+        if not _test(unless["test"]):
+            return None
+        exception = Capture(passage, unless)["cue"]
+        body = passage.slice(0, unless.start())
+    match = _MODAL_RULE.fullmatch(body.text)
+    if match is None:
+        return None
+    bearer, action, interruption = (
+        match["bearer"],
+        match["action"],
+        match["interruption"],
+    )
+    passive = bool(_PASSIVE.match(action))
+    if not (_bearer(bearer, passive=passive) and (passive or _ACTIVE.match(action))):
+        return None
+    if interruption and not (
+        (
+            _METHOD.fullmatch(_without_local_wording(interruption))
+            or _PURPOSE.fullmatch(interruption)
+        )
+        and _complete(_without_local_wording(interruption))
+    ):
+        return None
+    screened = _without_local_wording(action)
+    description = _DESCRIPTION.search(screened)
+    if not _complete(screened) or (
+        "," in screened
+        and (description is None or "," in screened[: description.start()])
+    ):
+        return None
+    if _COORDINATED_CLAUSE.search(screened):
+        return None
+    mode = effect_mode(bearer, match["force"], screened)
+    if mode not in {"permit", "require", "prohibit"}:
+        return None
+    if mode == "permit" and _ACCIDENTAL.search(body.text):
+        return None
+    if re.match(r"cause\b", screened, re.I) and not (
+        (cause := _CAUSATIVE.match(screened))
+        and (
+            _ACTIVE.match(screened[cause.end() :])
+            or _PASSIVE.match(screened[cause.end() :])
+        )
+    ):
+        return None
+    method = _METHOD_TAIL.search(screened)
+    if (
+        passive
+        and mode == "permit"
+        and not (
+            method
+            or interruption
+            and _METHOD.fullmatch(_without_local_wording(interruption))
+        )
+    ):
+        return None
+    if exception and (
+        guard
+        or interruption
+        or not _EXCEPTION_ACTION.match(action)
+        or _COMPLEMENT.match(action)
+        or _CONTENT_CLAUSE.search(screened)
+    ):
+        return None
+    if not (
+        interruption
+        or method
+        or exception
+        or _SUBORDINATE_MODAL.search(body.text)
+        or _ACTOR_RELATIVE.search(bearer)
+        or _DOC_RELATIVE.search(bearer)
+        or _COMPLEMENT.match(action)
+        or guard
+        and _CITED_SOURCE.search(guard.text)
+    ):
+        return None
+    return SingleRule(passage, body, mode, guard, exception)
+
+
+def single_rule(region: Passage) -> SingleRule | None:
+    if (
+        not region.text.endswith(".")
+        or len(region.text) > MAX_RULE_CHARACTERS
+        or re.search(r"[.;!?]|\n\s*\n", region.text[:-1])
+        or _UNBALANCED_QUOTING.search(region.text)
+    ):
+        return None
+    passage = region.slice(0, -1)
+    guard = None
+    if leading := _LEADING_TEST.match(passage.text):
+        if not _test(leading["test"]):
+            return None
+        guard = Capture(passage, leading)["guard"]
+        passage = passage.slice(leading.end())
+    if frame := _legal_status(passage, guard) or _operative(passage, guard):
+        return SingleRule(
+            region, frame.effect, frame.mode, frame.guard, frame.exception
+        )
+    return None
+
+
+def selection_rule(source: Source) -> SingleRule | None:
+    body = record_body(source.text)
+    if mark := _LEADING_MARK.match(body.text):
+        body = body.slice(mark.end())
+    return single_rule(body)
+
+
+def check_single_rule(
+    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+) -> None:
+    if (frame := selection_rule(source)) is None:
+        return
+    offsets = [0]
+    for char in source.text:
+        offsets.append(offsets[-1] + len(char.encode()))
+    raw = source.original_bytes()
+
+    def interval(span: Passage) -> tuple[int, int]:
+        return offsets[span.start], offsets[span.start + len(span.text)]
+
+    def covers(anchors: tuple[Anchor, ...], span: Passage) -> bool:
+        start, end = interval(span)
+        for item in sorted(anchors, key=lambda item: item.start):
+            if item.source_id != source.id or item.end <= start:
+                continue
+            if item.start > start and raw[start : item.start].decode().strip():
+                return False
+            start = item.end
+            if start >= end:
+                return True
+        return False
+
+    def within(anchors: tuple[Anchor, ...], span: Passage) -> bool:
+        start, end = interval(span)
+        trailing = source.text[span.start + len(span.text) :].lstrip()[:1]
+        return all(
+            a.source_id == source.id
+            and start <= a.start < end
+            and (
+                a.end <= end
+                or trailing in {".", ","}
+                and raw[end : a.end].decode().strip() == trailing
+            )
+            for a in anchors
+        )
+
+    roots = {node.id: node for node in artifact.nodes}
+    if covers(excluded, frame.wording) or any(
+        isinstance(root, Issue) and covers(root.anchors, frame.wording)
+        for key in artifact.roots
+        for root in (roots[key],)
+    ):
+        return
+    effects = [node for node in artifact.nodes if isinstance(node, Effect)]
+    if len(effects) == 1 and len(artifact.roots) == 1:
+        (effect,) = effects
+        node = roots[artifact.roots[0]]
+        if effect.mode == frame.mode and covers(effect.anchors, frame.effect):
+            if (
+                frame.guard is not None
+                and isinstance(node, Conditional)
+                and node.otherwise is None
+            ):
+                test = roots[node.condition.to]
+                predicate = frame.guard.slice(len(frame.guard.text.split()[0]))
+                if (
+                    (
+                        isinstance(test, Atom)
+                        or isinstance(test, Not)
+                        and re.search(r"\bnot\b", predicate.text, re.I)
+                    )
+                    and covers(node.condition.anchors, frame.guard)
+                    and covers(test.anchors, predicate)
+                    and within(test.anchors, frame.guard)
+                    and covers(node.then.anchors, frame.effect)
+                    and within(node.then.anchors, frame.wording)
+                    and node.then.to == effect.id
+                ):
+                    return
+            if (
+                frame.exception is not None
+                and isinstance(node, Qualified)
+                and len(node.modifiers) == 1
+            ):
+                modifier = roots[node.modifiers[0].to]
+                if (
+                    isinstance(modifier, ExceptionModifier)
+                    and node.target.to == effect.id
+                    and modifier.target.to == effect.id
+                    and covers(modifier.anchors, frame.exception)
+                    and covers(node.target.anchors, frame.effect)
+                ):
+                    test = roots[modifier.condition.to]
+                    test_words = frame.exception.slice(
+                        len(frame.exception.text.split()[0])
+                    )
+                    if (
+                        isinstance(test, Atom)
+                        and covers(modifier.condition.anchors, test_words)
+                        and covers(test.anchors, test_words)
+                        and within(test.anchors, frame.exception)
+                    ):
+                        return
+            if frame.guard is None and frame.exception is None and node.id == effect.id:
+                return
+    raise CompilerError(
+        Diagnostic(
+            "EVIDENCE_SCOPE",
+            "Keep the complete operative clause, legal force and governing condition on the same rule.",
+            source_id=source.id,
+        )
+    )

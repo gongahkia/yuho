@@ -29,6 +29,7 @@ from .extract import (
     modal_sentence_segments,
     numbered_scope_segments,
     record_paragraph_segments,
+    single_rule_segments,
     temporal_sentence_segments,
 )
 from .illustrations import (
@@ -76,6 +77,7 @@ from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .rule_passage import Passage
+from .single_rule import selection_rule
 from .source import Anchor
 from .structured_rules import (
     append_local_actions,
@@ -87,7 +89,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v315"
+RULES_VERSION = "yuho.rules-baseline/v316"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2692,6 +2694,60 @@ def _temporal_proposal(
     return proposal
 
 
+def _single_rule_proposal(
+    selection: Selection, operative: str
+) -> ExtractionProposal | None:
+    if (
+        operative != selection.source.text
+        or (frame := selection_rule(selection.source)) is None
+    ):
+        return None
+    slices = single_rule_segments(selection)
+    material = {
+        part: Evidence(segment=segment.id, excerpt=part.text)
+        for part, segment in zip(frame.evidence(), slices, strict=True)
+    }
+    context = Selection(selection.source, (*selection.segments, *slices))
+    draft = _Draft()
+    words = material[frame.effect]
+    effect = draft.node("effect", words, value=frame.mode)
+    root = effect
+    if frame.guard is not None:
+        guard = material[frame.guard]
+        root = _guarded(
+            draft,
+            _leaf(draft, guard),
+            effect,
+            (words,),
+            excerpts=(material[frame.wording],),
+        )
+    if frame.exception is not None:
+        cue = material[frame.exception]
+        test = frame.exception.slice(len(frame.exception.text.split()[0]))
+        condition = Evidence(segment=cue.segment, excerpt=test.text)
+        root = _except_when(
+            draft,
+            effect,
+            cue,
+            _leaf(draft, condition),
+            target_evidence=(words,),
+            excerpts=(material[frame.wording],),
+        )
+    if _link_citations(draft, context, {}, None, _section_from_metadata(selection)):
+        proposal = draft.proposal(context, root)
+        try:
+            ground_proposal(selection, proposal)
+        except CompilerError as error:
+            if any(d.code == "RESOURCE_LIMIT" for d in error.diagnostics):
+                return None
+            RULE_LOG.info(
+                "Single rule rejected in grounding (%s)", error.diagnostics[0].code
+            )
+            return None
+        return proposal
+    return None
+
+
 def _record_proposal(selection: Selection, operative: str) -> ExtractionProposal | None:
     paragraphs = record_paragraphs(selection.source)
     draft = _Draft()
@@ -3349,6 +3405,34 @@ def _numbered_statement(
 
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
+        proposal = self._propose(selection)
+        if selection_rule(selection.source) is None:
+            return proposal
+        try:
+            ground_proposal(selection, proposal)
+        except CompilerError as error:
+            if any(
+                diagnostic.code
+                not in {"EVIDENCE_SCOPE", "UNACCOUNTED_QUALIFIER", "EVIDENCE_CLAUSE"}
+                for diagnostic in error.diagnostics
+            ):
+                raise
+            if single := _single_rule_proposal(selection, selection.source.text):
+                return single
+            draft = _Draft()
+            issue = draft.node(
+                "issue",
+                selection.source.text,
+                value="ambiguous",
+                reason="The wording of the operative rule or its scope could not be grounded.",
+            )
+            return draft.proposal(selection, issue)
+        if all(node.kind == "issue" for node in proposal.nodes):
+            if single := _single_rule_proposal(selection, selection.source.text):
+                return single
+        return proposal
+
+    def _propose(self, selection: Selection) -> ExtractionProposal:
         source = selection.source
         original = source.text
         if specified_offences := propose_specified_offences(selection):

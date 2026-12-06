@@ -43,6 +43,7 @@ from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragrap
 from .modal import EMBEDDED_QUESTION, bounded_claims
 from .partial_lists import check_partial_lists
 from .record_scope import check_record_scope, record_paragraphs
+from .single_rule import check_single_rule, selection_rule
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .temporal_scope import check_temporal_scope, sentence_regions
 from .validate import (
@@ -68,7 +69,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v91"
+GROUNDING_VERSION = "yuho.source-grounding/v92"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -342,6 +343,16 @@ def action_scope_segments(selection: Selection) -> tuple[Segment, ...]:
     )
 
 
+def single_rule_segments(selection: Selection) -> tuple[Segment, ...]:
+    if (frame := selection_rule(selection.source)) is None:
+        return ()
+    text = selection.source.text
+    return tuple(
+        Segment(f"y{index}", len(text[: part.start].encode()), part.text)
+        for index, part in enumerate(frame.evidence(), 1)
+    )
+
+
 def schedule_number_segments(selection: Selection) -> tuple[Segment, ...]:
     """Cite a physical entry number even when the same number ends its body."""
     segments: list[Segment] = []
@@ -555,7 +566,7 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cdjmnqrtuvwx])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnqrtuvwxy])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
@@ -570,6 +581,7 @@ def ground_proposal(
                     "v": record_paragraph_segments,
                     "w": temporal_sentence_segments,
                     "x": action_scope_segments,
+                    "y": single_rule_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
@@ -1438,6 +1450,7 @@ def _check_qualifiers(
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
+    check_single_rule(result.artifact, source, examples)
     composed_timing, local_warnings = check_action_scope(
         result.artifact, source, examples
     )

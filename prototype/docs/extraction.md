@@ -118,6 +118,16 @@ sentence that may express perception or factual possibility can also remain
 unresolved beside its own separately stated duty. Grounding v91 checks both
 the retained action and the limits of the uncertain wording.
 
+Rules v316 recover certain single operative clauses whose legal force and
+boundary are established even when their wording includes a written
+instrument, a descriptive relative, an authorized causative action or a
+declaration of evidentiary effect. For example, “may, by written notice,
+require the holder to furnish documents that may be prescribed” gives the
+written issuer one power. The instrument and the limitation on documents
+remain on that effect. A written exception can govern a single passive
+prohibition. Grounding v92 checks the full consequence and its governing
+relationship, including the evidence shown when a reader opens a link.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

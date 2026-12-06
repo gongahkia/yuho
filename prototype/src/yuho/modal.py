@@ -37,7 +37,7 @@ _DECLARED_STATUS = re.compile(rf"be\s+{_LEGAL_STATUS}", re.I)
 _DECLARED_RIGHT = re.compile(r"have\s+(?:an?|the)\s+right\s+(?:to|of)\s+\S", re.I)
 _FACTUAL_POSSIBILITY = re.compile(
     r"(?:have\s+been\s+\S|be\s+(?:mistaken|incorrect|unavailable|absent|present|"
-    r"false|true|unaware|uncertain|incomplete|wrong)\b)",
+    r"false|true|unaware|uncertain|incomplete|missing|wrong)\b)",
     re.I,
 )
 _NON_AGENTIVE_CAUSE = re.compile(
