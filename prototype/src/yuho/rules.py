@@ -6,7 +6,6 @@ from typing import Literal
 
 from .action_scope import ActionScope, action_scope, action_scopes, independent_actions
 from .assessment_ownership import has_assessment_wording
-from .conduct_ownership import has_conduct_qualification
 from .citations import (
     GROUPED_SECTION_CITATION,
     SECTION_CITATION,
@@ -15,6 +14,7 @@ from .citations import (
     citation_mentions,
     path_citations,
 )
+from .conduct_ownership import has_conduct_qualification
 from .diagnostics import CompilerError
 from .enrich import is_complete_penalty_effect
 from .extract import (

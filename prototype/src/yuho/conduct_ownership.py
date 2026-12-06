@@ -14,11 +14,11 @@ from .ast import (
     Effect,
     EnrichedArtifact,
     Issue,
+    Link,
     Node,
     Not,
     Qualified,
     SanctionGroup,
-    Link,
 )
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
@@ -326,12 +326,12 @@ def _check(
                 ):
                     reject()
                 covered.update(outcome)
-            elif any(bits & (first | second | qualified) for bits in outcome):
-                # A different consequence cannot take credit for this conduct.
-                if item.penalty is None or not all(
-                    contains(item.penalty, a) for a in node.anchors
-                ):
-                    reject()
+            # A separate sanction may inherit the conduct of its offence.
+            elif any(bits & (first | second | qualified) for bits in outcome) and (
+                item.penalty is None
+                or not all(contains(item.penalty, a) for a in node.anchors)
+            ):
+                reject()
 
     for root in artifact.roots:
         visit(nodes[root], {_Part.NONE})

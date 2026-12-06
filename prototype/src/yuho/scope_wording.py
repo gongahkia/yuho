@@ -21,7 +21,8 @@ from .ast import (
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import complete_simple_test
-from .ownership import contains as _contains, overlaps as _overlaps
+from .ownership import contains as _contains
+from .ownership import overlaps as _overlaps
 from .record_scope import record_body
 from .rule_passage import Passage
 from .source import Anchor, Source

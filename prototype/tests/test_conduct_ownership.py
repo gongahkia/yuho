@@ -1,5 +1,4 @@
 import pytest
-
 from yuho.diagnostics import CompilerError
 from yuho.extract import ground_proposal, prepare_selection
 from yuho.rule_draft import Draft, except_when, guarded, leaf
