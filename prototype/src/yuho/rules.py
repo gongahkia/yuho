@@ -4,7 +4,7 @@ from collections.abc import Callable
 from itertools import pairwise
 from typing import Literal
 
-from .action_scope import ActionScope, action_scope, action_scopes
+from .action_scope import ActionScope, action_scope, action_scopes, independent_actions
 from .citations import (
     GROUPED_SECTION_CITATION,
     SECTION_CITATION,
@@ -87,7 +87,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v314"
+RULES_VERSION = "yuho.rules-baseline/v315"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2635,21 +2635,36 @@ def _temporal_proposal(
 ) -> ExtractionProposal | None:
     if operative != selection.source.text:
         return None
-    frames = []
-    for region in sentence_regions(operative):
-        if (frame := temporal_frame(region)) is None:
+    frames: list[TemporalFrame | Passage] = []
+    if independent := independent_actions(selection.source):
+        frames.extend(independent)
+    else:
+        for region in sentence_regions(operative):
+            if (frame := temporal_frame(region)) is None:
+                return None
+            frames.append(frame)
+        if not any(
+            isinstance(frame, TemporalFrame) and frame.scoped for frame in frames
+        ):
             return None
-        frames.append(frame)
-    if not any(frame.scoped for frame in frames):
-        return None
 
     segments = temporal_sentence_segments(selection)
     evidence = Selection(selection.source, (*selection.segments, *segments))
     draft = _Draft()
     roots = []
-    for frame, segment in zip(frames, segments, strict=True):
+    for item, segment in zip(frames, segments, strict=True):
         draft.segment = segment.id
-        roots.append(_temporal_result(draft, frame))
+        root = (
+            _temporal_result(draft, item)
+            if isinstance(item, TemporalFrame)
+            else draft.node(
+                "issue",
+                item.text,
+                value="ambiguous",
+                reason="This separate sentence may describe a possibility. Its legal force is unresolved.",
+            )
+        )
+        roots.append(root)
     if not _link_citations(
         draft, evidence, {}, None, _section_from_metadata(selection)
     ):

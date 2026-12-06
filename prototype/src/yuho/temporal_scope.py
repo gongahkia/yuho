@@ -47,6 +47,10 @@ _INTERRUPTED = re.compile(
     r"(?P<time>[^,]+),\s*(?P<action>[^,]+)",
     re.I,
 )
+_INHERITED_NORM = re.compile(rf"(?P<force>{_FORCE})\s+(?P<action>.+)", re.I)
+_INHERITED_INTERRUPTION = re.compile(
+    rf"(?P<head>(?P<force>{_FORCE})),\s*(?P<time>[^,]+),\s*(?P<action>[^,]+)", re.I
+)
 _TRIGGER = re.compile(r"(?:if|when|where|once|on|upon)\s+(?P<event>.+)", re.I)
 _NOMINAL_TRIGGER = re.compile(
     r"(?:\w+ing|(?:(?:the|a|its|their)\s+)?(?:receipt|service|delivery|filing|"
@@ -158,6 +162,8 @@ class TemporalFrame:
     timing: Timing | None
     mode: EffectMode
     copular: bool
+    action: Passage | None = None
+    actor: Passage | None = None
 
     @property
     def scoped(self) -> bool:
@@ -303,7 +309,7 @@ def _action_allows_trailing_time(text: str, timing: Timing) -> bool:
 
 
 def temporal_frame(
-    passage: Passage, *, delimited: bool = False
+    passage: Passage, *, delimited: bool = False, inherited_actor: Passage | None = None
 ) -> TemporalFrame | None:
     text = passage.text
     if (
@@ -335,17 +341,23 @@ def temporal_frame(
             timing = timing_phrase(first)
         if trigger or timing:
             body = body.slice(body.text.index(",") + 1)
-    if interrupted := _INTERRUPTED.fullmatch(body.text):
+    ordinary, interruption = (
+        (_INHERITED_NORM, _INHERITED_INTERRUPTION)
+        if inherited_actor is not None
+        else (_NORM, _INTERRUPTED)
+    )
+    if interrupted := interruption.fullmatch(body.text):
         parts = Capture(body, interrupted)
         if timing is not None or (timing := timing_phrase(parts["time"])) is None:
             return None
         effect = parts["head"], parts["action"]
         action = parts["action"]
-        actor = parts["actor"]
+        actor = inherited_actor if inherited_actor is not None else parts["actor"]
         cue = parts["force"]
-    elif match := _NORM.fullmatch(body.text):
+    elif match := ordinary.fullmatch(body.text):
         parts = Capture(body, match)
-        actor, cue, action = parts["actor"], parts["force"], parts["action"]
+        actor = inherited_actor if inherited_actor is not None else parts["actor"]
+        cue, action = parts["force"], parts["action"]
         effect = (body,)
         if candidates := list(_TIME_START.finditer(action.text)):
             if timing is not None or len(candidates) > 2:
@@ -373,12 +385,19 @@ def temporal_frame(
         timing is not None and _DISJUNCTION.search(action.text)
     ):
         return None
-    mode = _force(actor.text, raw_cue, action.text)
+    predicate = (
+        re.sub(r"\Athereupon\s+", "", action.text, count=1, flags=re.I)
+        if inherited_actor is not None
+        else action.text
+    )
+    mode = _force(actor.text, raw_cue, predicate)
     if mode is None or (
         mode == "state" and (timing is not None or trigger is not None)
     ):
         return None
-    return TemporalFrame(passage, effect, trigger, timing, mode, copular)
+    if inherited_actor is not None:
+        effect = (inherited_actor, *effect)
+    return TemporalFrame(passage, effect, trigger, timing, mode, copular, action, actor)
 
 
 def sentence_regions(text: str) -> tuple[Passage, ...]:

@@ -193,3 +193,120 @@ def test_replay_wrapper_cannot_open_the_other_actions_wording(text, kind):
     nodes = tuple(changed if node.id == wrapper.id else node for node in proposal.nodes)
     with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
         ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))
+
+
+def test_recipient_duty_is_triggered_by_the_transfer_with_its_own_deadline():
+    text = (
+        "If the seals are matched, the exhibits officer must hand the docket to the clerk, "
+        "who must inspect it before the hearing."
+    )
+    a = analyze(text.encode()).validated.artifact
+    (source,) = a.sources
+    nodes = {node.id: node for node in a.nodes}
+    first, second = (nodes[key] for key in a.roots)
+    assert isinstance(first, Conditional) and isinstance(second, Conditional)
+    assert source.recover_text(first.condition.anchors[0]) == "If the seals are matched"
+    assert (
+        source.recover_text(second.condition.anchors[0])
+        == "hand the docket to the clerk"
+    )
+    child = nodes[second.then.to]
+    assert isinstance(child, Qualified)
+    assert source.recover_text(child.modifiers[0].anchors[0]) == "before the hearing"
+    assert tuple(map(source.recover_text, nodes[child.target.to].anchors)) == (
+        "the clerk",
+        "must inspect it",
+    )
+
+
+def test_express_onward_sequence_can_identify_an_indefinite_recipient():
+    a = analyze(
+        b"The officer may report the failure to a judge who may thereupon issue a direction."
+    ).validated.artifact
+    (source,) = a.sources
+    assert a.status == "interpreted"
+    assert [
+        tuple(map(source.recover_text, n.anchors))
+        for n in a.nodes
+        if isinstance(n, Effect)
+    ] == [
+        ("The officer may report the failure to a judge",),
+        ("a judge", "may thereupon issue a direction"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The officer may report the failure to a judge who may thereafter issue a direction.",
+        "The officer may report the failure to a judge who may thereupon faint.",
+        "The usher must hand the docket to the clerk, who must retain the notes before it expires.",
+        "The clerk must send the notice to the trustee, who must renew its licence.",
+        "The clerk must send the notice to the director, who must make it clear why the office is closed.",
+        "The clerk must send the notice to the secretary of the judge, who must sign it.",
+        "The witness believes the clerk must send the notice to the registrar, who must sign it.",
+        "The officer must send a notice to the clerk, who must sign them.",
+        "The officer must give the clerk's notices to the judge, who must sign it.",
+    ],
+)
+def test_recipient_handoff_requires_scope_and_legal_force_evidence(text):
+    a = analyze(text.encode()).validated.artifact
+    assert sum(isinstance(node, Effect) for node in a.nodes) <= 1
+
+
+def test_unresolved_possible_observation_keeps_the_independent_duty():
+    unknown = "At noon, a watchkeeper may distinguish the voices in the exercise yard."
+    text = (
+        f"{unknown}\r\nBefore the hearing, the registrar must return the café record."
+    )
+    source = ingest_source("selection", text.encode())
+    selection = prepare_selection(source)
+    a = extract(source, RulesExtractor()).artifact
+    assert a.status == "partial"
+    issue = next(node for node in a.nodes if isinstance(node, Issue))
+    assert source.recover_text(issue.anchors[0]) == unknown
+    root = next(node for node in a.nodes if isinstance(node, Qualified))
+    assert source.recover_text(root.modifiers[0].anchors[0]) == "Before the hearing"
+
+    false = Draft()
+    root = false.node("effect", unknown, value="permit")
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        ground_proposal(selection, false.proposal(selection, root))
+
+    proposal = RulesExtractor().propose(selection)
+    effect = next(node for node in proposal.nodes if node.kind == "effect")
+    competing = effect.model_copy(update={"id": "duplicate", "value": "permit"})
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        ground_proposal(
+            selection,
+            proposal.model_copy(
+                update={
+                    "nodes": (*proposal.nodes, competing),
+                    "roots": (*proposal.roots, competing.id),
+                }
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "At dusk, the witness may misread a date. The clerk must act accordingly.",
+        "At dusk, the witness may misread a date. The clerk must notify her.",
+        "At dusk, the witness may misread the notice. The witness believes the clerk must destroy the notice.",
+        "The clerk must file a return. At the hearing, the court may overlook late filing.",
+    ],
+)
+def test_unresolved_adjacent_material_can_block_recovery(text):
+    artifact = analyze(text.encode()).validated.artifact
+    assert not any(isinstance(node, Effect) for node in artifact.nodes)
+
+
+def test_the_bearer_of_a_duty_need_not_come_from_the_permissions_vocabulary():
+    a = analyze(b"The company must keep the receipt; the clerk must file the notice.")
+    assert [
+        node.mode for node in a.validated.artifact.nodes if isinstance(node, Effect)
+    ] == [
+        "require",
+        "require",
+    ]

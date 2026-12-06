@@ -109,6 +109,15 @@ first action. A potentially shared lead-in or trailing limit stays unresolved.
 Quoted modals and material that merely restricts the identity of a bearer do
 not open another rule simply because they contain a modal.
 
+Rules v315 also recognizes bounded recipient handoffs. A transfer can identify
+the bearer of a following duty when the supplementary wording ties it to that
+transfer. For example, the clause after “deliver the packet to the clerk” can
+impose a separate action on the clerk before opening that packet. An integrated
+relative needs explicit linking wording such as “thereupon”. An independent
+sentence that may express perception or factual possibility can also remain
+unresolved beside its own separately stated duty. Grounding v91 checks both
+the retained action and the limits of the uncertain wording.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

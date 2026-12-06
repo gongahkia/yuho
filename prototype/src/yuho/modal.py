@@ -54,17 +54,22 @@ _LEGAL_BEARER = re.compile(
     r"(?:(?!(?:and|or|of|for|in|to|with|by|under)\b)[^\W\d_][\w’'‑-]*\s+){0,8})?"
     r"(?:administrator|advocate|agent|appellant|applicant|authority|board|chairperson|"
     r"clerk|commissioner|committee|complainant|constable|counsel|court|creditor|custodian|"
-    r"defendant|director|employee|employer|executor|holder|inspector|judge|lessee|licen[cs]ee|"
+    r"defendant|director(?:[-‑]general)?|employee|employer|examiner|executor|guard|"
+    r"holder|inspector|interpreter|judge|keeper|lessee|licen[cs]ee|"
     r"magistrate|manager|minister|occupant|offender|officer|operator|owner|party|"
     r"person|practitioner|president|prosecutor|registrar|representative|respondent|secretary|"
-    r"supervisor|tenant|tribunal|trustee|witness|accused)(?:\s+of\s+[^,;.!?]+)?",
+    r"supervisor|tenant|tribunal|trustee|typist|usher|warden|witness|accused)(?:\s+of\s+[^,;.!?]+)?",
     re.I,
 )
 _ABILITY_OR_ACCIDENT = re.compile(
-    r"(?:believe|collapse|die|faint|hear|mishear|misread|misunderstand|"
+    r"(?:believe|collapse|die|distinguish|faint|hear|mishear|misread|misunderstand|"
     r"overhear|overlook|remember|see|suffer)\b",
     re.I,
 )
+_OBSERVATIONAL_PREDICATE = re.compile(
+    r"(?:distinguish|hear|mishear|misread|misunderstand|overhear|see)\b", re.I
+)
+_ADJUDICATOR = re.compile(r"\b(?:board|court|judge|magistrate|tribunal)\Z", re.I)
 _PERFECT_MODAL = re.compile(
     r"have\s+(?:(?:already|previously)\s+)?"
     r"(?P<participle>[a-z]{2,}(?:ed|en)|(?:mis)?understood|known|seen|heard|taken|"
@@ -109,6 +114,14 @@ def unresolved_active_may(subject: str, body: str) -> bool:
     return bool(
         not re.match(r"be\b", body, re.I)
         and (not permission_bearer(subject) or _ABILITY_OR_ACCIDENT.match(body))
+    )
+
+
+def possible_observation(subject: str, body: str) -> bool:
+    return bool(
+        factual_cause(subject, body)
+        or not _ADJUDICATOR.search(subject)
+        and _OBSERVATIONAL_PREDICATE.match(body)
     )
 
 
@@ -369,7 +382,8 @@ _STATUS_SENTENCE = re.compile(
 _DEPENDENT_WORD = re.compile(
     r"\b(?:and|or|nor|but|if|unless|except|subject|otherwise|when|where|before|after|"
     r"provided|only|conditional\s+(?:on|upon)|under|section|subsection|that|such|same|above|below|previous|"
-    r"following|former|latter|it|he|she|they|this|these|those)\b",
+    r"following|former|latter|accordingly|therefore|thereupon|consequently|"
+    r"it|he|she|they|this|these|those)\b",
     re.I,
 )
 

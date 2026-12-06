@@ -19,7 +19,12 @@ from .ast import (
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
-from .modal import MODAL_VERB, complete_simple_test, permission_bearer
+from .modal import (
+    MODAL_VERB,
+    complete_simple_test,
+    permission_bearer,
+    possible_observation,
+)
 from .numbered_scope import numbered_parts
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
@@ -32,7 +37,7 @@ from .temporal_scope import (
 
 _WORD = r"[^\W\d_][\w’'‑-]*"
 _JOINS = re.compile(r";\s*(?:and\s+)?|,\s*and\b\s*,?\s*", re.I)
-_RELATIVE_MODAL = re.compile(r"\b(?:who|which)\s+may\b", re.I)
+_RELATIVE_MODAL = re.compile(r"\b(?:who|which)\s+(?:may|must|shall)\b", re.I)
 _MIXED_TEST = re.compile(
     r"(?P<test>(?:if|when|where)\s+[^,:;.!?]+),\s*(?P<action>[^;.!?]+)\.",
     re.I,
@@ -86,6 +91,30 @@ _HANDOFF = re.compile(
     r"appeal|application|reference|claim|petition|matter)))\.",
     re.I,
 )
+_TRANSFER = re.compile(
+    rf"(?:deliver|forward|give|hand|present|provide|report|send|submit|transmit)"
+    rf"\s+(?P<payload>{_PROCESS_OBJECT})\s+to\s+"
+    rf"(?P<recipient>(?:the|an?)\s+{_WORD}(?:\s+{_WORD}){{0,8}})",
+    re.I,
+)
+_AFTER_TRANSFER = re.compile(r"\S+\s+thereupon\b", re.I)
+_TRANSFER_OBJECT = re.compile(
+    r"(?:acknowledge|copy|examine|file|index|inspect|keep|log|mark|open|photograph|"
+    r"read|record|register|retain|return|seal|sign|store|verify|weigh)\s+"
+    r"(?:it\b|its\s+(?:colour|color|dimensions|size|weight)\b)",
+    re.I,
+)
+_SINGULAR_PAYLOAD = re.compile(
+    r"\b(?:card|copy|device|docket|document|exhibit|file|form|item|ledger|notice|"
+    r"order|original|packet|receipt|record|report|specimen|statement|transcript)\Z",
+    re.I,
+)
+_RECIPIENT_ATTACHMENT = re.compile(r"\b(?:of|for|under|in|on|with|by)\b", re.I)
+_MATRIX_CUE = re.compile(
+    r"\b(?:the|an?|any|reports?|says?|thinks?|believes?|expects?|knows?|finds?|"
+    r"asserts?|claims?|supposes?|understands?|appears?|signs?|files?)\b",
+    re.I,
+)
 _ACTOR_CONDITION = re.compile(
     r"\s+(?:who\s+(?:is|has|was)|aggrieved\s+by|affected\s+by)\s+", re.I
 )
@@ -107,6 +136,29 @@ _PROCEDURE_DEPENDENCY = re.compile(
     r"\b(?:and|or|unless|except|if|only|instead|rather|despite|notwithstanding)\b",
     re.I,
 )
+_OBSERVATION = re.compile(
+    r"(?:(?:at|during|in|on|before|after)\s+[^,.;!?]+,\s*)?"
+    r"(?P<subject>[^,.;!?]+?)\s+may\s+(?P<predicate>[^,.;!?]+)\.",
+    re.I,
+)
+_CROSS_SENTENCE = re.compile(
+    r"\b(?:it|its|he|his|she|her|they|them|their|then|thereupon|therefore|"
+    r"accordingly|hence|consequently|such|said|both|either|above|below|"
+    r"th(?:is|at|ese|ose)\s+\w+|another\s+case|the\s+same|in\s+consequence)\b",
+    re.I,
+)
+
+
+def _simple_actor(text: str) -> bool:
+    return not _MATRIX_CUE.search(" ".join(text.split(maxsplit=1)[1:]))
+
+
+def _plain_bearer(text: str) -> bool:
+    return permission_bearer(text) and _simple_actor(text)
+
+
+def _identified_bearer(frame: TemporalFrame) -> bool:
+    return bool(frame.actor and _plain_bearer(frame.actor.text))
 
 
 def _named_authority(words: str, *, supplemental: bool) -> bool:
@@ -156,7 +208,7 @@ def _procedural_handoff(passage: Passage) -> ActionScope | None:
     pieces = Capture(passage, match)
     actor = _ACTOR_CONDITION.split(match["actor"], maxsplit=1)[0]
     if (
-        not permission_bearer(actor)
+        not _plain_bearer(actor)
         or MODAL_VERB.search(match["actor"])
         or _REACHES_OTHER_RULE.search(
             SECTION_CITATION.sub("", SUBSECTION_CITATION.sub("", match["actor"]))
@@ -197,6 +249,55 @@ def _procedural_handoff(passage: Passage) -> ActionScope | None:
     )
 
 
+def _recipient_handoff(passage: Passage) -> ActionScope | None:
+    # The overt transfer identifies the recipient. The relative clause needs
+    # separate evidence that its action relates to the transferred matter.
+    matches = tuple(_RELATIVE_MODAL.finditer(passage.text))
+    if len(matches) != 1:
+        return None
+    (relative,) = matches
+    before = passage.slice(0, relative.start())
+    supplemental = before.text.endswith(",")
+    if supplemental:
+        before = before.slice(0, -1)
+    first = temporal_frame(before, delimited=True)
+    if not first or first.mode not in {"permit", "require"} or not first.action:
+        return None
+    if (
+        not _identified_bearer(first)
+        or not (transfer := _TRANSFER.fullmatch(first.action.text))
+        or _PROCEDURE_DEPENDENCY.search(first.action.text)
+        or _RECIPIENT_ATTACHMENT.search(transfer["recipient"])
+        or not _plain_bearer(transfer["recipient"])
+    ):
+        return None
+    recipient = Capture(first.action, transfer)["recipient"]
+    relative_wording = passage.slice(relative.start(), -1)
+    # The split occurs at the modal in the relative wording, before any punctuation.
+    predicate = relative_wording.slice(len(relative[0].split()[0]))
+    second = temporal_frame(predicate, delimited=True, inherited_actor=recipient)
+    linked = _AFTER_TRANSFER.match(predicate.text)
+    if (
+        not second
+        or not second.action
+        or second.mode not in {"permit", "require", "prohibit"}
+        or _REACHES_OTHER_RULE.search(second.action.text)
+        or not (
+            linked
+            or supplemental
+            and _SINGULAR_PAYLOAD.search(transfer["payload"])
+            and _TRANSFER_OBJECT.match(second.action.text)
+        )
+    ):
+        return None
+    return ActionScope(
+        passage,
+        first,
+        replace(second, wording=relative_wording, trigger=first.action),
+        handoff=True,
+    )
+
+
 def action_scope(passage: Passage) -> ActionScope | None:
     text = passage.text
     if (
@@ -205,7 +306,7 @@ def action_scope(passage: Passage) -> ActionScope | None:
         or _QUOTES.search(text)
     ):
         return None
-    if handoff := _procedural_handoff(passage):
+    if handoff := _procedural_handoff(passage) or _recipient_handoff(passage):
         return handoff
     joins = tuple(_JOINS.finditer(text))
     if len(joins) != 1:
@@ -216,6 +317,7 @@ def action_scope(passage: Passage) -> ActionScope | None:
     first = temporal_frame(left, delimited=True)
     if (
         first is None
+        or (first.actor is not None and not _simple_actor(first.actor.text))
         or first.trigger
         or first.mode == "state"
         or (first.timing and first.timing.wording.start < first.effect[0].start)
@@ -224,10 +326,14 @@ def action_scope(passage: Passage) -> ActionScope | None:
     if _REACHES_OTHER_RULE.search(right.text):
         return None
     if second := temporal_frame(right):
-        if second.mode == "state" or (
-            join[0].startswith(",")
-            and second.timing
-            and second.timing.wording.start > second.effect[-1].start
+        if (
+            (second.actor is not None and not _simple_actor(second.actor.text))
+            or second.mode == "state"
+            or (
+                join[0].startswith(",")
+                and second.timing
+                and second.timing.wording.start > second.effect[-1].start
+            )
         ):
             return None
         return ActionScope(passage, first, second)
@@ -241,6 +347,7 @@ def action_scope(passage: Passage) -> ActionScope | None:
             second := temporal_frame(Capture(right, trailing)["action"], delimited=True)
         )
         and second.mode != "state"
+        and _identified_bearer(second)
     ):
         second = replace(
             second, wording=right, trigger=Capture(right, trailing)["guard"]
@@ -259,6 +366,7 @@ def action_scope(passage: Passage) -> ActionScope | None:
         and _CONCRETE_ACTION.search(match["action"])
         and (second := temporal_frame(Capture(right, match)["action"], delimited=True))
         and second.mode == "require"
+        and _identified_bearer(second)
     ):
         return ActionScope(passage, first, None, right)
     return None
@@ -278,6 +386,41 @@ def action_scopes(source: Source) -> tuple[ActionScope, ...]:
         else sentence_regions(source.text)
     )
     return tuple(scope for region in regions if (scope := action_scope(region)))
+
+
+def independent_actions(source: Source) -> tuple[TemporalFrame | Passage, ...]:
+    """Isolate a possible observation from complete neighboring rules."""
+    if "may" not in source.text.casefold():
+        return ()
+    regions = sentence_regions(source.text)
+    if len(regions) < 2 or numbered_parts(source)[1]:
+        return ()
+    result: list[TemporalFrame | Passage] = []
+    has_action = has_withheld = False
+    for region in regions:
+        if (
+            len(region.text) > MAX_RULE_CHARACTERS
+            or _QUOTES.search(region.text)
+            or _CROSS_SENTENCE.search(region.text)
+            or _REACHES_OTHER_RULE.search(region.text)
+        ):
+            return ()
+        if frame := temporal_frame(region):
+            if frame.mode != "state" and not _identified_bearer(frame):
+                return ()
+            result.append(frame)
+            has_action |= frame.mode != "state"
+        elif (
+            (observation := _OBSERVATION.fullmatch(region.text))
+            and len(MODAL_VERB.findall(region.text)) == 1
+            and not _PROCEDURE_DEPENDENCY.search(region.text)
+            and possible_observation(observation["subject"], observation["predicate"])
+        ):
+            result.append(region)
+            has_withheld = True
+        else:
+            return ()
+    return tuple(result) if has_action and has_withheld else ()
 
 
 def _match_frame(
@@ -357,7 +500,8 @@ def check_action_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
 ) -> tuple[frozenset[str], tuple[tuple[int, int], ...]]:
     scopes = action_scopes(source)
-    if not scopes:
+    independent = independent_actions(source)
+    if not (scopes or independent):
         return frozenset(), ()
     offsets = [0]
     for char in source.text:
@@ -384,6 +528,19 @@ def check_action_scope(
                 source_id=source.id,
             )
         )
+
+    def touching(extent: Anchor) -> set[str]:
+        return {
+            node.id
+            for node in artifact.nodes
+            if isinstance(node, Effect)
+            and any(
+                a.source_id == source.id
+                and a.start < extent.end
+                and extent.start < a.end
+                for a in node.anchors
+            )
+        }
 
     by_id = {node.id: node for node in artifact.nodes}
     roots = tuple(by_id[key] for key in artifact.roots)
@@ -414,18 +571,7 @@ def check_action_scope(
                     contains(a, anchor(frame.wording)) for a in issues
                 ):
                     reject()
-        overlapping = {
-            node.id
-            for node in artifact.nodes
-            if isinstance(node, Effect)
-            and any(
-                a.source_id == source.id
-                and a.start < extent.end
-                and extent.start < a.end
-                for a in node.anchors
-            )
-        }
-        if overlapping != matched or (
+        if touching(extent) != matched or (
             scope.unresolved
             and not any(contains(a, anchor(scope.unresolved)) for a in issues)
         ):
@@ -433,4 +579,30 @@ def check_action_scope(
         if scope.unresolved:
             warning = anchor(scope.unresolved)
             local_warnings.append((warning.start, warning.end))
+    for item in independent:
+        if isinstance(item, TemporalFrame):
+            extent = anchor(item.wording)
+            if any(contains(a, extent) for a in (*excluded, *issues)):
+                continue
+            for root in roots:
+                if result := _match_frame(root, item, by_id, anchor, None):
+                    if touching(extent) != {result[0]}:
+                        reject()
+                    if result[1] is not None:
+                        claimed_timing.add(result[1])
+                    break
+            else:
+                reject()
+            continue
+        extent = anchor(item)
+        if any(contains(a, extent) for a in (*excluded, *issues)):
+            continue
+        candidates = tuple(by_id[key] for key in touching(extent))
+        if not (
+            len(candidates) == 1
+            and isinstance(observation := candidates[0], Effect)
+            and observation.mode == "state"
+            and any(contains(a, anchor(item.slice(0, -1))) for a in observation.anchors)
+        ):
+            reject()
     return frozenset(claimed_timing), tuple(local_warnings)
