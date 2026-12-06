@@ -70,7 +70,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v94"
+GROUNDING_VERSION = "yuho.source-grounding/v95"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1456,8 +1456,9 @@ def _check_qualifiers(
     composed_timing, local_warnings = check_action_scope(
         result.artifact, source, examples
     )
+    clause_evidence = check_clause_scope(result.artifact, source, examples)
     isolated = (
-        *check_clause_scope(result.artifact, source, examples),
+        *clause_evidence.isolated,
         *check_partial_lists(result.artifact, source, examples),
         *local_warnings,
     )
@@ -1563,6 +1564,7 @@ def _check_qualifiers(
         _offence_if_offsets(nodes, raw)
         | _listed_if_offsets(nodes, raw)
         | _sanction_if_offsets(nodes, source)
+        | clause_evidence.verified_if
     )
     series_cues = {
         len(source.text[: match.start("cue")].encode())

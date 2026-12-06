@@ -80,3 +80,23 @@ the express alternatives for a power while losing the common justification
 requirement on both. Further coverage work needs to account for the shared
 qualification as well as the alternatives. The private evidence is under
 `prototype/out/statutory-scope-pairs-001/`.
+
+## Shared qualifications over alternatives
+
+Rules v319 and grounding v95 make a shared qualification visible above
+the alternatives it governs. This recovered the exposed justification
+example and rejected variants that omitted the threshold, limited it to one
+branch, or changed the written disjunction. A time limit written on one
+ground stayed with that ground. The same checker verifies a continuing
+condition and an explicit conjunction inside a lettered branch.
+
+The first two masked panels found no gain on nine retained statutory
+passages. A new fictional panel tested the marked forms. On the delivery
+rereview of three frozen fictional pairs, all three intact proposals
+rendered faithfully and their altered counterparts failed grounding for
+scope. All three also rendered faithfully through the rules path. These are
+targeted results with provisional source readings. The inspected statutory
+failures include decision-maker belief or satisfaction over a whole
+disjunction. That structure remains outside the supported forms. The local
+records are under `prototype/out/shared-qualification-evaluation-001/`
+through `prototype/out/shared-qualification-evaluation-004/`.

@@ -8,6 +8,7 @@ from .alternative_triggers import (
     TrailingAlternatives,
     UnresolvedTrailingChoice,
     match_mixed_trailing_tests,
+    match_qualified_alternatives,
     match_trailing_alternatives,
 )
 from .ast import (
@@ -125,6 +126,12 @@ class LetteredScope:
     mode: EffectMode
     actions: tuple[tuple[Passage, tuple[Passage, ...]], ...]
     choice: Passage
+
+
+@dataclass(frozen=True, slots=True)
+class CheckedClauseScope:
+    isolated: tuple[tuple[int, int], ...] = ()
+    verified_if: frozenset[int] = frozenset()
 
 
 type ClauseScope = (
@@ -275,7 +282,8 @@ def bounded_scope(passage: Passage) -> ClauseScope | None:
         )
     else:
         return (
-            match_partial_duties(passage)
+            match_qualified_alternatives(passage)
+            or match_partial_duties(passage)
             or split_duties(passage)
             or limited_power(passage)
             or match_trailing_alternatives(passage)
@@ -369,10 +377,10 @@ def source_clauses(source: Source) -> tuple[ClauseScope, ...]:
 
 def check_clause_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> tuple[tuple[int, int], ...]:
+) -> CheckedClauseScope:
     clauses = source_clauses(source)
     if not clauses:
-        return ()
+        return CheckedClauseScope()
     nodes = {node.id: node for node in artifact.nodes}
     roots = tuple(nodes[key] for key in artifact.roots)
     raw = source.original_bytes()
@@ -412,6 +420,25 @@ def check_clause_scope(
             and any(left <= a.start < a.end <= right for left, right in ranges)
             for a in anchors
         )
+
+    def within_labelled_clause(anchors: tuple[Anchor, ...], clause: Passage) -> bool:
+        start, end = bounds(clause)
+        for item in anchors:
+            if item.source_id != source.id or item.end > end:
+                return False
+            if item.start < start:
+                prefix = (
+                    raw[item.start : start]
+                    .decode()
+                    .lstrip()
+                    .removeprefix("\ufeff")
+                    .lstrip()
+                )
+                if heading := SECTION_HEADING.match(prefix):
+                    prefix = prefix[heading.end() :]
+                if prefix.strip() and not NUMBERED_SUBSECTION.fullmatch(prefix):
+                    return False
+        return True
 
     def supports_partial_duties(connected: list[Node], clause: PartialDuties) -> bool:
         if not clause.local or len(connected) != 2:
@@ -486,11 +513,46 @@ def check_clause_scope(
             paths = _alternatives(guard, nodes)
             if paths is None or len(paths) != len(clause.options):
                 return False
+            if clause.choice_wording is not None:
+                # A complete local effect can include its final full stop.
+                permitted_effect = clause.effect
+                relative_end = (
+                    clause.effect.start - clause.wording.start + len(clause.effect.text)
+                )
+                if clause.wording.text[relative_end:] == ".":
+                    permitted_effect = clause.wording.slice(
+                        clause.effect.start - clause.wording.start
+                    )
+                condition_end = (
+                    clause.condition.start
+                    - clause.wording.start
+                    + len(clause.condition.text)
+                )
+                permitted_condition = clause.wording.slice(
+                    clause.condition.start - clause.wording.start, condition_end + 1
+                )
+                condition_evidence = node.condition.anchors
+                if not (
+                    within(consequence.anchors + node.then.anchors, permitted_effect)
+                    # A whole-sentence link can cite the written relationship.
+                    # The paths below still need their own material evidence.
+                    and (
+                        within(condition_evidence, permitted_condition)
+                        or within_labelled_clause(condition_evidence, clause.wording)
+                        and covers(condition_evidence, clause.condition)
+                    )
+                    and (
+                        clause.criterion is None
+                        or clause.common is not None
+                        and covers(condition_evidence, _without_cue(clause.common))
+                    )
+                ):
+                    return False
             represented = set()
             for path in paths:
-                if clause.common is not None and not covers(
-                    path, _without_cue(clause.common)
-                ):
+                if (
+                    threshold := clause.criterion or clause.common
+                ) is not None and not covers(path, _without_cue(threshold)):
                     return False
                 tests = [
                     i
@@ -504,6 +566,22 @@ def check_clause_scope(
                     if local is not None and covers(path, _without_cue(local)) != (
                         i == j
                     ):
+                        return False
+                if clause.choice_wording is not None:
+                    assert clause.common is not None
+                    following = (
+                        clause.options[i + 1][0].start - clause.wording.start
+                        if i + 1 < len(clause.options)
+                        else condition_end + 1
+                    )
+                    option = clause.wording.slice(
+                        clause.options[i][0].start - clause.wording.start, following
+                    )
+                    lead = clause.wording.slice(
+                        clause.common.start - clause.wording.start,
+                        clause.choice_wording.start - clause.wording.start,
+                    )
+                    if not within(path, lead, option):
                         return False
                 represented.add(i)
             return True
@@ -657,6 +735,7 @@ def check_clause_scope(
         return len(represented) == len(clause.actions)
 
     isolated = []
+    verified_if = set()
     for clause in clauses:
         start, end = bounds(clause.wording)
         if any(a.start <= start and end <= a.end for a in excluded):
@@ -694,6 +773,13 @@ def check_clause_scope(
             )
         else:
             if len(connected) == 1 and supports(connected[0], clause):
+                if (
+                    isinstance(clause, TrailingAlternatives)
+                    and clause.choice_wording is not None
+                    and clause.common is not None
+                    and clause.common.text.split(maxsplit=1)[0].casefold() == "if"
+                ):
+                    verified_if.add(bounds(clause.common)[0])
                 continue
             if isinstance(clause, BasisClause):
                 requirement = "the complete coordinated basis on its effect"
@@ -710,4 +796,4 @@ def check_clause_scope(
                 source_id=source.id,
             )
         )
-    return tuple(isolated)
+    return CheckedClauseScope(tuple(isolated), frozenset(verified_if))

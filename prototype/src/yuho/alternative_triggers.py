@@ -3,11 +3,14 @@
 import re
 from dataclasses import dataclass
 
+from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .coordinated import valid_action, valid_condition
-from .layout import MAX_RULE_CHARACTERS
+from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import (
     EffectMode,
+    complete_clause_fragment,
     complete_interrupted_test,
+    declared_state,
     effect_mode,
     ordinary_modal_action,
     simple_modal_actor,
@@ -56,10 +59,11 @@ _RECEIPT_EVENT = re.compile(
     r"(?:\s+of\s+(?:the|that)\s+[\w’'‑-]+)?",
     re.I,
 )
-_TRAILING_EFFECT = (
+_MODAL_EFFECT = (
     rf"(?P<effect>(?P<actor>{_SUBJECT})\s+(?P<modal>(?:(?:must|shall)\s+not|may|must|shall))"
-    r"\s+(?P<action>[^,;:.!?]+?))\s+"
+    r"\s+(?P<action>[^,;:.!?]+?))"
 )
+_TRAILING_EFFECT = _MODAL_EFFECT + r"\s+"
 _CLOSED_TESTS = re.compile(
     r"(?:(?P<common>(?:while|when|where)\s+[^,;:.!?]+),\s*)?"
     + _TRAILING_EFFECT
@@ -69,11 +73,62 @@ _CLOSED_TESTS = re.compile(
     re.I,
 )
 _WHILE = re.compile(r"(?P<test>.+?)\s+(?P<local>while\s+.+)", re.I)
+_LOCAL_CONJUNCTION = re.compile(r"(?P<test>.+?)\s+(?P<local>and\s+.+)", re.I)
 _INDEFINITE_EVENT = re.compile(r"an?\s+[^\W\d_]+\s+[^\W\d_]{2,}s", re.I)
 _MIXED_TESTS = re.compile(
     _TRAILING_EFFECT
     + r"(?P<condition>if\s+(?P<first>[^,;:.!?]+?)\s+(?P<join>and|or)\s+"
     r"(?P<second>[^,;:.!?]+?)\s+(?P<last_join>and|or)\s+(?P<last>[^,;:.!?]+))\.",
+    re.I,
+)
+_OPENING_TEST = r"(?:if|when|where)\s+"
+_MARKED_EITHER = (
+    r"and\s+either\b(?:\s+of\s+the\s+following"
+    r"(?:\s+(?:conditions|circumstances|grounds))?\s+"
+    r"(?:applies|exists|is\s+(?:met|satisfied))\b)?"
+)
+_QUALIFIED_CHOICE = (
+    rf"(?P<condition>(?P<common>{_OPENING_TEST}[^,;:.!?—–]+?)"
+    rf"(?P<opening>\s+{_MARKED_EITHER}\s*(?:[—–:]\s*)?|\s*[—–:]\s*)"
+    r"(?P<choices>[^,.:!?]+))"
+)
+_EFFECT_BEFORE_CHOICES = re.compile(
+    rf"(?P<effect>[^,;:.!?]+?)\s+{_QUALIFIED_CHOICE}\.", re.I
+)
+_EFFECT_AFTER_CHOICES = re.compile(
+    rf"{_QUALIFIED_CHOICE},\s+(?P<effect>[^,;:.!?]+)\.", re.I
+)
+_BASIS_LEAD = re.compile(
+    rf"(?P<criterion>{_OPENING_TEST}(?:the|an?|such|this|that)\s+"
+    r"(?:[\w’'‑-]+\s+){1,10}(?:is|are)\s+"
+    r"(?:justified|warranted|necessary|appropriate))\s+"
+    r"(?:in\s+view\s+of|on\s+the\s+basis\s+of|by\s+reason\s+of|having\s+regard\s+to)"
+    r"(?:\s+either(?:\s+of\s+the\s+following(?:\s+grounds)?)?)?",
+    re.I,
+)
+_QUALIFIED_EFFECT = re.compile(_MODAL_EFFECT, re.I)
+_SHARED_ACTION_OBJECT = re.compile(
+    r"(?P<first>[a-z]+)\s+or\s+(?P<second>[a-z]+)\s+"
+    r"(?P<object>(?:the|an?|any|its|such)\s+.+)",
+    re.I,
+)
+_DEFENCE_EFFECT = re.compile(
+    r"(?:it\s+is\s+a\s+defen[cs]e|(?:a\s+person|the\s+accused)\s+has\s+a\s+defen[cs]e)",
+    re.I,
+)
+_LABELLED_CHOICE = re.compile(r"(?<!\S)\(([a-z])\)[^\S\r\n]+", re.I)
+_QUOTED_WORDING = re.compile(r"""["“”‘]|(?<!\w)'(?=\S)""")
+_SHARED_WORDS = re.compile(
+    r"\b(?:if|where|when|unless|only|whether|except|otherwise|may|must|shall)\b", re.I
+)
+_INFLECTED_TRANSITIVE_TEST = re.compile(
+    rf"(?P<actor>{_SUBJECT})\s+[a-z]+(?:s|ed)\s+"
+    r"(?:the|an?|any|its|such|his|her|their)\s+\S.*",
+    re.I,
+)
+_CONTINUING_TEST = re.compile(
+    rf"(?P<actor>{_SUBJECT})\s+(?:remains?|continues?\s+to\s+be)\s+"
+    r"(?:in\s+(?:effect|force|operation)|effective|operative|pending|valid)",
     re.I,
 )
 
@@ -99,12 +154,15 @@ class TrailingAlternatives:
     condition: Passage
     common: Passage | None
     options: tuple[tuple[Passage, Passage | None], ...]
+    choice_wording: Passage | None = None
+    criterion: Passage | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class UnresolvedTrailingChoice:
     wording: Passage
     condition: Passage
+    reason: str = "The wording uses both 'and' and 'or' without establishing which tests form an alternative."
 
 
 def _indent(text: str, start: int) -> str | None:
@@ -186,6 +244,164 @@ def match_trailing_alternatives(passage: Passage) -> TrailingAlternatives | None
         return None
     return TrailingAlternatives(
         passage, parts["effect"], mode, parts["condition"], common, tuple(options)
+    )
+
+
+def _qualified_mode(effect: str) -> EffectMode | None:
+    if declared_state(effect) or _DEFENCE_EFFECT.fullmatch(effect):
+        return "state"
+    match = _QUALIFIED_EFFECT.fullmatch(effect)
+    if (
+        match is None
+        or not simple_modal_actor(match["actor"])
+        or _UNSAFE_ACTOR.search(match["actor"])
+    ):
+        return None
+    action = SUBSECTION_CITATION.sub(
+        "citation", SECTION_CITATION.sub("citation", match["action"])
+    )
+    actions: tuple[str, ...] = (action,)
+    if _CONNECTIVE.search(action):
+        shared = _SHARED_ACTION_OBJECT.fullmatch(action)
+        if shared is None or _CONNECTIVE.search(shared["object"]):
+            return None
+        actions = tuple(
+            f"{shared[name]} {shared['object']}" for name in ("first", "second")
+        )
+    if not all(valid_action(part) and ordinary_modal_action(part) for part in actions):
+        return None
+    modes = {effect_mode(match["actor"], match["modal"], part) for part in actions}
+    if len(modes) == 1:
+        (mode,) = modes
+        return mode if mode in {"require", "permit", "prohibit", "state"} else None
+    return None
+
+
+def _qualified_test(text: str) -> bool:
+    if _marked_event(text):
+        return True
+    # The marked choice supplies the test's role. Require a written bearer
+    # with a direct object or a clear continuing state.
+    return bool(
+        (
+            test := _INFLECTED_TRANSITIVE_TEST.fullmatch(text)
+            or _CONTINUING_TEST.fullmatch(text)
+        )
+        and simple_modal_actor(test["actor"])
+        and not _UNSAFE_ACTOR.search(test["actor"])
+        and not _CONNECTIVE.search(text)
+        and not _SHARED_WORDS.search(text)
+        and valid_condition("if " + text)
+        and complete_clause_fragment(text)
+    )
+
+
+def _qualified_members(source: Passage, choices: Passage) -> tuple[Passage, ...]:
+    markers = list(_LABELLED_CHOICE.finditer(choices.text))
+    if not markers:
+        join = list(re.finditer(r"\bor\b", choices.text, re.I))
+        if len(join) != 1 or ";" in choices.text:
+            return ()
+        (connector,) = join
+        inline = choices.slice(0, connector.start()), choices.slice(connector.end())
+        # A final unbracketed time or condition might govern the entire choice.
+        if any(
+            re.search(r"\b(?:if|unless|while|within|before|after)\b", part.text, re.I)
+            for part in inline
+        ):
+            return ()
+        return inline
+    if markers[0].start() != 0 or not 2 <= len(markers) <= MAX_SCOPE_BLOCKS:
+        return ()
+    offset = choices.start - source.start
+    indent = _indent(source.text, offset + markers[0].start())
+    members = []
+    for index, marker in enumerate(markers):
+        if (
+            marker[1].lower() != chr(ord("a") + index)
+            or _indent(source.text, offset + marker.start()) != indent
+        ):
+            return ()
+        item = choices.slice(
+            marker.end(),
+            markers[index + 1].start() if index + 1 < len(markers) else None,
+        )
+        if index + 1 < len(markers):
+            separator = r";\s*or\Z" if index + 2 == len(markers) else r";\Z"
+            if not (join_end := re.search(separator, item.text, re.I)):
+                return ()
+            item = item.slice(0, join_end.start())
+        if ";" in item.text:
+            return ()
+        members.append(item)
+    return tuple(members)
+
+
+def match_qualified_alternatives(
+    passage: Passage,
+) -> TrailingAlternatives | UnresolvedTrailingChoice | None:
+    """Capture an explicit shared condition or evaluative lead over alternatives."""
+    if len(passage.text) > MAX_RULE_CHARACTERS or _QUOTED_WORDING.search(passage.text):
+        return None
+    match = _EFFECT_BEFORE_CHOICES.fullmatch(
+        passage.text
+    ) or _EFFECT_AFTER_CHOICES.fullmatch(passage.text)
+    if match is None or (mode := _qualified_mode(match["effect"])) is None:
+        return None
+    parts = Capture(passage, match)
+    common = parts["common"]
+    basis = _BASIS_LEAD.fullmatch(common.text)
+    if not basis and (
+        "either" not in match["opening"].casefold()
+        or not _qualified_test(common.text.split(maxsplit=1)[1])
+    ):
+        return None
+    unresolved = UnresolvedTrailingChoice(
+        passage,
+        parts["condition"],
+        "The wording does not establish the alternatives or which qualifications go with each one.",
+    )
+    if basis and _SHARED_WORDS.search(common.text.split(maxsplit=1)[1]):
+        return unresolved
+    options = []
+    choices = parts["choices"]
+    labelled = _LABELLED_CHOICE.match(choices.text) is not None
+    for part in _qualified_members(passage, choices):
+        predicate, local = part, None
+        # A nominal basis keeps its written description, including any
+        # temporal limit, together in its own branch.
+        if not basis and (
+            suffix := _WHILE.fullmatch(part.text)
+            or (labelled and _LOCAL_CONJUNCTION.fullmatch(part.text))
+        ):
+            member = Capture(part, suffix)
+            predicate, local = member["test"], member["local"]
+        if (
+            not predicate.text
+            or not complete_clause_fragment(predicate.text)
+            or (basis and _SHARED_WORDS.search(predicate.text))
+            or (
+                not basis
+                and (
+                    not _qualified_test(predicate.text)
+                    or local is not None
+                    and not _qualified_test(local.text.split(maxsplit=1)[1])
+                )
+            )
+        ):
+            return unresolved
+        options.append((predicate, local))
+    if len(options) < 2:
+        return unresolved
+    return TrailingAlternatives(
+        passage,
+        parts["effect"],
+        mode,
+        parts["condition"],
+        common,
+        tuple(options),
+        parts["choices"],
+        common.slice(*basis.span("criterion")) if basis else None,
     )
 
 

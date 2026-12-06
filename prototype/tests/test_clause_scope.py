@@ -1,12 +1,13 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import All, Any, Conditional, Effect, Issue
+from yuho.ast import All, Any, Atom, Conditional, Effect, Issue
 from yuho.clause_scope import bounded_scope
 from yuho.diagnostics import CompilerError
 from yuho.extract import Evidence, ground_proposal, prepare_selection
 from yuho.rule_draft import Draft, guarded, leaf
 from yuho.rule_draft import test_group as group
 from yuho.rule_passage import Passage
+from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
 
 
@@ -354,3 +355,156 @@ def test_mixed_connectives_withhold_unresolved_attachments():
     rule = guarded(draft, guard, effect, (effect_text,))
     with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*unresolved combination"):
         ground_proposal(selection, draft.proposal(selection, rule))
+
+
+@pytest.mark.parametrize("layout", ["\r\n\t", " "])
+def test_evaluative_lead_is_visible_over_lettered_grounds(layout):
+    effect = "The tribunal may amend or revoke the café order"
+    threshold = "if the decision is justified in view of"
+    grounds = "(a) a report filed before the review; or"
+    reply = "(b) a signed reply"
+    raw = f"(2)\u00a0{effect} {threshold} —{layout}{grounds}{layout}{reply}."
+    result = analyze(raw.encode())
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (source,) = artifact.sources
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert isinstance(rule, Conditional)
+    conditions = nodes[rule.condition.to]
+    assert isinstance(conditions, All)
+    common, alternatives = (nodes[member.to] for member in conditions.members)
+    assert isinstance(common, Atom) and isinstance(alternatives, Any)
+    assert source.recover_text(common.anchors[0]) == threshold
+    assert source.recover_text(alternatives.anchors[0]) == f"{grounds}{layout}{reply}"
+    assert [
+        source.recover_text(nodes[m.to].anchors[0]) for m in alternatives.members
+    ] == [
+        "a report filed before the review",
+        "a signed reply",
+    ]
+    assert threshold in result.diagram
+    assert source.original_bytes() == raw.encode()
+
+
+@pytest.mark.parametrize(
+    "effect", ["The clerk must retain the form", "It is a defence"]
+)
+def test_shared_leading_condition_applies_to_each_inline_route(effect):
+    text = (
+        "If the notice is valid and either the clerk receives a report "
+        f"or the board issues a certificate, {effect}."
+    )
+    analysis = analyze(text.encode())
+    artifact = analysis.validated.artifact
+    assert artifact.status == "interpreted"
+    assert "If the notice is valid" in analysis.diagram
+    assert "ALL" in analysis.diagram
+    assert "ANY" in analysis.diagram
+    (consequence,) = [node for node in artifact.nodes if isinstance(node, Effect)]
+    assert consequence.mode == ("state" if effect == "It is a defence" else "require")
+
+
+@pytest.mark.parametrize("labelled", [False, True])
+def test_marked_alternatives_accept_regular_finite_predicates(labelled):
+    first = "the auditor inspected the box"
+    second = "the witness describes the parcel"
+    choices = (
+        f" of the following conditions is met:\n  (a) {first}; or\n  (b) {second}"
+        if labelled
+        else f" {first} or {second}"
+    )
+    text = f"If the card is active and either{choices}, the accused has a defence."
+    result = analyze(text.encode())
+    assert result.validated.artifact.status == "interpreted"
+    assert all(
+        wording in result.diagram
+        for wording in (first, second, "If the card is active", "ANY")
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation", ["", "omitted", "one branch", "wrong join", "wrong local"]
+)
+@pytest.mark.parametrize("sentence_link", ["", "whole", "labelled", "components"])
+def test_grounding_checks_common_and_local_qualification_on_every_path(
+    mutation, sentence_link
+):
+    effect_text = "The registrar may preserve the café record"
+    common = "if the request is valid"
+    first, local = "the clerk receives an envelope", "while the hearing is open"
+    second = "the officer signs a notice"
+    condition = f"{common} and either —\n  (a) {first} {local}; or\n  (b) {second}"
+    text = f"{effect_text} {condition}."
+    if sentence_link == "labelled":
+        text = "7A.—(2)\u00a0" + text
+    source = ingest_source("selection", text.encode())
+    selection = prepare_selection(source)
+    draft = Draft()
+    a, b = leaf(draft, first), leaf(draft, second)
+    if mutation == "wrong local":
+        b = group(draft, "all", [b, leaf(draft, local)])
+    else:
+        a = group(draft, "all", [a, leaf(draft, local)])
+    if mutation == "one branch":
+        a = group(draft, "all", [leaf(draft, common), a])
+    guard = group(draft, "all" if mutation == "wrong join" else "any", [a, b])
+    if mutation not in {"omitted", "one branch"}:
+        guard = group(draft, "all", [leaf(draft, common), guard], excerpts=(condition,))
+    else:
+        # A parent can cite the complete condition without preserving its scope.
+        guard = guard[0], (condition,)
+    if sentence_link in {"whole", "labelled"}:
+        guard = guard[0], (text,)
+    elif sentence_link == "components":
+        guard = guard[0], (common.removeprefix("if "), first, local, second)
+    effect = draft.node("effect", effect_text, value="permit")
+    proposal = draft.proposal(selection, guarded(draft, guard, effect, (effect_text,)))
+    if mutation:
+        with pytest.raises(
+            CompilerError, match="EVIDENCE_SCOPE.*alternative condition"
+        ):
+            ground_proposal(selection, proposal)
+    else:
+        assert ground_proposal(selection, proposal).artifact.status == "interpreted"
+
+
+def test_unmarked_local_attachment_withholds_the_affected_rule():
+    text = (
+        "The clerk may retain the record if the request is valid and either the seal is broken "
+        "or the signature is missing before the hearing."
+    )
+    artifact = analyze(text.encode()).validated.artifact
+    assert artifact.status == "ambiguous"
+    (issue,) = artifact.nodes
+    assert isinstance(issue, Issue)
+    assert any(artifact.sources[0].recover_text(a) == text for a in issue.anchors)
+
+
+def test_continuing_threshold_applies_to_a_lettered_route_with_two_tests():
+    first, second = "the clerk indexed the ledger", "the keeper logged the receipt"
+    text = (
+        "The registrar may preserve the transcript if the direction remains operative "
+        f"and either —\n  (a) {first} and {second}; or\n  (b) the auditor certified the return."
+    )
+    source = ingest_source("selection", text.encode())
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "interpreted"
+    by_id = {node.id: node for node in artifact.nodes}
+    rule = by_id[artifact.roots[0]]
+    assert isinstance(rule, Conditional)
+    guard = by_id[rule.condition.to]
+    assert isinstance(guard, All)
+    shared, choices = (by_id[member.to] for member in guard.members)
+    assert "remains operative" in source.recover_text(shared.anchors[0])
+    assert isinstance(choices, Any)
+    branch = by_id[choices.members[0].to]
+    assert isinstance(branch, All)
+    altered = tuple(
+        node.model_copy(update={"kind": "any"}) if node.id == branch.id else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*alternative condition"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": altered}))

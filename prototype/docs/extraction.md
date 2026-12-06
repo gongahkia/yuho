@@ -146,6 +146,20 @@ the relationship is clear from the full quotation. The
 [paired scope evaluation](statutory-scope.md) records the supported forms and
 the gaps that remain.
 
+Rules v319 recognizes a bounded shared qualification over express alternatives
+in a leading or trailing condition. This includes `and either` and a written
+justification that introduces lettered grounds. A continuing state can be the
+shared test, and a lettered route can require two separately stated facts.
+The graph shows the shared qualification and the `ANY` group under one
+`ALL` test. Grounding v95 checks the qualification on each path to the same
+consequence and confines a branch-specific qualification to its own path.
+For example, a date within the wording of the first ground stays on that
+ground. A condition link may cite the complete local clause or cite its
+component tests separately. Grounding checks the written conditional cue when
+verifying those paths against the source. If the list or the scope
+of an unmarked time phrase is unresolved, the affected clause can be
+withheld.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

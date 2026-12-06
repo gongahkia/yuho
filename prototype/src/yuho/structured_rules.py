@@ -27417,7 +27417,7 @@ def _bounded_clause_scope(
         return [
             graph.issue(
                 "ambiguous",
-                "The wording uses both 'and' and 'or' without establishing which tests form an alternative.",
+                clause.reason,
                 clause.condition,
                 clause.wording,
             )
@@ -27429,13 +27429,17 @@ def _bounded_clause_scope(
             if local is not None:
                 test = graph.group("all", test, mentions(graph.atom(local), local))
             branches.append(test)
-        guard = graph.group("any", *branches, wording=(clause.condition,))
+        guard = graph.group(
+            "any", *branches, wording=(clause.choice_wording or clause.condition,)
+        )
         if clause.common is not None:
             guard = graph.group(
                 "all",
                 mentions(graph.atom(clause.common), clause.common),
                 guard,
-                wording=(clause.common, clause.condition),
+                wording=(clause.condition,)
+                if clause.choice_wording is not None
+                else (clause.common, clause.condition),
             )
         return [
             graph.rule(
