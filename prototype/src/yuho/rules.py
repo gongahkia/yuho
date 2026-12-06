@@ -89,7 +89,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v316"
+RULES_VERSION = "yuho.rules-baseline/v317"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2709,18 +2709,9 @@ def _single_rule_proposal(
     }
     context = Selection(selection.source, (*selection.segments, *slices))
     draft = _Draft()
-    words = material[frame.effect]
-    effect = draft.node("effect", words, value=frame.mode)
+    words = tuple(material[part] for part in frame.effect)
+    effect = draft.node("effect", words[0], value=frame.mode, excerpts=words)
     root = effect
-    if frame.guard is not None:
-        guard = material[frame.guard]
-        root = _guarded(
-            draft,
-            _leaf(draft, guard),
-            effect,
-            (words,),
-            excerpts=(material[frame.wording],),
-        )
     if frame.exception is not None:
         cue = material[frame.exception]
         test = frame.exception.slice(len(frame.exception.text.split()[0]))
@@ -2730,7 +2721,16 @@ def _single_rule_proposal(
             effect,
             cue,
             _leaf(draft, condition),
-            target_evidence=(words,),
+            target_evidence=words,
+            excerpts=(material[frame.wording],),
+        )
+    if frame.guards:
+        tests = [_leaf(draft, material[part]) for part in frame.guards]
+        root = _guarded(
+            draft,
+            tests[0] if len(tests) == 1 else _test_group(draft, "all", tests),
+            root,
+            words,
             excerpts=(material[frame.wording],),
         )
     if _link_citations(draft, context, {}, None, _section_from_metadata(selection)):

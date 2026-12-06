@@ -1,6 +1,6 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Conditional, Effect, ExceptionModifier, Qualified
+from yuho.ast import All, Conditional, Effect, ExceptionModifier, Qualified
 from yuho.diagnostics import CompilerError
 from yuho.extract import ground_proposal, prepare_selection
 from yuho.rule_draft import Draft
@@ -176,3 +176,145 @@ def test_replay_cannot_move_evidence_between_the_rule_and_qualification(text, al
         )
     with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
         ground_proposal(selection, proposal)
+
+
+def test_request_and_activation_remain_two_conditions_on_one_power():
+    text = (
+        "Where the warrant is executed under this section, the Registrar may, "
+        "at the request of the witness, provide a copy."
+    )
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+    proposal = RulesExtractor().propose(selection)
+    a = ground_proposal(selection, proposal).artifact
+    roots = {node.id: node for node in a.nodes}
+    rule = roots[a.roots[0]]
+    assert isinstance(rule, Conditional)
+    test = roots[rule.condition.to]
+    assert isinstance(test, All)
+    source = a.sources[0]
+    assert [source.recover_text(link.anchors[0]) for link in test.members] == [
+        "Where the warrant is executed under this section",
+        "at the request of the witness",
+    ]
+    effect = roots[rule.then.to]
+    assert isinstance(effect, Effect)
+    assert tuple(map(source.recover_text, effect.anchors)) == (
+        "the Registrar may",
+        "provide a copy",
+    )
+    nodes = tuple(
+        node.model_copy(update={"kind": "any"}) if node.id == test.id else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))
+
+
+def test_leading_exception_and_notice_stay_on_the_prohibition():
+    text = (
+        "Unless the consent of the keeper has been obtained, a person must not enter "
+        "the room without 2 hours’ previous notice."
+    )
+    a = analyze(text.encode()).validated.artifact
+    node = next(n for n in a.nodes if isinstance(n, Effect))
+    assert node.mode == "prohibit"
+    assert (
+        a.sources[0].recover_text(node.anchors[0])
+        == "a person must not enter the room without 2 hours’ previous notice"
+    )
+    assert any(isinstance(n, ExceptionModifier) for n in a.nodes)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Where a witness has been recalled, such examination is called further examination.",
+        "Any rule of law or practice whereby a clerk was required to authenticate every copy is abrogated.",
+        "This section does not apply to an electronic record.",
+        "Section 7 applies to statements of a witness.",
+    ],
+)
+def test_express_naming_application_and_abrogation_are_legal_effects(text):
+    a = analyze(text.encode()).validated.artifact
+    assert a.status == "interpreted"
+    (node,) = [n for n in a.nodes if isinstance(n, Effect)]
+    assert node.mode == "state"
+
+
+def test_embedded_applicability_is_not_moved_to_the_ordering_power():
+    text = "The Registrar may direct the officer to file the record in a case where the court requests it."
+    assert selection_rule(ingest_source("selection", text.encode())) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The clerk must publish a notice stating that the permit expires in a case where the seal is broken.",
+        "This section applies to an order stating that the licence ceases in a case where the seal is broken.",
+        "Where the witness is absent, such hearing is called a review and the order is final.",
+        "Unless the hatch is closed, the clerk may enter a coma.",
+        "Any rule that the clerk says is revoked.",
+        "The clerk must publish instructions to release the key unless the registrar objects.",
+    ],
+)
+def test_applicability_and_naming_cannot_promote_an_embedded_scope(text):
+    assert selection_rule(ingest_source("selection", text.encode())) is None
+
+
+def test_express_trailing_case_can_bound_a_simple_disclosure():
+    text = "The clerk must release the original record in any case where the tribunal allows release."
+    a = analyze(text.encode()).validated.artifact
+    conditional = next(n for n in a.nodes if isinstance(n, Conditional))
+    assert (
+        a.sources[0].recover_text(conditional.condition.anchors[0])
+        == "in any case where the tribunal allows release"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The clerk must, when the permit is valid, provide a copy.",
+        "The clerk must, where the permit is valid, provide a copy.",
+        "Unless the permit is valid, the clerk must, at the request of the keeper, provide a copy.",
+    ],
+)
+def test_interrupted_requirement_cannot_become_unconditional(text):
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "interpreted"
+    root = next(node for node in artifact.nodes if node.id == artifact.roots[0])
+    assert isinstance(root, Conditional)
+    by_id = {item.id: item for item in artifact.nodes}
+    if text.startswith("Unless"):
+        assert isinstance(by_id[root.then.to], Qualified)
+    forged = Draft()
+    only = forged.node(
+        "effect",
+        "The clerk must",
+        value="require",
+        excerpts=(
+            ("the clerk must" if text.startswith("Unless") else "The clerk must"),
+            "provide a copy",
+        ),
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        ground_proposal(selection, forged.proposal(selection, only))
+
+
+def test_an_opening_request_cannot_be_cited_as_part_of_the_effect():
+    text = "At the request of the keeper, the clerk must provide a copy."
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+    proposal = RulesExtractor().propose(selection)
+    assert ground_proposal(selection, proposal).artifact.status == "interpreted"
+    updated = next(node for node in proposal.nodes if node.kind == "effect")
+    words = updated.evidence[0].model_copy(
+        update={"segment": "s0", "excerpt": text[:-1]}
+    )
+    nodes = tuple(
+        node.model_copy(update={"evidence": (words,)}) if node == updated else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))

@@ -128,6 +128,14 @@ remain on that effect. A written exception can govern a single passive
 prohibition. Grounding v92 checks the full consequence and its governing
 relationship, including the evidence shown when a reader opens a link.
 
+Rules v317 also read bounded written conditions in the opening, within
+the modal clause or after an express applicability phrase. When an action
+requires both an opening condition and a separately written request, the
+diagram shows both. A leading exception qualifies the main rule. Explicit
+declarations can also name a procedure, state the application of a
+provision or withdraw an existing rule. Grounding v93 checks that each
+written condition remains attached to the complete operative effect.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

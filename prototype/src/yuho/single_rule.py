@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from .ast import (
+    All,
     Artifact,
     Atom,
     Conditional,
@@ -11,6 +12,7 @@ from .ast import (
     EnrichedArtifact,
     ExceptionModifier,
     Issue,
+    Node,
     Not,
     Qualified,
 )
@@ -68,6 +70,40 @@ _LEGAL_STATUS = re.compile(
 )
 _LEADING_TEST = re.compile(r"(?P<guard>(?:where|when|if)\s+(?P<test>[^,]+)),\s*", re.I)
 _EXCLUSION = re.compile(r"\s+(?P<cue>unless\s+(?P<test>[^,.;!?]+))\Z", re.I)
+_LEADING_EXCLUSION = re.compile(r"(?P<cue>unless\s+(?P<test>[^,]+)),\s*", re.I)
+_APPLICABILITY_TEST = re.compile(
+    r"\s+(?P<guard>in\s+(?:any|a)\s+case\s+where\s+(?P<test>[^,]+))\Z",
+    re.I,
+)
+_REQUEST = re.compile(
+    r"(?:at|on|upon)\s+(?:the\s+)?(?:request|application)\s+"
+    r"(?:of|by|from)\s+(?:the|an?|any)\s+[^,.;!?]+",
+    re.I,
+)
+_LEADING_REQUEST = re.compile(rf"(?P<guard>{_REQUEST.pattern}),\s*", re.I)
+_INTERRUPTED_TEST = re.compile(r"(?:if|when|where)\s+(?P<test>[^,]+)", re.I)
+_NAMING = re.compile(
+    r"such\s+(?:examination|hearing|inquiry|proceeding|application|evidence|testimony|"
+    r"notice|decision|order)\s+is\s+(?:called|known\s+as|referred\s+to\s+as)\s+(?P<name>\S.+)",
+    re.I,
+)
+_ABROGATION = re.compile(
+    r"(?:any|the)\s+(?:rule\s+of\s+law\s+or\s+practice|rule\s+of\s+law|"
+    r"rule|requirement)\s+(?:whereby|under\s+which|that)\s+"
+    r"(?P<description>[^,]+?)\s+is\s+(?:abrogated|repealed|revoked)\Z",
+    re.I,
+)
+_RULE_PREDICATE = re.compile(
+    r"\b(?:(?:is|are|was|were)\s+(?:obligatory|required|prohibited|forbidden)|"
+    r"(?:requires|prohibits|forbids)\s+\S)",
+    re.I,
+)
+_APPLICATION = re.compile(
+    r"(?:this\s+(?:act|part|division|section|subsection)|citation)\s+"
+    r"(?:applies|does\s+not\s+apply)\s+to\s+(?P<range>\S.+)",
+    re.I,
+)
+_GUARD_CUE = re.compile(r"(?:(?:in\s+(?:any|a)\s+case\s+)?(?:where|when|if))\s+", re.I)
 _EXCEPTION_ACTION = re.compile(
     r"(?:be\s+(?:admitted|disclosed|produced|published|released|served|used)|"
     r"disclose|publish|release|serve|admit|use)\b",
@@ -78,6 +114,7 @@ _CONTENT_CLAUSE = re.compile(
     r"(?:is|are|was|were|has|have))\b",
     re.I,
 )
+_INFINITIVE = re.compile(rf"\bto\s+(?!{_DETERMINER}\b){_WORD}", re.I)
 _METHOD = re.compile(
     r"by\s+(?:means\s+of\s+)?(?:(?:an?|the)\s+)?"
     r"(?:(?:prior|written|sealed|electronic|registered|formal)\s+){0,3}"
@@ -109,19 +146,39 @@ _COORDINATED_CLAUSE = re.compile(
 )
 _CONSENT_TEST = re.compile(
     rf"{_DETERMINER}(?:\s+{_WORD}){{1,4}}\s+"
-    r"(?:authori[sz]es?|approves?|permits?|consents?\s+to)\s+\S.+",
+    r"(?:allows?|authori[sz]es?|approves?|permits?|consents?\s+to)\s+\S.+",
+    re.I,
+)
+_FINITE_TEST = re.compile(
+    rf"{_DETERMINER}(?:\s+{_WORD}){{1,10}}\s+"
+    r"(?:has|have|was|were|is|are|had)\s+\S.+",
     re.I,
 )
 _ACTIVE = re.compile(
     r"(?:admit|apply|appoint|approve|authori[sz]e|cause|certify|deliver|direct|"
-    r"disclose|exclude|file|give|grant|inspect|issue|keep|lodge|make|notify|order|"
+    r"disclose|enter|exclude|file|forbid|give|grant|inspect|issue|keep|lodge|make|notify|order|"
     r"permit|produce|provide|publish|record|refer|refuse|release|require|retain|"
     r"return|serve|sign|submit|transfer|vary|withhold)\s+\S",
+    re.I,
+)
+_ENTER_PLACE = re.compile(
+    rf"enter\s+(?:into\s+)?{_DETERMINER}(?:\s+{_WORD}){{0,5}}\s+"
+    r"(?:building|dwelling|house|land|place|premises|property|room)\b",
     re.I,
 )
 _PASSIVE = re.compile(
     r"be\s+(?:admitted|disclosed|filed|given|issued|made|produced|published|"
     r"recorded|released|retained|served|signed|transferred|used|withheld)\b",
+    re.I,
+)
+_TRAILING_ACTION = re.compile(
+    r"(?P<verb>admit|disclose|file|produce|publish|record|release|retain|serve|transfer|use|withhold)"
+    r"\s+(?P<object>.+)",
+    re.I,
+)
+_TRAILING_PASSIVE = re.compile(
+    r"be\s+(?:admitted(?:\s+in\s+evidence)?|disclosed|filed|produced|published|"
+    r"recorded|released|retained|served|transferred|used|withheld)\Z",
     re.I,
 )
 _CAUSATIVE = re.compile(
@@ -147,15 +204,15 @@ _UNBALANCED_QUOTING = re.compile(r"""["“”‘«»‹›`]|(?<!\w)'(?=\S)""")
 @dataclass(frozen=True, slots=True)
 class SingleRule:
     wording: Passage
-    effect: Passage
+    effect: tuple[Passage, ...]
     mode: EffectMode
-    guard: Passage | None = None
+    guards: tuple[Passage, ...] = ()
     exception: Passage | None = None
 
     def evidence(self) -> tuple[Passage, ...]:
         return tuple(
             p
-            for p in (self.wording, self.effect, self.guard, self.exception)
+            for p in (self.wording, *self.effect, *self.guards, self.exception)
             if p is not None
         )
 
@@ -209,25 +266,59 @@ def _test(text: str) -> bool:
         and (
             complete_simple_test(wording)
             or _CONSENT_TEST.fullmatch(wording) is not None
+            or _FINITE_TEST.fullmatch(wording) is not None
         )
     )
 
 
-def _legal_status(passage: Passage, guard: Passage | None) -> SingleRule | None:
+def _trailing_scope(guards: tuple[Passage, ...]) -> bool:
+    return any(_APPLICABILITY_TEST.search(" " + guard.text) for guard in guards)
+
+
+def _legal_status(passage: Passage, guards: tuple[Passage, ...]) -> SingleRule | None:
+    if _trailing_scope(guards):
+        return None
+    if (
+        guards
+        and (name := _NAMING.fullmatch(passage.text))
+        and _complete(name["name"])
+        and not _COORDINATED_CLAUSE.search(name["name"])
+    ):
+        return SingleRule(passage, (passage,), "state", guards)
+    if (
+        (abrogation := _ABROGATION.fullmatch(passage.text))
+        and _complete(_without_local_wording(abrogation["description"]))
+        and not _COORDINATED_CLAUSE.search(abrogation["description"])
+        and _RULE_PREDICATE.search(abrogation["description"])
+        and not _MATRIX.search(abrogation["description"])
+    ):
+        return SingleRule(passage, (passage,), "state", guards)
+    if (
+        (application := _APPLICATION.fullmatch(_without_local_wording(passage.text)))
+        and (
+            passage.text.casefold().startswith("this ")
+            or SECTION_CITATION.match(passage.text)
+        )
+        and _complete(application["range"])
+        and not _COORDINATED_CLAUSE.search(application["range"])
+    ):
+        return SingleRule(passage, (passage,), "state", guards)
     match = _LEGAL_STATUS.fullmatch(passage.text)
     if not match or not _bearer(match["bearer"], passive=True):
         return None
     status = _without_local_wording(match["status"])
     if _complete(status) and not _COORDINATED_CLAUSE.search(status):
-        return SingleRule(passage, passage, "state", guard)
+        return SingleRule(passage, (passage,), "state", guards)
     return None
 
 
-def _operative(passage: Passage, guard: Passage | None) -> SingleRule | None:
-    exception = None
+def _operative(
+    passage: Passage, guards: tuple[Passage, ...], exception: Passage | None
+) -> SingleRule | None:
+    leading_exception = exception is not None
     body = passage
     if unless := _EXCLUSION.search(passage.text):
-        if not _test(unless["test"]):
+        if exception or not _test(unless["test"]):
             return None
         exception = Capture(passage, unless)["cue"]
         body = passage.slice(0, unless.start())
@@ -242,12 +333,30 @@ def _operative(passage: Passage, guard: Passage | None) -> SingleRule | None:
     passive = bool(_PASSIVE.match(action))
     if not (_bearer(bearer, passive=passive) and (passive or _ACTIVE.match(action))):
         return None
-    if interruption and not (
-        (
-            _METHOD.fullmatch(_without_local_wording(interruption))
-            or _PURPOSE.fullmatch(interruption)
-        )
+    effect: tuple[Passage, ...] = (body,)
+    local_test = _INTERRUPTED_TEST.fullmatch(interruption) if interruption else None
+    local_guard = bool(
+        interruption
+        and _REQUEST.fullmatch(interruption)
         and _complete(_without_local_wording(interruption))
+        or local_test
+        and _test(local_test["test"])
+    )
+    if local_guard:
+        pieces = Capture(body, match)
+        words = body.slice(0, match.end("force"))
+        effect = (words, pieces["action"])
+        guards = (*guards, pieces["interruption"])
+    if (
+        interruption
+        and not local_guard
+        and not (
+            (
+                _METHOD.fullmatch(_without_local_wording(interruption))
+                or _PURPOSE.fullmatch(interruption)
+            )
+            and _complete(_without_local_wording(interruption))
+        )
     ):
         return None
     screened = _without_local_wording(action)
@@ -263,6 +372,8 @@ def _operative(passage: Passage, guard: Passage | None) -> SingleRule | None:
     if mode not in {"permit", "require", "prohibit"}:
         return None
     if mode == "permit" and _ACCIDENTAL.search(body.text):
+        return None
+    if re.match(r"enter\b", screened, re.I) and not _ENTER_PLACE.match(screened):
         return None
     if re.match(r"cause\b", screened, re.I) and not (
         (cause := _CAUSATIVE.match(screened))
@@ -283,12 +394,25 @@ def _operative(passage: Passage, guard: Passage | None) -> SingleRule | None:
         )
     ):
         return None
-    if exception and (
-        guard
-        or interruption
-        or not _EXCEPTION_ACTION.match(action)
-        or _COMPLEMENT.match(action)
-        or _CONTENT_CLAUSE.search(screened)
+    if _trailing_scope(guards):
+        tail = _TRAILING_ACTION.fullmatch(screened)
+        if not (
+            _TRAILING_PASSIVE.fullmatch(screened)
+            or tail
+            and _PATIENT.fullmatch(tail["object"])
+            and _simple_subject(tail["object"])
+        ):
+            return None
+    if (
+        exception
+        and not leading_exception
+        and (
+            guards
+            or interruption
+            or not _EXCEPTION_ACTION.match(action)
+            or _CONTENT_CLAUSE.search(screened)
+            or _INFINITIVE.search(screened)
+        )
     ):
         return None
     if not (
@@ -299,11 +423,15 @@ def _operative(passage: Passage, guard: Passage | None) -> SingleRule | None:
         or _ACTOR_RELATIVE.search(bearer)
         or _DOC_RELATIVE.search(bearer)
         or _COMPLEMENT.match(action)
-        or guard
-        and _CITED_SOURCE.search(guard.text)
+        or any(
+            _CITED_SOURCE.search(guard.text)
+            or _REQUEST.fullmatch(guard.text)
+            or _APPLICABILITY_TEST.search(" " + guard.text)
+            for guard in guards
+        )
     ):
         return None
-    return SingleRule(passage, body, mode, guard, exception)
+    return SingleRule(passage, effect, mode, guards, exception)
 
 
 def single_rule(region: Passage) -> SingleRule | None:
@@ -315,15 +443,33 @@ def single_rule(region: Passage) -> SingleRule | None:
     ):
         return None
     passage = region.slice(0, -1)
-    guard = None
-    if leading := _LEADING_TEST.match(passage.text):
+    guards: tuple[Passage, ...] = ()
+    exception = None
+    if front := _LEADING_EXCLUSION.match(passage.text):
+        if not _test(front["test"]):
+            return None
+        exception = Capture(passage, front)["cue"]
+        passage = passage.slice(front.end())
+    elif leading := _LEADING_TEST.match(passage.text):
         if not _test(leading["test"]):
             return None
-        guard = Capture(passage, leading)["guard"]
+        guards = (Capture(passage, leading)["guard"],)
         passage = passage.slice(leading.end())
-    if frame := _legal_status(passage, guard) or _operative(passage, guard):
+    elif request := _LEADING_REQUEST.match(passage.text):
+        guard = Capture(passage, request)["guard"]
+        if not _complete(_without_local_wording(guard.text)):
+            return None
+        guards = (guard,)
+        passage = passage.slice(request.end())
+    if applicability := _APPLICABILITY_TEST.search(passage.text):
+        if not _test(applicability["test"]) or exception:
+            return None
+        guards = (*guards, Capture(passage, applicability)["guard"])
+        passage = passage.slice(0, applicability.start())
+    status = _legal_status(passage, guards) if not exception else None
+    if frame := status or _operative(passage, guards, exception):
         return SingleRule(
-            region, frame.effect, frame.mode, frame.guard, frame.exception
+            region, frame.effect, frame.mode, frame.guards, frame.exception
         )
     return None
 
@@ -374,6 +520,18 @@ def check_single_rule(
             for a in anchors
         )
 
+    def guard_matches(
+        test: Atom | Not, anchors: tuple[Anchor, ...], span: Passage
+    ) -> bool:
+        cue = _GUARD_CUE.match(span.text)
+        predicate = span.slice(cue.end()) if cue else span
+        return bool(
+            (isinstance(test, Atom) or re.search(r"\bnot\b", predicate.text, re.I))
+            and covers(anchors, span)
+            and covers(test.anchors, predicate)
+            and within(test.anchors, span)
+        )
+
     roots = {node.id: node for node in artifact.nodes}
     if covers(excluded, frame.wording) or any(
         isinstance(root, Issue) and covers(root.anchors, frame.wording)
@@ -381,58 +539,76 @@ def check_single_rule(
         for root in (roots[key],)
     ):
         return
+
+    def scoped_to(anchors: tuple[Anchor, ...], passages: tuple[Passage, ...]) -> bool:
+        return all(any(within((item,), span) for span in passages) for item in anchors)
+
+    def matches_guard(node: Conditional) -> bool:
+        test = roots[node.condition.to]
+        if not (
+            node.otherwise is None
+            and all(covers(node.then.anchors, part) for part in frame.effect)
+            and scoped_to(node.then.anchors, (*frame.effect, *frame.guards))
+            and all(covers(node.condition.anchors, span) for span in frame.guards)
+            and scoped_to(node.condition.anchors, frame.guards)
+        ):
+            return False
+        if len(frame.guards) == 1 and isinstance(test, (Atom, Not)):
+            return guard_matches(test, node.condition.anchors, frame.guards[0])
+        return bool(
+            isinstance(test, All)
+            and len(frame.guards) == len(test.members)
+            and all(
+                isinstance(child := roots[link.to], (Atom, Not))
+                and guard_matches(child, link.anchors, span)
+                for link, span in zip(test.members, frame.guards, strict=True)
+            )
+        )
+
+    def matches_exception(node: Qualified, effect: Effect, exception: Passage) -> bool:
+        if len(node.modifiers) != 1 or node.target.to != effect.id:
+            return False
+        (link,) = node.modifiers
+        modifier = roots[link.to]
+        if not (
+            isinstance(modifier, ExceptionModifier)
+            and modifier.target.to == effect.id
+            and covers(modifier.anchors, exception)
+            and covers(link.anchors, exception)
+            and all(covers(node.target.anchors, part) for part in frame.effect)
+            and scoped_to(node.target.anchors, frame.effect)
+        ):
+            return False
+        test = roots[modifier.condition.to]
+        predicate = exception.slice(len(exception.text.split()[0]))
+        return (
+            isinstance(test, Atom)
+            and covers(modifier.condition.anchors, predicate)
+            and covers(test.anchors, predicate)
+            and within(test.anchors, exception)
+        )
+
+    def matches_scope(node: Node, effect: Effect) -> bool:
+        if frame.guards:
+            if not isinstance(node, Conditional) or not matches_guard(node):
+                return False
+            node = roots[node.then.to]
+        if frame.exception is not None:
+            return isinstance(node, Qualified) and matches_exception(
+                node, effect, frame.exception
+            )
+        return node.id == effect.id
+
     effects = [node for node in artifact.nodes if isinstance(node, Effect)]
     if len(effects) == 1 and len(artifact.roots) == 1:
         (effect,) = effects
-        node = roots[artifact.roots[0]]
-        if effect.mode == frame.mode and covers(effect.anchors, frame.effect):
-            if (
-                frame.guard is not None
-                and isinstance(node, Conditional)
-                and node.otherwise is None
-            ):
-                test = roots[node.condition.to]
-                predicate = frame.guard.slice(len(frame.guard.text.split()[0]))
-                if (
-                    (
-                        isinstance(test, Atom)
-                        or isinstance(test, Not)
-                        and re.search(r"\bnot\b", predicate.text, re.I)
-                    )
-                    and covers(node.condition.anchors, frame.guard)
-                    and covers(test.anchors, predicate)
-                    and within(test.anchors, frame.guard)
-                    and covers(node.then.anchors, frame.effect)
-                    and within(node.then.anchors, frame.wording)
-                    and node.then.to == effect.id
-                ):
-                    return
-            if (
-                frame.exception is not None
-                and isinstance(node, Qualified)
-                and len(node.modifiers) == 1
-            ):
-                modifier = roots[node.modifiers[0].to]
-                if (
-                    isinstance(modifier, ExceptionModifier)
-                    and node.target.to == effect.id
-                    and modifier.target.to == effect.id
-                    and covers(modifier.anchors, frame.exception)
-                    and covers(node.target.anchors, frame.effect)
-                ):
-                    test = roots[modifier.condition.to]
-                    test_words = frame.exception.slice(
-                        len(frame.exception.text.split()[0])
-                    )
-                    if (
-                        isinstance(test, Atom)
-                        and covers(modifier.condition.anchors, test_words)
-                        and covers(test.anchors, test_words)
-                        and within(test.anchors, frame.exception)
-                    ):
-                        return
-            if frame.guard is None and frame.exception is None and node.id == effect.id:
-                return
+        if (
+            effect.mode == frame.mode
+            and all(covers(effect.anchors, part) for part in frame.effect)
+            and scoped_to(effect.anchors, frame.effect)
+            and matches_scope(roots[artifact.roots[0]], effect)
+        ):
+            return
     raise CompilerError(
         Diagnostic(
             "EVIDENCE_SCOPE",
