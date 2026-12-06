@@ -318,7 +318,7 @@ def check_scope_wording(
         guard, left, right, subject = parts
         guard_span, left_span, right_span = span(guard), span(left), span(right)
         shared = span(subject) if subject is not None else None
-        consequence = anchor(guard_span.end, extent.end)
+        consequence = Anchor(source_id=source.id, start=guard_span.end, end=extent.end)
         affected = {
             node.id
             for node in nodes.values()
