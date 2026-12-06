@@ -1,8 +1,10 @@
 import re
 from collections import Counter
+from collections.abc import Callable
 from itertools import pairwise
 from typing import Literal
 
+from .action_scope import ActionScope, action_scope, action_scopes
 from .citations import (
     GROUPED_SECTION_CITATION,
     SECTION_CITATION,
@@ -18,6 +20,7 @@ from .extract import (
     Evidence,
     ExtractionProposal,
     Selection,
+    action_scope_segments,
     citation_segments,
     clause_segments,
     ground_proposal,
@@ -72,6 +75,7 @@ from .rule_draft import except_when as _except_when
 from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
+from .rule_passage import Passage
 from .source import Anchor
 from .structured_rules import (
     append_local_actions,
@@ -83,7 +87,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v313"
+RULES_VERSION = "yuho.rules-baseline/v314"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2041,6 +2045,10 @@ def _section_from_metadata(selection: Selection) -> str:
 def _scoped_proposal(
     selection: Selection, text: str, *, subsection_limit: bool = False
 ) -> ExtractionProposal | None:
+    composed_scopes = action_scopes(selection.source)
+    by_wording = {scope.wording.text: scope for scope in composed_scopes}
+    if len(by_wording) != len(composed_scopes):
+        return None
     selection = Selection(
         selection.source,
         (
@@ -2048,6 +2056,7 @@ def _scoped_proposal(
             *clause_segments(selection),
             *interrupted_verb_segments(selection),
             *inline_scope_segments(selection),
+            *action_scope_segments(selection),
         ),
     )
     heading = _SECTION.match(text)
@@ -2098,6 +2107,10 @@ def _scoped_proposal(
             clause = text[item.end() : end].strip()
             if not clause or len(clause.removesuffix(".")) > MAX_RULE_CHARACTERS:
                 return None
+            if action := by_wording.get(clause):
+                roots.extend(_composed_result(selection, draft, action))
+                retained.append(clause)
+                continue
             if caps > 1 and _COMPOUNDING_PAYMENT.fullmatch(clause):
                 return None
             payment = (
@@ -2505,28 +2518,116 @@ def _record_result(draft: _Draft, claim: RecordClaim) -> str:
     return action
 
 
-def _temporal_result(draft: _Draft, frame: TemporalFrame) -> str:
-    words = tuple(piece.text for piece in frame.effect)
+def _wording(passage: Passage) -> str:
+    return passage.text
+
+
+def _temporal_result(
+    draft: _Draft,
+    frame: TemporalFrame,
+    evidence: Callable[[Passage], str | Evidence] = _wording,
+    *,
+    refers_to: str | None = None,
+) -> str:
+    words = tuple(evidence(piece) for piece in frame.effect)
     effect = draft.node("effect", words[0], value=frame.mode, excerpts=words)
     if frame.timing is not None:
         timing = frame.timing
-        event = draft.node("atom", timing.event.text)
-        modifier = draft.node("temporal", timing.wording.text, value=timing.relation)
-        qualified = draft.node("qualified", frame.wording.text)
+        time, boundary = evidence(timing.wording), evidence(timing.event)
+        event = draft.node("atom", boundary)
+        modifier = draft.node("temporal", time, value=timing.relation)
+        qualified = draft.node("qualified", evidence(frame.wording))
         draft.link(qualified, "qualifies", effect, *words)
-        draft.link(qualified, "modifier", modifier, timing.wording.text)
-        draft.link(modifier, "temporal_event", event, timing.event.text)
+        draft.link(qualified, "modifier", modifier, time)
+        draft.link(modifier, "temporal_event", event, boundary)
         effect = qualified
-        words = (*words, timing.wording.text)
+        words = (*words, time)
     if frame.trigger is not None:
-        return _guarded(
-            draft,
-            _leaf(draft, frame.trigger.text),
-            effect,
-            words,
-            excerpts=(frame.wording.text,),
-        )
+        trigger = evidence(frame.trigger)
+        test = _leaf(draft, trigger)
+        if refers_to is not None:
+            reference = draft.node("reference", trigger, value="local")
+            draft.link(test[0], "mentions", reference, trigger)
+            draft.link(reference, "refers_to", refers_to, trigger)
+        return _guarded(draft, test, effect, words, excerpts=(evidence(frame.wording),))
     return effect
+
+
+def _composed_result(
+    selection: Selection, draft: _Draft, scope: ActionScope
+) -> list[str]:
+    segments = {
+        (part.start, part.text): part.id
+        for part in selection.segments
+        if part.id.startswith("x")
+    }
+    source = selection.source.text
+
+    def evidence(passage: Passage) -> Evidence:
+        start = len(source[: passage.start].encode())
+        return Evidence(segment=segments[start, passage.text], excerpt=passage.text)
+
+    first = _temporal_result(draft, scope.first, evidence)
+    if scope.second is not None:
+        second = _temporal_result(
+            draft, scope.second, evidence, refers_to=first if scope.handoff else None
+        )
+    else:
+        assert scope.unresolved is not None
+        second = draft.node(
+            "issue",
+            evidence(scope.unresolved),
+            value="ambiguous",
+            reason="The second action has its own condition, but the wording leaves how its tests group unresolved.",
+        )
+    return [first, second]
+
+
+def _composed_proposal(
+    selection: Selection, operative: str
+) -> ExtractionProposal | None:
+    if numbered_parts(selection.source)[1]:
+        return _scoped_proposal(
+            selection, operative.removeprefix("\ufeff").strip(), subsection_limit=True
+        ) or _numbered_remainder(selection, operative)
+    segments = temporal_sentence_segments(selection)
+    context = Selection(
+        selection.source,
+        (*selection.segments, *segments, *action_scope_segments(selection)),
+    )
+    draft = _Draft()
+    roots = []
+    for region, segment in zip(sentence_regions(operative), segments, strict=True):
+        draft.segment = segment.id
+        if scope := action_scope(region):
+            roots.extend(_composed_result(context, draft, scope))
+        elif frame := temporal_frame(region):
+            roots.append(_temporal_result(draft, frame))
+        else:
+            return None
+    if not _link_citations(draft, context, {}, None, _section_from_metadata(selection)):
+        return None
+    proposal = draft.proposal(context, *roots)
+    if not _unique_evidence(proposal, context):
+        return None
+    try:
+        ground_proposal(selection, proposal)
+    except CompilerError as error:
+        if all(
+            item.code
+            in {
+                "EVIDENCE_CLAUSE",
+                "EVIDENCE_SCOPE",
+                "UNACCOUNTED_QUALIFIER",
+                "WITHHELD_QUALIFIER_SCOPE",
+                "UNRESOLVED_OVERLAP",
+                "RESOURCE_LIMIT",
+            }
+            for item in error.diagnostics
+        ):
+            return None
+        raise
+    return proposal
 
 
 def _temporal_proposal(
@@ -2628,6 +2729,10 @@ def _numbered_actions(
     selection: Selection, draft: _Draft, part: NumberedPart
 ) -> list[str]:
     body = part.qualification.consequence if part.qualification else part.clause
+    if not (part.qualification or part.wider or part.overrides) and (
+        scope := action_scope(body)
+    ):
+        return _composed_result(selection, draft, scope)
     if len(body.text.removesuffix(".")) > MAX_RULE_CHARACTERS:
         return []
     if (leading := _LEADING_TEST_BODY.fullmatch(body.text)) and _mixed_connectives(
@@ -2670,7 +2775,13 @@ def _numbered_remainder(
     ):
         return None
     context = Selection(
-        selection.source, (*selection.segments, *segments, *clause_segments(selection))
+        selection.source,
+        (
+            *selection.segments,
+            *segments,
+            *clause_segments(selection),
+            *action_scope_segments(selection),
+        ),
     )
     draft = _Draft()
     roots: dict[str, list[str]] = {}
@@ -3262,6 +3373,17 @@ class RulesExtractor:
             if prefix is not None and prefix.decode().strip()
             else original
         )
+        if operative == original and action_scopes(source):
+            if composed := _composed_proposal(selection, operative):
+                return composed
+            draft = _Draft()
+            issue = draft.node(
+                "issue",
+                original,
+                value="ambiguous",
+                reason="The selection contains separate actions whose scope could not be established together.",
+            )
+            return draft.proposal(selection, issue)
         wording = operative.removeprefix("\ufeff").strip()
         text = wording.removesuffix(".")
         draft = _Draft()

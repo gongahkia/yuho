@@ -180,7 +180,7 @@ def _plain_event(text: str, *, compact: bool = False) -> bool:
     )
 
 
-def _timing(part: Passage) -> Timing | None:
+def timing_phrase(part: Passage) -> Timing | None:
     if (match := _WINDOW.fullmatch(part.text)) and _single_time_event(match["event"]):
         return Timing(part, Capture(part, match)["event"], "within")
     match = _TIMING.fullmatch(part.text)
@@ -302,15 +302,17 @@ def _action_allows_trailing_time(text: str, timing: Timing) -> bool:
     )
 
 
-def temporal_frame(passage: Passage) -> TemporalFrame | None:
+def temporal_frame(
+    passage: Passage, *, delimited: bool = False
+) -> TemporalFrame | None:
     text = passage.text
     if (
-        not text.endswith(".")
+        not (delimited or text.endswith("."))
         or not 8 <= len(text) <= MAX_RULE_CHARACTERS
         or _DEPENDENT.search(text)
     ):
         return None
-    body = passage.slice(0, -1)
+    body = passage.slice(0, -1) if text.endswith(".") else passage
     if re.search(r"\n\s*\n|[.;!?]", body.text):
         return None
     trigger = None
@@ -330,12 +332,12 @@ def temporal_frame(passage: Passage) -> TemporalFrame | None:
         ):
             trigger = first
         else:
-            timing = _timing(first)
+            timing = timing_phrase(first)
         if trigger or timing:
             body = body.slice(body.text.index(",") + 1)
     if interrupted := _INTERRUPTED.fullmatch(body.text):
         parts = Capture(body, interrupted)
-        if timing is not None or (timing := _timing(parts["time"])) is None:
+        if timing is not None or (timing := timing_phrase(parts["time"])) is None:
             return None
         effect = parts["head"], parts["action"]
         action = parts["action"]
@@ -355,7 +357,7 @@ def temporal_frame(passage: Passage) -> TemporalFrame | None:
                 action.slice(0, len(text_before.rstrip().rstrip(","))),
                 action.slice(start),
             )
-            timing = _timing(tail)
+            timing = timing_phrase(tail)
             if timing is None or not (
                 comma or _action_allows_trailing_time(action.text, timing)
             ):
@@ -410,7 +412,10 @@ def frames_for_grounding(source: Source) -> tuple[TemporalFrame, ...]:
 
 
 def check_temporal_scope(
-    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+    artifact: Artifact | EnrichedArtifact,
+    source: Source,
+    excluded: tuple[Anchor, ...],
+    composed_timing: frozenset[str] = frozenset(),
 ) -> None:
     frames = frames_for_grounding(source)
     modifiers = {
@@ -462,7 +467,7 @@ def check_temporal_scope(
             )
         )
 
-    claimed = set()
+    claimed = set(composed_timing)
     for frame in frames:
         if covers(excluded, frame.wording):
             continue

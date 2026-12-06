@@ -26,6 +26,7 @@ from .ast import (
     Reference,
     SubjectTo,
 )
+from .action_scope import action_scopes, check_action_scope
 from .citations import citation_mentions, reproduced_wording
 from .clause_scope import check_clause_scope
 from .coordinated import actor_restriction_anchor
@@ -67,7 +68,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v89"
+GROUNDING_VERSION = "yuho.source-grounding/v90"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -325,6 +326,22 @@ def temporal_sentence_segments(selection: Selection) -> tuple[Segment, ...]:
     )
 
 
+def action_scope_segments(selection: Selection) -> tuple[Segment, ...]:
+    source = selection.source
+    passages = dict.fromkeys(
+        piece for scope in action_scopes(source) for piece in scope.evidence()
+    )
+    if not passages:
+        return ()
+    offsets = [0]
+    for char in source.text:
+        offsets.append(offsets[-1] + len(char.encode()))
+    return tuple(
+        Segment(f"x{index}", offsets[piece.start], piece.text)
+        for index, piece in enumerate(passages, 1)
+    )
+
+
 def schedule_number_segments(selection: Selection) -> tuple[Segment, ...]:
     """Cite a physical entry number even when the same number ends its body."""
     segments: list[Segment] = []
@@ -538,7 +555,7 @@ def ground_proposal(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cdjmnqrtuvw])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnqrtuvwx])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
@@ -552,6 +569,7 @@ def ground_proposal(
                     "u": numbered_scope_segments,
                     "v": record_paragraph_segments,
                     "w": temporal_sentence_segments,
+                    "x": action_scope_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
@@ -1420,9 +1438,13 @@ def _check_qualifiers(
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
+    composed_timing, local_warnings = check_action_scope(
+        result.artifact, source, examples
+    )
     isolated = (
         *check_clause_scope(result.artifact, source, examples),
         *check_partial_lists(result.artifact, source, examples),
+        *local_warnings,
     )
     literal_ranges = tuple(
         (len(source.text[:lo].encode()), len(source.text[:hi].encode()))
@@ -1770,7 +1792,7 @@ def _check_qualifiers(
             f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",
             source_id=source.id,
         )
-    check_temporal_scope(result.artifact, source, examples)
+    check_temporal_scope(result.artifact, source, examples, composed_timing)
 
 
 def _failure(

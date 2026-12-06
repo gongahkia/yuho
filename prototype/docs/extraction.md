@@ -93,6 +93,22 @@ its bearer or predicate leaves possibility and discretion unresolved.
 Specialized constructions still use their written scope, discretion or
 procedural cues.
 
+Rules v314 looks for separate operative actions before assigning their
+conditions and deadlines. In a bounded procedural handoff, the wording that
+designates the decision-maker supplies the bearer of the second action. The
+second action points back to the written proceeding and keeps its own timing.
+For example, a filing window stays on the appellant's permission. It does not
+become a deadline for the tribunal. Grounding v90 checks the separate effects
+and their relationship. The existing AST and source-map formats carry the
+result.
+
+Punctuation can bound another expressly stated action with its own leading
+condition. If that condition has an unresolved mix of conjunction and
+disjunction, the bounded warning can sit beside an independently supported
+first action. A potentially shared lead-in or trailing limit stays unresolved.
+Quoted modals and material that merely restricts the identity of a bearer do
+not open another rule simply because they contain a modal.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
