@@ -21,8 +21,10 @@ from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
     EffectMode,
+    complete_interrupted_test,
     complete_simple_test,
     effect_mode,
+    ordinary_modal_action,
     permission_bearer,
     shared_receipt,
 )
@@ -61,6 +63,7 @@ _MODAL_RULE = re.compile(
     r"(?:,\s*(?P<interruption>[^,.;!?]+),\s*|\s+)(?P<action>[^;]+)",
     re.I,
 )
+_MODAL_END = re.compile(r"\b(?:may|must|shall)(?:\s+not)?\Z", re.I)
 _LEGAL_STATUS = re.compile(
     r"(?P<bearer>[^,.;!?]+?)\s+(?:is|are|constitutes?)\s+"
     r"(?P<status>(?:not\s+)?(?:equivalent\s+to\s+\S.+|"
@@ -228,7 +231,7 @@ def _complete(text: str) -> bool:
     return not (
         _UNRESOLVED.search(text)
         or _INCOMPLETE.search(text)
-        or re.search(r"[():;.!?—–]", text)
+        or re.search(r"[()/：:;.!?—–]", text)
     )
 
 
@@ -335,6 +338,14 @@ def _operative(
         return None
     effect: tuple[Passage, ...] = (body,)
     local_test = _INTERRUPTED_TEST.fullmatch(interruption) if interruption else None
+    if local_test and not (
+        complete_interrupted_test(interruption or "")
+        and match["force"].casefold() in {"may", "must", "shall"}
+        and not re.match(r"no\b", bearer, re.I)
+        and ordinary_modal_action(action)
+        and not re.search(r"\b(?:and|or|nor)\b", action, re.I)
+    ):
+        return None
     local_guard = bool(
         interruption
         and _REQUEST.fullmatch(interruption)
@@ -545,9 +556,14 @@ def check_single_rule(
 
     def matches_guard(node: Conditional) -> bool:
         test = roots[node.condition.to]
+        required = frame.effect
+        if len(frame.effect) == 2 and (
+            modal := _MODAL_END.search(frame.effect[0].text)
+        ):
+            required = (frame.effect[0].slice(modal.start()), frame.effect[1])
         if not (
             node.otherwise is None
-            and all(covers(node.then.anchors, part) for part in frame.effect)
+            and all(covers(node.then.anchors, part) for part in required)
             and scoped_to(node.then.anchors, (*frame.effect, *frame.guards))
             and all(covers(node.condition.anchors, span) for span in frame.guards)
             and scoped_to(node.condition.anchors, frame.guards)
