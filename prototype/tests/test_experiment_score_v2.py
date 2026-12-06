@@ -7,7 +7,14 @@ from yuho.experiment_score_v2 import compare
 from yuho.experiment_score_v3 import compare as compare_v3
 from yuho.experiment_score_v4 import compare as compare_v4
 from yuho.experiment_score_v5 import compare as compare_v5
-from yuho.extract import ReplayExtractor, extract, ground_proposal, prepare_selection
+from yuho.extract import (
+    ReplayExtractor,
+    _resolve_candidate,
+    extract,
+    ground_proposal,
+    load_proposal,
+    prepare_selection,
+)
 from yuho.rule_draft import Draft
 from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
@@ -42,7 +49,10 @@ def test_exact_fourth_model_proposal_has_evidence_differences_only(reference):
         sha256(data).hexdigest()
         == "8aae25fc34d5dc2011af7b2f4e47970c400739ebdd72da0806935e75957c832c"
     )
-    actual = extract(reference.artifact.sources[0], ReplayExtractor(data))
+    source = reference.artifact.sources[0]
+    # The historical proposal cites both alternatives on each membership link.
+    assert extract(source, ReplayExtractor(data)).artifact.status == "ambiguous"
+    actual, _ = _resolve_candidate(prepare_selection(source), load_proposal(data))
     score = compare(reference, actual)
     assert score["legacy_v1"]["critical_errors"] == [
         "condition",

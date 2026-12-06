@@ -62,6 +62,7 @@ _QUOTED = re.compile(r"""["“”‘]|(?<!\w)'(?=\S)""")
 
 @dataclass(frozen=True)
 class Assessment[T]:
+    sentence: T
     holder: T
     whole: T
     scope: T
@@ -88,10 +89,13 @@ def _parts(body: Passage, sentence: Passage) -> tuple[str | None, list[Passage]]
             and re.fullmatch(r"[—–:\s]*", text[: marks[0].start()])
         ):
             return None
+        # A pasted nonbreaking space still occupies a column. Keep indices
+        # in characters here and recover evidence from the original sentence.
+        layout = re.sub(r"[^\S\r\n\t ]", " ", sentence.text)
         if (
             len(
                 {
-                    _indent(sentence.text, body.start - sentence.start + m.start())
+                    _indent(layout, body.start - sentence.start + m.start())
                     for m in marks
                 }
             )
@@ -263,6 +267,7 @@ def _assessments[T](
             if not all(p.text for p in parts):
                 continue
             yield Assessment(
+                span(passage),
                 span(holder),
                 span(passage.slice(holder.start - passage.start, end)),
                 span(passage.slice(start, end + int(end == len(text) - 1))),
@@ -286,9 +291,9 @@ def has_assessment_wording(text: str) -> bool:
 
 def check_assessment_ownership(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> None:
+) -> frozenset[str]:
     if not _LEAD.search(source.text):
-        return
+        return frozenset()
     ranges = SourceRanges(source)
     nodes = {n.id: n for n in artifact.nodes}
     parents = {
@@ -296,9 +301,11 @@ def check_assessment_ownership(
         for node in nodes.values()
         for role, link in containment(node)
     }
+    verified: set[str] = set()
     for claim in _assessments(source.text, ranges.span):
         if not any(contains(span, claim.whole) for span in excluded):
-            _check(claim, ranges, nodes, parents)
+            verified.update(_check(claim, ranges, nodes, parents))
+    return frozenset(verified)
 
 
 def _check(
@@ -306,8 +313,9 @@ def _check(
     ranges: SourceRanges,
     nodes: dict[str, Node],
     parents: dict[str, tuple[Node, str]],
-) -> None:
+) -> set[str]:
     covers = ranges.covers
+    verified: set[str] = set()
 
     def complete_group(node: Node, *, consequence_burden: bool = False) -> bool:
         if not isinstance(node, (All, Any)) or node.kind != {
@@ -421,6 +429,65 @@ def _check(
             and not any(overlaps(a, claim.whole) for a in node.anchors)
         )
 
+    def local_group(node: Node, edge: Link) -> bool:
+        # An outer node may cite the complete clause (including a numbered
+        # heading), but a second sentence cannot stand in for the grouping.
+        return all(
+            a.source_id == claim.sentence.source_id
+            and a.end <= claim.sentence.end
+            and (
+                a.start >= claim.sentence.start
+                or (
+                    claim.sentence.start - a.start <= 32
+                    and re.fullmatch(
+                        r"\s*\d+[A-Z]?\.\s*",
+                        ranges.raw[a.start : claim.sentence.start].decode(),
+                    )
+                    is not None
+                )
+            )
+            and any(
+                overlaps(a, part)
+                for part in (
+                    claim.whole,
+                    *((claim.prerequisite,) if claim.prerequisite else ()),
+                    *((claim.other,) if claim.other else ()),
+                )
+            )
+            for a in node.anchors + edge.anchors
+        )
+
+    def record_groups(edge: Link) -> None:
+        # A partial guard may legitimately contain the assessed premise. Attest the
+        # whole grouping only when every sibling has a role in the source.
+        group = nodes[edge.to]
+        if not isinstance(group, (All, Any)) or not local_group(group, edge):
+            return
+        if complete(edge):
+            verified.add(group.id)
+            return
+        if len(group.members) != 2:
+            return
+        for own, other in (group.members, tuple(reversed(group.members))):
+            sibling = nodes[other.to]
+            part = claim.other if claim.other is not None else claim.prerequisite
+            kind = claim.outer_join if claim.other is not None else "and"
+            if (
+                part is not None
+                and group.kind == {"and": "all", "or": "any"}.get(kind or "")
+                and isinstance(sibling, Atom)
+                and all(contains(part, a) for a in sibling.anchors)
+                and covers(sibling.anchors, part)
+                and covers(other.anchors, part)
+                and all(contains(part, a) for a in other.anchors)
+                and local_group(nodes[own.to], own)
+                and complete(own)
+            ):
+                verified.add(group.id)
+                if isinstance(nodes[own.to], (All, Any)):
+                    verified.add(own.to)
+                return
+
     def supports(effect: Effect) -> bool:
         if effect.mode != claim.mode or not covers(effect.anchors, claim.action):
             return False
@@ -439,6 +506,8 @@ def _check(
             ):
                 continue
             if guarded(parent.condition):
+                if child == effect.id:
+                    record_groups(parent.condition)
                 return True
             # Some state effects literally say whose proof establishes a defence.
             if (
@@ -453,6 +522,10 @@ def _check(
                 ) and all(
                     covers(parent.condition.anchors, part) for part in claim.parts
                 )
+                if listed_proof and local_group(
+                    nodes[parent.condition.to], parent.condition
+                ):
+                    verified.add(parent.condition.to)
                 return full_proof or listed_proof
         return False
 
@@ -482,14 +555,14 @@ def _check(
         borrowed(effect) for effect in effects if effect not in local
     ):
         if local and all(supports(effect) for effect in local):
-            return
+            return verified
         if not local and any(
             isinstance(n, Issue)
             and covers(n.anchors, claim.whole)
             and covers(n.anchors, claim.predicate)
             for n in nodes.values()
         ):
-            return
+            return set()
     raise CompilerError(
         Diagnostic(
             "EVIDENCE_SCOPE",

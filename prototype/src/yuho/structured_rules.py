@@ -41,7 +41,7 @@ from .extract import (
     Selection,
     clause_segments,
     definition_term_segments,
-    ground_proposal,
+    _resolve_candidate,
     inline_scope_segments,
     interrupted_verb_segments,
     schedule_number_segments,
@@ -28969,7 +28969,7 @@ def _grounded_structured(
 ) -> ExtractionProposal | None:
     proposal = graph.draft.proposal(selection, *(root[0] for root in roots))
     try:
-        ground_proposal(selection, proposal)
+        _resolve_candidate(selection, proposal)
     except CompilerError as error:
         if all(
             d.code

@@ -509,9 +509,9 @@ def selection_rule(source: Source) -> SingleRule | None:
 
 def check_single_rule(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> None:
+) -> frozenset[str]:
     if (frame := selection_rule(source)) is None:
-        return
+        return frozenset()
     offsets = [0]
     for char in source.text:
         offsets.append(offsets[-1] + len(char.encode()))
@@ -564,7 +564,7 @@ def check_single_rule(
         for key in artifact.roots
         for root in (roots[key],)
     ):
-        return
+        return frozenset()
 
     def scoped_to(anchors: tuple[Anchor, ...], passages: tuple[Passage, ...]) -> bool:
         return all(any(within((item,), span) for span in passages) for item in anchors)
@@ -639,7 +639,12 @@ def check_single_rule(
             and scoped_to(effect.anchors, frame.effect)
             and matches_scope(roots[artifact.roots[0]], effect)
         ):
-            return
+            root = roots[artifact.roots[0]]
+            if isinstance(root, Conditional) and isinstance(
+                roots[root.condition.to], All
+            ):
+                return frozenset((root.condition.to,))
+            return frozenset()
     raise CompilerError(
         Diagnostic(
             "EVIDENCE_SCOPE",

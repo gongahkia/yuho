@@ -136,6 +136,8 @@ def _ground_stage(error: CompilerError) -> str:
         "PROPOSAL_SOURCE",
         "UNACCOUNTED_QUALIFIER",
         "WITHHELD_QUALIFIER_SCOPE",
+        "GROUP_SCOPE_UNVERIFIED",
+        "UNRESOLVED_CONDITION_OWNER",
     }:
         return "source_grounding"
     if any(code.startswith("PROPOSAL_") for code in codes) or "RESOURCE_LIMIT" in codes:

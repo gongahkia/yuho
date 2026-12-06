@@ -166,6 +166,14 @@ Grounding also checks local ownership when other wording in the passage falls ou
 
 For a supported assessment or defence, grounding identifies the governing consequence, who assesses or proves the proposition, any written proof standard, the connective between premises, and any separately delimited prerequisite. A proposal that quotes every premise can still fail if it makes either of two required premises sufficient. An issue can cover a relationship the compiler cannot establish. These checks operate on bounded source constructions. A successful replay establishes only the relationships the verifier recognized.
 
+### Evidence for an explicit branch
+
+Ordinary extraction and replay both pass through `ground_proposal`. A proposed `all` or `any` needs evidence for its consequence, connective, members and shared or local qualifications. Each member link must open words that identify that member. When a student reads “the clerk must act if the board finds that A or B”, removing the board's finding from the path to B would change the rule.
+
+Grounding can establish these relationships from a local condition and its owner, from a scope checker that verified that particular group, or from a complete independent derivation by an existing source grammar. The last route compares the whole validated interpretation, including legal force, ordered roles, cross-references and exact byte positions. A proposal author can rename nodes. A shared citation, a familiar phrase or a node ID cannot certify a branch.
+
+If the split lacks evidence but the owner and the complete condition are clear, grounding can replace the split with one exact quotation. The compiler checks the replacement again and keeps citations that can be tied to the same words. If the attachment itself is unclear, it can withhold the affected rule and keep separately supported sentences. An inseparable replay can fail with `GROUP_SCOPE_UNVERIFIED`. A positively contradictory connective can fail with `EVIDENCE_SCOPE`. An experiment retains the submitted proposal alongside the grounded AST and diagrams, so a reviewer can see which relationships survived.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

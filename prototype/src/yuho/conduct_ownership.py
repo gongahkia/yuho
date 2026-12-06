@@ -102,6 +102,7 @@ class _Conduct:
     wording: Anchor
     either: bool
     shared: bool
+    closed: bool
 
 
 def _conduct(text: str, ranges: SourceRanges) -> Iterator[_Conduct]:
@@ -149,6 +150,36 @@ def _conduct(text: str, ranges: SourceRanges) -> Iterator[_Conduct]:
                     continue
                 mode = read_mode
             penalty = _PENALTY.match(text, match.end())
+            # Only a fully bounded generic bearer and a closed offence may attest
+            # a complete group. Other sentences still receive the local check.
+            sentence_start = max(
+                text.rfind(mark, start, intro.start()) for mark in ".!?"
+            )
+            prefix_start = max(start, sentence_start + 1)
+            prefix = text[prefix_start : intro.start()]
+            if leading:
+                prior = text[prefix_start : leading.start()]
+                prefix = (
+                    text[leading.end("test") : intro.start()].lstrip().removeprefix(",")
+                )
+            else:
+                prior = ""
+            bearer = re.fullmatch(
+                r"\s*(?:\(\d+[A-Z]?\)\s*)?(?P<person>(?:any|a|every|each)\s+person\s+)?",
+                prefix,
+                re.IGNORECASE,
+            )
+            closed = (
+                (not start or sentence_start >= start)
+                and re.fullmatch(r"\s*(?:\(\d+[A-Z]?\)\s*)?", prior) is not None
+                and bearer is not None
+                and (
+                    bool(bearer["person"])
+                    if intro[0].lower() == "who"
+                    else not bearer["person"]
+                )
+                and re.match(r"\s*\.", text[match.end() : end]) is not None
+            )
             yield _Conduct(
                 ranges.span(parts["qualification"]),
                 ranges.span(a),
@@ -169,6 +200,7 @@ def _conduct(text: str, ranges: SourceRanges) -> Iterator[_Conduct]:
                 ),
                 match["join"].lower() == "or",
                 pattern is _SHARED,
+                closed,
             )
             break
 
@@ -178,9 +210,78 @@ def _combine(left: set[_Part], right: set[_Part]) -> set[_Part]:
     return {a | b for a in left for b in right}
 
 
+@dataclass(frozen=True)
+class _Pair:
+    kind: str
+    left: "_Test"
+    right: "_Test"
+
+
+type _Test = tuple[Anchor, ...] | _Pair
+
+
+def _verified_tree(
+    item: _Conduct, rule: Conditional, nodes: dict[str, Node], ranges: SourceRanges
+) -> set[str]:
+    """Identify the complete parsed conduct tree at the written liability statement."""
+    effect = nodes[rule.then.to]
+    if (
+        not isinstance(effect, Effect)
+        or effect.anchors != (item.outcome,)
+        or not item.closed
+        or rule.otherwise is not None
+        or item.question is not None
+        or item.mode != "state"
+    ):
+        return set()
+    suffix = (item.object,) if item.object else ()
+    left: _Test = (item.first, *suffix)
+    right: _Test = (item.second, *suffix)
+    join = "any" if item.either else "all"
+    qual: _Test = (item.qualification,)
+    tree: _Test = (
+        _Pair("all", _Pair(join, left, right), qual)
+        if item.shared
+        else _Pair(join, left, _Pair("all", right, qual))
+    )
+    if item.prerequisite:
+        tree = _Pair("all", tree, (item.prerequisite,))
+
+    def match(edge: Link, expected: _Test) -> set[str] | None:
+        node = nodes[edge.to]
+        if isinstance(expected, tuple):
+            if (
+                isinstance(node, Atom)
+                and set(node.anchors) == set(expected)
+                and set(edge.anchors) == set(node.anchors)
+            ):
+                return set()
+            return None
+        if (
+            not isinstance(node, (All, Any))
+            or node.kind != expected.kind
+            or len(node.members) != 2
+            or not all(contains(item.wording, a) for a in node.anchors + edge.anchors)
+            or not all(
+                ranges.covers(node.anchors, a) and ranges.covers(edge.anchors, a)
+                for member in node.members
+                for a in member.anchors
+            )
+        ):
+            return None
+        for a, b in (node.members, tuple(reversed(node.members))):
+            left_groups = match(a, expected.left)
+            right_groups = match(b, expected.right)
+            if left_groups is not None and right_groups is not None:
+                return left_groups | right_groups | {node.id}
+        return None
+
+    return match(rule.condition, tree) or set()
+
+
 def _check(
     artifact: Artifact | EnrichedArtifact, ranges: SourceRanges, item: _Conduct
-) -> None:
+) -> set[str]:
     nodes = {node.id: node for node in artifact.nodes}
     covered = set()
     withheld = any(
@@ -337,17 +438,25 @@ def _check(
         visit(nodes[root], {_Part.NONE})
     if covered != expected and not (withheld and not covered):
         reject()
+    verified: set[str] = set()
+    for root_id in artifact.roots:
+        rule = nodes[root_id]
+        if isinstance(rule, Conditional):
+            verified.update(_verified_tree(item, rule, nodes, ranges))
+    return verified
 
 
 def check_conduct_ownership(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> None:
+) -> frozenset[str]:
     if not _INTRO.search(source.text):
-        return
+        return frozenset()
     ranges = SourceRanges(source)
+    verified: set[str] = set()
     for item in _conduct(source.text, ranges):
         if not any(contains(a, item.wording) for a in excluded):
-            _check(artifact, ranges, item)
+            verified.update(_check(artifact, ranges, item))
+    return frozenset(verified)
 
 
 def has_conduct_qualification(source: Source) -> bool:

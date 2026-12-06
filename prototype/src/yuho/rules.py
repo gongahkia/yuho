@@ -1,6 +1,6 @@
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from itertools import pairwise
 from typing import Literal
 
@@ -22,6 +22,7 @@ from .extract import (
     Evidence,
     ExtractionProposal,
     Selection,
+    _resolve_candidate,
     action_scope_segments,
     citation_segments,
     clause_segments,
@@ -34,6 +35,7 @@ from .extract import (
     single_rule_segments,
     temporal_sentence_segments,
 )
+from .group_recovery import recover_group_scope
 from .illustrations import (
     find_illustrations,
     interleaved_illustration_spans,
@@ -92,7 +94,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v322"
+RULES_VERSION = "yuho.rules-baseline/v323"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2284,7 +2286,7 @@ def _scoped_proposal(
         return None
     try:
         # apply the same grounding constraints before accepting a scoped proposal
-        ground_proposal(selection, proposal)
+        _resolve_candidate(selection, proposal)
     except CompilerError as error:
         if all(
             diagnostic.code
@@ -2616,7 +2618,7 @@ def _composed_proposal(
     if not _unique_evidence(proposal, context):
         return None
     try:
-        ground_proposal(selection, proposal)
+        _resolve_candidate(selection, proposal)
     except CompilerError as error:
         if all(
             item.code
@@ -2678,7 +2680,7 @@ def _temporal_proposal(
     if not _unique_evidence(proposal, evidence):
         return None
     try:
-        ground_proposal(selection, proposal)
+        _resolve_candidate(selection, proposal)
     except CompilerError as error:
         if all(
             item.code
@@ -2739,7 +2741,7 @@ def _single_rule_proposal(
     if _link_citations(draft, context, {}, None, _section_from_metadata(selection)):
         proposal = draft.proposal(context, root)
         try:
-            ground_proposal(selection, proposal)
+            _resolve_candidate(selection, proposal)
         except CompilerError as error:
             if any(d.code == "RESOURCE_LIMIT" for d in error.diagnostics):
                 return None
@@ -2780,7 +2782,7 @@ def _record_proposal(selection: Selection, operative: str) -> ExtractionProposal
     if not _unique_evidence(proposal, evidence):
         return None
     try:
-        ground_proposal(selection, proposal)
+        _resolve_candidate(selection, proposal)
     except CompilerError as error:
         if all(
             diagnostic.code
@@ -3114,7 +3116,7 @@ def _numbered_remainder(
     if not _unique_evidence(proposal, context):
         return None
     try:
-        ground_proposal(selection, proposal)
+        _resolve_candidate(selection, proposal)
     except CompilerError as error:
         if all(
             diagnostic.code
@@ -3250,7 +3252,7 @@ def _segmented_proposal(
             )
     if proposal is not None:
         try:
-            ground_proposal(selection, proposal, excluded=illustrations)
+            _resolve_candidate(selection, proposal, excluded=illustrations)
         except CompilerError as error:
             if any(
                 diagnostic.code
@@ -3406,6 +3408,55 @@ def _numbered_statement(
     return proposal if _unique_evidence(proposal, selection) else None
 
 
+def group_derivations(selection: Selection) -> Iterator[ExtractionProposal]:
+    """Re-derive complete readings using source grammars with explicit role captures."""
+    source = selection.source
+    illustrations = find_illustrations(source)
+    for recognize in (
+        propose_contextual_consent,
+        propose_sentencing_context,
+        propose_dispersal_context,
+    ):
+        if contextual := recognize(selection, illustrations):
+            yield contextual
+            return
+    if specified := propose_specified_offences(selection):
+        yield specified
+        return
+    prefix = (
+        prefix_before_illustrations(source, illustrations) if illustrations else None
+    )
+    if illustrations and prefix is None:
+        spans = interleaved_illustration_spans(source, illustrations)
+        if spans and (parts := _segmented_proposal(selection, source.text, spans)):
+            yield parts
+        return
+    operative = prefix.decode() if prefix else source.text
+    wording = operative.removeprefix("\ufeff").strip()
+    if len(wording.removesuffix(".")) <= MAX_RULE_CHARACTERS:
+        if scoped := _scoped_proposal(selection, wording):
+            yield scoped
+        if structured := propose_structured(selection, text=operative):
+            yield structured
+        # A receipt grammar ties both articles to the same recipient. Use it only
+        # for the single exception on a direct consequence.
+        body = record_body(wording).text
+        clause = body.removesuffix(".")
+        receipt = re.fullmatch(r"(.+?)\s+unless\s+(.+)", clause, re.IGNORECASE)
+        if (
+            receipt
+            and shared_receipt(receipt[2])
+            and _effect(_Draft(), receipt[1], wrapped=True)
+        ):
+            draft = _Draft()
+            if root := _statement(draft, clause):
+                yield draft.proposal(selection, root)
+        if before_fragment := _before_trailing_section_fragment(selection, operative):
+            yield before_fragment
+    elif segmented := _segmented_proposal(selection, operative):
+        yield segmented
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         proposal = self._propose(selection)
@@ -3415,6 +3466,9 @@ class RulesExtractor:
         )
         if (
             not local_owner
+            and not any(
+                node.kind in {"conditional", "exception"} for node in proposal.nodes
+            )
             and selection_rule(source) is None
             and not has_scope_wording(source)
         ):
@@ -3422,13 +3476,36 @@ class RulesExtractor:
         try:
             ground_proposal(selection, proposal)
         except CompilerError as error:
+            diagnostic = error.diagnostics[0]
+            if diagnostic.code in {"GROUP_SCOPE_UNVERIFIED", "EVIDENCE_SCOPE"} and any(
+                n.id == diagnostic.node_id and n.kind in {"all", "any"}
+                for n in proposal.nodes
+            ):
+                resolved, _ = _resolve_candidate(selection, proposal)
+                if local := recover_group_scope(
+                    selection,
+                    proposal,
+                    resolved,
+                    diagnostic.node_id or "",
+                    quote_guard=False,
+                    reason=diagnostic.message,
+                ):
+                    return local
             if any(
                 diagnostic.code
-                not in {"EVIDENCE_SCOPE", "UNACCOUNTED_QUALIFIER", "EVIDENCE_CLAUSE"}
+                not in {
+                    "GROUP_SCOPE_UNVERIFIED",
+                    "UNRESOLVED_CONDITION_OWNER",
+                    "EVIDENCE_SCOPE",
+                    "UNACCOUNTED_QUALIFIER",
+                    "EVIDENCE_CLAUSE",
+                }
                 for diagnostic in error.diagnostics
             ):
                 raise
-            if single := _single_rule_proposal(selection, selection.source.text):
+            if diagnostic.code != "UNRESOLVED_CONDITION_OWNER" and (
+                single := _single_rule_proposal(selection, selection.source.text)
+            ):
                 return single
             draft = _Draft()
             issue = draft.node(
@@ -3437,7 +3514,8 @@ class RulesExtractor:
                 value="ambiguous",
                 reason=(
                     error.diagnostics[0].message
-                    if local_owner and len(error.diagnostics[0].message) <= 240
+                    if (local_owner or diagnostic.code == "UNRESOLVED_CONDITION_OWNER")
+                    and len(error.diagnostics[0].message) <= 240
                     else "The wording of the operative rule or its scope could not be grounded."
                 ),
             )

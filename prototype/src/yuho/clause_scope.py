@@ -135,6 +135,7 @@ class LetteredScope:
 class CheckedClauseScope:
     isolated: tuple[tuple[int, int], ...] = ()
     verified_if: frozenset[int] = frozenset()
+    verified_groups: frozenset[str] = frozenset()
 
 
 type ClauseScope = (
@@ -795,8 +796,65 @@ def check_clause_scope(
             represented.update(indices)
         return len(represented) == len(clause.actions)
 
+    def group_witnesses(
+        root: Node, clause: SharedAlternatives | TrailingAlternatives | JudgmentClause
+    ) -> set[str]:
+        # supports() already matched the owner, force, options and their expected
+        # paths. Vouch only for leaves that express complete grammatical roles.
+        if not isinstance(root, Conditional):
+            return set()
+        guard = nodes[root.condition.to]
+        if not isinstance(guard, (All, Any)):
+            return set()
+        if isinstance(clause, JudgmentClause):
+            return {guard.id}  # supports_judgment matched both separately bounded atoms
+        if isinstance(clause, SharedAlternatives):
+            slots = [
+                (p, p)
+                for p in (
+                    clause.actor,
+                    *clause.actions,
+                    clause.object,
+                    clause.qualifier,
+                )
+            ]
+        else:
+            slots = [(test, test) for test, _ in clause.options]
+            for part in [
+                clause.criterion or clause.common,
+                *(local for _, local in clause.options),
+            ]:
+                if part is not None:
+                    slots.append((part, _without_cue(part)))
+        groups = set()
+
+        def members(node: Node) -> set[int]:
+            if isinstance(node, Atom):
+                hits = {
+                    i
+                    for i, (_, required) in enumerate(slots)
+                    if covers(node.anchors, required)
+                }
+                if hits and within(node.anchors, *(slots[i][0] for i in hits)):
+                    return hits
+            if isinstance(node, (All, Any)):
+                represented = [members(nodes[edge.to]) for edge in node.members]
+                for index, edge in enumerate(node.members):
+                    others = set().union(
+                        *(part for i, part in enumerate(represented) if i != index)
+                    )
+                    exclusive = represented[index] - others
+                    if not any(covers(edge.anchors, slots[i][1]) for i in exclusive):
+                        return set()
+                groups.add(node.id)
+                return set.union(*represented)
+            return set()
+
+        return groups if members(guard) else set()
+
     isolated = []
     verified_if = set()
+    verified_groups = set()
     for clause in clauses:
         start, end = bounds(clause.wording)
         if any(a.start <= start and end <= a.end for a in excluded):
@@ -834,6 +892,10 @@ def check_clause_scope(
             )
         else:
             if len(connected) == 1 and supports(connected[0], clause):
+                if isinstance(
+                    clause, (JudgmentClause, SharedAlternatives, TrailingAlternatives)
+                ):
+                    verified_groups.update(group_witnesses(connected[0], clause))
                 if (
                     isinstance(clause, JudgmentClause)
                     and clause.condition.text.split(maxsplit=1)[0].lower() == "if"
@@ -864,4 +926,6 @@ def check_clause_scope(
                 source_id=source.id,
             )
         )
-    return CheckedClauseScope(tuple(isolated), frozenset(verified_if))
+    return CheckedClauseScope(
+        tuple(isolated), frozenset(verified_if), frozenset(verified_groups)
+    )

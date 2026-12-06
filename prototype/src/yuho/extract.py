@@ -33,6 +33,13 @@ from .clause_scope import check_clause_scope
 from .conduct_ownership import check_conduct_ownership
 from .coordinated import actor_restriction_anchor
 from .diagnostics import CompilerError, Diagnostic
+from .group_derivation import same_derivation
+from .group_evidence import check_group_evidence
+from .group_recovery import (
+    check_complete_guard_atoms,
+    check_unsettled_condition_ownership,
+    recover_group_scope,
+)
 from .enrich import ADDITIONAL_SANCTION_CHOICE
 from .illustrations import (
     find_illustrations,
@@ -41,6 +48,7 @@ from .illustrations import (
     terminal_illustration_prefix,
 )
 from .numbered_scope import check_numbered_scope, numbered_parts
+from .listed_group_evidence import checked_list_groups
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
 from .modal import EMBEDDED_QUESTION, bounded_claims
 from .partial_lists import check_partial_lists
@@ -72,7 +80,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v98"
+GROUNDING_VERSION = "yuho.source-grounding/v99"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -535,6 +543,76 @@ def ground_proposal(
     *,
     excluded: tuple[Anchor, ...] = (),
 ) -> ValidatedArtifact:
+    """Admit an explicit branch only with a source derivation for its ownership."""
+    from .rules import group_derivations
+
+    result, verified = _resolve_candidate(selection, proposal, excluded=excluded)
+    tried_grammar = False
+    while True:
+        try:
+            check_unsettled_condition_ownership(result.artifact, selection.source)
+            check_group_evidence(result.artifact, selection.source, verified=verified)
+        except CompilerError as error:
+            diagnostic = error.diagnostics[0]
+            if (
+                diagnostic.code
+                not in {"GROUP_SCOPE_UNVERIFIED", "UNRESOLVED_CONDITION_OWNER"}
+                or not diagnostic.node_id
+            ):
+                raise
+            owner_uncertain = diagnostic.code == "UNRESOLVED_CONDITION_OWNER"
+            if not owner_uncertain and not tried_grammar:
+                # The grammar reads only the source. Compare its complete interpretation,
+                # including cross-links and byte positions, before trusting its group.
+                for reference in group_derivations(selection):
+                    try:
+                        expected, _ = _resolve_candidate(
+                            selection, reference, excluded=excluded
+                        )
+                    except CompilerError:
+                        continue  # an inadmissible source derivation cannot vouch for the proposal
+                    if same_derivation(result.artifact, expected.artifact):
+                        return result
+                tried_grammar = True
+            repaired = recover_group_scope(
+                selection,
+                proposal,
+                result,
+                diagnostic.node_id,
+                quote_guard=not owner_uncertain,
+                reason=diagnostic.message,
+            )
+            if repaired is None:
+                raise
+            try:
+                recovered = _resolve_candidate(selection, repaired, excluded=excluded)
+            except CompilerError:
+                withheld = recover_group_scope(
+                    selection,
+                    proposal,
+                    result,
+                    diagnostic.node_id,
+                    quote_guard=False,
+                    reason=diagnostic.message,
+                )
+                if withheld is None or withheld == repaired:
+                    raise
+                repaired = withheld
+                recovered = _resolve_candidate(selection, repaired, excluded=excluded)
+            # Each rewrite removes a group or replaces its affected statement with an issue.
+            proposal = repaired
+            result, verified = recovered
+        else:
+            break
+    return result
+
+
+def _resolve_candidate(
+    selection: Selection,
+    proposal: ExtractionProposal,
+    *,
+    excluded: tuple[Anchor, ...] = (),
+) -> tuple[ValidatedArtifact, frozenset[str]]:
     source = selection.source
     if proposal.source_sha256 != source.sha256:
         raise CompilerError(
@@ -752,8 +830,9 @@ def ground_proposal(
             "The rule proposal cites an illustration.",
             source_id=source.id,
         )
-    _check_qualifiers(result, relation_evidence, material)
-    return result
+    checked_groups = _check_qualifiers(result, relation_evidence, material)
+    check_complete_guard_atoms(result.artifact, source)
+    return result, checked_groups
 
 
 def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> None:
@@ -1434,7 +1513,7 @@ def _check_qualifiers(
     result: ValidatedArtifact,
     evidence: dict[str, list[Anchor]],
     material: list[Anchor],
-) -> None:
+) -> frozenset[str]:
     source = result.artifact.sources[0]
     groups = find_illustrations(source)
     examples: tuple[Anchor, ...] = ()
@@ -1454,13 +1533,13 @@ def _check_qualifiers(
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
-    check_single_rule(result.artifact, source, examples)
+    single_groups = check_single_rule(result.artifact, source, examples)
     composed_timing, local_warnings = check_action_scope(
         result.artifact, source, examples
     )
     clause_evidence = check_clause_scope(result.artifact, source, examples)
-    check_conduct_ownership(result.artifact, source, examples)
-    check_assessment_ownership(result.artifact, source, examples)
+    conduct_groups = check_conduct_ownership(result.artifact, source, examples)
+    assessment_groups = check_assessment_ownership(result.artifact, source, examples)
     isolated = (
         *clause_evidence.isolated,
         *check_partial_lists(result.artifact, source, examples),
@@ -1825,6 +1904,14 @@ def _check_qualifiers(
         )
     check_temporal_scope(
         result.artifact, source, examples, composed_timing, verified_alternatives
+    )
+    listed_groups = checked_list_groups(result.artifact, source)
+    return (
+        single_groups
+        | clause_evidence.verified_groups
+        | conduct_groups
+        | assessment_groups
+        | listed_groups
     )
 
 

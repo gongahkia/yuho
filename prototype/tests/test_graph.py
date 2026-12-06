@@ -15,7 +15,8 @@ from yuho.ast import (
     Node,
     Reference,
 )
-from yuho.extract import ground_proposal, prepare_selection
+from yuho.diagnostics import CompilerError
+from yuho.extract import _resolve_candidate, ground_proposal, prepare_selection
 from yuho.graph import project, project_for_rendering, source_map
 from yuho.mermaid import to_mermaid
 from yuho.review_compiler import compile_review
@@ -322,7 +323,11 @@ def test_scope_note_uses_the_alternative_bracketing_its_connective(connective):
     issue = draft.node(
         "issue", connective, value="ambiguous", reason="The scope is unresolved."
     )
-    validated = ground_proposal(selection, draft.proposal(selection, rule, issue))
+    proposal = draft.proposal(selection, rule, issue)
+    with pytest.raises(CompilerError, match="GROUP_SCOPE_UNVERIFIED"):
+        ground_proposal(selection, proposal)
+    # Historical graphs can carry an explicit split alongside a scope note.
+    validated, _ = _resolve_candidate(selection, proposal)
     view = project_for_rendering(validated)
     (note,) = (edge for edge in view.edges if edge.kind == "scope_note")
     assert note.source == "n_" + (alternative[0] if connective == "and" else rule)
@@ -667,9 +672,11 @@ def test_cited_rules_reuse_a_shared_test_without_merging_their_destinations(
         ref = draft.node("reference", wording, value="local")
         draft.link(dependency, "mentions", ref, wording)
         draft.link(ref, "refers_to", target, wording)
-    validated = ground_proposal(
-        selection, draft.proposal(selection, entry, *branches, dependency)
-    )
+    proposal = draft.proposal(selection, entry, *branches, dependency)
+    with pytest.raises(CompilerError, match="GROUP_SCOPE_UNVERIFIED"):
+        ground_proposal(selection, proposal)
+    # These isolated sentences supply synthetic graph topology for projection.
+    validated, _ = _resolve_candidate(selection, proposal)
     original = project(validated)
     view = project_for_rendering(validated)
     assert len([node for node in original.nodes if node.label == common]) == 2
