@@ -107,6 +107,28 @@ _BASIS_LEAD = re.compile(
     re.I,
 )
 _QUALIFIED_EFFECT = re.compile(_MODAL_EFFECT, re.I)
+_JUDGMENT_LEAD = re.compile(
+    rf"(?P<cue>if|where|when)\s+(?P<holder>{_SUBJECT}|it|he|she|they)\s+"
+    r"(?P<standard>is\s+satisfied|believes|has\s+(?:reasonable\s+)?"
+    r"(?:reason|grounds)\s+to\s+believe|is\s+of\s+(?:the\s+)?opinion)"
+    r"\b(?:,\s*on\s+the\s+application\s+of\s+(?:the|an?)\s+[\w’'‑-]+,?)?"
+    r"\s*(?P<that>\bthat\b)?\s*",
+    re.IGNORECASE,
+)
+_JUDGMENT_LAST = re.compile(
+    r"(?P<effect>[^,;:.!?]+?)\s+(?P<test>(?:if|where|when)\s+[^.!?]+)\.", re.IGNORECASE
+)
+_JUDGMENT_FIRST = re.compile(
+    r"(?P<test>(?:if|where|when)\s+[^.!?]+),\s*(?P<effect>[^,;:.!?]+)\.", re.IGNORECASE
+)
+_FURTHER_SCOPE = re.compile(
+    r"\b(?:must|shall|may|unless|except|otherwise|provided|subject\s+to|"
+    r"before|after|within|until|if|when|where|while)\b",
+    re.IGNORECASE,
+)
+_FINITE = re.compile(
+    r"\S\s+(?:is|are|was|were|has|have|had|would|could|can)\s+\S", re.IGNORECASE
+)
 _SHARED_ACTION_OBJECT = re.compile(
     r"(?P<first>[a-z]+)\s+or\s+(?P<second>[a-z]+)\s+"
     r"(?P<object>(?:the|an?|any|its|such)\s+.+)",
@@ -163,6 +185,15 @@ class UnresolvedTrailingChoice:
     wording: Passage
     condition: Passage
     reason: str = "The wording uses both 'and' and 'or' without establishing which tests form an alternative."
+
+
+@dataclass(frozen=True, slots=True)
+class JudgmentClause:
+    wording: Passage
+    condition: Passage
+    effect: tuple[Passage, ...]
+    mode: EffectMode
+    interruption: Passage | None = None
 
 
 def _indent(text: str, start: int) -> str | None:
@@ -335,6 +366,75 @@ def _qualified_members(source: Passage, choices: Passage) -> tuple[Passage, ...]
             return ()
         members.append(item)
     return tuple(members)
+
+
+def _judgment_member(text: str, listed: bool, shared_that: bool) -> bool:
+    if not shared_that:
+        if not listed or not (that := _THAT.match(text)):
+            return False
+        text = text[that.end() :]
+    if listed and (inner := re.match(r"if\s+([^,;]+),\s*", text, re.IGNORECASE)):
+        # This inner hypothetical ends inside the same labelled ground.
+        if not _FINITE.search(inner[1]) or _FURTHER_SCOPE.search(inner[1]):
+            return False
+        text = text[inner.end() :]
+    return (
+        bool(_FINITE.search(text) or _qualified_test(text))
+        and complete_clause_fragment(text)
+        and not _FURTHER_SCOPE.search(text)
+        and not re.search(
+            r"\b(?:and|or|that|is|are|was|were|has|have|would|could|can)\Z",
+            text,
+            re.IGNORECASE,
+        )
+        and (listed or not re.search(r"[,;:—–]|\([a-z]\)", text, re.IGNORECASE))
+    )
+
+
+def match_judgment(
+    passage: Passage,
+) -> JudgmentClause | UnresolvedTrailingChoice | None:
+    """Retain the holder, standard and its whole complement in one test."""
+    if len(passage.text) > MAX_RULE_CHARACTERS or _QUOTED_WORDING.search(passage.text):
+        return None
+    match = _JUDGMENT_LAST.fullmatch(passage.text) or _JUDGMENT_FIRST.fullmatch(
+        passage.text
+    )
+    if match:
+        parts = Capture(passage, match)
+        condition, effect = parts["test"], parts["effect"]
+        lead = _JUDGMENT_LEAD.match(condition.text)
+        mode = _qualified_mode(effect.text) if lead else None
+        if lead and mode and simple_modal_actor(lead["holder"]):
+            body = condition.slice(lead.end())
+            listed = re.match(r"[—–:]\s*", body.text)
+            if listed:
+                members = _qualified_members(passage, body.slice(listed.end()))
+            else:
+                members = (body,) if lead["that"] else ()
+            if members and all(
+                _judgment_member(member.text, bool(listed), bool(lead["that"]))
+                for member in members
+            ):
+                return JudgmentClause(passage, condition, (effect,), mode)
+            return UnresolvedTrailingChoice(
+                passage,
+                condition,
+                "The decision-maker's assessment or the limits of its condition are unresolved.",
+            )
+    # An interrupted effect has non-contiguous evidence. Keep the independent
+    # interruption on the action while preserving the assessment as one test.
+    if _JUDGMENT_LEAD.match(passage.text) and (
+        parsed := match_alternative_trigger(passage)
+    ):
+        return JudgmentClause(
+            passage,
+            parsed.condition,
+            (parsed.actor, parsed.modal, parsed.action),
+            "permit" if parsed.modal.text.lower() == "may" else "require",
+            parsed.interrupted,
+        )
+    return None
 
 
 def match_qualified_alternatives(

@@ -7,6 +7,7 @@ from typing import Literal, cast
 
 from . import coordinated
 from .alternative_triggers import (
+    JudgmentClause,
     TrailingAlternatives,
     UnresolvedTrailingChoice,
     match_alternative_trigger,
@@ -27392,6 +27393,18 @@ def _bounded_clause_scope(
         return [effect, issue]
     if isinstance(clause, BasisClause):
         return [mentions(graph.effect(clause.mode, clause.wording), clause.wording)]
+    if isinstance(clause, JudgmentClause):
+        guard = mentions(graph.atom(clause.condition), clause.condition)
+        if clause.interruption is not None:
+            guard = graph.group(
+                "all",
+                guard,
+                mentions(graph.atom(clause.interruption), clause.interruption),
+            )
+        effect = graph.effect(clause.mode, *clause.effect)
+        for part in clause.effect:
+            mentions(effect, part)
+        return [graph.rule(guard, effect, wording=clause.wording)]
     if isinstance(clause, LimitedPower):
         effect = graph.effect("permit", *clause.evidence)
         for part in clause.evidence:

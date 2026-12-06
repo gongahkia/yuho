@@ -2,11 +2,14 @@
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 
 from . import coordinated
 from .alternative_triggers import (
+    JudgmentClause,
     TrailingAlternatives,
     UnresolvedTrailingChoice,
+    match_judgment,
     match_mixed_trailing_tests,
     match_qualified_alternatives,
     match_trailing_alternatives,
@@ -136,6 +139,7 @@ class CheckedClauseScope:
 
 type ClauseScope = (
     BasisClause
+    | JudgmentClause
     | SharedAlternatives
     | LetteredScope
     | TrailingAlternatives
@@ -282,7 +286,8 @@ def bounded_scope(passage: Passage) -> ClauseScope | None:
         )
     else:
         return (
-            match_qualified_alternatives(passage)
+            match_judgment(passage)
+            or match_qualified_alternatives(passage)
             or match_partial_duties(passage)
             or split_duties(passage)
             or limited_power(passage)
@@ -478,9 +483,63 @@ def check_clause_scope(
             and within(effect.anchors, first_with_punctuation)
         )
 
+    def supports_judgment(
+        rule: Conditional, guard: Node, effect: Node, clause: JudgmentClause
+    ) -> bool:
+        def punctuated(part: Passage) -> Passage:
+            start = part.start - clause.wording.start
+            if clause.wording.text[start + len(part.text) :] == ".":
+                return clause.wording.slice(start)
+            return part
+
+        def complete_test(test: Node, part: Passage, required: Passage) -> bool:
+            if not isinstance(test, Atom):
+                return False
+            anchors = test.anchors
+            return (
+                covers(anchors, required)
+                and within(anchors, punctuated(part))
+                and all(left.end <= right.start for left, right in pairwise(anchors))
+            )
+
+        required = _without_cue(clause.condition)
+        local = clause.interruption
+        if local is None:
+            if not complete_test(guard, clause.condition, required):
+                return False
+        else:
+            if not isinstance(guard, All) or len(guard.members) != 2:
+                return False
+            for part, content in ((clause.condition, required), (local, local)):
+                if not any(
+                    complete_test(nodes[link.to], part, content)
+                    and covers(link.anchors, content)
+                    and within(link.anchors, punctuated(part))
+                    for link in guard.members
+                ):
+                    return False
+            if not covers(rule.condition.anchors, local):
+                return False
+        return (
+            isinstance(effect, Effect)
+            and effect.mode == clause.mode
+            and all(covers(effect.anchors, part) for part in clause.effect)
+            and within(
+                effect.anchors + rule.then.anchors,
+                *(punctuated(part) for part in clause.effect),
+            )
+            and covers(rule.then.anchors, clause.effect[-1])
+            and covers(rule.condition.anchors, required)
+            and within_labelled_clause(rule.condition.anchors, clause.wording)
+        )
+
     def supports(
         node: Node,
-        clause: BasisClause | SharedAlternatives | TrailingAlternatives | LimitedPower,
+        clause: BasisClause
+        | SharedAlternatives
+        | TrailingAlternatives
+        | LimitedPower
+        | JudgmentClause,
     ) -> bool:
         if isinstance(clause, LimitedPower):
             start, end = bounds(clause.wording)
@@ -503,6 +562,8 @@ def check_clause_scope(
             return False
         consequence = nodes[node.then.to]
         guard = nodes[node.condition.to]
+        if isinstance(clause, JudgmentClause):
+            return supports_judgment(node, guard, consequence, clause)
         if isinstance(clause, TrailingAlternatives):
             if not (
                 isinstance(consequence, Effect)
@@ -774,6 +835,11 @@ def check_clause_scope(
         else:
             if len(connected) == 1 and supports(connected[0], clause):
                 if (
+                    isinstance(clause, JudgmentClause)
+                    and clause.condition.text.split(maxsplit=1)[0].lower() == "if"
+                ):
+                    verified_if.add(bounds(clause.condition)[0])
+                if (
                     isinstance(clause, TrailingAlternatives)
                     and clause.choice_wording is not None
                     and clause.common is not None
@@ -783,6 +849,8 @@ def check_clause_scope(
                 continue
             if isinstance(clause, BasisClause):
                 requirement = "the complete coordinated basis on its effect"
+            elif isinstance(clause, JudgmentClause):
+                requirement = "the decision-maker, assessment standard and complete assessed proposition on one governing test"
             elif isinstance(clause, LimitedPower):
                 requirement = "the complete power, approval, instrument, alternatives and written limits on their common effect"
             elif isinstance(clause, TrailingAlternatives):

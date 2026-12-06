@@ -160,6 +160,8 @@ verifying those paths against the source. If the list or the scope
 of an unmarked time phrase is unresolved, the affected clause can be
 withheld.
 
+For a bounded modal rule governed by a decision-maker’s assessment, `match_judgment` keeps the holder, the written standard and its complete proposition in one quoted condition. For example, “the board may reopen the hearing if the panel believes that the notice has expired or the copy is missing” shows who may act and whose belief governs that power. The alternatives remain in the quoted proposition. Grounding checks the condition and consequence at their source positions. Removing the panel from one route, or putting separate beliefs on two routes, changes this representation. A separately delimited interruption on the operative action keeps its own condition. Unsettled boundaries can yield a source-linked warning.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
