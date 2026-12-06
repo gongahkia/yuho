@@ -5,6 +5,7 @@ from itertools import pairwise
 from typing import Literal
 
 from .action_scope import ActionScope, action_scope, action_scopes, independent_actions
+from .assessment_ownership import has_assessment_wording
 from .conduct_ownership import has_conduct_qualification
 from .citations import (
     GROUPED_SECTION_CITATION,
@@ -91,7 +92,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v321"
+RULES_VERSION = "yuho.rules-baseline/v322"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3409,7 +3410,9 @@ class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         proposal = self._propose(selection)
         source = selection.source
-        local_owner = has_conduct_qualification(source)
+        local_owner = has_conduct_qualification(source) or has_assessment_wording(
+            source.text
+        )
         if (
             not local_owner
             and selection_rule(source) is None
