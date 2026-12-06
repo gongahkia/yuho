@@ -29,6 +29,7 @@ from .ast import (
 from .action_scope import action_scopes, check_action_scope
 from .citations import citation_mentions, reproduced_wording
 from .clause_scope import check_clause_scope
+from .conduct_ownership import check_conduct_ownership
 from .coordinated import actor_restriction_anchor
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import ADDITIONAL_SANCTION_CHOICE
@@ -70,7 +71,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v96"
+GROUNDING_VERSION = "yuho.source-grounding/v97"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1457,6 +1458,7 @@ def _check_qualifiers(
         result.artifact, source, examples
     )
     clause_evidence = check_clause_scope(result.artifact, source, examples)
+    check_conduct_ownership(result.artifact, source, examples)
     isolated = (
         *clause_evidence.isolated,
         *check_partial_lists(result.artifact, source, examples),

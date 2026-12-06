@@ -5,6 +5,7 @@ from itertools import pairwise
 from typing import Literal
 
 from .action_scope import ActionScope, action_scope, action_scopes, independent_actions
+from .conduct_ownership import has_conduct_qualification
 from .citations import (
     GROUPED_SECTION_CITATION,
     SECTION_CITATION,
@@ -90,7 +91,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v320"
+RULES_VERSION = "yuho.rules-baseline/v321"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3407,8 +3408,12 @@ def _numbered_statement(
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         proposal = self._propose(selection)
-        if selection_rule(selection.source) is None and not has_scope_wording(
-            selection.source
+        source = selection.source
+        local_owner = has_conduct_qualification(source)
+        if (
+            not local_owner
+            and selection_rule(source) is None
+            and not has_scope_wording(source)
         ):
             return proposal
         try:
@@ -3427,7 +3432,11 @@ class RulesExtractor:
                 "issue",
                 selection.source.text,
                 value="ambiguous",
-                reason="The wording of the operative rule or its scope could not be grounded.",
+                reason=(
+                    error.diagnostics[0].message
+                    if local_owner and len(error.diagnostics[0].message) <= 240
+                    else "The wording of the operative rule or its scope could not be grounded."
+                ),
             )
             return draft.proposal(selection, issue)
         if all(node.kind == "issue" for node in proposal.nodes):

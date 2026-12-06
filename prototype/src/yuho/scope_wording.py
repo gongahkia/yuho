@@ -21,6 +21,7 @@ from .ast import (
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import complete_simple_test
+from .ownership import contains as _contains, overlaps as _overlaps
 from .record_scope import record_body
 from .rule_passage import Passage
 from .source import Anchor, Source
@@ -138,21 +139,6 @@ def _matches_alternatives(
         ):
             return False
     return True
-
-
-def _contains(outer: Anchor, inner: Anchor) -> bool:
-    return (
-        outer.source_id == inner.source_id
-        and outer.start <= inner.start < inner.end <= outer.end
-    )
-
-
-def _overlaps(left: Anchor, right: Anchor) -> bool:
-    return (
-        left.source_id == right.source_id
-        and left.start < right.end
-        and right.start < left.end
-    )
 
 
 def check_scope_wording(
