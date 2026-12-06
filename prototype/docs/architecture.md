@@ -64,6 +64,8 @@ When extending a drafting family, exercise the positive example and a neighbouri
 3. Withhold the smallest passage whose scope remains uncertain. Retain a neighboring rule when the source establishes its independence. Record missing statutory context separately from uncertain attachment.
 4. Measure transfer with frozen source readings from fresh statutes, grouped by drafting form. Count faithful rule units and useful partial readings, alongside omissions, misleading assertions and correct abstentions. Check UTF-8 evidence and Mermaid acceptance separately. Model judgments can guide development. Use legally reviewed references to establish fidelity for high-stakes use.
 
+The [statutory coverage and scope note](statutory-scope.md) records how source-only proposals recovered missed rules and how grounded diagrams still changed the scope of some rules. It describes the next paired, masked evaluation.
+
 ## Indentation in IF/THEN review notation
 
 Put each syntax keyword on its own line and indent its body by two spaces. Dedent to close the block. This applies to every keyword, including `IF`, `THEN`, `AND`, `OR`, `UNLESS` and comparison phrases. A multiword phrase such as `NO MORE THAN` is one keyword. Capitalized names and acronyms are ordinary text.
