@@ -59,6 +59,8 @@ When extending a drafting family, exercise the positive example and a neighbouri
 
 ## Expanding statutory coverage
 
+Use the [compiler principles](compiler-principles.md) to decide which relationships to verify, how to show uncertainty, and what counts as progress on a fresh provision.
+
 1. Identify a complete operative proposition and its written scope before normalizing its force. Recognize powers, duties, prohibitions and legal effects such as evidentiary status. An unnamed actor in a passive clause stays unnamed. Terms describing the method, authorized instrument or subject matter stay with the proposition even when the compiler leaves their internal wording intact.
 2. Keep legal decisions about scope in the deterministic grounding pass. A candidate needs evidence for the bearer, force, action and each governing relationship. Preserve necessary conditions, exceptions and cited dependencies with their own meanings. An embedded modal can describe an eligible document or the content of an order. Its wording can remain visible under the main proposition.
 3. Withhold the smallest passage whose scope remains uncertain. Retain a neighboring rule when the source establishes its independence. Record missing statutory context separately from uncertain attachment.
