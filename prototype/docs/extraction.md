@@ -136,6 +136,16 @@ declarations can also name a procedure, state the application of a
 provision or withdraw an existing rule. Grounding v93 checks that each
 written condition remains attached to the complete operative effect.
 
+Rules v318 recover some single operative concessions and timed appeals.
+Grounding v94 checks that `even if` stays with the wording it qualifies, that
+an interrupted time phrase within a presumption stays on the presumed fact,
+and that both alternatives in a supported opening condition reach its
+consequence. A timed written appeal keeps its destination, form and receipt
+event. A replay can still leave material wording inside an effect label when
+the relationship is clear from the full quotation. The
+[paired scope evaluation](statutory-scope.md) records the supported forms and
+the gaps that remain.
+
 ## Deterministic coverage
 
 The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.

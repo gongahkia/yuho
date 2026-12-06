@@ -118,6 +118,11 @@ _LINKABLE_PASSIVE_PERMISSION = re.compile(
 _DIRECT_OBJECT = re.compile(
     rf"{_WORD}\s+(?:the|an?|any|each|every|this|its|their|such)\s+\S", re.I
 )
+_PROCEDURAL_APPEAL = re.compile(
+    rf"appeal(?:\s+in\s+writing)?\s+to\s+the(?:\s+{_WORD}){{0,4}}\s+"
+    r"(?:court|judge|magistrate|minister|tribunal|board|authority)\b\Z",
+    re.I,
+)
 _OBJECT_PARTICIPLE = re.compile(
     r"\b(?:\w+(?:ed|ing)|made|sent|filed|given|held|kept|read|seen|taken|shown)\b",
     re.I,
@@ -248,7 +253,9 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
                 )
             )
         if unresolved_active_may(actor, body) or not (
-            _INSTITUTION.search(actor) or _DIRECT_OBJECT.match(body)
+            _INSTITUTION.search(actor)
+            or _DIRECT_OBJECT.match(body)
+            or _PROCEDURAL_APPEAL.fullmatch(body)
         ):
             return None
         if re.match(r"no\b", actor, re.I):
@@ -435,6 +442,7 @@ def check_temporal_scope(
     source: Source,
     excluded: tuple[Anchor, ...],
     composed_timing: frozenset[str] = frozenset(),
+    verified_alternatives: frozenset[str] = frozenset(),
 ) -> None:
     frames = frames_for_grounding(source)
     modifiers = {
@@ -533,13 +541,16 @@ def check_temporal_scope(
             if frame.trigger:
                 event = frame.trigger.slice(len(frame.trigger.text.split()[0]))
                 if not any(
-                    covers(link.anchors, event)
-                    and within(
+                    within(
                         (test := nodes[link.to]).anchors,
                         frame.trigger,
                         trailing_comma=True,
                     )
-                    and covers(test.anchors, event)
+                    and (
+                        test.id in verified_alternatives
+                        or covers(link.anchors, event)
+                        and covers(test.anchors, event)
+                    )
                     for link in conditions
                 ):
                     continue

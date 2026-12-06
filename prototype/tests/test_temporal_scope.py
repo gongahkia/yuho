@@ -182,6 +182,41 @@ def test_grounding_rejects_relabelled_temporal_relation():
         ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))
 
 
+def test_receipt_deadline_qualifies_the_complete_written_appeal():
+    text = (
+        "If the person remains aggrieved by the order, the person may, "
+        "within 14 days after the person receives the order, appeal in writing to the tribunal."
+    )
+    source = ingest_source("selection", text.encode())
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "interpreted"
+    (timing,) = [node for node in artifact.nodes if isinstance(node, TemporalModifier)]
+    assert source.recover_text(timing.anchors[0]) == (
+        "within 14 days after the person receives the order"
+    )
+    nodes = tuple(
+        node.model_copy(
+            update={
+                "evidence": tuple(
+                    part.model_copy(update={"excerpt": "appeal in writing"})
+                    if part.excerpt == "appeal in writing to the tribunal"
+                    else part
+                    for part in node.evidence
+                )
+            }
+        )
+        if node.kind == "effect"
+        else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(
+        CompilerError, match="Keep the written legal force and temporal wording"
+    ):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))
+
+
 @pytest.mark.parametrize(
     ("sentence", "mode"),
     [

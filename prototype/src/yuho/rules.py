@@ -77,6 +77,7 @@ from .rule_draft import guarded as _guarded
 from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .rule_passage import Passage
+from .scope_wording import has_scope_wording
 from .single_rule import selection_rule
 from .source import Anchor
 from .structured_rules import (
@@ -89,7 +90,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v317"
+RULES_VERSION = "yuho.rules-baseline/v318"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3406,7 +3407,9 @@ def _numbered_statement(
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         proposal = self._propose(selection)
-        if selection_rule(selection.source) is None:
+        if selection_rule(selection.source) is None and not has_scope_wording(
+            selection.source
+        ):
             return proposal
         try:
             ground_proposal(selection, proposal)

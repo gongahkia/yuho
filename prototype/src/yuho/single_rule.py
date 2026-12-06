@@ -30,6 +30,7 @@ from .modal import (
 )
 from .record_scope import record_body
 from .rule_passage import Capture, Passage
+from .scope_wording import EVEN_IF
 from .source import Anchor, Source
 
 _WORD = r"[^\W\d_][\w’'‐‑-]*"
@@ -333,6 +334,15 @@ def _operative(
         match["action"],
         match["interruption"],
     )
+    concession = EVEN_IF.search(action)
+    main_action = action[: concession.start()].rstrip() if concession else action
+    if concession and (
+        exception
+        or not _complete(_without_local_wording(action[concession.end() :]))
+        or not action[concession.end() :].strip()
+        or _MATRIX.search(main_action)
+    ):
+        return None
     passive = bool(_PASSIVE.match(action))
     if not (_bearer(bearer, passive=passive) and (passive or _ACTIVE.match(action))):
         return None
@@ -370,7 +380,7 @@ def _operative(
         )
     ):
         return None
-    screened = _without_local_wording(action)
+    screened = _without_local_wording(main_action)
     description = _DESCRIPTION.search(screened)
     if not _complete(screened) or (
         "," in screened
@@ -400,6 +410,10 @@ def _operative(
         and mode == "permit"
         and not (
             method
+            or concession
+            and _TRAILING_PASSIVE.fullmatch(screened)
+            or concession
+            and re.fullmatch(r"be\s+made\s+against\s+\S.+", screened, re.I)
             or interruption
             and _METHOD.fullmatch(_without_local_wording(interruption))
         )
@@ -429,6 +443,7 @@ def _operative(
     if not (
         interruption
         or method
+        or concession
         or exception
         or _SUBORDINATE_MODAL.search(body.text)
         or _ACTOR_RELATIVE.search(bearer)

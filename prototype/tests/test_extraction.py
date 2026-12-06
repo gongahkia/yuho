@@ -18,7 +18,8 @@ from yuho.extract import (
 from yuho.graph import project, source_map
 from yuho.layout import MAX_RULE_CHARACTERS, exception_subheading
 from yuho.mermaid import to_mermaid
-from yuho.rule_draft import Draft
+from yuho.rule_draft import Draft, guarded, leaf
+from yuho.rule_draft import test_group as group_tests
 from yuho.rules import RulesExtractor
 from yuho.source import SourceMetadata, ingest_source
 from yuho.validate import load_artifact
@@ -1976,7 +1977,6 @@ def test_trailing_if_requires_the_written_alternative_list():
             None,
             "subject to",
         ),
-        ("The records must be considered even if information is missing.", None, "if"),
         (
             "The person receives the amount they would otherwise have been entitled to.",
             "they would otherwise",
@@ -2012,6 +2012,66 @@ def test_embedded_cue_handling_still_requires_evidence_for_legal_scope(
     node = _proposed_node("act", "effect", excerpt or text, value="require")
     with pytest.raises(CompilerError, match=rf"UNACCOUNTED_QUALIFIER.*'{cue}'"):
         _replay(text, _payload(text, [node]))
+
+
+@pytest.mark.parametrize("separator", [" ", ", "])
+def test_concession_stays_in_its_effect_and_cannot_become_a_guard(separator):
+    effect = "A café record may be admitted"
+    circumstance = "if its author is absent"
+    text = f"(2)\u00a0{effect}{separator}even\u00a0{circumstance}."
+    source = _source(text)
+    selection = prepare_selection(source)
+    whole = text.split("\u00a0", 1)[1].removesuffix(".")
+    outcome = _proposed_node("act", "effect", whole, value="permit")
+    recorded = _replay(text, _payload(text, [outcome])).artifact
+    assert source.recover_text(recorded.nodes[0].anchors[0]) == whole
+
+    draft = Draft()
+    act = draft.node("effect", effect, value="permit")
+    rule = guarded(draft, leaf(draft, circumstance), act, (effect,), excerpts=(whole,))
+    with pytest.raises(CompilerError, match="Keep the full concession"):
+        ground_proposal(selection, draft.proposal(selection, rule))
+
+
+def test_time_within_presumption_does_not_condition_the_duty():
+    lead = "The tribunal must presume that the officer held"
+    timing = "when the officer signed it"
+    object_ = "the stated office"
+    text = f"{lead}, {timing}, {object_}."
+    source = _source(text)
+    selection = prepare_selection(source)
+    intact = _proposed_node("act", "effect", text, value="require")
+    assert _replay(text, _payload(text, [intact])).artifact.status == "interpreted"
+
+    draft = Draft()
+    act = draft.node("effect", lead, value="require", excerpts=(lead, object_))
+    rule = guarded(draft, leaf(draft, timing), act, (lead, object_))
+    with pytest.raises(CompilerError, match="Keep the embedded time"):
+        ground_proposal(selection, draft.proposal(selection, rule))
+
+
+@pytest.mark.parametrize("mutation", ["first only", "conjunction"])
+def test_written_alternatives_remain_attached_to_their_consequence(mutation):
+    left = "the seal is broken"
+    right = "the mark is missing"
+    effect = "the clerk must retain the report"
+    text = f"If {left} or {right}, {effect}."
+    source = _source(text)
+    selection = prepare_selection(source)
+
+    def proposal(kind):
+        draft = Draft()
+        test = leaf(draft, f"If {left}")
+        if kind in {"any", "all"}:
+            test = group_tests(draft, kind, [test, leaf(draft, right)])
+        act = draft.node("effect", effect, value="require")
+        return draft.proposal(selection, guarded(draft, test, act, (effect,)))
+
+    assert ground_proposal(selection, proposal("any")).artifact.status == "interpreted"
+    with pytest.raises(CompilerError, match="Keep each written alternative"):
+        ground_proposal(
+            selection, proposal("all" if mutation == "conjunction" else mutation)
+        )
 
 
 @pytest.mark.parametrize("cue", ["only if", "if and only if", "if, and only if"])

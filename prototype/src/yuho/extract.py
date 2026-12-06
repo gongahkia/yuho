@@ -43,6 +43,7 @@ from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragrap
 from .modal import EMBEDDED_QUESTION, bounded_claims
 from .partial_lists import check_partial_lists
 from .record_scope import check_record_scope, record_paragraphs
+from .scope_wording import check_scope_wording
 from .single_rule import check_single_rule, selection_rule
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .temporal_scope import check_temporal_scope, sentence_regions
@@ -69,7 +70,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v93"
+GROUNDING_VERSION = "yuho.source-grounding/v94"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -840,7 +841,7 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
 
 
 _QUALIFIERS = re.compile(
-    r"\b((?:if\s*,?\s+and\s+)?only\s+if|if|unless|subject\s+to|"
+    r"\b((?:if\s*,?\s+and\s+)?only\s+if|even\s+if|if|unless|subject\s+to|"
     r"provided\s+that|except|otherwise|however|conditional\s+(?:on|upon))\b",
     re.IGNORECASE,
 )
@@ -1447,6 +1448,7 @@ def _check_qualifiers(
         material, spans := interleaved_illustration_spans(source, groups)
     ):
         examples = spans
+    verified_alternatives = check_scope_wording(result.artifact, source, examples)
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
@@ -1561,7 +1563,13 @@ def _check_qualifiers(
         _offence_if_offsets(nodes, raw)
         | _listed_if_offsets(nodes, raw)
         | _sanction_if_offsets(nodes, source)
-        | _concessive_if_offsets(nodes, raw, source.id)
+    )
+    series_cues = {
+        len(source.text[: match.start("cue")].encode())
+        for match in SERIES_CAUSATION.finditer(source.text)
+    }
+    grounded_series = (
+        _concessive_if_offsets(nodes, raw, source.id) if series_cues else set()
     )
     purpose_unless = _purpose_unless_offsets(nodes, source)
     boundaries = [0, *(m.end() for m in re.finditer(rb"[.!?](?=\s|$)", raw)), len(raw)]
@@ -1690,6 +1698,10 @@ def _check_qualifiers(
                         source_id=source.id,
                     )
             continue
+        if word == "even if":
+            # Checked with its predicate and owner in check_scope_wording.
+            if end - len("if") not in series_cues - grounded_series:
+                continue
         if any(
             a.start <= start and end <= a.end
             for role in _CUE_ROLES.get(word, ())
@@ -1805,7 +1817,9 @@ def _check_qualifiers(
             f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",
             source_id=source.id,
         )
-    check_temporal_scope(result.artifact, source, examples, composed_timing)
+    check_temporal_scope(
+        result.artifact, source, examples, composed_timing, verified_alternatives
+    )
 
 
 def _failure(

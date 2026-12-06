@@ -3576,15 +3576,13 @@ def _intention_definition(graph: _Graph, sections: _Sections) -> list[Test]:
     if marker:
         explanation = inference.slice(marker.start()).match(
             r"Explanation\.[—–]\s*(Intention\s+is\s+distinct\s+from\s+motive\s+or\s+desire),\s*and\s+"
-            r"(a\s+person\s+may\s+do\s+an\s+act\s+or\s+cause\s+an\s+effect\s+intentionally)\s+"
-            r"(even\s+if\s+doing\s+so\s+was\s+not\s+(?:his|her|their)\s+motive\s+or\s+(?:he|she|they)\s+had\s+no\s+desire\s+to\s+do\s+so)\."
+            r"(a\s+person\s+may\s+do\s+an\s+act\s+or\s+cause\s+an\s+effect\s+intentionally\s+"
+            r"even\s+if\s+doing\s+so\s+was\s+not\s+(?:his|her|their)\s+motive\s+or\s+(?:he|she|they)\s+had\s+no\s+desire\s+to\s+do\s+so)\."
         )
         rules.extend(
             (
                 graph.effect("state", explanation[1]),
-                graph.rule(
-                    graph.atom(explanation[3]), graph.effect("state", explanation[2])
-                ),
+                graph.effect("state", explanation[2]),
             )
         )
     return rules

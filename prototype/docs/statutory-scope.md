@@ -37,7 +37,7 @@ Mermaid parsers accepted all 12 diagrams in the primary runs, and Chromium
 verified 47 mapped source ranges. The local evidence is under
 `prototype/out/candidate-discovery-diagnostic-001/`.
 
-## Next experiment
+## Paired scope evaluation
 
 Run a focused paired test of scope verification before expanding automatic
 discovery. Start with the observed failures as development examples. Freeze a
@@ -68,3 +68,15 @@ graph, material scope left in prose, valid abstentions, omissions and misleading
 assertions. Count discovery misses and grounding rejections at their own
 stages. Use the results to decide which change belongs in the grounding pass and
 which recurring relationship, if any, needs a dedicated AST representation.
+
+The first implementation was evaluated on six retained statutory passages
+and eight fictional passages. The blinded assessment found one newly
+passing pair in the fictional panel. The supported diagram kept a concession
+in its effect, and grounding rejected the version that promoted it to a
+prerequisite. The statutory panel showed no gain. The ordinary rules path
+withheld all six statutory passages, and replay still produced two
+misleading diagrams from altered statutory proposals. One passage showed
+the express alternatives for a power while losing the common justification
+requirement on both. Further coverage work needs to account for the shared
+qualification as well as the alternatives. The private evidence is under
+`prototype/out/statutory-scope-pairs-001/`.
