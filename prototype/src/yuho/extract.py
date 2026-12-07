@@ -7,6 +7,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field, ValidationError
 
+from .actor_roster import check_offence_roster, offence_roster
 from .ast import (
     SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
@@ -87,7 +88,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v123"
+GROUNDING_VERSION = "yuho.source-grounding/v124"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -244,6 +245,8 @@ def sentencing_segments(selection: Selection) -> tuple[Segment, ...]:
             parts.append(clause.interaction.connector)
         if clause.supplement:
             parts.extend((clause.consequence, clause.supplement.wording))
+    if roster := offence_roster(selection.source):
+        parts.extend(roster.excerpts)
     return tuple(
         Segment(f"z{index}", len(text[: part.start].encode()), part.text)
         for index, part in enumerate(parts, 1)
@@ -1576,6 +1579,10 @@ def _check_qualifiers(
         material, spans := interleaved_illustration_spans(source, groups)
     ):
         examples = spans
+    if (
+        roster_groups := check_offence_roster(result.artifact, source, examples)
+    ) is not None:
+        return roster_groups
     checked_sentencing, sentencing_groups = check_sentencing_scope(
         result.artifact, source, examples
     )

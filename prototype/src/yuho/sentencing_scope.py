@@ -29,7 +29,7 @@ from .temporal_scope import sentence_regions
 _CONVICTION = r"on\s+conviction"
 _LIABILITY_PREDICATE = (
     rf"(?:(?:is|are)\s+liable(?:\s+{_CONVICTION})?"
-    rf"|shall\s+(?:(?:{_CONVICTION}|also)\s+)?be\s+liable(?:\s+{_CONVICTION})?)"
+    rf"|shall\s+(?:(?:{_CONVICTION}|also|each)\s+)?be\s+liable(?:\s+{_CONVICTION})?)"
 )
 _LIABILITY = rf"{_LIABILITY_PREDICATE}\s+to"
 _PUNISHMENT = rf"(?:shall|must)\s+(?:{_CONVICTION}\s+)?be\s+punished"
@@ -71,7 +71,9 @@ _AMOUNT = rf"(?:S?\$(?:{NUMBER_WORDING})|(?:{NUMBER_WORDING})\s+[^\W\d_]+)"
 _TERM = rf"(?:{NUMBER_WORDING})\s+(?:{DURATION_UNIT_WORDING})"
 _CAP = r"(?:not\s+exceeding|not\s+more\s+than|no\s+more\s+than|up\s+to)"
 _MINIMUM = r"(?:not\s+less\s+than|at\s+least|no\s+less\s+than)"
-_BOUND = rf"(?:of|{_CAP}|{_MINIMUM}|(?:(?:which|that)\s+)?may\s+extend\s+to)"
+_BOUND = (
+    rf"(?:of(?:\s+{_CAP})?|{_CAP}|{_MINIMUM}|(?:(?:which|that)\s+)?may\s+extend\s+to)"
+)
 _TERM_RANGE = rf"(?:of\s+)?{_MINIMUM}\s+{_TERM}\s+and\s+{_CAP}\s+{_TERM}"
 _FINE_RANGE = rf"(?:of\s+)?{_MINIMUM}\s+{_AMOUNT}\s+and\s+{_CAP}\s+{_AMOUNT}"
 _DAY = r"for\s+(?:each|every)\s+day(?:\s+or\s+part\s+(?:(?:of\s+)?a\s+day|thereof))?"
@@ -383,18 +385,18 @@ def _read_offence_tiers(
     return tuple(tiers)
 
 
-def _sentencing_clause(wording: Passage) -> SentencingClause | None:
-    body = wording.slice(0, -1) if wording.text.endswith(".") else wording
-    supplement = None
-    base = body
-    head_start = _SENTENCE.search(body.text)
-    limbs = _offence_limbs(body.slice(head_start.end())) if head_start else None
-    tiers = _read_offence_tiers(limbs) if limbs else ()
+def _offence_history(
+    tail: Passage,
+) -> tuple[tuple[OffenceTier, ...], PenaltyInteraction | None] | None:
+    limbs = _offence_limbs(tail)
+    if not limbs:
+        return None
+    tiers = _read_offence_tiers(limbs)
     interaction = None
-    if limbs and not tiers:
+    if not tiers:
         first, repeat = limbs
-        gap = body.slice(
-            first.start + len(first.text) - body.start, repeat.start - body.start
+        gap = tail.slice(
+            first.start + len(first.text) - tail.start, repeat.start - tail.start
         )
         if (join := _PENALTY_JOIN.fullmatch(gap.text)) and (
             tiers := _read_offence_tiers(limbs, unqualified_base=True)
@@ -404,7 +406,17 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
                     "connector" if join["connector"] else "semicolon"
                 ]
                 interaction = PenaltyInteraction(gap, connector)
-    if limbs and not tiers:
+    return tiers, interaction
+
+
+def _sentencing_clause(wording: Passage) -> SentencingClause | None:
+    body = wording.slice(0, -1) if wording.text.endswith(".") else wording
+    supplement = None
+    base = body
+    head_start = _SENTENCE.search(body.text)
+    history = _offence_history(body.slice(head_start.end())) if head_start else None
+    tiers, interaction = history or ((), None)
+    if history and not tiers:
         return None
     if not tiers and (suffix := _SUPPLEMENT.search(body.text)):
         parts = Capture(body, suffix)

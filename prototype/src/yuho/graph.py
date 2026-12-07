@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from itertools import count, pairwise
 
+from .actor_roster import offence_roster_paths
 from .alternative_triggers import UnresolvedTrailingChoice
 from .ast import (
     All,
@@ -36,6 +37,7 @@ from .layout import (
 )
 from .numbered_scope import numbered_parts, subsection_restrictions
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
+from .ownership import SourceRanges
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
 from .sentencing_scope import penalty_interaction_notes, sanction_liability_lead
@@ -147,7 +149,7 @@ type _TestKey = tuple[
     str,
     tuple[Anchor, ...],
     str | None,
-    tuple[tuple[str, Link], ...],
+    tuple[object, ...],
     tuple[tuple[str, tuple[Anchor, ...], _TestKey], ...],
 ]
 type _GuardKey = tuple[tuple[Anchor, ...], _TestKey]
@@ -1055,6 +1057,7 @@ def _share_conditions(
     roots: tuple[Node, ...],
     by_id: dict[str, Node],
     sources: dict[str, bytes],
+    roster_events: frozenset[str] = frozenset(),
 ) -> tuple[DiagramGraph, tuple[_SharedConditions, ...], dict[str, str]]:
     cited = {link.to for node in by_id.values() for _, link in cross_links(node)}
 
@@ -1062,11 +1065,20 @@ def _share_conditions(
     def test_key(key: str) -> _TestKey:
         node = by_id[key]
         resolution = node.resolution if isinstance(node, Reference) else None
+        citations: tuple[object, ...] = cross_links(node)
+        if key in roster_events:
+            # Repeated roster lead-ins cite the same written reference through owned nodes.
+            citations = tuple(
+                (role, link.anchors, ref.resolution, ref.target)
+                if isinstance(ref := by_id[link.to], Reference)
+                else (role, link)
+                for role, link in cross_links(node)
+            )
         return (
             node.kind,
             node.anchors,
             resolution,
-            cross_links(node),
+            citations,
             tuple(
                 (role, link.anchors, test_key(link.to))
                 for role, link in containment(node)
@@ -1688,17 +1700,84 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         edges=edges,
     )
     roots = tuple(by_id[key] for key in artifact.roots)
+    roster = (
+        offence_roster_paths(artifact, artifact.sources[0])
+        if len(artifact.sources) == 1
+        else None
+    )
+    roster_events: frozenset[str] = frozenset()
+    if roster:
+        model, paths, roster_issue = roster
+        ranges = SourceRanges(artifact.sources[0])
+        event = ranges.span(model.event)
+        roster_events = frozenset(
+            member.to
+            for path in paths
+            if isinstance(guard := by_id[path.offence.condition.to], All)
+            for member in guard.members
+            if member.anchors == (event,)
+        )
     reading_view, shared, case_ids = _share_conditions(
-        reading_view, roots, by_id, sources
+        reading_view, roots, by_id, sources, roster_events
     )
     if shared:
         reading_view = _share_case_wording(reading_view, sources)
+    roster_interactions = {}
+    if roster:
+        conviction_edges: list[GraphEdge] = []
+        for path in paths:
+            owned = {penalty.id for penalty in path.penalties}
+            penalty_headings = {
+                rule.id: group.node.id
+                for group in shared
+                if all(rule.id in owned for rule in group.rules)
+                for rule in group.rules
+            }
+            targets = dict.fromkeys(
+                penalty_headings.get(
+                    penalty.id, case_ids.get(penalty.id, f"n_{penalty.id}")
+                )
+                for penalty in path.penalties
+            )
+            if model.conviction:
+                for index, target in enumerate(targets, 1):
+                    conviction_edges.append(
+                        GraphEdge(
+                            f"e_{path.offence.id}_conviction_{index}",
+                            f"n_{path.offence.then.to}",
+                            target,
+                            path.offence.id,
+                            "sentencing_context",
+                            "on conviction for this offence",
+                            (ranges.span(model.conviction),),
+                        )
+                    )
+            if roster_issue and model.withheld_penalty:
+                conviction_edges.append(
+                    GraphEdge(
+                        f"e_{path.offence.id}_penalty_unresolved",
+                        f"n_{path.offence.then.to}",
+                        f"n_{roster_issue.id}",
+                        roster_issue.id,
+                        "scope_note",
+                        "shared penalty unresolved",
+                        roster_issue.anchors,
+                    )
+                )
+        if roster_issue and model.interaction:
+            roster_interactions[roster_issue.id] = tuple(
+                penalty.then.to for path in paths for penalty in path.penalties
+            )
+        reading_view = replace(
+            reading_view, edges=(*reading_view.edges, *conviction_edges)
+        )
     if graph.status == "partial":
         interactions = {
             issue: penalties
             for source in artifact.sources
             for issue, penalties in penalty_interaction_notes(artifact, source).items()
         }
+        interactions.update(roster_interactions)
         notes = _scope_notes(
             reading_view, roots, sources, shared, case_ids, by_id, interactions
         )

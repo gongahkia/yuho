@@ -5,6 +5,12 @@ from itertools import pairwise
 from typing import Literal
 
 from .action_scope import ActionScope, action_scope, action_scopes, independent_actions
+from .actor_roster import (
+    PENALTY_UNRESOLVED,
+    ROSTER_UNRESOLVED,
+    offence_roster,
+    roster_opening,
+)
 from .assessment_ownership import has_assessment_wording
 from .claim_scope import WrittenClaim, source_claims
 from .citations import (
@@ -102,7 +108,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v345"
+RULES_VERSION = "yuho.rules-baseline/v346"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3602,6 +3608,76 @@ def group_derivations(selection: Selection) -> Iterator[ExtractionProposal]:
         yield segmented
 
 
+def _actor_roster_proposal(selection: Selection) -> ExtractionProposal | None:
+    if not (roster := offence_roster(selection.source)):
+        return None
+    slices = sentencing_segments(selection)
+    context = Selection(selection.source, (*selection.segments, *slices))
+    evidence = {
+        part: Evidence(segment=segment.id, excerpt=part.text)
+        for part, segment in zip(
+            roster.excerpts, slices[-len(roster.excerpts) :], strict=True
+        )
+    }
+    draft = _Draft()
+    roots = []
+    for actor in roster.actors:
+        guard = _test_group(
+            draft,
+            "all",
+            [_leaf(draft, evidence[term]) for term in (roster.event, *actor.terms)],
+        )
+        verdict = evidence[roster.verdict]
+        effect = draft.node(
+            "effect", verdict, value="state", excerpts=(evidence[actor.actor], verdict)
+        )
+        roots.append(_guarded(draft, guard, effect, (verdict,)))
+    for actor in roster.actors:
+        for penalty in roster.penalties:
+            assert roster.force and roster.conviction
+            guard = _test_group(
+                draft,
+                "all",
+                [
+                    _leaf(draft, evidence[term])
+                    for term in (*actor.terms, roster.conviction, *penalty.qualifiers)
+                ],
+            )
+            force, sanction = evidence[roster.force], evidence[penalty.sanction]
+            effect = draft.node(
+                "effect", sanction, value="state", excerpts=(force, sanction)
+            )
+            roots.append(_guarded(draft, guard, effect, (sanction,)))
+    if roster.interaction:
+        roots.append(
+            draft.node(
+                "issue",
+                evidence[roster.interaction.connector],
+                value="ambiguous",
+                reason=PENALTY_INTERACTION_UNRESOLVED,
+            )
+        )
+    if roster.withheld_penalty:
+        roots.append(
+            draft.node(
+                "issue",
+                evidence[roster.withheld_penalty],
+                value="ambiguous",
+                reason=PENALTY_UNRESOLVED,
+            )
+        )
+    if not _link_citations(draft, context, {}, None, _section_from_metadata(selection)):
+        return None
+    proposal = draft.proposal(context, *roots)
+    if not _unique_evidence(proposal, context):
+        return None
+    try:
+        _resolve_candidate(selection, proposal)
+    except CompilerError:
+        return None
+    return proposal
+
+
 def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
     clauses = sentencing_clauses(selection.source)
     if not clauses:
@@ -3782,8 +3858,10 @@ class RulesExtractor:
                 single := _single_rule_proposal(selection, selection.source.text)
             ):
                 return single
-            if complete := _sentencing_proposal(selection) or _complete_claim_proposal(
-                selection
+            if (
+                complete := _actor_roster_proposal(selection)
+                or _sentencing_proposal(selection)
+                or _complete_claim_proposal(selection)
             ):
                 return complete
             draft = _Draft()
@@ -3913,6 +3991,10 @@ class RulesExtractor:
             return complete
         elif within_limit and (sentencing := _sentencing_proposal(selection)):
             return sentencing
+        elif within_limit and (roster := _actor_roster_proposal(selection)):
+            return roster
+        elif within_limit and roster_opening(selection.source):
+            status, reason = ("ambiguous", ROSTER_UNRESOLVED)
         elif within_limit and unresolved_offence_tiers(selection.source):
             status, reason = (
                 "ambiguous",
