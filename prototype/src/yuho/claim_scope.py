@@ -2,11 +2,39 @@
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
-from .ast import All, Any, Artifact, Atom, Conditional, Effect, EnrichedArtifact, Node
+from .ast import (
+    All,
+    Any,
+    Artifact,
+    Atom,
+    Conditional,
+    Effect,
+    EnrichedArtifact,
+    ExceptionModifier,
+    Node,
+    Not,
+    Qualified,
+    containment,
+)
+from .coordinated import has_separate_action, valid_action, valid_condition
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
-from .modal import EffectMode, effect_mode, unresolved_active_may
+from .modal import (
+    EVIDENTIARY_EVENT_CUE,
+    NEGATIVE_PASSIVE_BAR,
+    NEGATIVE_PASSIVE_TEST_BAR,
+    PASSIVE_AUTHORIZATION_BAR,
+    PASSIVE_TEST_BAR,
+    EffectMode,
+    complete_clause_fragment,
+    complete_simple_test,
+    effect_mode,
+    ordinary_modal_action,
+    simple_modal_actor,
+    unresolved_active_may,
+)
 from .ownership import SourceRanges, contains
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
@@ -15,7 +43,7 @@ from .temporal_scope import sentence_regions
 _WORD = r"[^\W\d_][\w’'‑-]*"
 _ACTOR_WORD = rf"(?!(?:must|shall|may|who|whom|whose|from)\b){_WORD}"
 _BEARER = rf"(?:the|an?|each|every|any|no)\s+(?:{_ACTOR_WORD}\s+){{0,8}}{_ACTOR_WORD}"
-_FORCE = r"(?:must\s+not|shall\s+not|must|shall|may)"
+_FORCE = r"(?:(?:must|shall|may)(?:\s+not)?)"
 _SCOPE_CUE = re.compile(
     r"\b(?:unless|except|otherwise|provided|if|where|when|subject\s+to|"
     r"only\s+if|despite|notwithstanding)\b",
@@ -63,6 +91,51 @@ _OPEN_END = re.compile(
     r"\b(?:and|or|nor|the|an?|of|to|by|at|with|without|if|is|are|was|were|has|have)$",
     re.IGNORECASE,
 )
+_QUALIFIED_MODAL = re.compile(
+    rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+?))"
+    r"(?:,\s*|\s+)(?P<exception>(?P<join>unless|except|only\s+if)\s+"
+    r"(?P<condition>[^,;:.!?]+))\.",
+    re.IGNORECASE,
+)
+_LEADING_EXCEPTION = re.compile(
+    r"(?P<exception>(?P<join>unless|except)\s+(?P<condition>[^,;:.!?]+)),\s*"
+    rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+))\.",
+    re.IGNORECASE,
+)
+_AUTHORITY_TEST = re.compile(
+    r"(?:with\s+(?:(?:the|an?|prior|written|express)\s+){0,4}"
+    r"(?:consent|approval|leave|authority|permission|authori[sz]ation)\s+(?:of|from)\s+.+"
+    r"|under\s+(?:an?|the)\s+(?:(?:written|express)\s+)?(?:order|warrant)\s+.+)",
+    re.IGNORECASE,
+)
+_WRITTEN_CRITERION = re.compile(
+    rf"{_BEARER}\s+(?:grants?|gives?|obtains?|bears?|contains?|permits?|forbids?|"
+    r"authori[sz]es?|requires?)\s+\S.+",
+    re.IGNORECASE,
+)
+_EVIDENCE_USE = re.compile(
+    r"(?:(?P<forum>(?:in|at|on|for\s+the\s+purposes?\s+of)\s+[^,;:.!?]+),\s*)?"
+    r"(?P<subject>(?:(?:the|an?|any|all|every|such|no)\s+[^,;:.!?]+?|"
+    r"(?:certified\s+|written\s+|oral\s+)?(?:statements|documents|records|copies|certificates)))\s+"
+    r"(?:(?:is|are|shall\s+be|is\s+not|are\s+not|shall\s+not\s+be)\s+"
+    r"(?P<status>admissible|inadmissible|(?:prima\s+facie\s+)?(?:conclusive\s+)?evidence)"
+    r"|(?P<force>may|must|shall|(?:is|are)\s+to)(?:\s+(?P<negative>not))?\s+be\s+"
+    r"(?:given|received|admitted|used|produced|tendered)"
+    r"(?:\s+by\s+(?:the|an?)\s+(?:court|tribunal|judge|magistrate))?"
+    r"\s+(?:in|as)\s+(?:(?:prima\s+facie|conclusive)\s+)?(?:evidence|proof))"
+    r"(?:\s+(?P<limit>[^,;:.!?]+))?",
+    re.IGNORECASE,
+)
+_PROCEEDING = re.compile(
+    r"(?:in|at|on)\s+(?:(?:an?|any|the|all|such|criminal|civil)\s+)*"
+    r"(?:proceedings?|prosecutions?|trials?|hearings?|appeals?)\b"
+    r"|for\s+the\s+purposes?\s+of\s+(?:this|section|subsection)\b",
+    re.IGNORECASE,
+)
+_USE_LIMIT = re.compile(
+    r"(?:only\s+|solely\s+)?(?:in|at|on|of|for|to|as|against|that|without)\s+\S",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +145,111 @@ class WrittenClaim:
     mode: EffectMode
     condition: Passage | None = None
     cue: Passage | None = None
+    qualification: Literal["exception", "necessary"] | None = None
+
+
+def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
+    """Bind a single, complete exception or necessary condition to its modal."""
+    patterns = (
+        PASSIVE_AUTHORIZATION_BAR,
+        NEGATIVE_PASSIVE_BAR,
+        PASSIVE_TEST_BAR,
+        NEGATIVE_PASSIVE_TEST_BAR,
+        _QUALIFIED_MODAL,
+        _LEADING_EXCEPTION,
+    )
+    for pattern in patterns:
+        if match := pattern.fullmatch(sentence.text):
+            break
+    else:
+        return None
+    parts = Capture(sentence, match)
+    actor, action = match["actor"], " ".join(match["action"].split())
+    if "force" in match.re.groupindex:
+        if not (
+            valid_action(action)
+            and ordinary_modal_action(action)
+            and not has_separate_action(action)
+            and not _SCOPE_CUE.search(action)
+        ):
+            return None
+        join = " ".join(match["join"].casefold().split())
+        force = match["force"]
+        effect = parts["effect"]
+    else:
+        if _SCOPE_CUE.search(action):
+            return None
+        join = parts["exception"].text.split()[0].casefold()
+        force = match["modal"]
+        effect = sentence.slice(0, match.end("action"))
+    force = " ".join(force.casefold().split())
+    if force == "may not":
+        # A negative grant only supplies a bar when the corresponding action
+        # could be a grant of legal authority.
+        if effect_mode(actor, "may", action) != "permit" or unresolved_active_may(
+            actor, action
+        ):
+            return None
+        force = "must not"
+    mode = effect_mode(actor, force, action)
+    test = " ".join(parts["condition"].text.split())
+    authority = _AUTHORITY_TEST.fullmatch(test)
+    if (
+        not mode
+        or not simple_modal_actor(actor)
+        or (mode == "permit" and unresolved_active_may(actor, action))
+        or not valid_condition("if " + test)
+        or not complete_clause_fragment(test)
+        or not (
+            authority
+            or join != "except"
+            and (complete_simple_test(test) or _WRITTEN_CRITERION.fullmatch(test))
+        )
+        or _OPEN_END.search(test)
+        or re.search(r"\b(?:and|or|nor|but)\b", test, re.IGNORECASE)
+        or _LITERAL.search(sentence.text)
+        or _SCOPE_CUE.search(test)
+    ):
+        return None
+    qualification: Literal["exception", "necessary"] = (
+        "necessary" if join == "only if" else "exception"
+    )
+    return WrittenClaim(
+        sentence, effect, mode, parts["condition"], parts["exception"], qualification
+    )
+
+
+def _evidentiary_claim(sentence: Passage) -> WrittenClaim | None:
+    """Keep the proceeding and proof purpose with a bounded evidentiary use."""
+    body = sentence.slice(0, -1)
+    if not (match := _EVIDENCE_USE.fullmatch(body.text)):
+        return None
+    forum, limit, subject = match["forum"], match["limit"], match["subject"]
+    if (
+        not (forum or limit)
+        or (forum and not _PROCEEDING.match(forum))
+        or (limit and not _USE_LIMIT.match(limit))
+        or _SCOPE_CUE.search(body.text)
+        or EVIDENTIARY_EVENT_CUE.search(body.text)
+        or _LITERAL.search(body.text)
+        or _EMBEDDED_PREDICATE.search(subject)
+        or re.search(r"\b(?:is|are|shall|may|must)\b", limit or "", re.IGNORECASE)
+        or not simple_modal_actor(subject)
+        or not complete_clause_fragment(body.text)
+    ):
+        return None
+    mode: EffectMode
+    if match["status"]:
+        if re.match(r"no\b", subject, re.IGNORECASE):
+            return None
+        mode = "state"
+    else:
+        force = match["force"].casefold()
+        if match["negative"] or re.match(r"no\b", subject, re.IGNORECASE):
+            mode = "prohibit"
+        else:
+            mode = "permit" if force == "may" else "require"
+    return WrittenClaim(sentence, body, mode)
 
 
 def leading_claim(sentence: Passage) -> WrittenClaim | None:
@@ -138,7 +316,11 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
             return WrittenClaim(
                 sentence, Capture(body, match)["effect"], "state", condition, condition
             )
-    return leading_claim(sentence)
+    return (
+        _qualified_claim(sentence)
+        or _evidentiary_claim(sentence)
+        or leading_claim(sentence)
+    )
 
 
 def source_claims(source: Source) -> tuple[WrittenClaim, ...]:
@@ -154,16 +336,25 @@ def source_claims(source: Source) -> tuple[WrittenClaim, ...]:
 def _complete_effect(
     node: Effect,
     claim: WrittenClaim,
-    parent: Conditional | None,
+    parent: Node | None,
     nodes: dict[str, Node],
     ranges: SourceRanges,
 ) -> bool:
     body = ranges.span(claim.sentence.slice(0, -1))
     if node.mode != claim.mode:
         return False
+    if claim.qualification:
+        return isinstance(parent, Qualified) and _matches_qualification(
+            claim, node, parent, nodes, ranges
+        )
     if parent is None and ranges.covers(node.anchors, body):
         return True  # The entire proposition, including its subject, is quoted.
-    if not claim.condition or not parent or parent.otherwise:
+    if (
+        not claim.condition
+        or not isinstance(parent, Conditional)
+        or parent.otherwise
+        or parent.then.to != node.id
+    ):
         return False
     guard = nodes[parent.condition.to]
     effect, condition = ranges.span(claim.effect), ranges.span(claim.condition)
@@ -185,6 +376,79 @@ def _complete_effect(
     )
 
 
+def _matches_qualification(
+    claim: WrittenClaim,
+    effect: Effect,
+    owner: Qualified,
+    nodes: dict[str, Node],
+    ranges: SourceRanges,
+) -> bool:
+    if not claim.condition or not claim.cue:
+        return False
+    if owner.target.to != effect.id or len(owner.modifiers) != 1:
+        return False
+    (link,) = owner.modifiers
+    modifier = nodes[link.to]
+    if not isinstance(modifier, ExceptionModifier) or modifier.target.to != effect.id:
+        return False
+    clause = ranges.span(claim.effect)
+    cue = ranges.span(claim.cue)
+    test = ranges.span(claim.condition)
+    connective = ranges.span(
+        claim.cue.slice(0, claim.condition.start - claim.cue.start)
+    )
+    extent = ranges.span(claim.sentence)
+    guard = nodes[modifier.condition.to]
+    if not (
+        ranges.covers(effect.anchors, clause)
+        and ranges.covers(owner.target.anchors, clause)
+        and all(contains(clause, a) for a in (*effect.anchors, *owner.target.anchors))
+        and ranges.covers(modifier.target.anchors, connective)
+        and ranges.covers(modifier.condition.anchors, test)
+        and all(
+            contains(extent, a)
+            for a in (*modifier.target.anchors, *modifier.condition.anchors)
+        )
+        and ranges.covers(modifier.anchors, cue)
+        and ranges.covers(link.anchors, cue)
+    ):
+        return False
+    if claim.qualification == "necessary":
+        if not isinstance(guard, Not) or not (
+            ranges.covers(guard.operand.anchors, test)
+            and all(contains(test, a) for a in guard.operand.anchors)
+        ):
+            return False
+        guard = nodes[guard.operand.to]
+    elif isinstance(guard, Not):
+        # The old explicit copular form cites the negation on the operand link
+        # and the remaining words on the atom.
+        atom = nodes[guard.operand.to]
+        if not (
+            isinstance(atom, Atom)
+            and len(guard.operand.anchors) == 1
+            and contains(test, negation := guard.operand.anchors[0])
+            and ranges.source.recover_text(negation).casefold() == "not"
+            and all(
+                contains(test, a)
+                and (a.end <= negation.start or a.start >= negation.end)
+                for a in atom.anchors
+            )
+            and ranges.covers(
+                tuple(sorted((*atom.anchors, negation), key=lambda a: a.start)), test
+            )
+        ):
+            return False
+        return all(contains(cue, a) for a in guard.anchors) and ranges.covers(
+            guard.anchors, test
+        )
+    return (
+        isinstance(guard, (Atom, All, Any))
+        and ranges.covers(guard.anchors, test)
+        and all(contains(cue, a) for a in guard.anchors)
+    )
+
+
 def check_claim_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
 ) -> None:
@@ -193,9 +457,7 @@ def check_claim_scope(
         return
     ranges = SourceRanges(source)
     nodes = {node.id: node for node in artifact.nodes}
-    owners = {
-        node.then.to: node for node in nodes.values() if isinstance(node, Conditional)
-    }
+    owners = {link.to: node for node in nodes.values() for _, link in containment(node)}
     for claim in claims:
         extent = ranges.span(claim.sentence)
         if any(contains(span, extent) for span in excluded):
@@ -212,7 +474,11 @@ def check_claim_scope(
                     Diagnostic(
                         "EVIDENCE_ASSERTION",
                         f"An effect in bytes [{extent.start}, {extent.end}) must preserve "
-                        "the enclosing assertion, bearer, and legal force.",
+                        + (
+                            "the written legal force and its governing qualification."
+                            if claim.qualification
+                            else "the enclosing assertion, bearer, legal force, and governing limits."
+                        ),
                         node_id=node.id,
                         source_id=source.id,
                     )

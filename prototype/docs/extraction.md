@@ -172,6 +172,10 @@ An effect can quote exact words without establishing that the source asserts the
 
 The same source check lets an ordinary selection retain some complete quoted rules, including attributed statements and offence conditions. A supported leading condition may be quoted on its owning link while the authority and its limits stay on the consequence. The compiler separately checks any proposed split of that condition.
 
+For bounded modal clauses with an exception, grounding checks the base effect's force and verifies that the exception points to that effect. The condition and its link must preserve the complete written test. An exception to a prohibition supplies relief from that prohibition. An express `only if` remains a necessary condition. The effect can be presented with an exception for failure of that condition.
+
+In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
+
 ### Evidence for an explicit branch
 
 Ordinary extraction and replay both pass through `ground_proposal`. A proposed `all` or `any` needs evidence for its consequence, connective, members and shared or local qualifications. Each member link must open words that identify that member. When a student reads “the clerk must act if the board finds that A or B”, removing the board's finding from the path to B would change the rule.

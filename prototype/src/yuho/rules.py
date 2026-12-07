@@ -95,7 +95,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v324"
+RULES_VERSION = "yuho.rules-baseline/v325"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2765,10 +2765,24 @@ def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
     draft = _Draft()
     effect = draft.node("effect", claim.effect.text, value=claim.mode)
     root = effect
-    if claim.condition and claim.cue:
-        test, _ = _leaf(draft, claim.condition.text)
+    if claim.condition and claim.cue and claim.qualification:
+        test = _leaf(draft, claim.condition.text)
+        if claim.qualification == "necessary":
+            negative = draft.node("not", claim.cue.text)
+            draft.link(negative, "operand", test[0], claim.condition.text)
+            test = negative, test[1]
+        root = _except_when(
+            draft,
+            effect,
+            claim.cue.text,
+            test,
+            target_evidence=(claim.effect.text,),
+            excerpts=(claim.sentence.text,),
+        )
+    elif claim.condition and claim.cue:
+        condition, _ = _leaf(draft, claim.condition.text)
         root = draft.node("conditional", claim.sentence.text)
-        draft.link(root, "when", test, claim.cue.text)
+        draft.link(root, "when", condition, claim.cue.text)
         draft.link(root, "then", effect, claim.effect.text)
     if not _link_citations(
         draft, selection, {}, None, _section_from_metadata(selection)

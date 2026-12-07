@@ -190,6 +190,7 @@ def _guard_for(
     if (
         isinstance(owner, Conditional)
         and (claim := written_claim(region))
+        and claim.qualification is None
         and claim.condition
         and claim.cue
     ):
