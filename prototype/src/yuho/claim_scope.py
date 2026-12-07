@@ -22,7 +22,7 @@ from .ast import (
     SubjectTo,
     containment,
 )
-from .citations import citation_mentions
+from .citations import OTHER_PROVISION, REPORTING_VERB, citation_mentions
 from .coordinated import has_separate_action, valid_action, valid_condition
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
@@ -41,6 +41,7 @@ from .modal import (
     PASSIVE_WITHOUT_BARS,
     WRITTEN_BEARER,
     EffectMode,
+    bounded_claims,
     complete_clause_fragment,
     complete_simple_test,
     complete_transitive_test,
@@ -77,8 +78,7 @@ _NESTED_QUALIFICATION = re.compile(
 )
 _LITERAL = re.compile(r'“[^”\r\n]+”|‘[^’\r\n]+’|"[^"\r\n]+"')
 _ATTRIBUTED_VERB = (
-    r"(?:say|says|state|states|specify|specifies|recite|recites|record|records|declare|declares|"
-    r"certify|certifies|find|finds|believe|believes|determine|determines|"
+    rf"(?:{REPORTING_VERB}|recite|recites|find|finds|believe|believes|determine|determines|"
     r"presume|presumes|be\s+satisfied|be\s+of\s+the\s+opinion|"
     r"(?:is|are)\s+(?:prima\s+facie\s+)?evidence|"
     r"contains?\s+(?:a|the)\s+statement)"
@@ -101,11 +101,12 @@ _PROTECTED_TRAILING = re.compile(
     rf"(?P<condition>{_TEST_WORDING})",
     re.IGNORECASE,
 )
+_PROVISION_DESIGNATOR = r"(?:section|subsection|article|regulation|rule|paragraph)"
 _REFERENCE_TEST = re.compile(
     r"(?:the\s+(?:conditions?|requirements?|criteria)\s+(?:of|in|under)\s+"
-    r"(?P<criterion>(?:sub)?section\s+.+?)\s+"
+    rf"(?P<criterion>{_PROVISION_DESIGNATOR}\s+.+?)\s+"
     r"(?:is|are|has\s+been|have\s+been)\s+(?:met|satisfied|fulfilled)"
-    r"|(?P<applicability>(?:sub)?section\s+.+?)\s+applies)",
+    rf"|(?P<applicability>{_PROVISION_DESIGNATOR}\s+.+?)\s+applies)",
     re.IGNORECASE,
 )
 _QUOTED_END = str.maketrans({".": "_", "!": "_", "?": "_"})
@@ -258,6 +259,7 @@ class WrittenClaim:
     quote_condition: bool = False
     protected_condition: bool = False
     reference: Passage | None = None
+    companion: bool = False
 
 
 def _reported_test(test: str) -> bool:
@@ -284,6 +286,8 @@ def _condition_reference(condition: Passage, connective: str) -> Passage | None:
         ]
     else:
         return None
+    if OTHER_PROVISION.fullmatch(reference.text):
+        return reference
     mentions = citation_mentions(reference.text, "", None)
     if (
         len(mentions) == 1
@@ -354,7 +358,11 @@ def _protected_claim(sentence: Passage) -> WrittenClaim | None:
         qualification: (
             Literal["exception", "necessary", "subject_to", "unresolved"] | None
         )
-        if connective == "subject to" and mode is None:
+        if (
+            connective == "subject to"
+            and mode is None
+            and not OTHER_PROVISION.fullmatch(condition.text)
+        ):
             continue
         if mode is None:
             qualification = "unresolved"
@@ -680,14 +688,30 @@ def source_claims(source: Source) -> tuple[WrittenClaim, ...]:
     text = source.text
     # A stop inside a complete quotation cannot close the governing sentence.
     masked = _LITERAL.sub(lambda part: part[0].translate(_QUOTED_END), text)
-    result = []
-    for region in sentence_regions(masked):
-        sentence = Passage(
-            region.start, text[region.start : region.start + len(region.text)]
-        )
-        if claim := written_claim(sentence):
-            result.append(claim)
-    return tuple(result)
+    sentences = tuple(
+        Passage(region.start, text[region.start : region.start + len(region.text)])
+        for region in sentence_regions(masked)
+    )
+    found = [written_claim(sentence) for sentence in sentences]
+    result = tuple(claim for claim in found if claim is not None)
+    if len(result) != len(sentences) and any(c.protected_condition for c in result):
+        # A simple independent sentence beside a protected condition still
+        # needs its own force and its own evidence.
+        completed = []
+        for sentence, claim in zip(sentences, found, strict=True):
+            if claim is None:
+                direct = bounded_claims(sentence.text)
+                if len(direct) != 1 or direct[0][1] is None:
+                    return result
+                words, mode = direct[0]
+                if "test" in words.re.groupindex and words["test"] is not None:
+                    return result
+                claim = WrittenClaim(
+                    sentence, sentence.slice(0, -1), mode, companion=True
+                )
+            completed.append(claim)
+        return tuple(completed)
+    return result
 
 
 def _holds_reference(
@@ -1017,7 +1041,7 @@ def _check_claims(
                 protected_conditions.add(ranges.span(claim.condition))
             matched = True
         if (
-            claim.protected_condition
+            (claim.protected_condition or claim.companion)
             and not matched
             and not any(
                 isinstance(node, Issue) and ranges.covers(node.anchors, extent)
@@ -1027,7 +1051,12 @@ def _check_claims(
             raise CompilerError(
                 Diagnostic(
                     "EVIDENCE_ASSERTION",
-                    f"The reported or cited condition at bytes [{extent.start}, {extent.end}) "
+                    (
+                        "The independent neighboring sentence"
+                        if claim.companion
+                        else "The reported or cited condition"
+                    )
+                    + f" at bytes [{extent.start}, {extent.end}) "
                     "needs its operative rule or a withheld region.",
                     source_id=source.id,
                 )

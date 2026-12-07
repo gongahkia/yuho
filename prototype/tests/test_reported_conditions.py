@@ -144,6 +144,61 @@ def test_quotation_does_not_supply_an_operative_reference():
     assert not any(isinstance(node, Reference) for node in artifact.nodes)
 
 
+def test_report_and_independent_neighbor_keep_separate_force():
+    text = (
+        "If the inspector reports “the keeper may reopen the gate”, the bailiff must lock the hatch. "
+        "The clerk must record each visit."
+    )
+    selection = _selection(text)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    first, second = (nodes[root] for root in artifact.roots)
+    assert isinstance(first, Conditional)
+    assert isinstance(second, Effect) and second.mode == "require"
+    assert (
+        selection.source.recover_text(second.anchors[0])
+        == "The clerk must record each visit"
+    )
+    assert isinstance(nodes[first.condition.to], Atom)
+    first_effect = nodes[first.then.to]
+    assert isinstance(first_effect, Effect) and first_effect.mode == "require"
+    for target in (first.then.to, second.id):
+        mutated = tuple(
+            node.model_copy(update={"value": "permit"}) if node.id == target else node
+            for node in proposal.nodes
+        )
+        with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+            ground_proposal(selection, proposal.model_copy(update={"nodes": mutated}))
+
+
+@pytest.mark.parametrize(
+    ("text", "citation", "modifier"),
+    [
+        (
+            "Subject to regulation 12(2), the clerk must retain the notice.",
+            "regulation 12(2)",
+            True,
+        ),
+        (
+            "If the requirements in rule 9A are satisfied, the judge may grant bail.",
+            "rule 9A",
+            False,
+        ),
+    ],
+)
+def test_explicit_dependency_accepts_other_provision_labels(text, citation, modifier):
+    selection = _selection(text)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "interpreted"
+    (reference,) = (node for node in artifact.nodes if isinstance(node, Reference))
+    assert selection.source.recover_text(reference.anchors[0]) == citation
+    assert reference.target is None
+    assert any(isinstance(node, SubjectTo) for node in artifact.nodes) == modifier
+    _reject_new_force(selection, proposal)
+
+
 def _selection(text: str) -> Selection:
     return prepare_selection(ingest_source("selection", text.encode()))
 
@@ -153,5 +208,5 @@ def _reject_new_force(selection: Selection, proposal: ExtractionProposal) -> Non
         node.model_copy(update={"value": "prohibit"}) if node.kind == "effect" else node
         for node in proposal.nodes
     )
-    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+    with pytest.raises(CompilerError, match="EVIDENCE_(?:ASSERTION|CLAUSE)"):
         ground_proposal(selection, proposal.model_copy(update={"nodes": changed}))

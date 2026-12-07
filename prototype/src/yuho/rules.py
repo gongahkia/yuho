@@ -9,6 +9,7 @@ from .assessment_ownership import has_assessment_wording
 from .claim_scope import WrittenClaim, source_claims
 from .citations import (
     GROUPED_SECTION_CITATION,
+    OTHER_PROVISION,
     SECTION_CITATION,
     SUBSECTION_CITATION,
     SUBSECTION_ID,
@@ -95,7 +96,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v334"
+RULES_VERSION = "yuho.rules-baseline/v335"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2770,7 +2771,11 @@ def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
             "issue",
             claim.sentence.text,
             value="ambiguous",
-            reason="The operative wording is clear, but the governing qualification could not be established.",
+            reason=(
+                "The wording gives a condition, but the legal force of its consequence remains unresolved."
+                if claim.mode is None
+                else "The operative wording is clear, but the governing qualification could not be established."
+            ),
         )
     assert claim.mode is not None
     effect = draft.node("effect", claim.effect.text, value=claim.mode)
@@ -2786,8 +2791,15 @@ def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
         draft.link(root, "modifier", modifier, claim.cue.text)
         draft.link(modifier, "subject_to", reference, claim.cue.text)
         return root
-    if claim.condition and claim.cue and claim.qualification:
-        test = _leaf(draft, claim.condition.text)
+    if not claim.condition or not claim.cue:
+        return root
+    test = _leaf(draft, claim.condition.text)
+    if claim.reference and OTHER_PROVISION.fullmatch(claim.reference.text):
+        reference = draft.node(
+            "reference", claim.reference.text, value="outside_selection"
+        )
+        draft.link(test[0], "mentions", reference, claim.reference.text)
+    if claim.qualification:
         if claim.qualification == "necessary":
             negative = draft.node("not", claim.cue.text)
             draft.link(negative, "operand", test[0], claim.condition.text)
@@ -2800,10 +2812,9 @@ def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
             target_evidence=(claim.effect.text,),
             excerpts=(claim.sentence.text,),
         )
-    elif claim.condition and claim.cue:
-        condition, _ = _leaf(draft, claim.condition.text)
+    else:
         root = draft.node("conditional", claim.sentence.text)
-        draft.link(root, "when", condition, claim.cue.text)
+        draft.link(root, "when", test[0], claim.cue.text)
         draft.link(root, "then", effect, claim.effect.text)
     return root
 
@@ -2820,12 +2831,15 @@ def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
     else:
         # Mix supported effects and warnings only when the claims account for
         # the whole selection and none refers to another sentence.
-        if not any(claim.qualification == "unresolved" for claim in claims):
+        if not any(
+            claim.qualification == "unresolved" or claim.protected_condition
+            for claim in claims
+        ):
             return None
         end = body.start
         for claim in claims:
             if text[end : claim.sentence.start].strip() or _CLAIM_DEPENDENCY.search(
-                claim.sentence.text
+                claim.effect.text if claim.protected_condition else claim.sentence.text
             ):
                 return None
             end = claim.sentence.start + len(claim.sentence.text)

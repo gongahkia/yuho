@@ -46,6 +46,14 @@ _SECTION_RECALL = re.compile(
     r"\breferred\s+to\s+in\s+(this\s+section)\b", re.IGNORECASE
 )
 _ACT_REFERENCE = re.compile(r"\bprovision\s+of\s+(this\s+Act)\b", re.IGNORECASE)
+OTHER_PROVISION = re.compile(
+    rf"(?:article|regulation|rule|paragraph)\s+{_GROUP_SECTION_PATH}",
+    re.IGNORECASE,
+)
+REPORTING_VERB = (
+    r"(?:say|says|said|states?|stated|records?|recorded|certif(?:y|ies|ied)|"
+    r"reports?|reported|declares?|declared|specif(?:y|ies|ied))"
+)
 _REPRODUCED_WORDING = re.compile(
     r"\b(?:copy|reproduce|print|write|inscribe|display)\s+(?:the\s+)?"
     r"(?:following\s+)?(?:words|wording|phrase|text|inscription)\s*(?:[:—–]\s*)?"
@@ -53,8 +61,7 @@ _REPRODUCED_WORDING = re.compile(
     re.I,
 )
 _REPORTED_QUOTATION = re.compile(
-    r"\b(?:says?|said|states?|stated|records?|recorded|certif(?:y|ies|ied)|"
-    r"reports?|reported|declares?|declared|specif(?:y|ies|ied))"
+    rf"\b{REPORTING_VERB}"
     r"(?:\s+that)?\s*:?\s*"
     r'(?P<quote>“[^”\r\n]+”|‘[^’\r\n]+’|"[^"\r\n]+")',
     re.I,

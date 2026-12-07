@@ -192,6 +192,8 @@ Rules v333 and grounding v110 use the same finite transitive test grammar for fr
 
 Rules v334 and grounding v111 recognize a bounded condition that turns on an identified report or assessment, or on the requirements or applicability of a cited provision. The condition must keep the whole attribution or dependency on the effect it governs. The operative force belongs to the outer effect. Quoted text stays in the condition, including any apparent modals or connective words inside it. Cited requirements remain in a condition with a reference to their source. A written subject-to relation remains a modifier, and a citation that merely identifies the authority for an act remains a mention. Yuho leaves absent provisions unresolved.
 
+Rules v335 and grounding v112 share the reporting vocabulary between those condition checks and quotation handling. A bounded article, regulation, rule or paragraph can remain an unresolved reference where the source expresses a dependency. A reported condition and a separate, fully bounded neighboring duty can be recovered in the same diagram, with distinct force and source evidence on each rule.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch
