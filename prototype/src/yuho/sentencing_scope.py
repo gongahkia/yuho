@@ -68,12 +68,12 @@ _BOUND = rf"(?:of|{_CAP}|{_MINIMUM}|(?:(?:which|that)\s+)?may\s+extend\s+to)"
 _TERM_RANGE = rf"(?:of\s+)?{_MINIMUM}\s+{_TERM}\s+and\s+{_CAP}\s+{_TERM}"
 _DAILY = (
     r"for\s+(?:each|every)\s+day(?:\s+or\s+part\s+(?:(?:of\s+)?a\s+day|thereof))?"
-    r"\s+(?:during\s+which|that|on\s+which)\s+"
+    r"\s+(?P<continuation>(?:during\s+which|that|on\s+which)\s+"
     r"(?:the\s+offence\s+continues(?:\s+after\s+conviction)?|"
-    r"the\s+(?:notice|order|requirement)\s+is\s+not\s+complied\s+with)"
+    r"the\s+(?:notice|order|requirement)\s+is\s+not\s+complied\s+with))"
 )
 _SANCTION = re.compile(
-    rf"(?:(?P<fine>(?:a\s+)?(?:(?:further|additional)\s+)?fine)"
+    rf"(?:(?P<fine>(?:an?\s+)?(?:(?:further|additional)\s+)?fine)"
     rf"(?:\s+{_BOUND}\s+{_AMOUNT})?(?:\s+{_DAILY})?"
     r"|(?:imprisonment|jail)"
     rf"(?:\s+for\s+(?:life|(?:a\s+term\s+)?(?:{_TERM_RANGE}|{_BOUND}\s+{_TERM}|{_TERM})))?)\b",
@@ -81,6 +81,26 @@ _SANCTION = re.compile(
 )
 _JOIN = re.compile(r",?\s+(?P<choice>or|and)\s+(?:(?:to|with)\s+)?", re.I)
 _BOTH = re.compile(r",?\s+or\s+(?:(?:to|with)\s+)?both", re.I)
+_CONTINUING_CASE = (
+    r"(?:in\s+the\s+case\s+of\s+a\s+continuing\s+offence|"
+    r"(?:if|where)\s+the\s+offence\s+(?:is\s+a\s+continuing\s+offence|"
+    r"continues(?:\s+after\s+conviction)?))"
+)
+_SUPPLEMENT = re.compile(
+    r"[,;]?\s+and\s*,?\s*"
+    r"(?P<wording>(?:shall\s*,\s*)?"
+    rf"(?:(?P<condition>{_CONTINUING_CASE})\s*,?\s*)?"
+    r"(?:(?:shall|is|are)\s+)?(?:also\s+)?(?:be\s+)?(?:liable\s+)?to\s+"
+    r"(?P<fine>(?:an?\s+)?(?:further|additional)\s+fine\b.*))$",
+    re.I | re.S,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ContinuingFine:
+    wording: Passage
+    condition: Passage
+    fine: Passage
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,10 +116,11 @@ class SentencingClause:
     mode: Literal["state", "require"]
     sanctions: tuple[Passage, ...]
     choice: SanctionGroupMode | None
+    supplement: ContinuingFine | None
 
     @property
-    def premise(self) -> tuple[Passage, ...]:
-        bearer = self.wording.slice(
+    def qualified_bearer(self) -> Passage:
+        return self.wording.slice(
             self.bearer.start - self.wording.start,
             (
                 self.restriction.start + len(self.restriction.text) - self.wording.start
@@ -107,6 +128,10 @@ class SentencingClause:
                 else self.bearer.start + len(self.bearer.text) - self.wording.start
             ),
         )
+
+    @property
+    def premise(self) -> tuple[Passage, ...]:
+        bearer = self.qualified_bearer
         if bearer.start <= self.conviction.start < bearer.start + len(bearer.text):
             return (bearer,)
         return (
@@ -119,7 +144,7 @@ class SentencingClause:
     def sanction_scope(self) -> Passage:
         if self.mode == "state":
             return self.consequence
-        return self.wording.slice(self.sanctions[0].start - self.wording.start)
+        return self.consequence.slice(self.sanctions[0].start - self.consequence.start)
 
 
 def _read_sanctions(
@@ -151,11 +176,27 @@ def _read_sanctions(
 
 def _sentencing_clause(wording: Passage) -> SentencingClause | None:
     body = wording.slice(0, -1) if wording.text.endswith(".") else wording
-    matches = list(_SENTENCE.finditer(body.text))
+    supplement = None
+    base = body
+    if suffix := _SUPPLEMENT.search(body.text):
+        parts = Capture(body, suffix)
+        fine = parts["fine"]
+        if not (daily := _SANCTION.fullmatch(fine.text)) or not daily["continuation"]:
+            return None
+        condition = (
+            parts["condition"]
+            if suffix["condition"]
+            else Capture(fine, daily)["continuation"]
+        )
+        supplement = ContinuingFine(parts["wording"], condition, fine)
+        base = body.slice(0, suffix.start())
+    matches = list(_SENTENCE.finditer(base.text))
     if len(matches) != 1:
         return None
     (head,) = matches
-    prefix = body.slice(0, head.start())
+    if supplement and not head["liability"]:
+        return None
+    prefix = base.slice(0, head.start())
     # The fronted event and the class before the force are separate roles.
     event = None
     person = prefix
@@ -179,7 +220,7 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
         restriction is None or _LISTED_CLASS.search(person.text)
     ):
         return None
-    force = Capture(body, head)["force"]
+    force = Capture(base, head)["force"]
     if explicit := re.search(_CONVICTION, force.text, re.I):
         if event:
             return None
@@ -188,7 +229,7 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
         event = restriction
     if event is None:
         return None
-    choice = _read_sanctions(body.slice(head.end()))
+    choice = _read_sanctions(base.slice(head.end()))
     if choice is None:
         return None
     return SentencingClause(
@@ -199,14 +240,14 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
         offence,
         event,
         force,
-        body.slice(head.start()),
+        base.slice(head.start()),
         "state" if head["liability"] else "require",
         *choice,
+        supplement,
     )
 
 
-def sentencing_clauses(source: Source) -> tuple[SentencingClause, ...]:
-    """Read independent sentencing statements with no unaccounted sentence."""
+def _sentencing_regions(source: Source) -> tuple[Passage, ...]:
     if len(source.text) > MAX_RULE_CHARACTERS:
         return ()
     regions = sentence_regions(source.text)
@@ -214,9 +255,14 @@ def sentencing_clauses(source: Source) -> tuple[SentencingClause, ...]:
         body = record_body(source.text)
         if re.search(r"[.!?](?=\s|$)", body.text):
             return ()
-        regions = (body,)
+        return (body,)
+    return regions
+
+
+def sentencing_clauses(source: Source) -> tuple[SentencingClause, ...]:
+    """Read independent sentencing statements with no unaccounted sentence."""
     clauses = []
-    for region in regions:
+    for region in _sentencing_regions(source):
         if not (clause := _sentencing_clause(region)):
             return ()
         clauses.append(clause)
@@ -240,6 +286,34 @@ def _covers_only(
     ) and all(ranges.covers(ordered, ranges.span(part)) for part in required)
 
 
+def _matches_premise(
+    rule: Conditional,
+    premise: tuple[Passage, ...],
+    nodes: dict[str, Node],
+    ranges: SourceRanges,
+) -> bool:
+    guard = nodes[rule.condition.to]
+    if isinstance(guard, Atom):
+        backed = _covers_only(ranges, guard.anchors, premise, premise)
+    elif isinstance(guard, All):
+        parts: tuple[tuple[Passage, ...], ...] = tuple((part,) for part in premise)
+        if len(guard.members) == 2 and len(premise) > 2:
+            parts = (premise[:-1], (premise[-1],))
+        if len(guard.members) != len(parts) or not _covers_only(
+            ranges, guard.anchors, premise, premise
+        ):
+            return False
+        backed = all(
+            isinstance(node := nodes[link.to], Atom)
+            and _covers_only(ranges, node.anchors, terms, terms)
+            and _covers_only(ranges, link.anchors, terms, terms)
+            for link, terms in zip(guard.members, parts, strict=True)
+        )
+    else:
+        return False
+    return backed and _covers_only(ranges, rule.condition.anchors, premise, premise)
+
+
 def _matches_rule(
     root: Node, clause: SentencingClause, nodes: dict[str, Node], ranges: SourceRanges
 ) -> bool:
@@ -253,10 +327,10 @@ def _matches_rule(
         return root.mode == clause.mode and ranges.covers(root.anchors, body)
     if not isinstance(root, Conditional) or root.otherwise is not None:
         return False
-    guard = nodes[root.condition.to]
     effect = nodes[root.then.to]
     quoted_whole = (
-        isinstance(effect, Effect)
+        clause.supplement is None
+        and isinstance(effect, Effect)
         and effect.mode == clause.mode
         and _covers_only(ranges, effect.anchors, (clause.wording,), (clause.sentence,))
     )
@@ -267,18 +341,7 @@ def _matches_rule(
         ranges, root.condition.anchors, (clause.conviction,), (clause.conviction,)
     ):
         premise = (clause.conviction,)
-    if isinstance(guard, Atom):
-        backed = _covers_only(ranges, guard.anchors, premise, premise)
-    elif isinstance(guard, All) and len(guard.members) == len(premise):
-        backed = all(
-            isinstance(node := nodes[link.to], Atom)
-            and _covers_only(ranges, node.anchors, (part,), (part,))
-            and _covers_only(ranges, link.anchors, (part,), (part,))
-            for link, part in zip(guard.members, premise, strict=True)
-        )
-    else:
-        return False
-    if not backed or not _covers_only(ranges, root.condition.anchors, premise, premise):
+    if not _matches_premise(root, premise, nodes, ranges):
         return False
 
     sanction_scope = clause.sanction_scope
@@ -301,16 +364,85 @@ def _matches_rule(
         return False
     # Recognize the established split-quote form on either side of the conviction cue.
     required: tuple[Passage, ...] = (clause.consequence,)
-    if contains(ranges.span(clause.force), ranges.span(clause.conviction)):
+    embedded = contains(ranges.span(clause.force), ranges.span(clause.conviction))
+    if clause.supplement:
+        # The preposition connects the complete predicate to the sanction list.
+        connector = re.search(r"\s+to$", clause.force.text, re.I)
+        assert connector is not None
+        predicate = clause.force.slice(0, connector.start())
+        force: tuple[Passage, ...]
+        if embedded:
+            start = clause.conviction.start - predicate.start
+            force = (
+                predicate.slice(0, start),
+                predicate.slice(start + len(clause.conviction.text)),
+            )
+        else:
+            force = (predicate,)
+        sanctions = clause.consequence.slice(
+            clause.sanctions[0].start - clause.consequence.start
+        )
+        required = (*tuple(part for part in force if part.text), sanctions)
+    elif embedded:
         start = clause.conviction.start - clause.consequence.start
         required = (
             clause.consequence.slice(0, start),
             clause.consequence.slice(start + len(clause.conviction.text)),
         )
-    allowed = (clause.sentence.slice(clause.consequence.start - clause.sentence.start),)
+    allowed = (
+        clause.consequence
+        if clause.supplement
+        else clause.sentence.slice(clause.consequence.start - clause.sentence.start),
+    )
     return (
-        quoted_whole or _covers_only(ranges, effect.anchors, required, allowed)
+        quoted_whole
+        or _covers_only(
+            ranges, _sanction_evidence(effect, clause, ranges), required, allowed
+        )
     ) and _covers_only(ranges, root.then.anchors, required, allowed)
+
+
+def _sanction_evidence(
+    effect: Effect, clause: SentencingClause, ranges: SourceRanges
+) -> tuple[Anchor, ...]:
+    # For a split sanction, the full bearer may also be quoted on the effect.
+    if clause.supplement is None:
+        return effect.anchors
+    bearer = ranges.span(clause.qualified_bearer)
+    return tuple(anchor for anchor in effect.anchors if anchor != bearer)
+
+
+def _matches_supplement(
+    root: Node, clause: SentencingClause, nodes: dict[str, Node], ranges: SourceRanges
+) -> bool:
+    supplement = clause.supplement
+    if (
+        not supplement
+        or not isinstance(root, Conditional)
+        or root.otherwise is not None
+    ):
+        return False
+    if not all(
+        contains(ranges.span(clause.sentence), anchor) for anchor in root.anchors
+    ):
+        return False
+    effect = nodes[root.then.to]
+    required = (supplement.fine,)
+    allowed = (
+        clause.force,
+        clause.sentence.slice(supplement.wording.start - clause.sentence.start),
+    )
+    return (
+        isinstance(effect, Effect)
+        and effect.mode == clause.mode
+        and _matches_premise(
+            root, (*clause.premise, supplement.condition), nodes, ranges
+        )
+        and _covers_only(
+            ranges, _sanction_evidence(effect, clause, ranges), required, allowed
+        )
+        and _covers_only(ranges, root.then.anchors, required, allowed)
+    )
 
 
 def _matches_roots(
@@ -322,34 +454,41 @@ def _matches_roots(
     if len(roots) == 1:
         (root,) = roots
         return (
-            clause.offence is None or isinstance(root, (Issue, Effect))
+            (clause.offence is None and clause.supplement is None)
+            or isinstance(root, (Issue, Effect))
         ) and _matches_rule(root, clause, nodes, ranges)
-    if clause.offence is None or len(roots) != 2:
-        return False
-    offence = clause.offence
-    left, right = roots
-
-    def declares(root: Node) -> bool:
-        return (
-            isinstance(root, Effect)
-            and root.mode == "state"
-            and _covers_only(ranges, root.anchors, (offence,), (offence,))
-        )
-
+    if offence := clause.offence:
+        declarations = [
+            node
+            for node in roots
+            if isinstance(node, Effect)
+            and node.mode == "state"
+            and _covers_only(ranges, node.anchors, (offence,), (offence,))
+        ]
+        if len(declarations) != 1:
+            return False
+        roots = [root for root in roots if root.id != declarations[0].id]
+    if clause.supplement:
+        supplemental = [
+            root for root in roots if _matches_supplement(root, clause, nodes, ranges)
+        ]
+        if len(supplemental) != 1:
+            return False
+        roots = [root for root in roots if root.id != supplemental[0].id]
     return (
-        declares(left)
-        and isinstance(right, Conditional)
-        and _matches_rule(right, clause, nodes, ranges)
-    ) or (
-        declares(right)
-        and isinstance(left, Conditional)
-        and _matches_rule(left, clause, nodes, ranges)
+        len(roots) == 1
+        and isinstance(roots[0], Conditional)
+        and _matches_rule(roots[0], clause, nodes, ranges)
     )
 
 
 def bind_sentencing_bearers(artifact: Artifact, source: Source) -> Artifact:
-    """Restore a shared bearer on a conviction-only replay of a joined sentence."""
-    clauses = tuple(clause for clause in sentencing_clauses(source) if clause.offence)
+    """Restore a shared bearer only after the quoted events identify both scopes."""
+    clauses = tuple(
+        clause
+        for clause in sentencing_clauses(source)
+        if clause.offence or clause.supplement
+    )
     if not clauses:
         return artifact
     ranges = SourceRanges(source)
@@ -362,32 +501,70 @@ def bind_sentencing_bearers(artifact: Artifact, source: Source) -> Artifact:
             for key in artifact.roots
             if any(overlaps(extent, anchor) for anchor in nodes[key].anchors)
         ]
-        rules = [node for node in roots if isinstance(node, Conditional)]
-        if len(roots) != 2 or len(rules) != 1:
-            continue
-        (rule,) = rules
-        guard = nodes[rule.condition.to]
+        pending: dict[str, Node] = {}
         conviction = ranges.span(clause.conviction)
-        if (
-            not isinstance(guard, Atom)
-            or guard.anchors != rule.condition.anchors
-            or guard.anchors != (conviction,)
-        ):
-            continue
-
-        anchors = tuple(ranges.span(part) for part in clause.premise)
-        bound_guard = guard.model_copy(update={"anchors": anchors})
-        bound_rule = rule.model_copy(
-            update={"condition": rule.condition.model_copy(update={"anchors": anchors})}
+        continuation = (
+            (ranges.span(clause.supplement.condition),) if clause.supplement else ()
         )
-        nodes[guard.id] = bound_guard
-        nodes[rule.id] = bound_rule
-        bound_roots = [nodes[node.id] for node in roots]
-        if _matches_roots(bound_roots, clause, nodes, ranges):
+        for rule in roots:
+            if not isinstance(rule, Conditional):
+                continue
+            guard = nodes[rule.condition.to]
+            if (
+                not isinstance(guard, (Atom, All))
+                or guard.anchors != rule.condition.anchors
+            ):
+                continue
+            extras: tuple[Anchor, ...]
+            if guard.anchors == (conviction,):
+                extras = ()
+            elif continuation and guard.anchors == (conviction, *continuation):
+                extras = continuation
+            else:
+                continue
+            anchors = (*tuple(ranges.span(part) for part in clause.premise), *extras)
+            if anchors == guard.anchors:
+                continue
+            if isinstance(guard, All):
+                if not clause.supplement or not _matches_premise(
+                    rule,
+                    (clause.conviction, clause.supplement.condition),
+                    nodes,
+                    ranges,
+                ):
+                    continue
+                common, continuing = guard.members
+                common_atom = nodes[common.to]
+                if not isinstance(common_atom, Atom):
+                    continue
+                class_anchors = tuple(ranges.span(part) for part in clause.premise)
+                pending[common_atom.id] = common_atom.model_copy(
+                    update={"anchors": class_anchors}
+                )
+                pending[guard.id] = guard.model_copy(
+                    update={
+                        "anchors": anchors,
+                        "members": (
+                            common.model_copy(update={"anchors": class_anchors}),
+                            continuing,
+                        ),
+                    }
+                )
+            else:
+                pending[guard.id] = guard.model_copy(update={"anchors": anchors})
+            pending[rule.id] = rule.model_copy(
+                update={
+                    "condition": rule.condition.model_copy(update={"anchors": anchors})
+                }
+            )
+        if not pending:
+            continue
+        proposed = nodes | pending
+        if _matches_roots(
+            [proposed[node.id] for node in roots], clause, proposed, ranges
+        ):
+            nodes = proposed
             changed = True
-        else:
-            nodes[guard.id] = guard
-            nodes[rule.id] = rule
     return (
         artifact.model_copy(update={"nodes": tuple(nodes.values())})
         if changed
@@ -395,16 +572,111 @@ def bind_sentencing_bearers(artifact: Artifact, source: Source) -> Artifact:
     )
 
 
+def _check_local_continuing_scope(
+    source: Source,
+    nodes: dict[str, Node],
+    roots: tuple[Node, ...],
+    excluded: tuple[Anchor, ...],
+) -> None:
+    """Require an explicit local gate even when the surrounding clause is unfamiliar."""
+    ranges: SourceRanges | None = None
+    for region in _sentencing_regions(source):
+        body = region.slice(0, -1) if region.text.endswith(".") else region
+        suffix = _SUPPLEMENT.search(body.text)
+        if not suffix or not suffix["condition"]:
+            continue
+        parts = Capture(body, suffix)
+        fine_words = parts["fine"]
+        fine = _SANCTION.match(fine_words.text)
+        if (
+            not fine
+            or not fine["continuation"]
+            or not re.match(r"(?:$|[,;]\s+)", fine_words.text[fine.end() :])
+        ):
+            continue
+        base = body.slice(0, suffix.start())
+        matches = list(_SENTENCE.finditer(base.text))
+        if len(matches) != 1 or not matches[0]["liability"]:
+            continue
+        base_words = base.slice(matches[0].end())
+        if _read_sanctions(base_words) is None:
+            continue
+        if ranges is None:
+            ranges = SourceRanges(source)
+        condition = ranges.span(parts["condition"])
+        rate = ranges.span(fine_words.slice(0, fine.end()))
+        scope = ranges.span(body)
+        if any(overlaps(scope, part) for part in excluded):
+            continue
+        if any(
+            (
+                isinstance(root, Issue)
+                and ranges.covers(root.anchors, condition)
+                and ranges.covers(root.anchors, rate)
+            )
+            or (
+                isinstance(root, Effect)
+                and root.mode == "state"
+                and ranges.covers(root.anchors, scope)
+            )
+            for root in roots
+        ):
+            continue
+        base_span = ranges.span(base_words)
+        valid = 0
+        shared = False
+        for rule in roots:
+            if (
+                not isinstance(rule, Conditional)
+                or condition not in rule.condition.anchors
+            ):
+                continue
+            effect = nodes[rule.then.to]
+            if any(
+                overlaps(anchor, base_span)
+                for anchor in (*rule.then.anchors, *effect.anchors)
+            ):
+                shared = True
+            guard = nodes[rule.condition.to]
+            tests = guard.members if isinstance(guard, All) else (rule.condition,)
+            if (
+                rule.otherwise is None
+                and isinstance(effect, Effect)
+                and effect.mode == "state"
+                and ranges.covers(effect.anchors, rate)
+                and ranges.covers(rule.then.anchors, rate)
+                and any(
+                    isinstance(atom := nodes[test.to], Atom)
+                    and condition in atom.anchors
+                    and condition in test.anchors
+                    for test in tests
+                )
+            ):
+                valid += 1
+        if valid != 1 or shared:
+            raise CompilerError(
+                Diagnostic(
+                    "EVIDENCE_SCOPE",
+                    f"The continuing-offence condition at bytes [{condition.start}, {condition.end}) "
+                    f"governs only the further daily fine at bytes [{rate.start}, {rate.end}). "
+                    "Show that relationship or withhold the affected sanction.",
+                    source_id=source.id,
+                )
+            )
+
+
 def check_sentencing_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> tuple[SentencingClause, ...]:
+) -> tuple[tuple[SentencingClause, ...], frozenset[str]]:
     clauses = sentencing_clauses(source)
-    if not clauses:
-        return ()
-    ranges = SourceRanges(source)
     nodes = {node.id: node for node in artifact.nodes}
     roots = tuple(nodes[key] for key in artifact.roots)
+    if not clauses:
+        _check_local_continuing_scope(source, nodes, roots, excluded)
+        return (), frozenset()
+    ranges = SourceRanges(source)
     verified = []
+    verified_groups: set[str] = set()
     for clause in clauses:
         extent = ranges.span(clause.wording)
         if any(overlaps(extent, part) for part in excluded):
@@ -428,6 +700,14 @@ def check_sentencing_scope(
             )
             if rule and not ranges.covers(rule.condition.anchors, conviction):
                 message = f"The sentencing condition must cite the written conviction trigger at bytes [{conviction.start}, {conviction.end})."
+            elif supplement := clause.supplement:
+                condition = ranges.span(supplement.condition)
+                fine = ranges.span(supplement.fine)
+                message = (
+                    "Keep the base sanction under its common condition. The continuing-offence "
+                    f"condition at bytes [{condition.start}, {condition.end}) governs the further fine alone. "
+                    f"The further fine must retain its complete daily wording at bytes [{fine.start}, {fine.end})."
+                )
             raise CompilerError(
                 Diagnostic(
                     "EVIDENCE_ASSERTION"
@@ -439,4 +719,10 @@ def check_sentencing_scope(
                 )
             )
         verified.append(clause)
-    return tuple(verified)
+        verified_groups.update(
+            root.condition.to
+            for root in overlapping
+            if isinstance(root, Conditional)
+            and isinstance(nodes[root.condition.to], All)
+        )
+    return tuple(verified), frozenset(verified_groups)

@@ -206,6 +206,10 @@ Rules v340 and grounding v117 read complete, bounded sentencing clauses in parts
 
 Rules v341 and grounding v119 handle a joined offence declaration and conviction sanction as separate propositions when the clause supplies both. The conduct remains with the offence declaration. Conviction governs sentencing, including when the liability wording quotes both propositions. When a replay gives an exact conviction condition and both complete propositions, grounding can attach the shared bearer from the source sentence. A per-day fine for non-compliance retains its rate and duration wording on the fine alternative. A sanction group with a written liability predicate identifies liability in its diagram label.
 
+Rules v342 and grounding v120 separate a base liability from a further daily fine. The further fine inherits the proved bearer and common conviction condition and keeps its own continuing-offence condition and complete charging period. The base retains its own penalty ceilings and combinations. A missing local condition or clipped daily wording fails grounding even when the retained excerpts are exact. The accrual phrase is preserved as written, including an express post-conviction start when present.
+
+Grounding accepts split quotations of the liability predicate and complete sanction when the condition and its owning link still establish the relevant scope. A recognized daily fine with an express continuing-offence condition also has a local grounding check when the surrounding sentence cannot be fully interpreted. This local check establishes the ownership of that condition. The rest of the sentence still needs separate grounding.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

@@ -87,7 +87,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v119"
+GROUNDING_VERSION = "yuho.source-grounding/v120"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -236,11 +236,14 @@ def citation_segments(selection: Selection) -> tuple[Segment, ...]:
 
 def sentencing_segments(selection: Selection) -> tuple[Segment, ...]:
     text = selection.source.text
+    clauses = sentencing_clauses(selection.source)
+    parts = [clause.wording for clause in clauses]
+    for clause in clauses:
+        if clause.supplement:
+            parts.extend((clause.consequence, clause.supplement.wording))
     return tuple(
-        Segment(
-            f"z{index}", len(text[: part.wording.start].encode()), part.wording.text
-        )
-        for index, part in enumerate(sentencing_clauses(selection.source), 1)
+        Segment(f"z{index}", len(text[: part.start].encode()), part.text)
+        for index, part in enumerate(parts, 1)
     )
 
 
@@ -1570,7 +1573,9 @@ def _check_qualifiers(
         material, spans := interleaved_illustration_spans(source, groups)
     ):
         examples = spans
-    checked_sentencing = check_sentencing_scope(result.artifact, source, examples)
+    checked_sentencing, sentencing_groups = check_sentencing_scope(
+        result.artifact, source, examples
+    )
     sentencing_sentences = frozenset(clause.sentence for clause in checked_sentencing)
     verified_alternatives = check_scope_wording(result.artifact, source, examples)
     _check_independent_clauses(result, source)
@@ -1698,6 +1703,12 @@ def _check_qualifiers(
             len(source.text[: clause.conviction.start].encode())
             for clause in checked_sentencing
             if re.match(r"if\b", clause.conviction.text, re.I)
+        }
+        | {
+            len(source.text[: clause.supplement.condition.start].encode())
+            for clause in checked_sentencing
+            if clause.supplement
+            and re.match(r"if\b", clause.supplement.condition.text, re.I)
         }
     )
     series_cues = {
@@ -1976,6 +1987,7 @@ def _check_qualifiers(
         | conduct_groups
         | assessment_groups
         | listed_groups
+        | sentencing_groups
     )
 
 
