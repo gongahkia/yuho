@@ -98,7 +98,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v340"
+RULES_VERSION = "yuho.rules-baseline/v341"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3609,6 +3609,8 @@ def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
     roots = []
     for index, clause in enumerate(clauses, 1):
         draft.segment = f"z{index}"
+        if clause.offence:
+            roots.append(draft.node("effect", clause.offence.text, value="state"))
         premise = tuple(part.text for part in clause.premise)
         guard = draft.node("atom", premise[0], excerpts=premise)
         if clause.choice:

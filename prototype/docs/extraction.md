@@ -204,6 +204,8 @@ Rules v339 and grounding v116 use the same evidence check for a bounded instruct
 
 Rules v340 and grounding v117 read complete, bounded sentencing clauses in parts. The convicted bearer or restricted class and the written conviction cue form the condition. The punishment or liability predicate supplies the force. Each fine or term of imprisonment retains its own limits. A proved conjunction, alternative or express option of both can use the existing sanction group. Grounding checks the conviction and the complete sanctions on their nodes and owning links. A faithful quotation of the whole sentence is also valid. Per-clause evidence addresses beginning with `z` distinguish repeated sanction wording across independently readable sentences.
 
+Rules v341 and grounding v119 handle a joined offence declaration and conviction sanction as separate propositions when the clause supplies both. The conduct remains with the offence declaration. Conviction governs sentencing, including when the liability wording quotes both propositions. When a replay gives an exact conviction condition and both complete propositions, grounding can attach the shared bearer from the source sentence. A per-day fine for non-compliance retains its rate and duration wording on the fine alternative.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

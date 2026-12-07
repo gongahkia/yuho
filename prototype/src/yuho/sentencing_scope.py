@@ -36,6 +36,11 @@ _SENTENCE = re.compile(
     rf"|(?:shall|must)\s+(?:{_CONVICTION}\s+)?be\s+punished\s+with)\s+",
     re.I,
 )
+_OFFENCE_DECLARATION = re.compile(
+    r"\s+(?P<predicate>commits?\s+an?\s+offence|(?:is|are|shall\s+be)\s+guilty\s+of\s+an?\s+offence)"
+    r"\s*[,;]?\s+and\s*$",
+    re.I,
+)
 _FRONTED = re.compile(
     rf"(?P<event>{_CONVICTION}|(?:if|where|when)\s+[^,;]+?\s+"
     r"(?:is|are|has\s+been|have\s+been)\s+convicted\b[^,;]*),\s*(?P<person>.+)",
@@ -45,6 +50,7 @@ _RESTRICTED = re.compile(
     r"\s+(?=(?:who|which|that|convicted\s+of|guilty\s+of)\b)", re.I
 )
 _PERSON = re.compile(WRITTEN_BEARER, re.I)
+_LISTED_CLASS = re.compile(r"[;:—–]|(?:^|\s)\([a-z]\)(?=\s)", re.I)
 _CONVICTED = re.compile(
     r"(?:(?:who|that)\s+(?:is|has\s+been)\s+)?convicted\s+of\b", re.I
 )
@@ -62,8 +68,9 @@ _BOUND = rf"(?:of|{_CAP}|{_MINIMUM}|(?:(?:which|that)\s+)?may\s+extend\s+to)"
 _TERM_RANGE = rf"(?:of\s+)?{_MINIMUM}\s+{_TERM}\s+and\s+{_CAP}\s+{_TERM}"
 _DAILY = (
     r"for\s+(?:each|every)\s+day(?:\s+or\s+part\s+(?:(?:of\s+)?a\s+day|thereof))?"
-    r"\s+(?:during\s+which|that|on\s+which)\s+the\s+offence\s+continues"
-    r"(?:\s+after\s+conviction)?"
+    r"\s+(?:during\s+which|that|on\s+which)\s+"
+    r"(?:the\s+offence\s+continues(?:\s+after\s+conviction)?|"
+    r"the\s+(?:notice|order|requirement)\s+is\s+not\s+complied\s+with)"
 )
 _SANCTION = re.compile(
     rf"(?:(?P<fine>(?:a\s+)?(?:(?:further|additional)\s+)?fine)"
@@ -82,6 +89,7 @@ class SentencingClause:
     wording: Passage
     bearer: Passage
     restriction: Passage | None
+    offence: Passage | None
     conviction: Passage
     force: Passage
     consequence: Passage
@@ -154,12 +162,22 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
     if front := _FRONTED.fullmatch(prefix.text):
         event = Capture(prefix, front)["event"]
         person = Capture(prefix, front)["person"]
+    offence = None
+    if declaration := _OFFENCE_DECLARATION.search(person.text):
+        if event:
+            return None
+        offence = person.slice(0, declaration.end("predicate"))
+        person = person.slice(0, declaration.start("predicate"))
     if _UNSETTLED.search(person.text) or MODAL_VERB.search(person.text):
         return None
     boundary = _RESTRICTED.search(person.text)
     bearer = person.slice(0, boundary.start()) if boundary else person
     restriction = person.slice(boundary.end()) if boundary else None
     if not _PERSON.fullmatch(bearer.text) or _NEGATED_BEARER.search(bearer.text):
+        return None
+    if offence is not None and (
+        restriction is None or _LISTED_CLASS.search(person.text)
+    ):
         return None
     force = Capture(body, head)["force"]
     if explicit := re.search(_CONVICTION, force.text, re.I):
@@ -178,6 +196,7 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
         body,
         bearer,
         restriction,
+        offence,
         event,
         force,
         body.slice(head.start()),
@@ -235,7 +254,19 @@ def _matches_rule(
     if not isinstance(root, Conditional) or root.otherwise is not None:
         return False
     guard = nodes[root.condition.to]
+    effect = nodes[root.then.to]
+    quoted_whole = (
+        isinstance(effect, Effect)
+        and effect.mode == clause.mode
+        and _covers_only(ranges, effect.anchors, (clause.wording,), (clause.sentence,))
+    )
     premise = clause.premise
+    # A complete quoted consequence can carry the bearer. The actual
+    # conviction, rather than this bearer's conduct, must still govern it.
+    if quoted_whole and _covers_only(
+        ranges, root.condition.anchors, (clause.conviction,), (clause.conviction,)
+    ):
+        premise = (clause.conviction,)
     if isinstance(guard, Atom):
         backed = _covers_only(ranges, guard.anchors, premise, premise)
     elif isinstance(guard, All) and len(guard.members) == len(premise):
@@ -250,7 +281,6 @@ def _matches_rule(
     if not backed or not _covers_only(ranges, root.condition.anchors, premise, premise):
         return False
 
-    effect = nodes[root.then.to]
     sanction_scope = clause.sanction_scope
     if isinstance(effect, SanctionGroup):
         return (
@@ -277,9 +307,91 @@ def _matches_rule(
             clause.consequence.slice(0, start),
             clause.consequence.slice(start + len(clause.conviction.text)),
         )
-    allowed = (clause.consequence,)
-    return _covers_only(ranges, effect.anchors, required, allowed) and _covers_only(
-        ranges, root.then.anchors, required, allowed
+    allowed = (clause.sentence.slice(clause.consequence.start - clause.sentence.start),)
+    return (
+        quoted_whole or _covers_only(ranges, effect.anchors, required, allowed)
+    ) and _covers_only(ranges, root.then.anchors, required, allowed)
+
+
+def _matches_roots(
+    roots: list[Node],
+    clause: SentencingClause,
+    nodes: dict[str, Node],
+    ranges: SourceRanges,
+) -> bool:
+    if len(roots) == 1:
+        (root,) = roots
+        return (
+            clause.offence is None or isinstance(root, (Issue, Effect))
+        ) and _matches_rule(root, clause, nodes, ranges)
+    if clause.offence is None or len(roots) != 2:
+        return False
+    offence = clause.offence
+    left, right = roots
+
+    def declares(root: Node) -> bool:
+        return (
+            isinstance(root, Effect)
+            and root.mode == "state"
+            and _covers_only(ranges, root.anchors, (offence,), (offence,))
+        )
+
+    return (
+        declares(left)
+        and isinstance(right, Conditional)
+        and _matches_rule(right, clause, nodes, ranges)
+    ) or (
+        declares(right)
+        and isinstance(left, Conditional)
+        and _matches_rule(left, clause, nodes, ranges)
+    )
+
+
+def bind_sentencing_bearers(artifact: Artifact, source: Source) -> Artifact:
+    """Restore a shared bearer on a conviction-only replay of a joined sentence."""
+    clauses = tuple(clause for clause in sentencing_clauses(source) if clause.offence)
+    if not clauses:
+        return artifact
+    ranges = SourceRanges(source)
+    nodes = {node.id: node for node in artifact.nodes}
+    changed = False
+    for clause in clauses:
+        extent = ranges.span(clause.sentence)
+        roots = [
+            nodes[key]
+            for key in artifact.roots
+            if any(overlaps(extent, anchor) for anchor in nodes[key].anchors)
+        ]
+        rules = [node for node in roots if isinstance(node, Conditional)]
+        if len(roots) != 2 or len(rules) != 1:
+            continue
+        (rule,) = rules
+        guard = nodes[rule.condition.to]
+        conviction = ranges.span(clause.conviction)
+        if (
+            not isinstance(guard, Atom)
+            or guard.anchors != rule.condition.anchors
+            or guard.anchors != (conviction,)
+        ):
+            continue
+
+        anchors = tuple(ranges.span(part) for part in clause.premise)
+        bound_guard = guard.model_copy(update={"anchors": anchors})
+        bound_rule = rule.model_copy(
+            update={"condition": rule.condition.model_copy(update={"anchors": anchors})}
+        )
+        nodes[guard.id] = bound_guard
+        nodes[rule.id] = bound_rule
+        bound_roots = [nodes[node.id] for node in roots]
+        if _matches_roots(bound_roots, clause, nodes, ranges):
+            changed = True
+        else:
+            nodes[guard.id] = guard
+            nodes[rule.id] = rule
+    return (
+        artifact.model_copy(update={"nodes": tuple(nodes.values())})
+        if changed
+        else artifact
     )
 
 
@@ -304,17 +416,24 @@ def check_sentencing_scope(
             for root in roots
             if any(overlaps(extent, anchor) for anchor in root.anchors)
         ]
-        if len(overlapping) != 1 or not _matches_rule(
-            overlapping[0], clause, nodes, ranges
-        ):
+        if not _matches_roots(overlapping, clause, nodes, ranges):
             root = overlapping[0] if len(overlapping) == 1 else None
+            conviction = ranges.span(clause.conviction)
+            message = (
+                f"The sentencing clause at bytes [{extent.start}, {extent.end}) needs its written bearer, "
+                "conviction condition, and complete sanction and limits with their stated force and relationship."
+            )
+            rule = next(
+                (item for item in overlapping if isinstance(item, Conditional)), None
+            )
+            if rule and not ranges.covers(rule.condition.anchors, conviction):
+                message = f"The sentencing condition must cite the written conviction trigger at bytes [{conviction.start}, {conviction.end})."
             raise CompilerError(
                 Diagnostic(
                     "EVIDENCE_ASSERTION"
                     if isinstance(root, Effect) and root.mode != clause.mode
                     else "EVIDENCE_SCOPE",
-                    f"The sentencing clause at bytes [{extent.start}, {extent.end}) needs its written bearer, "
-                    "conviction condition, and complete sanction and limits with their stated force and relationship.",
+                    message,
                     source_id=source.id,
                     node_id=root.id if root else None,
                 )

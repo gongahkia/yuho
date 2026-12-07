@@ -57,7 +57,11 @@ from .record_scope import check_record_scope, record_paragraphs
 from .rule_passage import Passage
 from .scope_wording import check_scope_wording
 from .single_rule import check_single_rule, selection_rule
-from .sentencing_scope import check_sentencing_scope, sentencing_clauses
+from .sentencing_scope import (
+    bind_sentencing_bearers,
+    check_sentencing_scope,
+    sentencing_clauses,
+)
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .temporal_scope import check_temporal_scope, sentence_regions
 from .validate import (
@@ -83,7 +87,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v117"
+GROUNDING_VERSION = "yuho.source-grounding/v119"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -844,6 +848,9 @@ def _resolve_candidate(
             "The rule proposal cites an illustration.",
             source_id=source.id,
         )
+    bound = bind_sentencing_bearers(artifact, source)
+    if bound is not artifact:
+        result = validate_artifact(bound)
     checked_groups = _check_qualifiers(result, relation_evidence, material)
     check_complete_guard_atoms(result.artifact, source)
     return result, checked_groups
