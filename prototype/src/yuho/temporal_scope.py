@@ -20,6 +20,7 @@ from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import (
     EffectMode,
+    declared_state,
     effect_mode,
     factual_cause,
     permission_bearer,
@@ -228,6 +229,8 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
     if cue.startswith(("is ", "are ")):
         if re.match(r"no\b", actor, re.I):
             return None
+        if declared_state(f"{actor} {cue} {body}"):
+            return "state"
         if "prohibited" in cue or "forbidden" in cue:
             return "prohibit"
         if "required" in cue or "bound" in cue or "duty" in cue:

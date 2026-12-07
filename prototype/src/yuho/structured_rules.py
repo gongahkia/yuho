@@ -28975,6 +28975,7 @@ def _grounded_structured(
             d.code
             in {
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_ASSERTION",
                 "EVIDENCE_SCOPE",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",

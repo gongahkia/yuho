@@ -6,6 +6,7 @@ from typing import Literal
 
 from .action_scope import ActionScope, action_scope, action_scopes, independent_actions
 from .assessment_ownership import has_assessment_wording
+from .claim_scope import source_claims
 from .citations import (
     GROUPED_SECTION_CITATION,
     SECTION_CITATION,
@@ -94,7 +95,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v323"
+RULES_VERSION = "yuho.rules-baseline/v324"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2292,6 +2293,7 @@ def _scoped_proposal(
             diagnostic.code
             in {
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_ASSERTION",
                 "EVIDENCE_SCOPE",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",
@@ -2624,6 +2626,7 @@ def _composed_proposal(
             item.code
             in {
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_ASSERTION",
                 "EVIDENCE_SCOPE",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",
@@ -2686,6 +2689,7 @@ def _temporal_proposal(
             item.code
             in {
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_ASSERTION",
                 "EVIDENCE_SCOPE",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",
@@ -2753,6 +2757,33 @@ def _single_rule_proposal(
     return None
 
 
+def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
+    claims = source_claims(selection.source)
+    if len(claims) != 1 or claims[0].sentence != record_body(selection.source.text):
+        return None
+    claim = claims[0]
+    draft = _Draft()
+    effect = draft.node("effect", claim.effect.text, value=claim.mode)
+    root = effect
+    if claim.condition and claim.cue:
+        test, _ = _leaf(draft, claim.condition.text)
+        root = draft.node("conditional", claim.sentence.text)
+        draft.link(root, "when", test, claim.cue.text)
+        draft.link(root, "then", effect, claim.effect.text)
+    if not _link_citations(
+        draft, selection, {}, None, _section_from_metadata(selection)
+    ):
+        return None
+    proposal = draft.proposal(selection, root)
+    if not _unique_evidence(proposal, selection):
+        return None
+    try:
+        _resolve_candidate(selection, proposal)
+    except CompilerError:
+        return None
+    return proposal
+
+
 def _record_proposal(selection: Selection, operative: str) -> ExtractionProposal | None:
     paragraphs = record_paragraphs(selection.source)
     draft = _Draft()
@@ -2788,6 +2819,7 @@ def _record_proposal(selection: Selection, operative: str) -> ExtractionProposal
             diagnostic.code
             in {
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_ASSERTION",
                 "EVIDENCE_SCOPE",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",
@@ -3123,6 +3155,7 @@ def _numbered_remainder(
             in {
                 "EVIDENCE_SCOPE",
                 "EVIDENCE_CLAUSE",
+                "EVIDENCE_ASSERTION",
                 "UNACCOUNTED_QUALIFIER",
                 "WITHHELD_QUALIFIER_SCOPE",
                 "RESOURCE_LIMIT",
@@ -3259,6 +3292,7 @@ def _segmented_proposal(
                 not in {
                     "ILLUSTRATION_EVIDENCE",
                     "EVIDENCE_CLAUSE",
+                    "EVIDENCE_ASSERTION",
                     "EVIDENCE_SCOPE",
                     "UNACCOUNTED_QUALIFIER",
                     "WITHHELD_QUALIFIER_SCOPE",
@@ -3471,6 +3505,7 @@ class RulesExtractor:
             )
             and selection_rule(source) is None
             and not has_scope_wording(source)
+            and not source_claims(source)
         ):
             return proposal
         try:
@@ -3499,6 +3534,7 @@ class RulesExtractor:
                     "EVIDENCE_SCOPE",
                     "UNACCOUNTED_QUALIFIER",
                     "EVIDENCE_CLAUSE",
+                    "EVIDENCE_ASSERTION",
                 }
                 for diagnostic in error.diagnostics
             ):
@@ -3507,6 +3543,8 @@ class RulesExtractor:
                 single := _single_rule_proposal(selection, selection.source.text)
             ):
                 return single
+            if complete := _complete_claim_proposal(selection):
+                return complete
             draft = _Draft()
             issue = draft.node(
                 "issue",
@@ -3629,6 +3667,9 @@ class RulesExtractor:
         ):
             RULE_LOG.info("Selected _segmented_proposal")
             return segmented
+        elif within_limit and (complete := _complete_claim_proposal(selection)):
+            RULE_LOG.info("Selected _complete_claim_proposal")
+            return complete
         elif within_limit and _DETACHED_ITEM.match(text):
             status, reason = (
                 "unsupported",

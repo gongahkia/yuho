@@ -131,6 +131,14 @@ def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
         return None
     if _NEGATED_BODY.match(body) or MODAL_VERB.search(body):
         return None
+    if modal == "must" and (perfect := _PERFECT_MODAL.match(body)):
+        # A perfect infinitive can describe a past inference or a prerequisite.
+        if perfect["participle"].casefold() == "misunderstood" or (
+            _NON_AGENTIVE_CAUSE.search(subject)
+            and re.fullmatch(r"have\s+been\s+[^,;]+\s+yesterday", body, re.IGNORECASE)
+        ):
+            return "state"
+        return None
     # The admissibility recognizer checks the attachment before releasing a rule.
     if _EVIDENTIARY_PASSIVE.match(body) and EVIDENTIARY_EVENT_CUE.search(body):
         return None

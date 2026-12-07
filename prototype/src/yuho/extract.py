@@ -27,6 +27,7 @@ from .ast import (
     SubjectTo,
 )
 from .action_scope import action_scopes, check_action_scope
+from .claim_scope import check_claim_scope
 from .citations import citation_mentions, reproduced_wording
 from .assessment_ownership import check_assessment_ownership
 from .clause_scope import check_clause_scope
@@ -80,7 +81,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v99"
+GROUNDING_VERSION = "yuho.source-grounding/v100"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1905,6 +1906,7 @@ def _check_qualifiers(
     check_temporal_scope(
         result.artifact, source, examples, composed_timing, verified_alternatives
     )
+    check_claim_scope(result.artifact, source, examples)
     listed_groups = checked_list_groups(result.artifact, source)
     return (
         single_groups

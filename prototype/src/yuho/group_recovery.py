@@ -25,6 +25,7 @@ from .ast import (
     cross_links,
 )
 from .citations import GROUPED_SECTION_CITATION, SECTION_CITATION, SUBSECTION_CITATION
+from .claim_scope import written_claim
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import TRAILING_MODAL_CONDITION, complete_simple_test, effect_mode
@@ -186,6 +187,22 @@ def _guard_for(
     effect: Effect,
     ranges: SourceRanges,
 ) -> _Guard | None:
+    if (
+        isinstance(owner, Conditional)
+        and (claim := written_claim(region))
+        and claim.condition
+        and claim.cue
+    ):
+        return _paired_guard(
+            region,
+            effect,
+            owner,
+            ranges,
+            claim.condition,
+            claim.cue,
+            claim.effect,
+            claim.mode,
+        )
     text = region.text[:-1]
     if (
         len(text) > MAX_RULE_CHARACTERS

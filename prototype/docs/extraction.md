@@ -166,6 +166,12 @@ Grounding also checks local ownership when other wording in the passage falls ou
 
 For a supported assessment or defence, grounding identifies the governing consequence, who assesses or proves the proposition, any written proof standard, the connective between premises, and any separately delimited prerequisite. A proposal that quotes every premise can still fail if it makes either of two required premises sufficient. An issue can cover a relationship the compiler cannot establish. These checks operate on bounded source constructions. A successful replay establishes only the relationships the verifier recognized.
 
+### Evidence for the enclosing assertion
+
+An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
+
+The same source check lets an ordinary selection retain some complete quoted rules, including attributed statements and offence conditions. A supported leading condition may be quoted on its owning link while the authority and its limits stay on the consequence. The compiler separately checks any proposed split of that condition.
+
 ### Evidence for an explicit branch
 
 Ordinary extraction and replay both pass through `ground_proposal`. A proposed `all` or `any` needs evidence for its consequence, connective, members and shared or local qualifications. Each member link must open words that identify that member. When a student reads “the clerk must act if the board finds that A or B”, removing the board's finding from the path to B would change the rule.
