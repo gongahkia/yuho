@@ -21,7 +21,7 @@ from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import (
     EXPRESS_POWER,
     EffectMode,
-    complete_simple_test,
+    complete_finite_test,
     declared_state,
     effect_mode,
     factual_cause,
@@ -386,7 +386,7 @@ def temporal_frame(
                 return None
             trigger = first
             event = _NOMINAL_SERIES.sub("the items", leading["event"])
-            complete_trigger = nominal or complete_simple_test(event)
+            complete_trigger = nominal or complete_finite_test(event)
             if "," in first.text and not complete_trigger:
                 return None
         elif first.text.casefold().startswith("after ") and _plain_event(

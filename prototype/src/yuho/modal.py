@@ -4,6 +4,7 @@ import re
 from typing import Literal
 
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
+from .coordinated import ACTIVE_OBJECT
 from .layout import (
     MAX_RULE_CHARACTERS,
     MAX_SCOPE_BLOCKS,
@@ -85,6 +86,14 @@ _EVIDENTIARY_PASSIVE = re.compile(
     rf"be\s+(?:{EVIDENTIARY_STATUS}|{EVIDENTIARY_ACTION})\b", re.I
 )
 MODAL_VERB = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
+ACTOR_WORD = r"(?!(?:must|shall|may|who|whom|whose|from)\b)[^\W\d_][\w’'‑-]*"
+WRITTEN_BEARER = (
+    rf"(?:the|an?|each|every|any|no)\s+(?:{ACTOR_WORD}\s+){{0,8}}{ACTOR_WORD}"
+)
+_FINITE_TRANSITIVE_TEST = re.compile(
+    rf"(?P<subject>{WRITTEN_BEARER})\s+[a-z]{{2,}}(?<!s)s\s+{ACTIVE_OBJECT}.*",
+    re.IGNORECASE,
+)
 _NEGATED_SUBJECT = re.compile(r"(?:no\s+|no[-‑]one\b|nobody\b)", re.IGNORECASE)
 _QUANTIFIED_NO = re.compile(r"no\s+(?:more|less|fewer|later|earlier)\b", re.IGNORECASE)
 _NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
@@ -482,6 +491,21 @@ def complete_simple_test(text: str) -> bool:
     )
 
 
+def complete_transitive_test(text: str) -> bool:
+    match = _FINITE_TRANSITIVE_TEST.fullmatch(text)
+    return bool(
+        match
+        and simple_modal_actor(match["subject"])
+        and not contains_subject_predicate(match["subject"])
+        and complete_clause_fragment(text)
+        and not MODAL_VERB.search(text)
+    )
+
+
+def complete_finite_test(text: str) -> bool:
+    return complete_simple_test(text) or complete_transitive_test(text)
+
+
 def shared_receipt(text: str) -> re.Match[str] | None:
     match = _SHARED_RECEIPT.fullmatch(text)
     if match and all(
@@ -550,8 +574,9 @@ def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
         if match := _MODAL_SENTENCE.match(text, pos):
             if (test := match["test"]) and _DEPENDENT_WORD.search(test):
                 return []
+            complete_test = test is not None and complete_finite_test(test)
             authority = None
-            if test and complete_simple_test(test):
+            if complete_test:
                 authority = written_authority_mode(
                     match["subject"], match["verb"].casefold(), match["body"]
                 )
@@ -565,7 +590,7 @@ def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
                     else effect_mode(match["subject"], match["verb"], match["body"])
                 )
             if (
-                (test and not complete_simple_test(test))
+                (test and not complete_test)
                 or _OBJECT_RESTRICTION.search(match["effect"])
                 or (
                     mode == "permit"

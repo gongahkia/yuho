@@ -127,6 +127,11 @@ def test_clear_scoped_factual_possibility_remains_a_statement():
             "the case steward may stay the prosecution",
             "permit",
         ),
+        (
+            "Where a seal, cap or clasp conceals the latch",
+            "the intake facilitator may issue a summons",
+            "permit",
+        ),
     ],
 )
 def test_fronted_nominal_series_keeps_its_complete_condition(trigger, wording, mode):
@@ -152,6 +157,19 @@ def test_an_extra_condition_is_not_absorbed_into_a_nominal_series():
     )
     artifact = analyze(source.encode()).validated.artifact
     assert not any(isinstance(node, Effect) for node in artifact.nodes)
+
+
+def test_fronted_transitive_test_without_a_list_uses_the_same_force_check():
+    source = ingest_source(
+        "selection",
+        b"If the applicant signs the waiver, the case facilitator may grant bail.",
+    )
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    (effect,) = (node for node in artifact.nodes if isinstance(node, Effect))
+    assert effect.mode == "permit"
+    _assert_force_reversal_fails(selection, proposal, "require")
 
 
 def _assert_force_reversal_fails(

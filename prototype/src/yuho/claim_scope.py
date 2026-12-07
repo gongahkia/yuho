@@ -18,15 +18,11 @@ from .ast import (
     Qualified,
     containment,
 )
-from .coordinated import (
-    ACTIVE_OBJECT,
-    has_separate_action,
-    valid_action,
-    valid_condition,
-)
+from .coordinated import has_separate_action, valid_action, valid_condition
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
+    ACTOR_WORD,
     EVIDENTIARY_EVENT_CUE,
     EXPRESS_PERMISSION,
     EXPRESS_POWER,
@@ -38,9 +34,11 @@ from .modal import (
     PASSIVE_LEGAL_PREDICATE,
     PASSIVE_TEST_BAR,
     PASSIVE_WITHOUT_BARS,
+    WRITTEN_BEARER,
     EffectMode,
     complete_clause_fragment,
     complete_simple_test,
+    complete_transitive_test,
     contains_subject_predicate,
     effect_mode,
     ordinary_modal_action,
@@ -55,9 +53,8 @@ from .source import Anchor, Source
 from .temporal_scope import sentence_regions
 
 _WORD = r"[^\W\d_][\w’'‑-]*"
-_ACTOR_WORD = rf"(?!(?:must|shall|may|who|whom|whose|from)\b){_WORD}"
-_BEARER = rf"(?:the|an?|each|every|any|no)\s+(?:{_ACTOR_WORD}\s+){{0,8}}{_ACTOR_WORD}"
-_PASSIVE_BEARER = rf"(?:{_BEARER}|(?:{_ACTOR_WORD}\s+){{0,4}}{_ACTOR_WORD}(?<=s))"
+_BEARER = WRITTEN_BEARER
+_PASSIVE_BEARER = rf"(?:{_BEARER}|(?:{ACTOR_WORD}\s+){{0,4}}{ACTOR_WORD}(?<=s))"
 _FORCE = r"(?:(?:must|shall|may)(?:\s+not)?)"
 _QUALIFIED_FORCE = rf"(?:{_FORCE}|{EXPRESS_PERMISSION}|{EXPRESS_POWER})"
 _SCOPE_CUE = re.compile(
@@ -182,10 +179,6 @@ _PROOF_TEST = re.compile(
     r"it\s+is\s+(?:further\s+)?(?:proved|shown|established|demonstrated)\s+that\s+(.+)",
     re.IGNORECASE,
 )
-_FINITE_TRANSITIVE_TEST = re.compile(
-    rf"(?P<subject>{_BEARER})\s+[a-z]{{2,}}(?<!s)s\s+{ACTIVE_OBJECT}.*",
-    re.IGNORECASE,
-)
 _FINITE_AUTHORITY_TEST = re.compile(
     rf"{_BEARER}\s+{_FINITE_AUTHORITY.pattern}\s+\S.*", re.IGNORECASE
 )
@@ -249,17 +242,11 @@ def _bounded_quoted_test(test: str) -> bool:
 
 
 def _finite_test_arm(arm: str) -> bool:
-    if (
+    return bool(
         _FINITE_ARM.search(arm)
         or _WRITTEN_CRITERION.fullmatch(arm)
         or _FINITE_AUTHORITY_TEST.fullmatch(arm)
-    ):
-        return True
-    transitive = _FINITE_TRANSITIVE_TEST.fullmatch(arm)
-    return bool(
-        transitive
-        and simple_modal_actor(transitive["subject"])
-        and not contains_subject_predicate(transitive["subject"])
+        or complete_transitive_test(arm)
     )
 
 
