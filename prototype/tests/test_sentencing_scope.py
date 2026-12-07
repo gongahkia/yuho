@@ -164,6 +164,7 @@ def test_joined_offence_does_not_use_conduct_as_the_sentencing_trigger():
     ]
     assert isinstance(group := nodes[penalty.then.to], SanctionGroup)
     assert group.mode == "one_or_more"
+    assert "LIABILITY: ONE OR ANY COMBINATION" in result.diagram
 
     # A replay can leave the bearer and alternatives inside the complete
     # quotation, while providing the actual conviction condition to the graph.

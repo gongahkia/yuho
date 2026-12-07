@@ -38,6 +38,7 @@ from .numbered_scope import numbered_parts, subsection_restrictions
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
+from .sentencing_scope import sanction_liability_lead
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
 
@@ -2383,6 +2384,11 @@ def _label(node: Node, sources: dict[str, bytes], limit: int = _LABEL_LIMIT) -> 
                 "all_of": "APPLY TOGETHER",
                 "one_or_more": "ONE OR ANY COMBINATION",
             }[mode]
+            scope = node.anchors[0]
+            first = node.members[0].anchors[0]
+            lead = sources[scope.source_id][scope.start : first.start].decode()
+            if sanction_liability_lead(lead):
+                label = f"LIABILITY: {label}"
         case Definition(mode=mode):
             label = f"{excerpt(node.term)} {mode} {excerpt(node.meaning)}"
         case Reference(resolution=resolution):
