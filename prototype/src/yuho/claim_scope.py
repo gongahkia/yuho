@@ -27,6 +27,7 @@ from .modal import (
     NEGATIVE_PASSIVE_TEST_BAR,
     PASSIVE_AUTHORIZATION_BAR,
     PASSIVE_TEST_BAR,
+    PASSIVE_WITHOUT_BARS,
     EffectMode,
     complete_clause_fragment,
     complete_simple_test,
@@ -93,7 +94,7 @@ _OPEN_END = re.compile(
 )
 _QUALIFIED_MODAL = re.compile(
     rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+?))"
-    r"(?:,\s*|\s+)(?P<exception>(?P<join>unless|except|only\s+if)\s+"
+    r"(?:,\s*|\s+)(?P<exception>(?P<join>unless|except|only\s+if|without)\s+"
     r"(?P<condition>[^,;:.!?]+))\.",
     re.IGNORECASE,
 )
@@ -102,10 +103,24 @@ _LEADING_EXCEPTION = re.compile(
     rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+))\.",
     re.IGNORECASE,
 )
+_CONSENT = (
+    r"(?:(?:the|an?|prior|written|express)\s+){0,4}"
+    r"(?:consent|approval|leave|authority|permission|authori[sz]ation)"
+    r"(?:\s+in\s+writing)?\s+(?:of|from)\s+.+"
+)
+_ORDER = r"(?:an?|the)\s+(?:(?:written|express)\s+)?(?:order|warrant)\s+.+"
 _AUTHORITY_TEST = re.compile(
-    r"(?:with\s+(?:(?:the|an?|prior|written|express)\s+){0,4}"
-    r"(?:consent|approval|leave|authority|permission|authori[sz]ation)\s+(?:of|from)\s+.+"
-    r"|under\s+(?:an?|the)\s+(?:(?:written|express)\s+)?(?:order|warrant)\s+.+)",
+    rf"(?:with\s+{_CONSENT}|under\s+{_ORDER})",
+    re.IGNORECASE,
+)
+_BARE_AUTHORITY = re.compile(rf"(?:{_CONSENT}|{_ORDER})", re.IGNORECASE)
+_NOMINAL_AUTHORITY = re.compile(
+    rf"(?:of\s+|from\s+)?(?:(?:the|an?|any|his|her|their)\s+)?(?:{_WORD}\s+){{0,12}}{_WORD}",
+    re.IGNORECASE,
+)
+_FINITE_AUTHORITY = re.compile(
+    r"\b(?:is|are|was|were|has|have|does|do|acts?|consents?|approves?|gives?|"
+    r"grants?|permits?|orders?|authori[sz]es?)\b",
     re.IGNORECASE,
 )
 _AUTHORITY_INTRODUCER = re.compile(r"(?:with|under)\s+", re.IGNORECASE)
@@ -156,6 +171,7 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         NEGATIVE_PASSIVE_BAR,
         PASSIVE_TEST_BAR,
         NEGATIVE_PASSIVE_TEST_BAR,
+        *PASSIVE_WITHOUT_BARS,
         _QUALIFIED_MODAL,
         _LEADING_EXCEPTION,
     )
@@ -195,6 +211,21 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
     mode = effect_mode(actor, force, action)
     test = " ".join(parts["condition"].text.split())
     authority = _AUTHORITY_TEST.fullmatch(test)
+    if join == "without":
+        if mode != "prohibit":
+            return None
+        authority = _BARE_AUTHORITY.fullmatch(test)
+        # A clear choice of authorizers or instruments can stay in one atom.
+        alternatives = re.split(r"\s+or\s+", test, flags=re.IGNORECASE)[1:]
+        if any(
+            not _BARE_AUTHORITY.fullmatch(part)
+            and not (
+                _NOMINAL_AUTHORITY.fullmatch(part)
+                and not _FINITE_AUTHORITY.search(part)
+            )
+            for part in alternatives
+        ):
+            return None
     if (
         not mode
         or not simple_modal_actor(actor)
@@ -203,11 +234,15 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         or not complete_clause_fragment(test)
         or not (
             authority
-            or join != "except"
+            or join not in {"except", "without"}
             and (complete_simple_test(test) or _WRITTEN_CRITERION.fullmatch(test))
         )
         or _OPEN_END.search(test)
-        or re.search(r"\b(?:and|or|nor|but)\b", test, re.IGNORECASE)
+        or re.search(
+            r"\b(?:and|nor|but)\b" if join == "without" else r"\b(?:and|or|nor|but)\b",
+            test,
+            re.IGNORECASE,
+        )
         or _LITERAL.search(sentence.text)
         or _SCOPE_CUE.search(test)
     ):
@@ -414,7 +449,9 @@ def _matches_qualification(
     ):
         return False
     if claim.qualification == "exception" and isinstance(guard, Atom):
-        return _matches_exception_atom(claim.condition, cue, modifier, guard, ranges)
+        return _matches_exception_atom(
+            claim.condition, cue, connective, modifier, guard, ranges
+        )
     if not ranges.covers(modifier.condition.anchors, test):
         return False
     if claim.qualification == "necessary":
@@ -456,6 +493,7 @@ def _matches_qualification(
 def _matches_exception_atom(
     condition: Passage,
     cue: Anchor,
+    connective: Anchor,
     modifier: ExceptionModifier,
     atom: Atom,
     ranges: SourceRanges,
@@ -467,6 +505,13 @@ def _matches_exception_atom(
 
     # The local link may supply an authority phrase's introducer. The node
     # still has to show the complete authority, including its qualifications.
+    if ranges.source.recover_text(connective).casefold() == "without":
+        return (
+            ranges.covers(atom.anchors, test)
+            and all(contains(test, a) for a in atom.anchors)
+            and all(contains(cue, a) for a in link)
+            and ranges.covers(link, connective)
+        )
     prefix = _AUTHORITY_INTRODUCER.match(condition.text)
     if not prefix or not _AUTHORITY_TEST.fullmatch(" ".join(condition.text.split())):
         return False

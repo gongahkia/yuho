@@ -210,6 +210,10 @@ _PASSIVE_BAR = (
     r"communication|evidence)(?:\s+(?:for|against|under|of)\s+[^,;:.!?]+?)?)"
     r"\s+(?P<modal>may|shall)\s+" + _PASSIVE_ACTION
 )
+_NEGATIVE_PASSIVE = (
+    r"(?P<actor>(?:the|an?|any|every)\s+[^,;:.!?]+?)\s+"
+    rf"(?P<modal>must\s+not|shall\s+not)\s+{_PASSIVE_ACTION}"
+)
 PASSIVE_AUTHORIZATION_BAR = re.compile(
     rf"{_PASSIVE_BAR}\s+{_AUTHORIZATION_EXCEPTION}\.", re.I
 )
@@ -222,9 +226,14 @@ NEGATIVE_PASSIVE_BAR = re.compile(
 _PASSIVE_EXCEPTION_TEST = r"(?P<exception>unless\s+(?P<condition>[^,;:.!?]+))\."
 PASSIVE_TEST_BAR = re.compile(rf"{_PASSIVE_BAR}\s+{_PASSIVE_EXCEPTION_TEST}", re.I)
 NEGATIVE_PASSIVE_TEST_BAR = re.compile(
-    r"(?P<actor>(?:the|an?|any|every)\s+[^,;:.!?]+?)\s+"
-    rf"(?P<modal>must\s+not|shall\s+not)\s+{_PASSIVE_ACTION}\s+{_PASSIVE_EXCEPTION_TEST}",
-    re.I,
+    rf"{_NEGATIVE_PASSIVE}\s+{_PASSIVE_EXCEPTION_TEST}", re.I
+)
+PASSIVE_WITHOUT_BARS = tuple(
+    re.compile(
+        rf"{effect}\s+(?P<exception>without\s+(?P<condition>[^,;:.!?]+))\.",
+        re.IGNORECASE,
+    )
+    for effect in (_PASSIVE_BAR, _NEGATIVE_PASSIVE)
 )
 _DELIVERY_OBJECT = (
     r"(?:(?:the|an?|any|reasonable|written|prior)\s+){0,3}"

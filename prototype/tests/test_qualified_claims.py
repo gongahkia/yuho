@@ -173,6 +173,74 @@ def test_exception_cannot_borrow_its_preposition_from_another_sentence():
 
 
 @pytest.mark.parametrize(
+    ("action", "authority"),
+    [
+        ("No proceedings shall be commenced", "the written consent of a magistrate"),
+        (
+            "The clerk must not remove the seal",
+            "the consent in writing of the judge or their deputy",
+        ),
+        (
+            "A notice shall not be published",
+            "the consent of the other party or the order of the court",
+        ),
+    ],
+)
+def test_without_named_authority_lifts_the_written_prohibition(action, authority):
+    cue = f"without {authority}"
+    text = f"{action} {cue}."
+    source = ingest_source("selection", text.encode())
+    selection = prepare_selection(source)
+
+    def proposal(test_words, force="prohibit", condition_link="without"):
+        draft = Draft()
+        effect = draft.node("effect", action, value=force)
+        atom = draft.node("atom", test_words)
+        root = except_when(
+            draft,
+            effect,
+            cue,
+            (atom, (condition_link,)),
+            target_evidence=(action,),
+            excerpts=(text,),
+        )
+        return draft.proposal(selection, root)
+
+    assert (
+        ground_proposal(selection, proposal(authority)).artifact.status == "interpreted"
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        ground_proposal(selection, proposal(authority, force="permit"))
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        ground_proposal(
+            selection, proposal(authority.rsplit(" ", 1)[0], condition_link=cue)
+        )
+    result = analyze(text.encode())
+    artifact = result.validated.artifact
+    by_id = {node.id: node for node in artifact.nodes}
+    rule = by_id[artifact.roots[0]]
+    assert isinstance(rule, Qualified)
+    effect, modifier = by_id[rule.target.to], by_id[rule.modifiers[0].to]
+    assert isinstance(effect, Effect) and effect.mode == "prohibit"
+    assert isinstance(modifier, ExceptionModifier) and modifier.target.to == effect.id
+    atom = by_id[modifier.condition.to]
+    assert isinstance(atom, Atom)
+    assert source.recover_text(atom.anchors[0]) == authority
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The officer may inspect the document without the approval of the court.",
+        "The officer must not copy the record without the consent of the court or the seal is broken.",
+    ],
+)
+def test_without_alone_does_not_prove_a_consent_exception(text):
+    result = analyze(text.encode()).validated.artifact
+    assert not any(isinstance(node, ExceptionModifier) for node in result.nodes)
+
+
+@pytest.mark.parametrize(
     ("context", "rule", "purpose", "mode"),
     [
         (

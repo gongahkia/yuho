@@ -27,7 +27,7 @@ from .ast import (
     SubjectTo,
 )
 from .action_scope import action_scopes, check_action_scope
-from .claim_scope import check_claim_scope
+from .claim_scope import check_claim_scope, written_claim
 from .citations import citation_mentions, reproduced_wording
 from .assessment_ownership import check_assessment_ownership
 from .clause_scope import check_clause_scope
@@ -54,6 +54,7 @@ from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragrap
 from .modal import EMBEDDED_QUESTION, bounded_claims
 from .partial_lists import check_partial_lists
 from .record_scope import check_record_scope, record_paragraphs
+from .rule_passage import Passage
 from .scope_wording import check_scope_wording
 from .single_rule import check_single_rule, selection_rule
 from .source import Anchor, Record, Source, ingest_source, recover_span
@@ -81,7 +82,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v102"
+GROUNDING_VERSION = "yuho.source-grounding/v103"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -875,8 +876,28 @@ def _check_independent_clauses(result: ValidatedArtifact, source: Source) -> Non
             claimed.update(issues)
             continue
         effect_start, effect_end = byte_span(sentence, "effect")
+        # A recognized without-consent bar has a separate consequence and
+        # exception. Its exact force and attachment are checked in claim scope.
+        written = (
+            written_claim(Passage(start=sentence.start(), text=sentence[0]))
+            if re.search(r"\bwithout\b", sentence["effect"], re.IGNORECASE)
+            else None
+        )
+        action_span = None
+        if written and written.qualification == "exception":
+            action_start = len(source.text[: written.effect.start].encode())
+            action_span = action_start, action_start + len(written.effect.text.encode())
         for root in roots:
             effect = root
+            if action_span and isinstance(root, Qualified):
+                target = nodes[root.target.to]
+                if (
+                    isinstance(target, Effect)
+                    and covers(target.anchors, action_span)
+                    and within(target.anchors, *action_span)
+                ):
+                    claimed.add(root.id)
+                    break
             if has_test and isinstance(root, Conditional) and root.otherwise is None:
                 test_span = byte_span(sentence, "test")
                 guard = nodes[root.condition.to]

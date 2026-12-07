@@ -176,6 +176,8 @@ For bounded modal clauses with an exception, grounding checks the base effect's 
 
 For a consent or warrant exception, the condition link may cite the opening `with` or `under` from that occurrence. The condition node must still expose the whole authority, including its source, purpose and any written limits. A citation on the link cannot supply a missing decision-maker or other substantive words on the node.
 
+For a bounded prohibition written as “must not act without consent”, the consent is the exception condition. The `without` link attaches it to the prohibition. A stated choice of authorizers or instruments can stay in one exact quotation. The diagram keeps the restriction and its relief on the same action.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch
