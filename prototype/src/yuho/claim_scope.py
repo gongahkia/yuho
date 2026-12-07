@@ -26,6 +26,9 @@ from .modal import (
     NEGATIVE_PASSIVE_BAR,
     NEGATIVE_PASSIVE_TEST_BAR,
     PASSIVE_AUTHORIZATION_BAR,
+    PASSIVE_LEGAL_ACTION,
+    PASSIVE_LEGAL_FORCE,
+    PASSIVE_LEGAL_PREDICATE,
     PASSIVE_TEST_BAR,
     PASSIVE_WITHOUT_BARS,
     EffectMode,
@@ -33,6 +36,7 @@ from .modal import (
     complete_simple_test,
     effect_mode,
     ordinary_modal_action,
+    passive_effect_mode,
     simple_modal_actor,
     unresolved_active_may,
 )
@@ -92,15 +96,41 @@ _OPEN_END = re.compile(
     r"\b(?:and|or|nor|the|an?|of|to|by|at|with|without|if|is|are|was|were|has|have)$",
     re.IGNORECASE,
 )
+_QUALIFICATION_TAIL = (
+    r"(?:,\s*|\s+)(?P<exception>(?P<join>unless|except|only\s+if|without)\s+"
+    r"(?P<condition>[^,;:.!?]+))\."
+)
 _QUALIFIED_MODAL = re.compile(
     rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+?))"
-    r"(?:,\s*|\s+)(?P<exception>(?P<join>unless|except|only\s+if|without)\s+"
-    r"(?P<condition>[^,;:.!?]+))\.",
+    + _QUALIFICATION_TAIL,
     re.IGNORECASE,
 )
-_LEADING_EXCEPTION = re.compile(
+_PASSIVE_OPENING = (
+    rf"(?P<actor>{_BEARER})\s+(?P<force>{PASSIVE_LEGAL_FORCE})\s+"
+    rf"(?P<action>{PASSIVE_LEGAL_ACTION})"
+)
+_QUALIFIED_PASSIVE = re.compile(
+    rf"(?P<effect>{_PASSIVE_OPENING})" + _QUALIFICATION_TAIL,
+    re.IGNORECASE,
+)
+_PLAIN_PASSIVE = re.compile(_PASSIVE_OPENING, re.IGNORECASE)
+_PAST_PASSIVE = re.compile(
+    rf"(?P<actor>{_BEARER})\s+(?:was|were|has\s+been|have\s+been)\s+"
+    rf"{PASSIVE_LEGAL_PREDICATE}",
+    re.IGNORECASE,
+)
+_LEGAL_PASSIVE_SCOPE = re.compile(
+    r"\b(?:without|only|solely|unless|except)\b", re.IGNORECASE
+)
+_LEADING_EXCEPTION_CUE = (
     r"(?P<exception>(?P<join>unless|except)\s+(?P<condition>[^,;:.!?]+)),\s*"
-    rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+))\.",
+)
+_LEADING_PASSIVE_EXCEPTION = re.compile(
+    _LEADING_EXCEPTION_CUE + rf"(?P<effect>{_PASSIVE_OPENING})\.", re.IGNORECASE
+)
+_LEADING_EXCEPTION = re.compile(
+    _LEADING_EXCEPTION_CUE
+    + rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+))\.",
     re.IGNORECASE,
 )
 _CONSENT = (
@@ -129,16 +159,19 @@ _WRITTEN_CRITERION = re.compile(
     r"authori[sz]es?|requires?)\s+\S.+",
     re.IGNORECASE,
 )
+_OVERRIDING_DIRECTION = re.compile(
+    rf"{_BEARER}\s+(?:directs?|orders?)\s+otherwise", re.IGNORECASE
+)
 _EVIDENCE_USE = re.compile(
     r"(?:(?P<forum>(?:in|at|on|for\s+the\s+purposes?\s+of)\s+[^,;:.!?]+),\s*)?"
     r"(?P<subject>(?:(?:the|an?|any|all|every|such|no)\s+[^,;:.!?]+?|"
     r"(?:certified\s+|written\s+|oral\s+)?(?:statements|documents|records|copies|certificates)))\s+"
     r"(?:(?:is|are|shall\s+be|is\s+not|are\s+not|shall\s+not\s+be)\s+"
     r"(?P<status>admissible|inadmissible|(?:prima\s+facie\s+)?(?:conclusive\s+)?evidence)"
-    r"|(?P<force>may|must|shall|(?:is|are)\s+to)(?:\s+(?P<negative>not))?\s+be\s+"
+    rf"|(?P<force>{PASSIVE_LEGAL_FORCE})\s+(?P<action>(?:be|being)\s+"
     r"(?:given|received|admitted|used|produced|tendered)"
     r"(?:\s+by\s+(?:the|an?)\s+(?:court|tribunal|judge|magistrate))?"
-    r"\s+(?:in|as)\s+(?:(?:prima\s+facie|conclusive)\s+)?(?:evidence|proof))"
+    r"\s+(?:in|as)\s+(?:(?:prima\s+facie|conclusive)\s+)?(?:evidence|proof)))"
     r"(?:\s+(?P<limit>[^,;:.!?]+))?",
     re.IGNORECASE,
 )
@@ -172,6 +205,8 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         PASSIVE_TEST_BAR,
         NEGATIVE_PASSIVE_TEST_BAR,
         *PASSIVE_WITHOUT_BARS,
+        _QUALIFIED_PASSIVE,
+        _LEADING_PASSIVE_EXCEPTION,
         _QUALIFIED_MODAL,
         _LEADING_EXCEPTION,
     )
@@ -182,8 +217,12 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         return None
     parts = Capture(sentence, match)
     actor, action = match["actor"], " ".join(match["action"].split())
+    passive = "modal" in match.re.groupindex or match.re in (
+        _QUALIFIED_PASSIVE,
+        _LEADING_PASSIVE_EXCEPTION,
+    )
     if "force" in match.re.groupindex:
-        if not (
+        if not passive and not (
             valid_action(action)
             and ordinary_modal_action(action)
             and not has_separate_action(action)
@@ -200,7 +239,7 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         force = match["modal"]
         effect = sentence.slice(0, match.end("action"))
     force = " ".join(force.casefold().split())
-    if force == "may not":
+    if not passive and force == "may not":
         # A negative grant only supplies a bar when the corresponding action
         # could be a grant of legal authority.
         if effect_mode(actor, "may", action) != "permit" or unresolved_active_may(
@@ -208,9 +247,18 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         ):
             return None
         force = "must not"
-    mode = effect_mode(actor, force, action)
+    if passive and (_SCOPE_CUE.search(action) or _LEGAL_PASSIVE_SCOPE.search(action)):
+        return None
+    mode = (
+        passive_effect_mode(actor, force, action)
+        if passive
+        else effect_mode(actor, force, action)
+    )
     test = " ".join(parts["condition"].text.split())
     authority = _AUTHORITY_TEST.fullmatch(test)
+    overriding = bool(
+        passive and join == "unless" and _OVERRIDING_DIRECTION.fullmatch(test)
+    )
     if join == "without":
         if mode != "prohibit":
             return None
@@ -230,10 +278,11 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         not mode
         or not simple_modal_actor(actor)
         or (mode == "permit" and unresolved_active_may(actor, action))
-        or not valid_condition("if " + test)
+        or (not overriding and not valid_condition("if " + test))
         or not complete_clause_fragment(test)
         or not (
             authority
+            or overriding
             or join not in {"except", "without"}
             and (complete_simple_test(test) or _WRITTEN_CRITERION.fullmatch(test))
         )
@@ -244,7 +293,7 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
             re.IGNORECASE,
         )
         or _LITERAL.search(sentence.text)
-        or _SCOPE_CUE.search(test)
+        or (not overriding and _SCOPE_CUE.search(test))
     ):
         return None
     qualification: Literal["exception", "necessary"] = (
@@ -280,11 +329,37 @@ def _evidentiary_claim(sentence: Passage) -> WrittenClaim | None:
             return None
         mode = "state"
     else:
-        force = match["force"].casefold()
-        if match["negative"] or re.match(r"no\b", subject, re.IGNORECASE):
-            mode = "prohibit"
-        else:
-            mode = "permit" if force == "may" else "require"
+        resolved = passive_effect_mode(
+            subject, match["force"], " ".join(match["action"].split())
+        )
+        if resolved is None:
+            return None
+        mode = resolved
+    return WrittenClaim(sentence, body, mode)
+
+
+def _plain_passive_claim(sentence: Passage) -> WrittenClaim | None:
+    body = sentence.slice(0, -1)
+    if (
+        _SCOPE_CUE.search(body.text)
+        or _LEGAL_PASSIVE_SCOPE.search(body.text)
+        or _LITERAL.search(body.text)
+        or EVIDENTIARY_EVENT_CUE.search(body.text)
+        or not complete_clause_fragment(body.text)
+    ):
+        return None
+    if (match := _PLAIN_PASSIVE.fullmatch(body.text)) and re.match(
+        r"is\b|are\b", match["force"], re.IGNORECASE
+    ):
+        mode = passive_effect_mode(
+            match["actor"], match["force"], " ".join(match["action"].split())
+        )
+    elif match := _PAST_PASSIVE.fullmatch(body.text):
+        mode = "state"
+    else:
+        return None
+    if not mode or not simple_modal_actor(match["actor"]):
+        return None
     return WrittenClaim(sentence, body, mode)
 
 
@@ -355,6 +430,7 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
     return (
         _qualified_claim(sentence)
         or _evidentiary_claim(sentence)
+        or _plain_passive_claim(sentence)
         or leading_claim(sentence)
     )
 
@@ -527,13 +603,14 @@ def _matches_exception_atom(
 
 def check_claim_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
-) -> None:
+) -> frozenset[Passage]:
     claims = source_claims(source)
     if not claims:
-        return
+        return frozenset()
     ranges = SourceRanges(source)
     nodes = {node.id: node for node in artifact.nodes}
     owners = {link.to: node for node in nodes.values() for _, link in containment(node)}
+    verified_qualifications: set[Passage] = set()
     for claim in claims:
         extent = ranges.span(claim.sentence)
         if any(contains(span, extent) for span in excluded):
@@ -559,3 +636,6 @@ def check_claim_scope(
                         source_id=source.id,
                     )
                 )
+            if claim.qualification:
+                verified_qualifications.add(claim.sentence)
+    return frozenset(verified_qualifications)

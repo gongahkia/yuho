@@ -93,6 +93,54 @@ EMBEDDED_QUESTION = re.compile(
 
 type EffectMode = Literal["require", "prohibit", "permit", "state"]
 
+PASSIVE_LEGAL_FORCE = (
+    r"(?:(?:must|shall|may)(?:\s+not)?|(?:is|are)\s+(?:"
+    r"(?:not\s+)?to|(?:required|bound)\s+to|"
+    r"(?:not\s+)?(?:permitted|authori[sz]ed)\s+to|"
+    r"forbidden\s+to|prohibited\s+from))"
+)
+_COPULAR_PASSIVE_FORCE: dict[str, EffectMode] = {
+    "to": "require",
+    "required to": "require",
+    "bound to": "require",
+    "permitted to": "permit",
+    "authorised to": "permit",
+    "authorized to": "permit",
+    "not permitted to": "prohibit",
+    "not authorised to": "prohibit",
+    "not authorized to": "prohibit",
+    "not to": "prohibit",
+    "forbidden to": "prohibit",
+    "prohibited from": "prohibit",
+}
+
+
+def passive_effect_mode(subject: str, force: str, action: str) -> EffectMode | None:
+    """Classify a passive whose predicate is already identified by the caller."""
+    force = " ".join(force.casefold().split())
+    auxiliary, _, wording = force.partition(" ")
+    if auxiliary in {"is", "are"}:
+        copular = _COPULAR_PASSIVE_FORCE.get(wording)
+        required_auxiliary = "being" if wording.endswith(" from") else "be"
+        action_auxiliary, _, predicate = action.partition(" ")
+        if (
+            not copular
+            or action_auxiliary.casefold() != required_auxiliary
+            or not predicate
+            or MODAL_VERB.search(predicate)
+        ):
+            return None
+        if _NEGATED_SUBJECT.match(subject):
+            return "prohibit" if copular == "permit" or wording == "to" else None
+        if copular == "require" and (
+            _DECLARED_STATUS.match(action) or _DECLARED_EVIDENTIARY_STATUS.match(action)
+        ):
+            return "state"
+        return copular
+    if force == "may not":
+        return "prohibit" if effect_mode(subject, "may", action) == "permit" else None
+    return effect_mode(subject, force, action)
+
 
 def factual_cause(subject: str, body: str) -> bool:
     return bool(
@@ -203,6 +251,15 @@ _PASSIVE_ACTION = (
     rf"disclosed|filed|released|destroyed|{EVIDENTIARY_ACTION})"
     r"(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
 )
+PASSIVE_LEGAL_PREDICATE = (
+    rf"(?:{EVIDENTIARY_ACTION}|instituted|brought|commenced|heard|"
+    r"conducted|effected|published|disclosed|filed|released|destroyed|tendered|"
+    r"produced|retained|served|dismissed|stayed|signed|recorded|copied|given|"
+    r"entered|sent|delivered|opened|arrested|detained|searched|seized|examined|"
+    r"questioned|admitted|issued|notified|transferred)"
+    r"(?:\s+(?:against|by|for|from|in|into|on|to|under|with)\s+[^,;:.!?]+)?"
+)
+PASSIVE_LEGAL_ACTION = rf"(?:be|being)\s+{PASSIVE_LEGAL_PREDICATE}"
 _PASSIVE_BAR = (
     r"(?P<actor>no\s+(?:[^\W\d_][\w’'‑-]*\s+){0,3}"
     r"(?:prosecution|proceedings?|action|arrest|search|entry|seizure|disclosure|"

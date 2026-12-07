@@ -446,6 +446,7 @@ def check_temporal_scope(
     excluded: tuple[Anchor, ...],
     composed_timing: frozenset[str] = frozenset(),
     verified_alternatives: frozenset[str] = frozenset(),
+    verified_qualifications: frozenset[Passage] = frozenset(),
 ) -> None:
     frames = frames_for_grounding(source)
     modifiers = {
@@ -499,6 +500,14 @@ def check_temporal_scope(
 
     claimed = set(composed_timing)
     for frame in frames:
+        # A copular force-only frame can encompass an independently checked
+        # exception. A time or trigger relationship still needs its own check.
+        if (
+            frame.timing is None
+            and frame.trigger is None
+            and frame.wording in verified_qualifications
+        ):
+            continue
         if covers(excluded, frame.wording):
             continue
         start, end = interval(frame.wording)

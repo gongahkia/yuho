@@ -178,6 +178,8 @@ For a consent or warrant exception, the condition link may cite the opening `wit
 
 For a bounded prohibition written as “must not act without consent”, the consent is the exception condition. The `without` link attaches it to the prohibition. A stated choice of authorizers or instruments can stay in one exact quotation. The diagram keeps the restriction and its relief on the same action.
 
+Grounding also recognizes bounded passive drafting such as “no proceeding is to be commenced” or “a notice is to be served”. The first is a prohibition and the second is a requirement. Extraction and replay use the same force check for the action governed by an exception. Completed acts and stated admissibility keep their descriptive or declarative force. A passive clause supplies an actor only where the source names one.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

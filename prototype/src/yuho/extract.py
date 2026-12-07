@@ -82,7 +82,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v103"
+GROUNDING_VERSION = "yuho.source-grounding/v104"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1924,10 +1924,15 @@ def _check_qualifiers(
             f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",
             source_id=source.id,
         )
+    verified_qualifications = check_claim_scope(result.artifact, source, examples)
     check_temporal_scope(
-        result.artifact, source, examples, composed_timing, verified_alternatives
+        result.artifact,
+        source,
+        examples,
+        composed_timing,
+        verified_alternatives,
+        verified_qualifications,
     )
-    check_claim_scope(result.artifact, source, examples)
     listed_groups = checked_list_groups(result.artifact, source)
     return (
         single_groups
