@@ -180,6 +180,8 @@ For a bounded prohibition written as “must not act without consent”, the con
 
 Grounding also recognizes bounded passive drafting such as “no proceeding is to be commenced” or “a notice is to be served”. The first is a prohibition and the second is a requirement. Extraction and replay use the same force check for the action governed by an exception. Completed acts and stated admissibility keep their descriptive or declarative force. A passive clause supplies an actor only where the source names one.
 
+Rules v329 and grounding v106 check the operative predicate and its force before resolving an explicit exception or necessary condition. A complete proof requirement or a bounded compound test may stay in one exact quotation attached to the effect. Checking the whole quotation preserves its proof operator and wording. It takes separate evidence to assert its internal branches. If the compiler cannot verify the governing qualification, it marks the affected clause as ambiguous. A neighboring rule can remain visible when the full selection is accounted for and the clauses are independently supported.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

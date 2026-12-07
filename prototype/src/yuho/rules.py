@@ -6,7 +6,7 @@ from typing import Literal
 
 from .action_scope import ActionScope, action_scope, action_scopes, independent_actions
 from .assessment_ownership import has_assessment_wording
-from .claim_scope import source_claims
+from .claim_scope import WrittenClaim, source_claims
 from .citations import (
     GROUPED_SECTION_CITATION,
     SECTION_CITATION,
@@ -95,7 +95,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v328"
+RULES_VERSION = "yuho.rules-baseline/v329"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2757,12 +2757,21 @@ def _single_rule_proposal(
     return None
 
 
-def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
-    claims = source_claims(selection.source)
-    if len(claims) != 1 or claims[0].sentence != record_body(selection.source.text):
-        return None
-    claim = claims[0]
-    draft = _Draft()
+_CLAIM_DEPENDENCY = re.compile(
+    r"\b(?:subsection|section|paragraph|above|below|preceding|following|"
+    r"such|other|this|that|these|those|it|they|he|she|them|him|her|their|its|his)\b",
+    re.IGNORECASE,
+)
+
+
+def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
+    if claim.qualification == "unresolved":
+        return draft.node(
+            "issue",
+            claim.sentence.text,
+            value="ambiguous",
+            reason="The operative wording is clear, but the governing qualification could not be established.",
+        )
     effect = draft.node("effect", claim.effect.text, value=claim.mode)
     root = effect
     if claim.condition and claim.cue and claim.qualification:
@@ -2784,11 +2793,39 @@ def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
         root = draft.node("conditional", claim.sentence.text)
         draft.link(root, "when", condition, claim.cue.text)
         draft.link(root, "then", effect, claim.effect.text)
+    return root
+
+
+def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
+    text = selection.source.text
+    claims = source_claims(selection.source)
+    if not claims:
+        return None
+    body = record_body(text)
+    if len(claims) == 1:
+        if claims[0].sentence != body:
+            return None
+    else:
+        # Mix supported effects and warnings only when the claims account for
+        # the whole selection and none refers to another sentence.
+        if not any(claim.qualification == "unresolved" for claim in claims):
+            return None
+        end = body.start
+        for claim in claims:
+            if text[end : claim.sentence.start].strip() or _CLAIM_DEPENDENCY.search(
+                claim.sentence.text
+            ):
+                return None
+            end = claim.sentence.start + len(claim.sentence.text)
+        if end != body.start + len(body.text):
+            return None
+    draft = _Draft()
+    roots = [_write_claim(draft, claim) for claim in claims]
     if not _link_citations(
         draft, selection, {}, None, _section_from_metadata(selection)
     ):
         return None
-    proposal = draft.proposal(selection, root)
+    proposal = draft.proposal(selection, *roots)
     if not _unique_evidence(proposal, selection):
         return None
     try:

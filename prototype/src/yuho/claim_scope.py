@@ -48,11 +48,15 @@ from .temporal_scope import sentence_regions
 _WORD = r"[^\W\d_][\w’'‑-]*"
 _ACTOR_WORD = rf"(?!(?:must|shall|may|who|whom|whose|from)\b){_WORD}"
 _BEARER = rf"(?:the|an?|each|every|any|no)\s+(?:{_ACTOR_WORD}\s+){{0,8}}{_ACTOR_WORD}"
+_PASSIVE_BEARER = rf"(?:{_BEARER}|(?:{_ACTOR_WORD}\s+){{0,4}}{_ACTOR_WORD}(?<=s))"
 _FORCE = r"(?:(?:must|shall|may)(?:\s+not)?)"
 _SCOPE_CUE = re.compile(
     r"\b(?:unless|except|otherwise|provided|if|where|when|subject\s+to|"
     r"only\s+if|despite|notwithstanding)\b",
     re.IGNORECASE,
+)
+_NESTED_QUALIFICATION = re.compile(
+    r"\b(?:unless|except|if|where|when|provided\s+that|subject\s+to)\b", re.IGNORECASE
 )
 _LITERAL = re.compile(r'“[^”\r\n]+”|‘[^’\r\n]+’|"[^"\r\n]+"')
 _ATTRIBUTED_VERB = (
@@ -105,12 +109,13 @@ _QUALIFIED_MODAL = re.compile(
     + _QUALIFICATION_TAIL,
     re.IGNORECASE,
 )
-_PASSIVE_OPENING = (
-    rf"(?P<actor>{_BEARER})\s+(?P<force>{PASSIVE_LEGAL_FORCE})\s+"
-    rf"(?P<action>{PASSIVE_LEGAL_ACTION})"
+_PASSIVE_PREDICATE = (
+    rf"(?P<force>{PASSIVE_LEGAL_FORCE})\s+(?P<action>{PASSIVE_LEGAL_ACTION})"
 )
+_PASSIVE_OPENING = rf"(?P<actor>{_BEARER})\s+{_PASSIVE_PREDICATE}"
+_QUALIFIED_PASSIVE_OPENING = rf"(?P<actor>{_PASSIVE_BEARER})\s+{_PASSIVE_PREDICATE}"
 _QUALIFIED_PASSIVE = re.compile(
-    rf"(?P<effect>{_PASSIVE_OPENING})" + _QUALIFICATION_TAIL,
+    rf"(?P<effect>{_QUALIFIED_PASSIVE_OPENING})" + _QUALIFICATION_TAIL,
     re.IGNORECASE,
 )
 _PLAIN_PASSIVE = re.compile(_PASSIVE_OPENING, re.IGNORECASE)
@@ -126,7 +131,8 @@ _LEADING_EXCEPTION_CUE = (
     r"(?P<exception>(?P<join>unless|except)\s+(?P<condition>[^,;:.!?]+)),\s*"
 )
 _LEADING_PASSIVE_EXCEPTION = re.compile(
-    _LEADING_EXCEPTION_CUE + rf"(?P<effect>{_PASSIVE_OPENING})\.", re.IGNORECASE
+    _LEADING_EXCEPTION_CUE + rf"(?P<effect>{_QUALIFIED_PASSIVE_OPENING})\.",
+    re.IGNORECASE,
 )
 _LEADING_EXCEPTION = re.compile(
     _LEADING_EXCEPTION_CUE
@@ -140,7 +146,7 @@ _CONSENT = (
 )
 _ORDER = r"(?:an?|the)\s+(?:(?:written|express)\s+)?(?:order|warrant)\s+.+"
 _AUTHORITY_TEST = re.compile(
-    rf"(?:with\s+{_CONSENT}|under\s+{_ORDER})",
+    rf"(?:with\s+{_CONSENT}|(?:on|under)\s+{_ORDER})",
     re.IGNORECASE,
 )
 _BARE_AUTHORITY = re.compile(rf"(?:{_CONSENT}|{_ORDER})", re.IGNORECASE)
@@ -153,7 +159,7 @@ _FINITE_AUTHORITY = re.compile(
     r"grants?|permits?|orders?|authori[sz]es?)\b",
     re.IGNORECASE,
 )
-_AUTHORITY_INTRODUCER = re.compile(r"(?:with|under)\s+", re.IGNORECASE)
+_AUTHORITY_INTRODUCER = re.compile(r"(?:with|on|under)\s+", re.IGNORECASE)
 _WRITTEN_CRITERION = re.compile(
     rf"{_BEARER}\s+(?:grants?|gives?|obtains?|bears?|contains?|permits?|forbids?|"
     r"authori[sz]es?|requires?)\s+\S.+",
@@ -162,6 +168,17 @@ _WRITTEN_CRITERION = re.compile(
 _OVERRIDING_DIRECTION = re.compile(
     rf"{_BEARER}\s+(?:directs?|orders?)\s+otherwise", re.IGNORECASE
 )
+_SUBJECT_PREDICATE = re.compile(
+    r"\b(?:is|are|was|were|has|have|said|says?|states?|stated|reports?|reported|"
+    r"records?|recorded|shows?|showed|found|finds?|concludes?|concluded)\b",
+    re.IGNORECASE,
+)
+_PROOF_TEST = re.compile(
+    r"it\s+is\s+(?:further\s+)?(?:proved|shown|established|demonstrated)\s+that\s+(.+)",
+    re.IGNORECASE,
+)
+_TEST_CONNECTOR = re.compile(r"\s+(and|or)\s+", re.IGNORECASE)
+_UNRESOLVED_TEST = re.compile(r"\b(?:but|nor|respectively|alternatively)\b", re.I)
 _EVIDENCE_USE = re.compile(
     r"(?:(?P<forum>(?:in|at|on|for\s+the\s+purposes?\s+of)\s+[^,;:.!?]+),\s*)?"
     r"(?P<subject>(?:(?:the|an?|any|all|every|such|no)\s+[^,;:.!?]+?|"
@@ -194,11 +211,33 @@ class WrittenClaim:
     mode: EffectMode
     condition: Passage | None = None
     cue: Passage | None = None
-    qualification: Literal["exception", "necessary"] | None = None
+    qualification: Literal["exception", "necessary", "unresolved"] | None = None
+    quote_condition: bool = False
+
+
+def _bounded_quoted_test(test: str) -> bool:
+    """Check the boundary of a proof or finite compound test without splitting its meaning."""
+    proof = _PROOF_TEST.fullmatch(test)
+    words = proof[1] if proof else test
+    parts = _TEST_CONNECTOR.split(words)
+    connectors = {word.casefold() for word in parts[1::2]}
+    return (
+        bool(proof or connectors)
+        and len(connectors) <= 1
+        and not _UNRESOLVED_TEST.search(words)
+        and not _SCOPE_CUE.search(words)
+        and not _EMBEDDED_PREDICATE.search(words)
+        and all(
+            complete_clause_fragment(arm)
+            and not _OPEN_END.search(arm)
+            and (_FINITE_ARM.search(arm) or _WRITTEN_CRITERION.fullmatch(arm))
+            for arm in parts[::2]
+        )
+    )
 
 
 def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
-    """Bind a single, complete exception or necessary condition to its modal."""
+    """Identify the operative force before deciding whether its test can be displayed."""
     patterns = (
         PASSIVE_AUTHORIZATION_BAR,
         NEGATIVE_PASSIVE_BAR,
@@ -247,14 +286,27 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         ):
             return None
         force = "must not"
-    if passive and (_SCOPE_CUE.search(action) or _LEGAL_PASSIVE_SCOPE.search(action)):
+    if passive and (
+        _SCOPE_CUE.search(action)
+        or _LEGAL_PASSIVE_SCOPE.search(action)
+        or _contains_subject_predicate(actor)
+    ):
         return None
     mode = (
         passive_effect_mode(actor, force, action)
         if passive
         else effect_mode(actor, force, action)
     )
-    test = " ".join(parts["condition"].text.split())
+    if (
+        not mode
+        or not simple_modal_actor(actor)
+        or (mode == "permit" and unresolved_active_may(actor, action))
+        or not complete_clause_fragment(action)
+        or _LITERAL.search(sentence.text)
+    ):
+        return None
+    condition, cue = parts["condition"], parts["exception"]
+    test = " ".join(condition.text.split())
     authority = _AUTHORITY_TEST.fullmatch(test)
     overriding = bool(
         passive and join == "unless" and _OVERRIDING_DIRECTION.fullmatch(test)
@@ -274,34 +326,43 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
             for part in alternatives
         ):
             return None
+    qualification: Literal["exception", "necessary"] = (
+        "necessary" if join == "only if" else "exception"
+    )
     if (
-        not mode
-        or not simple_modal_actor(actor)
-        or (mode == "permit" and unresolved_active_may(actor, action))
-        or (not overriding and not valid_condition("if " + test))
-        or not complete_clause_fragment(test)
-        or not (
+        (overriding or valid_condition("if " + test))
+        and complete_clause_fragment(test)
+        and (
             authority
             or overriding
             or join not in {"except", "without"}
             and (complete_simple_test(test) or _WRITTEN_CRITERION.fullmatch(test))
         )
-        or _OPEN_END.search(test)
-        or re.search(
+        and not _OPEN_END.search(test)
+        and not re.search(
             r"\b(?:and|nor|but)\b" if join == "without" else r"\b(?:and|or|nor|but)\b",
             test,
             re.IGNORECASE,
         )
-        or _LITERAL.search(sentence.text)
-        or (not overriding and _SCOPE_CUE.search(test))
+        and (overriding or not _SCOPE_CUE.search(test))
     ):
-        return None
-    qualification: Literal["exception", "necessary"] = (
-        "necessary" if join == "only if" else "exception"
-    )
-    return WrittenClaim(
-        sentence, effect, mode, parts["condition"], parts["exception"], qualification
-    )
+        return WrittenClaim(sentence, effect, mode, condition, cue, qualification)
+    if join in {"unless", "only if"} and _bounded_quoted_test(test):
+        return WrittenClaim(
+            sentence, effect, mode, condition, cue, qualification, quote_condition=True
+        )
+    # The outer predicate can be verified while the scope of a nested test is
+    # still open. For ordinary active clauses, require a written nested cue.
+    if join in {"unless", "except", "only if"} and (
+        passive or _NESTED_QUALIFICATION.search(test)
+    ):
+        return WrittenClaim(sentence, effect, mode, condition, cue, "unresolved")
+    return None
+
+
+def _contains_subject_predicate(subject: str) -> bool:
+    # The final word can itself name a document, such as “custody records”.
+    return _SUBJECT_PREDICATE.search(subject.rsplit(maxsplit=1)[0]) is not None
 
 
 def _evidentiary_claim(sentence: Passage) -> WrittenClaim | None:
@@ -497,6 +558,8 @@ def _matches_qualification(
 ) -> bool:
     if not claim.condition or not claim.cue:
         return False
+    if claim.qualification == "unresolved":
+        return False
     if owner.target.to != effect.id or len(owner.modifiers) != 1:
         return False
     (link,) = owner.modifiers
@@ -528,6 +591,8 @@ def _matches_qualification(
         return _matches_exception_atom(
             claim.condition, cue, connective, modifier, guard, ranges
         )
+    if claim.quote_condition and claim.qualification == "exception":
+        return False
     if not ranges.covers(modifier.condition.anchors, test):
         return False
     if claim.qualification == "necessary":
@@ -559,6 +624,8 @@ def _matches_qualification(
         return all(contains(cue, a) for a in guard.anchors) and ranges.covers(
             guard.anchors, test
         )
+    if claim.quote_condition and not isinstance(guard, Atom):
+        return False
     return (
         isinstance(guard, (Atom, All, Any))
         and ranges.covers(guard.anchors, test)
@@ -627,11 +694,7 @@ def check_claim_scope(
                     Diagnostic(
                         "EVIDENCE_ASSERTION",
                         f"An effect in bytes [{extent.start}, {extent.end}) must preserve "
-                        + (
-                            "the written legal force and its governing qualification."
-                            if claim.qualification
-                            else "the enclosing assertion, bearer, legal force, and governing limits."
-                        ),
+                        + _required_evidence(claim, node),
                         node_id=node.id,
                         source_id=source.id,
                     )
@@ -639,3 +702,11 @@ def check_claim_scope(
             if claim.qualification:
                 verified_qualifications.add(claim.sentence)
     return frozenset(verified_qualifications)
+
+
+def _required_evidence(claim: WrittenClaim, node: Effect) -> str:
+    if claim.qualification == "unresolved" and node.mode == claim.mode:
+        return "the unresolved governing qualification as a warning on the affected clause."
+    if claim.qualification:
+        return "the written legal force and its governing qualification."
+    return "the enclosing assertion, bearer, legal force, and governing limits."

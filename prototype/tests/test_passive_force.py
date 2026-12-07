@@ -1,9 +1,10 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Atom, Effect, ExceptionModifier, Qualified
+from yuho.ast import Atom, Effect, ExceptionModifier, Issue, Not, Qualified
 from yuho.diagnostics import CompilerError
 from yuho.extract import ground_proposal, prepare_selection
 from yuho.rule_draft import Draft, except_when, leaf
+from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
 
 
@@ -139,4 +140,74 @@ def test_reported_passive_does_not_supply_a_separate_duty():
     draft = Draft()
     root = draft.node("effect", written, value="require")
     with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        ground_proposal(selection, draft.proposal(selection, root))
+
+
+@pytest.mark.parametrize(
+    ("action", "cue", "mode"),
+    [
+        ("The café register is not to be admitted in evidence", "unless", "prohibit"),
+        ("The café register may be admitted in evidence", "only if", "permit"),
+    ],
+)
+def test_written_compound_proof_stays_with_its_outer_force(action, cue, mode):
+    proof = "it is proved that the register was signed by the clerk and is complete"
+    wording = f"{action}\u00a0{cue}\r\n{proof}."
+    source = ingest_source("selection", wording.encode())
+    selection = prepare_selection(source)
+    artifact = analyze(source.original_bytes()).validated.artifact
+    assert artifact.status == "interpreted"
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert isinstance(rule, Qualified)
+    effect = nodes[rule.target.to]
+    modifier = nodes[rule.modifiers[0].to]
+    assert isinstance(effect, Effect) and effect.mode == mode
+    assert isinstance(modifier, ExceptionModifier) and modifier.target.to == effect.id
+    condition = nodes[modifier.condition.to]
+    if cue == "only if":
+        assert isinstance(condition, Not)
+        condition = nodes[condition.operand.to]
+    assert isinstance(condition, Atom)
+    assert source.recover_text(condition.anchors[0]) == proof
+    assert source.recover_text(effect.anchors[0]) == action
+
+    proposal = RulesExtractor().propose(selection)
+    rewritten = tuple(
+        node.model_copy(update={"value": "require"}) if node.kind == "effect" else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION.*written legal force"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": rewritten}))
+
+
+def test_unresolved_qualification_stays_on_its_own_clause():
+    action = "An exhibit is not to be released"
+    condition = "the court grants leave if counsel objects"
+    sentence = f"{action} unless {condition}."
+    sibling = "A receipt is to be filed."
+    selection = prepare_selection(
+        ingest_source("selection", f"{sentence}\n{sibling}".encode())
+    )
+    artifact = analyze(selection.source.original_bytes()).validated.artifact
+    assert artifact.status == "partial"
+    issue, effect = artifact.nodes
+    assert isinstance(issue, Issue)
+    assert "governing qualification" in issue.reason
+    assert selection.source.recover_text(issue.anchors[0]) == sentence
+    assert isinstance(effect, Effect) and effect.mode == "require"
+    assert selection.source.recover_text(effect.anchors[0]) == sibling[:-1]
+
+    selection = prepare_selection(ingest_source("selection", sentence.encode()))
+    draft = Draft()
+    alleged = draft.node("effect", action, value="prohibit")
+    root = except_when(
+        draft,
+        alleged,
+        f"unless {condition}",
+        leaf(draft, condition),
+        target_evidence=(action,),
+        excerpts=(sentence,),
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION.*unresolved governing"):
         ground_proposal(selection, draft.proposal(selection, root))
