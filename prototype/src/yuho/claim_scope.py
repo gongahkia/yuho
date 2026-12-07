@@ -108,6 +108,7 @@ _AUTHORITY_TEST = re.compile(
     r"|under\s+(?:an?|the)\s+(?:(?:written|express)\s+)?(?:order|warrant)\s+.+)",
     re.IGNORECASE,
 )
+_AUTHORITY_INTRODUCER = re.compile(r"(?:with|under)\s+", re.IGNORECASE)
 _WRITTEN_CRITERION = re.compile(
     rf"{_BEARER}\s+(?:grants?|gives?|obtains?|bears?|contains?|permits?|forbids?|"
     r"authori[sz]es?|requires?)\s+\S.+",
@@ -404,7 +405,6 @@ def _matches_qualification(
         and ranges.covers(owner.target.anchors, clause)
         and all(contains(clause, a) for a in (*effect.anchors, *owner.target.anchors))
         and ranges.covers(modifier.target.anchors, connective)
-        and ranges.covers(modifier.condition.anchors, test)
         and all(
             contains(extent, a)
             for a in (*modifier.target.anchors, *modifier.condition.anchors)
@@ -412,6 +412,10 @@ def _matches_qualification(
         and ranges.covers(modifier.anchors, cue)
         and ranges.covers(link.anchors, cue)
     ):
+        return False
+    if claim.qualification == "exception" and isinstance(guard, Atom):
+        return _matches_exception_atom(claim.condition, cue, modifier, guard, ranges)
+    if not ranges.covers(modifier.condition.anchors, test):
         return False
     if claim.qualification == "necessary":
         if not isinstance(guard, Not) or not (
@@ -446,6 +450,33 @@ def _matches_qualification(
         isinstance(guard, (Atom, All, Any))
         and ranges.covers(guard.anchors, test)
         and all(contains(cue, a) for a in guard.anchors)
+    )
+
+
+def _matches_exception_atom(
+    condition: Passage,
+    cue: Anchor,
+    modifier: ExceptionModifier,
+    atom: Atom,
+    ranges: SourceRanges,
+) -> bool:
+    test = ranges.span(condition)
+    link = modifier.condition.anchors
+    if ranges.covers(atom.anchors, test) and ranges.covers(link, test):
+        return all(contains(cue, a) for a in atom.anchors)
+
+    # The local link may supply an authority phrase's introducer. The node
+    # still has to show the complete authority, including its qualifications.
+    prefix = _AUTHORITY_INTRODUCER.match(condition.text)
+    if not prefix or not _AUTHORITY_TEST.fullmatch(" ".join(condition.text.split())):
+        return False
+    introducer = ranges.span(condition.slice(0, prefix.end()))
+    authority = ranges.span(condition.slice(prefix.end()))
+    return (
+        all(contains(cue, a) for a in link)
+        and ranges.covers(link, introducer)
+        and all(contains(test, a) for a in atom.anchors)
+        and ranges.covers(atom.anchors, authority)
     )
 
 

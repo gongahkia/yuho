@@ -1,8 +1,8 @@
 import pytest
-from yuho.analysis import analyze
+from yuho.analysis import analyze, render_analysis
 from yuho.ast import Atom, Effect, ExceptionModifier, Not, Qualified
 from yuho.diagnostics import CompilerError
-from yuho.extract import ground_proposal, prepare_selection
+from yuho.extract import Evidence, ground_proposal, prepare_selection
 from yuho.rule_draft import Draft, except_when, leaf
 from yuho.source import ingest_source
 
@@ -72,6 +72,104 @@ def test_necessary_condition_limits_permission_without_creating_an_affirmative_t
         artifact.sources[0].recover_text(criterion.anchors[0])
         == "the suspect gives consent"
     )
+
+
+@pytest.mark.parametrize(
+    ("preposition", "authority", "clipped"),
+    [
+        (
+            "with",
+            "the written consent of the Public Prosecutor for taking a copy",
+            (
+                "the written consent",
+                "consent of the Public Prosecutor for taking a copy",
+                "the written consent of the Public Prosecutor",
+            ),
+        ),
+        (
+            "under",
+            "a written order of\r\nthe court",
+            ("a written order", "order of\r\nthe court"),
+        ),
+    ],
+)
+def test_exception_can_cite_its_preposition_on_the_owning_link(
+    preposition, authority, clipped
+):
+    effect = "The custodian must not open the café register"
+    phrase = f"{preposition}\u00a0{authority}"
+    cue = f"except {phrase}"
+    raw = f"{effect}\r\n{cue}.".encode()
+    source = ingest_source("selection", raw)
+    selection = prepare_selection(source)
+
+    def proposal(atom, link, *, mode="prohibit"):
+        draft = Draft()
+        action = draft.node("effect", effect, value=mode)
+        test = draft.node("atom", atom)
+        root = except_when(
+            draft,
+            action,
+            cue,
+            (test, (link,)),
+            target_evidence=(effect,),
+            excerpts=(raw.decode(),),
+        )
+        return draft.proposal(selection, root)
+
+    for wording, link in (
+        (authority, preposition),
+        (authority, cue),
+        (phrase, preposition),
+    ):
+        result = render_analysis(ground_proposal(selection, proposal(wording, link)))
+        nodes = result.source_map["nodes"]
+        edges = result.source_map["edges"]
+        edge_map = next(e for e in edges if e["kind"] == "exception_when")
+        atom_map = next(n for n in nodes if n["id"] == edge_map["target"])
+        assert " ".join(atom_map["label"].replace("<br/>", " ").split()) == (
+            " ".join(wording.split())
+        )
+        for item, quoted in ((atom_map, wording), (edge_map, link)):
+            (span,) = item["anchors"]
+            start = raw.index(quoted.encode())
+            assert (span["start"], span["end"]) == (
+                start,
+                start + len(quoted.encode()),
+            )
+
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        ground_proposal(selection, proposal(authority, "except"))
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        ground_proposal(selection, proposal(authority, cue, mode="permit"))
+    for fragment in clipped:
+        with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+            ground_proposal(selection, proposal(fragment, cue))
+
+
+def test_exception_cannot_borrow_its_preposition_from_another_sentence():
+    action = "The officer must not file the record"
+    authority = "the consent of the court"
+    exception = f"except with {authority}"
+    raw = f"{action} {exception}.\nThe clerk must file the receipt with the register.".encode()
+    selection = prepare_selection(ingest_source("selection", raw))
+    previous = next(s.id for s in selection.segments[1:] if s.text.startswith(action))
+    other = next(s.id for s in selection.segments[1:] if s.text.startswith("The clerk"))
+    draft = Draft()
+    effect = draft.node("effect", action, value="prohibit")
+    atom = draft.node("atom", authority)
+    second = draft.node(
+        "effect", "The clerk must file the receipt with the register", value="require"
+    )
+    local = except_when(
+        draft,
+        effect,
+        Evidence(segment=previous, excerpt=exception),
+        (atom, (Evidence(segment=other, excerpt="with"),)),
+        target_evidence=(action,),
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        ground_proposal(selection, draft.proposal(selection, local, second))
 
 
 @pytest.mark.parametrize(
