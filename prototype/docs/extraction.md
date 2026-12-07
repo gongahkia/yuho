@@ -194,6 +194,8 @@ Rules v334 and grounding v111 recognize a bounded condition that turns on an ide
 
 Rules v335 and grounding v112 share the reporting vocabulary between those condition checks and quotation handling. A bounded article, regulation, rule or paragraph can remain an unresolved reference where the source expresses a dependency. A reported condition and a separate, fully bounded neighboring duty can be recovered in the same diagram, with distinct force and source evidence on each rule.
 
+Rules v336 and grounding v113 let the edge cite the whole reported or cited test without repeating its introducer. The source-side check verifies the omitted connector and its relationship before accepting the complete test on that edge.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

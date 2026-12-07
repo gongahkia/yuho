@@ -1037,8 +1037,10 @@ def _check_claims(
                 )
             if claim.qualification:
                 verified_qualifications.add(claim.sentence)
-            if claim.protected_condition and claim.condition is not None:
-                protected_conditions.add(ranges.span(claim.condition))
+            if claim.protected_condition and claim.cue is not None:
+                # The precise connector and the test have already been
+                # checked together, including the test's owner.
+                protected_conditions.add(ranges.span(claim.cue))
             matched = True
         if (
             (claim.protected_condition or claim.companion)

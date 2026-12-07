@@ -72,6 +72,18 @@ def test_grounding_rejects_replacing_report_with_its_content():
         ground_proposal(selection, draft.proposal(selection, root, inner))
 
 
+def test_edge_can_cite_the_complete_report_without_repeating_the_connector():
+    condition = "the entry states “The permit may be revoked.”"
+    action = "the clerk must archive the entry"
+    selection = _selection(f"If {condition}, {action}.")
+    draft = Draft()
+    effect = draft.node("effect", action, value="require")
+    root = guarded(draft, leaf(draft, condition), effect, (action,))
+    proposal = draft.proposal(selection, root)
+    assert ground_proposal(selection, proposal).artifact.status == "interpreted"
+    _reject_new_force(selection, proposal)
+
+
 def test_condition_cannot_be_reassigned_to_the_next_sentence():
     condition = "If the record certifies that the packet was opened"
     text = (
