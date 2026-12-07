@@ -19,12 +19,16 @@ from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import (
+    EXPRESS_POWER,
     EffectMode,
+    complete_simple_test,
     declared_state,
     effect_mode,
     factual_cause,
     permission_bearer,
+    scoped_may_observation,
     unresolved_active_may,
+    written_authority_mode,
 )
 from .numbered_scope import numbered_parts
 from .quantity_wording import DURATION_UNIT_WORDING, NUMBER_WORDING
@@ -39,7 +43,7 @@ _COPULA = (
     r"entitled\s+to|at\s+liberty\s+to|permitted\s+to|authorized\s+to|"
     r"authorised\s+to|prohibited\s+from|forbidden\s+to)"
 )
-_FORCE = rf"(?:(?:must|shall|may)(?:\s+not)?|{_COPULA})"
+_FORCE = rf"(?:(?:must|shall|may)(?:\s+not)?|{_COPULA}|{EXPRESS_POWER})"
 _NORM = re.compile(
     rf"(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>.+)", re.I
 )
@@ -209,7 +213,9 @@ def _single_time_event(text: str) -> bool:
     return _plain_event(text, compact=True) and not _DISJUNCTION.search(text)
 
 
-def _force(actor: str, cue: str, body: str) -> EffectMode | None:
+def _force(
+    actor: str, cue: str, body: str, *, qualified: bool = False
+) -> EffectMode | None:
     cue = " ".join(cue.casefold().split())
     if (
         _ACTOR_CUE.search(actor)
@@ -236,6 +242,8 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
         if "required" in cue or "bound" in cue or "duty" in cue:
             return "require"
         return "permit"
+    if cue.startswith(("has ", "have ")):
+        return written_authority_mode(actor, cue, body)
     if cue in {"may", "may not"}:
         if _FACTUAL.match(body) or factual_cause(actor, body):
             if (
@@ -255,6 +263,8 @@ def _force(actor: str, cue: str, body: str) -> EffectMode | None:
                     else None
                 )
             )
+        if qualified and (authority := written_authority_mode(actor, cue, body)):
+            return authority
         if unresolved_active_may(actor, body) or not (
             _INSTITUTION.search(actor)
             or _DIRECT_OBJECT.match(body)
@@ -332,21 +342,24 @@ def temporal_frame(
     if re.search(r"\n\s*\n|[.;!?]", body.text):
         return None
     trigger = None
+    complete_trigger = False
     timing = None
     effect: tuple[Passage, ...]
     if "," in body.text:
         first = body.slice(0, body.text.index(","))
         if leading := _TRIGGER.fullmatch(first.text):
+            nominal = first.text.split(maxsplit=1)[0].casefold() in {"on", "upon"}
             if not _plain_event(leading["event"]) or (
-                re.match(r"(?:on|upon)\b", first.text, re.I)
-                and not _NOMINAL_TRIGGER.match(leading["event"])
+                nominal and not _NOMINAL_TRIGGER.match(leading["event"])
             ):
                 return None
             trigger = first
+            complete_trigger = nominal or complete_simple_test(leading["event"])
         elif first.text.casefold().startswith("after ") and _plain_event(
             first.text[6:]
         ):
             trigger = first
+            complete_trigger = True
         else:
             timing = timing_phrase(first)
         if trigger or timing:
@@ -389,8 +402,10 @@ def temporal_frame(
             effect = (body.slice(0, action.start + len(action.text) - body.start),)
     else:
         return None
-    raw_cue = cue.text.casefold()
-    copular = raw_cue.startswith(("is ", "are "))
+    raw_cue = " ".join(cue.text.casefold().split())
+    copular = raw_cue.startswith(("is ", "are ", "has ", "have "))
+    if raw_cue.startswith(("has ", "have ")) and trigger and not complete_trigger:
+        return None
     if not _opaque_action(action.text) or (
         timing is not None and _DISJUNCTION.search(action.text)
     ):
@@ -400,9 +415,23 @@ def temporal_frame(
         if inherited_actor is not None
         else action.text
     )
-    mode = _force(actor.text, raw_cue, predicate)
+    observed = (
+        complete_trigger
+        and raw_cue == "may"
+        and scoped_may_observation(actor.text, predicate)
+    )
+    mode = (
+        "state"
+        if observed
+        else _force(
+            actor.text,
+            raw_cue,
+            predicate,
+            qualified=complete_trigger or timing is not None,
+        )
+    )
     if mode is None or (
-        mode == "state" and (timing is not None or trigger is not None)
+        mode == "state" and (timing is not None or trigger is not None) and not observed
     ):
         return None
     if inherited_actor is not None:

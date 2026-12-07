@@ -69,6 +69,11 @@ _ABILITY_OR_ACCIDENT = re.compile(
 _OBSERVATIONAL_PREDICATE = re.compile(
     r"(?:distinguish|hear|mishear|misread|misunderstand|overhear|see)\b", re.I
 )
+_UNINTENTIONAL_OBSERVATION = re.compile(
+    r"(?:mishear|misread|misunderstand|overhear|overlook|faint|collapse)\b"
+    r"|have\s+been\s+\S",
+    re.I,
+)
 _ADJUDICATOR = re.compile(r"\b(?:board|court|judge|magistrate|tribunal)\Z", re.I)
 _PERFECT_MODAL = re.compile(
     r"have\s+(?:(?:already|previously)\s+)?"
@@ -93,6 +98,62 @@ EMBEDDED_QUESTION = re.compile(
 
 
 type EffectMode = Literal["require", "prohibit", "permit", "state"]
+
+EXPRESS_POWER = r"(?:has|have)\s+(?:(?:a|the)\s+)?(?:statutory\s+)?power\s+to"
+EXPRESS_PERMISSION = r"(?:is|are)\s+(?:permitted|authori[sz]ed)\s+to"
+_POWER = re.compile(EXPRESS_POWER, re.I)
+_PERMISSION = re.compile(EXPRESS_PERMISSION, re.I)
+_MECHANICAL_BEARER = re.compile(
+    r"\b(?:apparatus|device|equipment|machine|motor|engine|software|system|"
+    r"computer|printer|terminal)\Z",
+    re.I,
+)
+_SUBJECT_PREDICATE = re.compile(
+    r"\b(?:is|are|was|were|has|have|said|says?|states?|stated|reports?|reported|"
+    r"records?|recorded|shows?|showed|found|finds?|concludes?|concluded)\b",
+    re.IGNORECASE,
+)
+_PROCEDURAL_ACT = re.compile(
+    r"(?:"
+    r"(?:issue|execute|renew|revoke|recall)\s+(?:a|an|the|any)\s+"
+    r"(?:(?:arrest|search)\s+warrant|summons|subpoena|injunction)"
+    r"|(?:grant|refuse|deny|revoke)\s+(?:(?:the|an?)\s+)?"
+    r"(?:bail|leave\s+to\s+appeal)"
+    r"|(?:hear|determine|dismiss|allow|stay|withdraw|discontinue)\s+"
+    r"(?:the|an?|any)\s+(?:appeal|prosecution|criminal\s+proceedings?|charge)"
+    r"|(?:amend|vary|revoke|set\s+aside)\s+(?:the|an?|any)\s+"
+    r"(?:court\s+order|sentence|conviction)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def contains_subject_predicate(subject: str) -> bool:
+    # The final word can itself name a document, such as “custody records”.
+    return _SUBJECT_PREDICATE.search(subject.rsplit(maxsplit=1)[0]) is not None
+
+
+def written_authority_mode(subject: str, force: str, action: str) -> EffectMode | None:
+    """Find affirmative evidence of legal authority on a scoped active predicate."""
+    if contains_subject_predicate(subject):
+        return None
+    if _PERMISSION.fullmatch(force) or (
+        _POWER.fullmatch(force)
+        and ("statutory" in force.casefold() or _PROCEDURAL_ACT.match(action))
+    ):
+        return None if _NEGATED_SUBJECT.match(subject) else "permit"
+    if (
+        not _PROCEDURAL_ACT.fullmatch(action)
+        or _QUANTIFIED_NO.match(subject)
+        or _MECHANICAL_BEARER.search(subject)
+    ):
+        return None
+    if force == "may":
+        return "prohibit" if _NEGATED_SUBJECT.match(subject) else "permit"
+    if force == "may not" and not _NEGATED_SUBJECT.match(subject):
+        return "prohibit"
+    return None
+
 
 PASSIVE_LEGAL_FORCE = (
     r"(?:(?:must|shall|may)(?:\s+not)?|(?:is|are)\s+(?:"
@@ -173,6 +234,15 @@ def possible_observation(subject: str, body: str) -> bool:
         factual_cause(subject, body)
         or not _ADJUDICATOR.search(subject)
         and _OBSERVATIONAL_PREDICATE.match(body)
+    )
+
+
+def scoped_may_observation(subject: str, body: str) -> bool:
+    """Recognize a written possibility of an accident, error or prior event."""
+    return bool(
+        not _NEGATED_SUBJECT.match(subject)
+        and not contains_subject_predicate(subject)
+        and (factual_cause(subject, body) or _UNINTENTIONAL_OBSERVATION.match(body))
     )
 
 
@@ -478,14 +548,28 @@ def bounded_claims(text: str) -> list[tuple[re.Match[str], EffectMode | None]]:
         if subsection := NUMBERED_SUBSECTION.match(text[pos:]):
             pos += subsection.end()
         if match := _MODAL_SENTENCE.match(text, pos):
-            mode = effect_mode(match["subject"], match["verb"], match["body"])
             if (test := match["test"]) and _DEPENDENT_WORD.search(test):
                 return []
+            authority = None
+            if test and complete_simple_test(test):
+                authority = written_authority_mode(
+                    match["subject"], match["verb"].casefold(), match["body"]
+                )
+            mode = authority
+            if not mode:
+                mode = (
+                    "state"
+                    if test
+                    and match["verb"].casefold() == "may"
+                    and scoped_may_observation(match["subject"], match["body"])
+                    else effect_mode(match["subject"], match["verb"], match["body"])
+                )
             if (
                 (test and not complete_simple_test(test))
                 or _OBJECT_RESTRICTION.search(match["effect"])
                 or (
                     mode == "permit"
+                    and not authority
                     and unresolved_active_may(match["subject"], match["body"])
                 )
             ):

@@ -28,6 +28,8 @@ from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
     EVIDENTIARY_EVENT_CUE,
+    EXPRESS_PERMISSION,
+    EXPRESS_POWER,
     NEGATIVE_PASSIVE_BAR,
     NEGATIVE_PASSIVE_TEST_BAR,
     PASSIVE_AUTHORIZATION_BAR,
@@ -39,11 +41,13 @@ from .modal import (
     EffectMode,
     complete_clause_fragment,
     complete_simple_test,
+    contains_subject_predicate,
     effect_mode,
     ordinary_modal_action,
     passive_effect_mode,
     simple_modal_actor,
     unresolved_active_may,
+    written_authority_mode,
 )
 from .ownership import SourceRanges, contains
 from .rule_passage import Capture, Passage
@@ -55,6 +59,7 @@ _ACTOR_WORD = rf"(?!(?:must|shall|may|who|whom|whose|from)\b){_WORD}"
 _BEARER = rf"(?:the|an?|each|every|any|no)\s+(?:{_ACTOR_WORD}\s+){{0,8}}{_ACTOR_WORD}"
 _PASSIVE_BEARER = rf"(?:{_BEARER}|(?:{_ACTOR_WORD}\s+){{0,4}}{_ACTOR_WORD}(?<=s))"
 _FORCE = r"(?:(?:must|shall|may)(?:\s+not)?)"
+_QUALIFIED_FORCE = rf"(?:{_FORCE}|{EXPRESS_PERMISSION}|{EXPRESS_POWER})"
 _SCOPE_CUE = re.compile(
     r"\b(?:unless|except|otherwise|provided|if|where|when|subject\s+to|"
     r"only\s+if|despite|notwithstanding)\b",
@@ -110,7 +115,7 @@ _QUALIFICATION_TAIL = (
     r"(?P<condition>[^,;:.!?]+))\."
 )
 _QUALIFIED_MODAL = re.compile(
-    rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+?))"
+    rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_QUALIFIED_FORCE})\s+(?P<action>[^,;:.!?]+?))"
     + _QUALIFICATION_TAIL,
     re.IGNORECASE,
 )
@@ -141,7 +146,7 @@ _LEADING_PASSIVE_EXCEPTION = re.compile(
 )
 _LEADING_EXCEPTION = re.compile(
     _LEADING_EXCEPTION_CUE
-    + rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>[^,;:.!?]+))\.",
+    + rf"(?P<effect>(?P<actor>{_BEARER})\s+(?P<force>{_QUALIFIED_FORCE})\s+(?P<action>[^,;:.!?]+))\.",
     re.IGNORECASE,
 )
 _CONSENT = (
@@ -172,11 +177,6 @@ _WRITTEN_CRITERION = re.compile(
 )
 _OVERRIDING_DIRECTION = re.compile(
     rf"{_BEARER}\s+(?:directs?|orders?)\s+otherwise", re.IGNORECASE
-)
-_SUBJECT_PREDICATE = re.compile(
-    r"\b(?:is|are|was|were|has|have|said|says?|states?|stated|reports?|reported|"
-    r"records?|recorded|shows?|showed|found|finds?|concludes?|concluded)\b",
-    re.IGNORECASE,
 )
 _PROOF_TEST = re.compile(
     r"it\s+is\s+(?:further\s+)?(?:proved|shown|established|demonstrated)\s+that\s+(.+)",
@@ -259,7 +259,7 @@ def _finite_test_arm(arm: str) -> bool:
     return bool(
         transitive
         and simple_modal_actor(transitive["subject"])
-        and not _contains_subject_predicate(transitive["subject"])
+        and not contains_subject_predicate(transitive["subject"])
     )
 
 
@@ -305,7 +305,10 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
         force = match["modal"]
         effect = sentence.slice(0, match.end("action"))
     force = " ".join(force.casefold().split())
-    if not passive and force == "may not":
+    written_authority = (
+        None if passive else written_authority_mode(actor, force, action)
+    )
+    if not passive and not written_authority and force == "may not":
         # A negative grant only supplies a bar when the corresponding action
         # could be a grant of legal authority.
         if effect_mode(actor, "may", action) != "permit" or unresolved_active_may(
@@ -316,18 +319,23 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
     if passive and (
         _SCOPE_CUE.search(action)
         or _LEGAL_PASSIVE_SCOPE.search(action)
-        or _contains_subject_predicate(actor)
+        or contains_subject_predicate(actor)
     ):
         return None
     mode = (
         passive_effect_mode(actor, force, action)
         if passive
-        else effect_mode(actor, force, action)
+        else written_authority
+        or (effect_mode(actor, force, action) if re.fullmatch(_FORCE, force) else None)
     )
     if (
         not mode
         or not simple_modal_actor(actor)
-        or (mode == "permit" and unresolved_active_may(actor, action))
+        or (
+            mode == "permit"
+            and not written_authority
+            and unresolved_active_may(actor, action)
+        )
         or not complete_clause_fragment(action)
         or _LITERAL.search(sentence.text)
     ):
@@ -385,11 +393,6 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
     ):
         return WrittenClaim(sentence, effect, mode, condition, cue, "unresolved")
     return None
-
-
-def _contains_subject_predicate(subject: str) -> bool:
-    # The final word can itself name a document, such as “custody records”.
-    return _SUBJECT_PREDICATE.search(subject.rsplit(maxsplit=1)[0]) is not None
 
 
 def _evidentiary_claim(sentence: Passage) -> WrittenClaim | None:
