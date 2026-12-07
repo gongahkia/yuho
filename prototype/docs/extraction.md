@@ -200,6 +200,8 @@ Rules v337 and grounding v114 preserve bounded citation contexts. A fronted “f
 
 Rules v338 and grounding v115 verify the bearer, force and written action of bounded grants to make or amend legal instruments and statements of liability on conviction to a single fine. A written office description or more than one bearer can belong to the same grant. A modal within the subject matter of the instrument stays inside the complete action wording. Where that wording could contain a separate predicate or structured qualification, the established scope passes continue to handle it. Grounding checks the verified parts at their source occurrence and a replay can quote the complete proposition.
 
+Rules v339 and grounding v116 use the same evidence check for a bounded instruction to reproduce exact words and for a single fine whose amount is written in words. An inscription can include a placement after the literal. The placement and literal stay on the action, and a modal inside those words cannot determine the action's legal force. Written monetary amounts stay in the evidence as written.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

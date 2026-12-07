@@ -89,3 +89,53 @@ def test_repeated_actions_need_their_own_bearer_and_force():
     )
     with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
         _replay(source, (first, "require"), (second, "permit"))
+
+
+def test_inscription_keeps_its_own_force_and_its_placement():
+    text = (
+        "The printer must reproduce the words “the clerk may amend section 6” "
+        "on each café permit."
+    )
+    source = ingest_source("selection", text.encode())
+    reading = analyze(source.original_bytes())
+    (effect,) = reading.validated.artifact.nodes
+    assert isinstance(effect, Effect) and effect.mode == "require"
+    assert source.recover_text(effect.anchors[0]) == text[:-1]
+    assert _replay(source, (text, "require")).artifact.status == "interpreted"
+    for evidence, mode in (
+        (text, "permit"),
+        (text.split(" on each ")[0], "require"),
+        ("the clerk may amend section 6", "permit"),
+    ):
+        with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+            _replay(source, (evidence, mode))
+
+
+def test_literal_content_does_not_consume_a_separate_rule():
+    inscription = (
+        "The gatekeeper must print the words “a witness may attend” on the card."
+    )
+    permission = "The registrar may grant bail."
+    source = ingest_source("selection", f"{inscription}\r\n{permission}".encode())
+    effects = analyze(source.original_bytes()).validated.artifact.nodes
+    assert [(node.mode, source.recover_text(node.anchors[0])) for node in effects] == [
+        ("require", inscription[:-1]),
+        ("permit", permission[:-1]),
+    ]
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        _replay(source, (inscription, "permit"), (permission, "permit"))
+
+
+def test_fine_amount_in_words_is_not_a_mandatory_sentence():
+    text = (
+        "An operator convicted of nonpayment is liable on conviction to a fine "
+        "not exceeding one hundred and forty local dollars."
+    )
+    source = ingest_source("selection", text.encode())
+    result = analyze(source.original_bytes())
+    (effect,) = result.validated.artifact.nodes
+    assert isinstance(effect, Effect) and effect.mode == "state"
+    assert source.recover_text(effect.anchors[0]) == text[:-1]
+    assert _replay(source, (text, "state")).artifact.status == "interpreted"
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION"):
+        _replay(source, (text, "require"))

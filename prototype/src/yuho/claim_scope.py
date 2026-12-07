@@ -22,7 +22,13 @@ from .ast import (
     SubjectTo,
     containment,
 )
-from .citations import CONTEXT_CITATION, OTHER_PROVISION, REPORTING_VERB, exact_citation
+from .citations import (
+    CONTEXT_CITATION,
+    OTHER_PROVISION,
+    REPORTING_VERB,
+    exact_citation,
+    inscription_literal,
+)
 from .coordinated import has_separate_action, valid_action, valid_condition
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
@@ -31,6 +37,7 @@ from .modal import (
     EVIDENTIARY_EVENT_CUE,
     EXPRESS_PERMISSION,
     EXPRESS_POWER,
+    MODAL_VERB,
     NEGATIVE_PASSIVE_BAR,
     NEGATIVE_PASSIVE_TEST_BAR,
     PASSIVE_AUTHORIZATION_BAR,
@@ -56,6 +63,7 @@ from .modal import (
 )
 from .numbered_scope import numbered_parts
 from .ownership import SourceRanges, contains, overlaps
+from .quantity_wording import NUMBER_WORDING
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
 from .temporal_scope import sentence_regions, temporal_frame
@@ -81,11 +89,17 @@ _DELEGATED_ACT = re.compile(
     r"for|with\s+respect\s+to|to)\s+[^:;.!?—–]+)?",
     re.I,
 )
+_WRITTEN_AMOUNT = (
+    rf"(?:{NUMBER_WORDING})(?:\s+(?:hundred|thousand|million)"
+    rf"(?:\s+(?:and\s+)?(?:{NUMBER_WORDING}))?){{0,3}}\s+{_WORD}(?:\s+{_WORD})?"
+)
 _CONVICTION_LIABILITY = re.compile(
     rf"(?P<actor>{_BEARER})\s+(?P<force>(?:is|are)\s+liable\s+on\s+conviction\s+to)\s+"
-    r"(?P<action>a\s+fine(?:\s+(?:of|not\s+exceeding)\s+(?:S?\$)?\d[\d,]*)?)",
+    rf"(?P<action>a\s+fine(?:\s+(?:of|not\s+exceeding)\s+"
+    rf"(?:(?:S?\$)?\d[\d,]*|{_WRITTEN_AMOUNT}))?)",
     re.I,
 )
+_INSCRIPTION_PLACEMENT = re.compile(r"(?:on|onto|in|at|above|below)\s+[^;:!?]+", re.I)
 _OPERATIVE_MODAL = re.compile(
     rf"(?P<actor>{_BEARER})\s+(?P<force>{_QUALIFIED_FORCE})\s+(?P<action>[^,;:.!?]+)",
     re.I,
@@ -330,9 +344,25 @@ def _formal_bearers(text: str) -> bool:
     return bool(text)
 
 
+def _inscription_action(action: str) -> bool:
+    literal = inscription_literal(action)
+    if not literal:
+        return False
+    start, end = literal
+    tail = action[end:].strip()
+    outside = action[:start] + " " + tail
+    return not tail or bool(
+        _INSCRIPTION_PLACEMENT.fullmatch(tail)
+        and not MODAL_VERB.search(outside)
+        and not _SCOPE_CUE.search(outside)
+        and not _OPEN_END.search(outside)
+        and not has_separate_action(outside)
+    )
+
+
 def _formal_identity(effect: Passage) -> OperativeIdentity | None:
     if match := _CONVICTION_LIABILITY.fullmatch(effect.text):
-        if not _formal_bearers(match["actor"]):
+        if not _formal_bearers(match["actor"]) or _OPEN_END.search(match["action"]):
             return None
         parts = Capture(effect, match)
         return OperativeIdentity(
@@ -342,11 +372,12 @@ def _formal_identity(effect: Passage) -> OperativeIdentity | None:
     if not match or not _formal_bearers(match["actor"]):
         return None
     action = " ".join(match["action"].split())
-    if (
-        not _DELEGATED_ACT.fullmatch(action)
-        or has_separate_action(action)
-        or _SCOPE_CUE.search(action)
-        or _OPEN_END.search(action)
+    inscription = _inscription_action(action)
+    if not inscription and not (
+        _DELEGATED_ACT.fullmatch(action)
+        and not has_separate_action(action)
+        and not _SCOPE_CUE.search(action)
+        and not _OPEN_END.search(action)
     ):
         return None
     # A determiner and written office description identify the bearer. The
@@ -354,6 +385,12 @@ def _formal_identity(effect: Passage) -> OperativeIdentity | None:
     # subordinate modal can describe the written subject matter of that power.
     force = " ".join(match["force"].casefold().split())
     parts = Capture(effect, match)
+    if (
+        inscription
+        and force in {"may", "may not"}
+        and unresolved_active_may(match["actor"], action)
+    ):
+        return None
     if force == "may not":
         mode: EffectMode | None = (
             None if match["actor"].casefold().startswith("no ") else "prohibit"
@@ -817,6 +854,10 @@ def leading_claim(sentence: Passage) -> WrittenClaim | None:
 def written_claim(sentence: Passage) -> WrittenClaim | None:
     """Establish a bounded assertion and the source wording that governs it."""
     body = sentence.slice(0, -1)
+    if (identity := _formal_identity(body)) and inscription_literal(
+        identity.action.text
+    ):
+        return WrittenClaim(sentence, body, identity.mode, identity=identity)
     if match := _ATTRIBUTION.fullmatch(body.text):
         if _SCOPE_CUE.search(body.text) and not match["literal"]:
             return None
@@ -849,7 +890,7 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
         or _plain_passive_claim(sentence)
         or leading_claim(sentence)
     )
-    if claim is None and (identity := _formal_identity(body)):
+    if claim is None and identity:
         return WrittenClaim(sentence, body, identity.mode, identity=identity)
     return claim
 
@@ -866,7 +907,9 @@ def source_claims(source: Source) -> tuple[WrittenClaim, ...]:
     )
     found = [written_claim(sentence) for sentence in sentences]
     result = tuple(claim for claim in found if claim is not None)
-    if len(result) != len(sentences) and any(c.protected_condition for c in result):
+    if len(result) != len(sentences) and any(
+        c.protected_condition or c.identity for c in result
+    ):
         # A simple independent sentence beside a protected condition still
         # needs its own force and its own evidence.
         completed = []

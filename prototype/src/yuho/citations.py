@@ -90,6 +90,12 @@ _REPORTED_QUOTATION = re.compile(
 )
 
 
+def inscription_literal(action: str) -> tuple[int, int] | None:
+    """Return the literal governed by an inscription verb at the action opening."""
+    match = _REPRODUCED_WORDING.match(action)
+    return match.span("quote") if match else None
+
+
 def reproduced_wording(text: str) -> tuple[tuple[int, int], ...]:
     """Locate literal content of an inscription or report."""
     return tuple(
