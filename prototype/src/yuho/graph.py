@@ -1709,13 +1709,13 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     if roster:
         model, paths, roster_issue = roster
         ranges = SourceRanges(artifact.sources[0])
-        event = ranges.span(model.event)
+        event_spans = {(ranges.span(event),) for event in model.events}
         roster_events = frozenset(
             member.to
             for path in paths
             if isinstance(guard := by_id[path.offence.condition.to], All)
             for member in guard.members
-            if member.anchors == (event,)
+            if member.anchors in event_spans
         )
     reading_view, shared, case_ids = _share_conditions(
         reading_view, roots, by_id, sources, roster_events
@@ -1724,6 +1724,24 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
         reading_view = _share_case_wording(reading_view, sources)
     roster_interactions = {}
     if roster:
+        scope = tuple(
+            ranges.span(part)
+            for part in (
+                *model.basis,
+                *((model.event,) if len(model.events) > 1 else ()),
+            )
+        )
+        if scope:
+            offences = {path.offence.id for path in paths}
+            reading_view = replace(
+                reading_view,
+                edges=tuple(
+                    replace(edge, anchors=tuple(dict.fromkeys((*edge.anchors, *scope))))
+                    if edge.ast_id in offences and edge.kind in {"when", "shared_case"}
+                    else edge
+                    for edge in reading_view.edges
+                ),
+            )
         conviction_edges: list[GraphEdge] = []
         for path in paths:
             owned = {penalty.id for penalty in path.penalties}

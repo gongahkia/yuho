@@ -108,7 +108,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v346"
+RULES_VERSION = "yuho.rules-baseline/v347"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3877,7 +3877,9 @@ class RulesExtractor:
                 ),
             )
             return draft.proposal(selection, issue)
-        if all(node.kind == "issue" for node in proposal.nodes):
+        if all(node.kind == "issue" for node in proposal.nodes) and not (
+            (opening := roster_opening(source)) and opening.inline
+        ):
             if single := _single_rule_proposal(selection, selection.source.text):
                 return single
         return proposal
@@ -3937,6 +3939,16 @@ class RulesExtractor:
         text = wording.removesuffix(".")
         draft = _Draft()
         within_limit = len(text) <= MAX_RULE_CHARACTERS
+        if (opening := roster_opening(source)) and opening.inline:
+            if roster := _actor_roster_proposal(selection):
+                return roster
+            issue = draft.node(
+                "issue",
+                original,
+                value="ambiguous",
+                reason=opening.inline.reason or ROSTER_UNRESOLVED,
+            )
+            return draft.proposal(selection, issue)
         root = _statement(draft, text) if within_limit else None
         if root is not None:
             linked = _link_citations(

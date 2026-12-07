@@ -158,3 +158,134 @@ def test_conjunctive_roster_without_distributive_force_is_withheld():
         "connection between the shared offence condition and the listed actors"
         in result.diagram
     )
+
+
+_INLINE_EVENT = "If a café door is sealed"
+_INLINE_LOCAL = "who refused entry"
+_INLINE = (
+    f"{_INLINE_EVENT},\r\nthe owner and any employee of the bakery {_INLINE_LOCAL} "
+    "shall each be guilty of an offence and shall each be liable on conviction "
+    "to a fine not exceeding $200"
+)
+
+
+def test_inline_distributive_force_and_qualification_have_owned_clicks():
+    raw = _INLINE.encode()
+    reading = analyze(raw)
+    artifact = reading.validated.artifact
+    assert artifact.status == "interpreted"
+    assert reading.diagram.count(_INLINE_EVENT) == 1
+    assert reading.diagram.count("on conviction for this offence") == 2
+    cases = [
+        edge for edge in reading.source_map["edges"] if edge["kind"] == "shared_case"
+    ]
+    assert len(cases) == 2
+    recovered = [
+        [raw[span["start"] : span["end"]].decode() for span in edge["anchors"]]
+        for edge in cases
+    ]
+    assert all("and" in evidence for evidence in recovered)
+    assert "the owner" in recovered[0] and _INLINE_LOCAL not in recovered[0]
+    assert (
+        "any employee of the bakery" in recovered[1] and _INLINE_LOCAL in recovered[1]
+    )
+
+
+def test_distinct_relative_qualifiers_with_an_explicit_boundary():
+    result = analyze(
+        b"If the log is missing, a keeper who signed the ledger, and "
+        b"a clerk whose report was filed shall each be guilty of an offence."
+    )
+    assert result.validated.artifact.status == "interpreted"
+    assert "who signed the ledger" in result.diagram
+    assert "whose report was filed" in result.diagram
+
+
+def test_singular_first_class_and_distributive_verb_resolve_attachment():
+    result = analyze(
+        b"A tracker whose licence is valid and an examiner each commit an offence "
+        b"if they destroy the entry."
+    )
+    assert result.validated.artifact.status == "interpreted"
+    assert result.diagram.count("if they destroy the entry") == 1
+    assert "whose licence is valid" in result.diagram
+
+
+def test_joint_necessary_condition_is_not_rewritten_as_a_sufficient_one():
+    result = analyze(
+        b"A tracker and an examiner commit an offence only if they jointly remove the seal."
+    )
+    assert result.validated.artifact.status == "ambiguous"
+    assert "joint conduct a necessary condition" in result.diagram
+    assert len(result.validated.artifact.roots) == 1
+
+
+def test_postposed_condition_and_inline_alternatives_keep_disjunctive_scope():
+    result = analyze(
+        b"Either an owner or a tenant commits an offence when a record is removed."
+    )
+    assert result.validated.artifact.status == "interpreted"
+    assert result.diagram.count("when a record is removed") == 1
+    assert result.diagram.count("commits an offence") == 2
+
+
+def test_explicit_either_or_brackets_both_actor_relatives():
+    result = analyze(
+        b"Either a tracker who checks a seal or an examiner whose permit bears a mark "
+        b"commits an offence by destroying the form."
+    )
+    assert result.validated.artifact.status == "interpreted"
+    assert result.diagram.count("by destroying the form") == 1
+    assert "who checks a seal" in result.diagram
+    assert "whose permit bears a mark" in result.diagram
+
+
+@pytest.mark.parametrize(
+    ("words", "diagnostic"),
+    (
+        (
+            "the keeper and the contractor shall jointly be guilty",
+            "expressly ties these actors to joint liability",
+        ),
+        (
+            "the keeper and the contractor who signed the ledger shall each be guilty",
+            "does not establish which actor class the qualification governs",
+        ),
+        (
+            "the keeper and an inspector, who signed the ledger, shall each be guilty",
+            "does not establish which actor class the qualification governs",
+        ),
+        (
+            "the keeper who notified a supervisor and an inspector shall each be guilty",
+            "does not establish which actor class the qualification governs",
+        ),
+        (
+            "the keeper and the contractor shall be guilty",
+            "does not establish whether the actor classes are liable independently",
+        ),
+    ),
+)
+def test_inline_source_does_not_invent_independent_paths(words, diagnostic):
+    result = analyze(f"If the door is sealed, {words} of an offence.".encode())
+    assert result.validated.artifact.status == "ambiguous"
+    assert diagnostic in result.diagram
+    assert len(result.validated.artifact.roots) == 1
+
+
+def test_inline_replay_rejects_dropping_officer_qualification_from_its_own_path():
+    source = ingest_source("selection", _INLINE.encode())
+    selection = prepare_selection(source)
+    intact = RulesExtractor().propose(selection)
+    atom = next(
+        node
+        for node in intact.nodes
+        if node.kind == "atom" and node.evidence[0].excerpt == _INLINE_LOCAL
+    )
+    widened = atom.model_copy(
+        update={
+            "evidence": (Evidence(segment="s0", excerpt="any employee of the bakery"),)
+        }
+    )
+    nodes = tuple(widened if node.id == atom.id else node for node in intact.nodes)
+    with pytest.raises(CompilerError, match="each actor’s local qualification"):
+        ground_proposal(selection, intact.model_copy(update={"nodes": nodes}))

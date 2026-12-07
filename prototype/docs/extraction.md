@@ -220,6 +220,10 @@ Rules v346 and grounding v124 recognize a shared event or shared conduct and an 
 
 The diagram can show one shared offence event while each actor retains a separately grounded path. A conviction link connects an offence effect only to that actor's penalty. Existing sentencing checks still apply to repeat and further penalties. If the wording establishes the actor and offence paths but leaves the shared penalty unresolved, those paths can remain visible with a source-linked warning.
 
+Rules v347 and grounding v125 apply the same checks to bounded inline subjects. Separate paths need a written disjunction or distributive wording such as \`each\`. A local relative clause must have an identifiable owner. Punctuation or a matching \`either … or\` can establish the boundary. In a pair, a singular first subject and the shared distributive predicate can also establish that the second subject sits outside the first relative clause. Ambiguous attachment remains visible, and an express joint or necessary condition cannot become a pair of independent paths.
+
+An inline roster can share a fronted condition, a following condition or an expressly introduced act. Penalties still require conviction of the offence on the relevant actor path. A complete quoted conjunction can retain an additional named penalty when the text states it expressly without supplying its definition.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch
