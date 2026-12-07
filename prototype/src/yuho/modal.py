@@ -81,6 +81,7 @@ _EVIDENTIARY_PASSIVE = re.compile(
 )
 MODAL_VERB = re.compile(r"\b(?:must|shall|may)\b", re.IGNORECASE)
 _NEGATED_SUBJECT = re.compile(r"(?:no\s+|no[-‑]one\b|nobody\b)", re.IGNORECASE)
+_QUANTIFIED_NO = re.compile(r"no\s+(?:more|less|fewer|later|earlier)\b", re.IGNORECASE)
 _NEGATED_BODY = re.compile(r"not\b", re.IGNORECASE)
 QUESTION_VERB = r"(?:determine|ascertain|establish|check|decide|verify|ask|consider|assess|find\s+out)"
 EMBEDDED_QUESTION = re.compile(
@@ -131,6 +132,8 @@ def passive_effect_mode(subject: str, force: str, action: str) -> EffectMode | N
         ):
             return None
         if _NEGATED_SUBJECT.match(subject):
+            if _QUANTIFIED_NO.match(subject):
+                return None
             return "prohibit" if copular == "permit" or wording == "to" else None
         if copular == "require" and (
             _DECLARED_STATUS.match(action) or _DECLARED_EVIDENTIARY_STATUS.match(action)
@@ -214,9 +217,7 @@ def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
             else None
         )
     if _NEGATED_SUBJECT.match(subject):
-        if modal not in {"shall", "may"} or re.match(
-            r"no\s+(?:more|less|fewer|later|earlier)\b", subject, re.I
-        ):
+        if modal not in {"shall", "may"} or _QUANTIFIED_NO.match(subject):
             return None
         return "prohibit"
     if modal in {"shall not", "must not"}:

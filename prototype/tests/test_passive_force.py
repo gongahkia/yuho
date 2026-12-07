@@ -126,6 +126,12 @@ def test_absence_of_a_duty_is_not_a_passive_prohibition(text):
     )
 
 
+@pytest.mark.parametrize("comparison", ["more", "fewer"])
+def test_passive_quantity_comparison_is_not_subject_negation(comparison):
+    source = f"No {comparison} than two papers are to be filed.".encode()
+    assert analyze(source).validated.artifact.status == "unsupported"
+
+
 def test_reported_passive_does_not_supply_a_separate_duty():
     written = "a notice is to be served on the accused"
     text = f"The record states that {written}."
