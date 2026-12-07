@@ -62,6 +62,20 @@ _NOMINAL_TRIGGER = re.compile(
     r"publication|submission|presentation|issue|return|registration|withdrawal)\b)",
     re.I,
 )
+# A comma inside a determiner-led nominal series does not close the condition.
+_SERIES_ITEM = (
+    rf"(?!(?:and|or|nor|is|are|was|were|has|have|if|when|where|"
+    rf"unless|except|may|must|shall)\b){_WORD}"
+)
+_SERIES_DETERMINER = r"(?:the|an?|any|each|every|such)"
+_SERIES_MEMBER = rf"(?:{_SERIES_DETERMINER}\s+)?{_SERIES_ITEM}"
+_NOMINAL_SERIES_WORDING = (
+    rf"{_SERIES_DETERMINER}\s+{_SERIES_ITEM}"
+    rf"(?:\s*,\s*{_SERIES_MEMBER}){{1,8}}(?:\s*,\s*|\s+)"
+    rf"(?:and|or)\s+{_SERIES_MEMBER}\b"
+)
+_NOMINAL_SERIES = re.compile(rf"\b{_NOMINAL_SERIES_WORDING}", re.I)
+_FRONTED_TRIGGER = re.compile(r"(?:if|where|when|once|on|upon|after)\b", re.I)
 _DIRECTION = r"(?:no|not)\s+later\s+than|before|after|until|during"
 _TIMING = re.compile(rf"(?P<relation>{_DIRECTION}|by)\s+(?P<event>.+)", re.I)
 _WINDOW = re.compile(
@@ -285,6 +299,12 @@ def _force(
 
 def _opaque_action(text: str) -> bool:
     bare = SECTION_CITATION.sub("citation", SUBSECTION_CITATION.sub("citation", text))
+    if "," in bare:
+        # Strip only the punctuation internal to the nominal series for this
+        # boundary check. The effect still cites the original wording.
+        if re.search(r"\band\b", bare, re.I) and re.search(r"\bor\b", bare, re.I):
+            return False
+        bare = _NOMINAL_SERIES.sub("the items", bare)
     return not (
         _DEPENDENT.search(bare)
         or re.search(
@@ -328,6 +348,17 @@ def _action_allows_trailing_time(text: str, timing: Timing) -> bool:
     )
 
 
+def _leading_scope_comma(text: str) -> int:
+    if _FRONTED_TRIGGER.match(text):
+        start = 0
+        for series in _NOMINAL_SERIES.finditer(text):
+            if (comma := text.find(",", start, series.start())) >= 0:
+                return comma
+            start = series.end()
+        return text.find(",", start)
+    return text.find(",")
+
+
 def temporal_frame(
     passage: Passage, *, delimited: bool = False, inherited_actor: Passage | None = None
 ) -> TemporalFrame | None:
@@ -345,8 +376,8 @@ def temporal_frame(
     complete_trigger = False
     timing = None
     effect: tuple[Passage, ...]
-    if "," in body.text:
-        first = body.slice(0, body.text.index(","))
+    if "," in body.text and (separator := _leading_scope_comma(body.text)) >= 0:
+        first = body.slice(0, separator)
         if leading := _TRIGGER.fullmatch(first.text):
             nominal = first.text.split(maxsplit=1)[0].casefold() in {"on", "upon"}
             if not _plain_event(leading["event"]) or (
@@ -354,7 +385,10 @@ def temporal_frame(
             ):
                 return None
             trigger = first
-            complete_trigger = nominal or complete_simple_test(leading["event"])
+            event = _NOMINAL_SERIES.sub("the items", leading["event"])
+            complete_trigger = nominal or complete_simple_test(event)
+            if "," in first.text and not complete_trigger:
+                return None
         elif first.text.casefold().startswith("after ") and _plain_event(
             first.text[6:]
         ):
@@ -363,7 +397,7 @@ def temporal_frame(
         else:
             timing = timing_phrase(first)
         if trigger or timing:
-            body = body.slice(body.text.index(",") + 1)
+            body = body.slice(separator + 1)
     ordinary, interruption = (
         (_INHERITED_NORM, _INHERITED_INTERRUPTION)
         if inherited_actor is not None

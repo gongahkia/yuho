@@ -186,6 +186,8 @@ Rules v330 and grounding v107 also recognize a compound test arm by its written 
 
 Rules v331 and grounding v108 recognize qualified authority from a written grant or a bounded procedural act with its legal object. This shares the force check between the fronted trigger and trailing qualification paths. The bearer, action, express grant and complete condition stay in the evidence. A clause that clearly describes an unintentional event under a fronted condition can remain a statement. The presence of a condition alone supplies no evidence that an unfamiliar action is authorized.
 
+Rules v332 and grounding v109 treat a comma inside a bounded nominal series as part of the condition or action. A fronted series with a shared finite predicate remains one complete quoted condition on its operative rule. This also preserves a nominal object series in the action. Separate subordinated clauses and mixed connectives still require their own scope evidence.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

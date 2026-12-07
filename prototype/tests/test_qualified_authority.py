@@ -109,6 +109,51 @@ def test_clear_scoped_factual_possibility_remains_a_statement():
     _assert_force_reversal_fails(selection, proposal, "permit")
 
 
+@pytest.mark.parametrize(
+    ("trigger", "wording", "mode"),
+    [
+        (
+            "Where any petition, application or appeal is registered",
+            "the case steward may issue a summons",
+            "permit",
+        ),
+        (
+            "If a receipt, a certificate, or a warrant is found",
+            "the clerk must copy the receipt, certificate or warrant",
+            "require",
+        ),
+        (
+            "When the original is attached to an affidavit, application or petition",
+            "the case steward may stay the prosecution",
+            "permit",
+        ),
+    ],
+)
+def test_fronted_nominal_series_keeps_its_complete_condition(trigger, wording, mode):
+    source = ingest_source("selection", f"{trigger},\r\n{wording}.".encode())
+    selection = prepare_selection(source)
+    proposal = RulesExtractor().propose(selection)
+    artifact = ground_proposal(selection, proposal).artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    rule = nodes[artifact.roots[0]]
+    assert isinstance(rule, Conditional)
+    assert source.recover_text(rule.condition.anchors[0]) == trigger
+    assert source.recover_text(nodes[rule.condition.to].anchors[0]) == trigger
+    effect = nodes[rule.then.to]
+    assert isinstance(effect, Effect) and effect.mode == mode
+    assert source.recover_text(effect.anchors[0]) == wording
+    _assert_force_reversal_fails(selection, proposal, "prohibit")
+
+
+def test_an_extra_condition_is_not_absorbed_into_a_nominal_series():
+    source = (
+        "If a notice, certificate or warrant is signed, or if a hearing is listed, "
+        "the case steward may issue a summons."
+    )
+    artifact = analyze(source.encode()).validated.artifact
+    assert not any(isinstance(node, Effect) for node in artifact.nodes)
+
+
 def _assert_force_reversal_fails(
     selection: Selection, proposal: ExtractionProposal, mode: str
 ):
