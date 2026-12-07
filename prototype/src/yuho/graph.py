@@ -38,7 +38,7 @@ from .numbered_scope import numbered_parts, subsection_restrictions
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
-from .sentencing_scope import sanction_liability_lead
+from .sentencing_scope import penalty_interaction_notes, sanction_liability_lead
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
 
@@ -305,6 +305,7 @@ def _scope_notes(
     shared: tuple[_SharedConditions, ...],
     case_ids: dict[str, str],
     by_id: dict[str, Node],
+    interactions: dict[str, tuple[str, ...]],
 ) -> tuple[GraphEdge, ...]:
     def separated_only_by_commas(data: bytes, start: int, end: int) -> bool:
         return start <= end and not data[start:end].decode().replace(",", "").strip()
@@ -337,7 +338,8 @@ def _scope_notes(
         first, last = run[0].anchors[0], run[-1].anchors[0]
         data = sources[first.source_id]
         if len(run) == 1 and (
-            penalties := _related_penalties(first, data, shared, by_id)
+            penalties := interactions.get(run[0].id)
+            or _related_penalties(first, data, shared, by_id)
             or _adjacent_penalties(first, data, rules, by_id)
         ):
             (issue,) = run
@@ -1692,7 +1694,14 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
     if shared:
         reading_view = _share_case_wording(reading_view, sources)
     if graph.status == "partial":
-        notes = _scope_notes(reading_view, roots, sources, shared, case_ids, by_id)
+        interactions = {
+            issue: penalties
+            for source in artifact.sources
+            for issue, penalties in penalty_interaction_notes(artifact, source).items()
+        }
+        notes = _scope_notes(
+            reading_view, roots, sources, shared, case_ids, by_id, interactions
+        )
         opening_penalties = {
             edge.target: wording
             for edge in notes

@@ -1,6 +1,6 @@
 import pytest
 from yuho.analysis import analyze
-from yuho.ast import Conditional, Effect
+from yuho.ast import Conditional, Effect, Issue
 from yuho.diagnostics import CompilerError
 from yuho.extract import ground_proposal, prepare_selection
 from yuho.rule_draft import Draft, guarded, leaf
@@ -76,7 +76,7 @@ def test_first_and_subsequent_convictions_can_be_written_in_their_own_limbs():
         ]
 
 
-def _replay(*, change=None, unqualified=False):
+def _replay(*, change=None, unqualified=False, note=None):
     text = _text(first="" if unqualified else _FIRST)
     selection = prepare_selection(ingest_source("selection", text.encode()))
     draft = Draft()
@@ -92,15 +92,31 @@ def _replay(*, change=None, unqualified=False):
         effect = draft.node(
             "effect", sanction, value="state", excerpts=("shall be liable", sanction)
         )
-        return guarded(draft, guard, effect, (sanction,), excerpts=(text,))
+        return guarded(
+            draft,
+            guard,
+            effect,
+            (sanction,),
+            excerpts=(sanction if unqualified else text,),
+        )
 
     first = rule(() if unqualified else (_FIRST,), _BASE)
-    later = rule((_REPEAT,), _BASE if change == "sanction" else _LATER)
+    later = rule(
+        () if change == "widened" else (_REPEAT,),
+        _BASE if change == "sanction" else _LATER,
+    )
     daily = rule(
         (_FIRST if change == "tier" else _REPEAT, _CONTINUATION),
         _DAILY.split(" until ")[0] if change == "endpoint" else _DAILY,
     )
-    return ground_proposal(selection, draft.proposal(selection, first, later, daily))
+    roots = [first, later, daily]
+    if note:
+        roots.append(
+            draft.node(
+                "issue", note, value="ambiguous", reason="Review these two penalties."
+            )
+        )
+    return ground_proposal(selection, draft.proposal(selection, *roots))
 
 
 def test_replay_recovers_the_shared_bearer_only_after_both_tiers_are_established():
@@ -119,15 +135,117 @@ def test_replay_rejects_wrong_history_sanction_or_daily_period(change):
         _replay(change=change)
 
 
-def test_unqualified_base_and_repeat_penalty_do_not_establish_accumulation():
+def test_unqualified_base_and_repeat_penalty_keep_only_the_interaction_unresolved():
     raw = _text(first="").encode()
     reading = analyze(raw)
-    assert reading.validated.artifact.status == "ambiguous"
-    assert "offence-history penalties relate" in reading.diagram
+    artifact = reading.validated.artifact
+    assert artifact.status == "partial"
+    assert (
+        "How the general and repeat penalties combine is unresolved." in reading.diagram
+    )
+    source = artifact.sources[0]
+    issue = next(node for node in artifact.nodes if isinstance(node, Issue))
+    (anchor,) = issue.anchors
+    assert source.recover_text(anchor) == "and"
+    assert anchor.start == raw.index(b"; and\r\n") + 2
+    assert reading.diagram.count("relationship unresolved") == 3
+    assert reading.diagram.count("for a second or subsequent offence") == 2
     with pytest.raises(
-        CompilerError, match="relationship between the penalties is unresolved"
+        CompilerError, match="general and repeat penalties combine is unresolved"
     ):
         _replay(unqualified=True)
+
+
+def test_replay_canonicalizes_the_disjoint_interaction_note():
+    artifact = _replay(unqualified=True, note=";").artifact
+    assert artifact.status == "partial"
+    source = artifact.sources[0]
+    issue = next(node for node in artifact.nodes if isinstance(node, Issue))
+    assert source.recover_text(issue.anchors[0]) == "and"
+    assert issue.reason == "How the general and repeat penalties combine is unresolved."
+
+
+def test_interaction_issue_does_not_excuse_widening_the_repeat_trigger():
+    with pytest.raises(
+        CompilerError, match="belongs under ‘for a second or subsequent offence’"
+    ):
+        _replay(unqualified=True, note=";", change="widened")
+
+
+def test_withholding_a_sanction_does_not_count_as_the_interaction_note():
+    with pytest.raises(CompilerError, match="UNRESOLVED_OVERLAP"):
+        _replay(unqualified=True, note=_LATER)
+
+
+def test_numbered_interaction_can_be_anchored_to_a_bare_delimiter():
+    raw = (
+        f"{_BEARER} shall be liable on conviction—\r\n(a) to {_BASE};\r\n(b) "
+        f"in the case of a second or subsequent conviction, to {_LATER}."
+    ).encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "partial"
+    issue = next(node for node in artifact.nodes if isinstance(node, Issue))
+    (anchor,) = issue.anchors
+    assert raw[anchor.start : anchor.end] == b";"
+    assert result.diagram.count("relationship unresolved") == 2
+
+
+def test_written_additional_fine_is_not_displayed_as_an_unresolved_interaction():
+    raw = (
+        f"{_BEARER} shall be liable on conviction to {_BASE} and, {_REPEAT}, "
+        "to an additional fine of $250."
+    ).encode()
+    result = analyze(raw)
+    assert result.validated.artifact.status == "interpreted"
+    assert "an additional fine of $250" in result.diagram
+    assert not any(isinstance(node, Issue) for node in result.validated.artifact.nodes)
+
+
+@pytest.mark.parametrize("widened", [False, True])
+def test_interaction_replay_inherits_written_force_and_evidence_from_its_guard_members(
+    widened,
+):
+    text = f"{_BEARER} shall be liable on conviction to {_BASE} and, {_REPEAT}, to {_LATER}."
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+    draft = Draft()
+    general = draft.node("effect", _BASE, value="state")
+    base = guarded(
+        draft, leaf(draft, "on conviction"), general, (_BASE,), excerpts=(_BASE,)
+    )
+    if widened:
+        history = leaf(draft, "on conviction")
+    else:
+        group = draft.node("all", _REPEAT)
+        for condition in ("on conviction", _REPEAT):
+            child = draft.node("atom", condition)
+            draft.link(group, "member", child, condition)
+        history = (group, (_REPEAT,))
+    effect = draft.node("effect", _LATER, value="state")
+    later = guarded(draft, history, effect, (_LATER,), excerpts=(_LATER,))
+    note = draft.node("issue", "and,", value="ambiguous", reason="Combination unclear.")
+    proposal = draft.proposal(selection, base, later, note)
+    if widened:
+        with pytest.raises(
+            CompilerError, match="belongs under ‘for a second or subsequent offence’"
+        ):
+            ground_proposal(selection, proposal)
+        return
+    artifact = ground_proposal(selection, proposal).artifact
+    assert artifact.status == "partial"
+    nodes = {node.id: node for node in artifact.nodes}
+    source = artifact.sources[0]
+    later_rule = nodes[later]
+    assert isinstance(later_rule, Conditional)
+    assert [source.recover_text(a) for a in later_rule.condition.anchors] == [
+        _BEARER,
+        "on conviction",
+        _REPEAT,
+    ]
+    assert (
+        source.recover_text(nodes[effect].anchors[0])
+        == "shall be liable on conviction to"
+    )
 
 
 def test_punctuation_keeps_inline_tiers_and_the_local_sanction_connector():

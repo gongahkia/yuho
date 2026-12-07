@@ -85,7 +85,11 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .rule_passage import Passage
 from .scope_wording import has_scope_wording
-from .sentencing_scope import sentencing_clauses, unresolved_offence_tiers
+from .sentencing_scope import (
+    PENALTY_INTERACTION_UNRESOLVED,
+    sentencing_clauses,
+    unresolved_offence_tiers,
+)
 from .single_rule import selection_rule
 from .source import Anchor
 from .structured_rules import (
@@ -98,7 +102,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v344"
+RULES_VERSION = "yuho.rules-baseline/v345"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3638,9 +3642,26 @@ def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
                     )
                     roots.append(
                         _guarded(
-                            draft, (guard, scoped), effect, proof, excerpts=(wording,)
+                            draft,
+                            (guard, scoped),
+                            effect,
+                            proof,
+                            excerpts=(penalty if clause.interaction else wording,),
                         )
                     )
+            if clause.interaction:
+                connector = Evidence(
+                    segment=f"z{next_scope}", excerpt=clause.interaction.connector.text
+                )
+                roots.append(
+                    draft.node(
+                        "issue",
+                        connector,
+                        value="ambiguous",
+                        reason=PENALTY_INTERACTION_UNRESOLVED,
+                    )
+                )
+                next_scope += 1
             continue
         guard = draft.node("atom", premise[0], excerpts=premise)
         if clause.supplement:
