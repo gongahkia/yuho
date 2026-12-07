@@ -34,6 +34,7 @@ from .extract import (
     modal_sentence_segments,
     numbered_scope_segments,
     record_paragraph_segments,
+    sentencing_segments,
     single_rule_segments,
     temporal_sentence_segments,
 )
@@ -84,6 +85,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .rule_passage import Passage
 from .scope_wording import has_scope_wording
+from .sentencing_scope import sentencing_clauses
 from .single_rule import selection_rule
 from .source import Anchor
 from .structured_rules import (
@@ -96,7 +98,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v339"
+RULES_VERSION = "yuho.rules-baseline/v340"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3596,6 +3598,50 @@ def group_derivations(selection: Selection) -> Iterator[ExtractionProposal]:
         yield segmented
 
 
+def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
+    clauses = sentencing_clauses(selection.source)
+    if not clauses:
+        return None
+    context = Selection(
+        selection.source, (*selection.segments, *sentencing_segments(selection))
+    )
+    draft = _Draft()
+    roots = []
+    for index, clause in enumerate(clauses, 1):
+        draft.segment = f"z{index}"
+        premise = tuple(part.text for part in clause.premise)
+        guard = draft.node("atom", premise[0], excerpts=premise)
+        if clause.choice:
+            effect = draft.node(
+                "sanction_group", clause.sanction_scope.text, value=clause.choice
+            )
+            for sanction in clause.sanctions:
+                member = draft.node("effect", sanction.text, value=clause.mode)
+                draft.link(effect, "sanction", member, sanction.text)
+        else:
+            effect = draft.node("effect", clause.consequence.text, value=clause.mode)
+        roots.append(
+            _guarded(
+                draft,
+                (guard, premise),
+                effect,
+                (clause.consequence.text,),
+                excerpts=(clause.wording.text,),
+            )
+        )
+    if not _link_citations(draft, context, {}, None, _section_from_metadata(selection)):
+        return None
+    proposal = draft.proposal(context, *roots)
+    if not _unique_evidence(proposal, context):
+        return None
+    try:
+        _resolve_candidate(selection, proposal)
+    except CompilerError:
+        return None
+    RULE_LOG.info("Selected _sentencing_proposal")
+    return proposal
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         proposal = self._propose(selection)
@@ -3611,6 +3657,7 @@ class RulesExtractor:
             and selection_rule(source) is None
             and not has_scope_wording(source)
             and not source_claims(source)
+            and not sentencing_clauses(source)
         ):
             return proposal
         try:
@@ -3648,7 +3695,9 @@ class RulesExtractor:
                 single := _single_rule_proposal(selection, selection.source.text)
             ):
                 return single
-            if complete := _complete_claim_proposal(selection):
+            if complete := _sentencing_proposal(selection) or _complete_claim_proposal(
+                selection
+            ):
                 return complete
             draft = _Draft()
             issue = draft.node(
@@ -3775,6 +3824,8 @@ class RulesExtractor:
         elif within_limit and (complete := _complete_claim_proposal(selection)):
             RULE_LOG.info("Selected _complete_claim_proposal")
             return complete
+        elif within_limit and (sentencing := _sentencing_proposal(selection)):
+            return sentencing
         elif within_limit and _DETACHED_ITEM.match(text):
             status, reason = (
                 "unsupported",

@@ -510,6 +510,7 @@ def check_temporal_scope(
     composed_timing: frozenset[str] = frozenset(),
     verified_alternatives: frozenset[str] = frozenset(),
     verified_qualifications: frozenset[Passage] = frozenset(),
+    verified_sentences: frozenset[Passage] = frozenset(),
 ) -> None:
     frames = frames_for_grounding(source)
     modifiers = {
@@ -563,6 +564,8 @@ def check_temporal_scope(
 
     claimed = set(composed_timing)
     for frame in frames:
+        if frame.wording in verified_sentences:
+            continue
         # A copular force-only frame can encompass an independently checked
         # exception. A time or trigger relationship still needs its own check.
         if (

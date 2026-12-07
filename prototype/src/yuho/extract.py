@@ -57,6 +57,7 @@ from .record_scope import check_record_scope, record_paragraphs
 from .rule_passage import Passage
 from .scope_wording import check_scope_wording
 from .single_rule import check_single_rule, selection_rule
+from .sentencing_scope import check_sentencing_scope, sentencing_clauses
 from .source import Anchor, Record, Source, ingest_source, recover_span
 from .temporal_scope import check_temporal_scope, sentence_regions
 from .validate import (
@@ -82,7 +83,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v116"
+GROUNDING_VERSION = "yuho.source-grounding/v117"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -227,6 +228,16 @@ def citation_segments(selection: Selection) -> tuple[Segment, ...]:
         if len(slices) == MAX_SEGMENTS:
             break
     return tuple(slices)
+
+
+def sentencing_segments(selection: Selection) -> tuple[Segment, ...]:
+    text = selection.source.text
+    return tuple(
+        Segment(
+            f"z{index}", len(text[: part.wording.start].encode()), part.wording.text
+        )
+        for index, part in enumerate(sentencing_clauses(selection.source), 1)
+    )
 
 
 def modal_sentence_segments(selection: Selection) -> tuple[Segment, ...]:
@@ -649,7 +660,7 @@ def _resolve_candidate(
         for item in items:
             segment = segments.get(item.segment)
             if segment is None and (
-                kind := re.fullmatch(r"([cdjmnqrtuvwxy])[1-9]\d*", item.segment)
+                kind := re.fullmatch(r"([cdjmnqrtuvwxyz])[1-9]\d*", item.segment)
             ):
                 slices = {
                     "c": clause_segments,
@@ -665,6 +676,7 @@ def _resolve_candidate(
                     "w": temporal_sentence_segments,
                     "x": action_scope_segments,
                     "y": single_rule_segments,
+                    "z": sentencing_segments,
                 }[kind[1]]
                 segments.update({part.id: part for part in slices(selection)})
                 segment = segments.get(item.segment)
@@ -1551,6 +1563,8 @@ def _check_qualifiers(
         material, spans := interleaved_illustration_spans(source, groups)
     ):
         examples = spans
+    checked_sentencing = check_sentencing_scope(result.artifact, source, examples)
+    sentencing_sentences = frozenset(clause.sentence for clause in checked_sentencing)
     verified_alternatives = check_scope_wording(result.artifact, source, examples)
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
@@ -1673,6 +1687,11 @@ def _check_qualifiers(
         | _listed_if_offsets(nodes, raw)
         | _sanction_if_offsets(nodes, source)
         | clause_evidence.verified_if
+        | {
+            len(source.text[: clause.conviction.start].encode())
+            for clause in checked_sentencing
+            if re.match(r"if\b", clause.conviction.text, re.I)
+        }
     )
     series_cues = {
         len(source.text[: match.start("cue")].encode())
@@ -1931,7 +1950,9 @@ def _check_qualifiers(
             f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",
             source_id=source.id,
         )
-    verified_qualifications = check_claim_scope(result.artifact, source, examples)
+    verified_qualifications = check_claim_scope(
+        result.artifact, source, examples, verified_sentences=sentencing_sentences
+    )
     check_temporal_scope(
         result.artifact,
         source,
@@ -1939,6 +1960,7 @@ def _check_qualifiers(
         composed_timing,
         verified_alternatives,
         verified_qualifications | protected_qualifications,
+        verified_sentences=sentencing_sentences,
     )
     listed_groups = checked_list_groups(result.artifact, source)
     return (

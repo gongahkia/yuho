@@ -1240,12 +1240,16 @@ def _matches_exception_atom(
 
 
 def check_claim_scope(
-    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+    artifact: Artifact | EnrichedArtifact,
+    source: Source,
+    excluded: tuple[Anchor, ...],
+    verified_sentences: frozenset[Passage] = frozenset(),
 ) -> frozenset[Passage]:
     claims = tuple(
         claim
         for claim in source_claims(source)
-        if not claim.protected_condition or claim.qualification == "subject_to"
+        if claim.sentence not in verified_sentences
+        and (not claim.protected_condition or claim.qualification == "subject_to")
     )
     return _check_claims(artifact, source, excluded, claims)[0]
 

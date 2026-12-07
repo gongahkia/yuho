@@ -47,6 +47,7 @@ from .ast import (
 )
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import infer_penalties, infer_quantities
+from .sentencing_scope import sanction_liability_lead
 from .source import MAX_SOURCE_BYTES, Anchor, recover_span
 
 MAX_ARTIFACT_BYTES = 1024 * 1024
@@ -228,15 +229,7 @@ def _sanction_group_matches_source(
         all_liabilities &= isinstance(node, Effect) and node.mode == "state"
 
     lead = raw[scope.start : members[0].start].decode()
-    if lead and not (
-        all_liabilities
-        and re.fullmatch(
-            r"shall\s+(?:(?:also|on\s+conviction)\s+be\s+liable|"
-            r"be\s+liable\s+on\s+conviction)\s+to\s+",
-            lead,
-            re.I,
-        )
-    ):
+    if lead and not (all_liabilities and sanction_liability_lead(lead)):
         return False
     if not lead and any(
         (node.mode == "state")
@@ -251,7 +244,7 @@ def _sanction_group_matches_source(
     ):
         return False
     between = (
-        re.compile(r",?\s+and\s+", re.I)
+        re.compile(r",?\s+and\s+(?:(?:with|to)\s+)?", re.I)
         if group.mode == "all_of"
         else _SANCTION_DISJUNCTION
     )
