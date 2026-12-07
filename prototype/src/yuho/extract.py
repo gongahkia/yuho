@@ -87,7 +87,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v121"
+GROUNDING_VERSION = "yuho.source-grounding/v122"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -239,6 +239,7 @@ def sentencing_segments(selection: Selection) -> tuple[Segment, ...]:
     clauses = sentencing_clauses(selection.source)
     parts = [clause.wording for clause in clauses]
     for clause in clauses:
+        parts.extend(tier.wording for tier in clause.tiers)
         if clause.supplement:
             parts.extend((clause.consequence, clause.supplement.wording))
     return tuple(
@@ -1702,7 +1703,7 @@ def _check_qualifiers(
         | {
             len(source.text[: clause.conviction.start].encode())
             for clause in checked_sentencing
-            if re.match(r"if\b", clause.conviction.text, re.I)
+            if clause.conviction and re.match(r"if\b", clause.conviction.text, re.I)
         }
         | {
             len(source.text[: condition.start].encode())
@@ -1710,6 +1711,14 @@ def _check_qualifiers(
             if clause.supplement
             and (condition := clause.supplement.condition)
             and re.match(r"if\b", condition.text, re.I)
+        }
+        | {
+            len(source.text[: condition.start].encode())
+            for clause in checked_sentencing
+            for tier in clause.tiers
+            for local, _ in tier.branches
+            for condition in local
+            if re.match(r"if\b", condition.text, re.I)
         }
     )
     series_cues = {

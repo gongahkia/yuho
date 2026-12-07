@@ -85,7 +85,7 @@ from .rule_draft import leaf as _leaf
 from .rule_draft import test_group as _test_group
 from .rule_passage import Passage
 from .scope_wording import has_scope_wording
-from .sentencing_scope import sentencing_clauses
+from .sentencing_scope import sentencing_clauses, unresolved_offence_tiers
 from .single_rule import selection_rule
 from .source import Anchor
 from .structured_rules import (
@@ -98,7 +98,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v343"
+RULES_VERSION = "yuho.rules-baseline/v344"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3616,6 +3616,32 @@ def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
             Evidence(segment=draft.segment, excerpt=part.text)
             for part in clause.premise
         )
+        if clause.tiers:
+            force = Evidence(segment=draft.segment, excerpt=clause.force.text)
+            wording = Evidence(segment=draft.segment, excerpt=clause.wording.text)
+            for tier in clause.tiers:
+                segment = f"z{next_scope}"
+                next_scope += 1
+                for qualifiers, sanction in tier.branches:
+                    scoped = (
+                        *premise,
+                        *(
+                            Evidence(segment=segment, excerpt=part.text)
+                            for part in qualifiers
+                        ),
+                    )
+                    guard = draft.node("atom", scoped[0], excerpts=scoped)
+                    penalty = Evidence(segment=segment, excerpt=sanction.text)
+                    proof = (force, penalty)
+                    effect = draft.node(
+                        "effect", penalty, value=clause.mode, excerpts=proof
+                    )
+                    roots.append(
+                        _guarded(
+                            draft, (guard, scoped), effect, proof, excerpts=(wording,)
+                        )
+                    )
+            continue
         guard = draft.node("atom", premise[0], excerpts=premise)
         if clause.supplement:
             draft.segment = f"z{next_scope}"
@@ -3866,6 +3892,11 @@ class RulesExtractor:
             return complete
         elif within_limit and (sentencing := _sentencing_proposal(selection)):
             return sentencing
+        elif within_limit and unresolved_offence_tiers(selection.source):
+            status, reason = (
+                "ambiguous",
+                "The wording does not establish how the offence-history penalties relate to one another.",
+            )
         elif within_limit and _DETACHED_ITEM.match(text):
             status, reason = (
                 "unsupported",
