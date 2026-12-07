@@ -54,8 +54,9 @@ _ACTION = re.compile(
 )
 # After a shared modal, a lexical head followed by a determiner and an
 # object supplies a verb phrase without assigning a meaning to the verb.
+ACTIVE_OBJECT = r"(?:the|an?|any|its|their|his|her|our|this|these|those|such)\s+[^\W_]"
 _TRANSITIVE = re.compile(
-    r"(?P<head>[a-z]+)\s+(?:the|an?|any|its|their|his|her|our|this|these|those|such)\s+[^\W_]",
+    rf"(?P<head>[a-z]+)\s+{ACTIVE_OBJECT}",
     re.IGNORECASE,
 )
 _NON_VERBAL_HEADS = frozenset(

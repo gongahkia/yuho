@@ -18,7 +18,12 @@ from .ast import (
     Qualified,
     containment,
 )
-from .coordinated import has_separate_action, valid_action, valid_condition
+from .coordinated import (
+    ACTIVE_OBJECT,
+    has_separate_action,
+    valid_action,
+    valid_condition,
+)
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
@@ -177,6 +182,13 @@ _PROOF_TEST = re.compile(
     r"it\s+is\s+(?:further\s+)?(?:proved|shown|established|demonstrated)\s+that\s+(.+)",
     re.IGNORECASE,
 )
+_FINITE_TRANSITIVE_TEST = re.compile(
+    rf"(?P<subject>{_BEARER})\s+[a-z]{{2,}}(?<!s)s\s+{ACTIVE_OBJECT}.*",
+    re.IGNORECASE,
+)
+_FINITE_AUTHORITY_TEST = re.compile(
+    rf"{_BEARER}\s+{_FINITE_AUTHORITY.pattern}\s+\S.*", re.IGNORECASE
+)
 _TEST_CONNECTOR = re.compile(r"\s+(and|or)\s+", re.IGNORECASE)
 _UNRESOLVED_TEST = re.compile(r"\b(?:but|nor|respectively|alternatively)\b", re.I)
 _EVIDENCE_USE = re.compile(
@@ -230,9 +242,24 @@ def _bounded_quoted_test(test: str) -> bool:
         and all(
             complete_clause_fragment(arm)
             and not _OPEN_END.search(arm)
-            and (_FINITE_ARM.search(arm) or _WRITTEN_CRITERION.fullmatch(arm))
+            and _finite_test_arm(arm)
             for arm in parts[::2]
         )
+    )
+
+
+def _finite_test_arm(arm: str) -> bool:
+    if (
+        _FINITE_ARM.search(arm)
+        or _WRITTEN_CRITERION.fullmatch(arm)
+        or _FINITE_AUTHORITY_TEST.fullmatch(arm)
+    ):
+        return True
+    transitive = _FINITE_TRANSITIVE_TEST.fullmatch(arm)
+    return bool(
+        transitive
+        and simple_modal_actor(transitive["subject"])
+        and not _contains_subject_predicate(transitive["subject"])
     )
 
 
@@ -354,7 +381,7 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
     # The outer predicate can be verified while the scope of a nested test is
     # still open. For ordinary active clauses, require a written nested cue.
     if join in {"unless", "except", "only if"} and (
-        passive or _NESTED_QUALIFICATION.search(test)
+        passive or _NESTED_QUALIFICATION.search(test) or _TEST_CONNECTOR.search(test)
     ):
         return WrittenClaim(sentence, effect, mode, condition, cue, "unresolved")
     return None

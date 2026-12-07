@@ -182,6 +182,8 @@ Grounding also recognizes bounded passive drafting such as “no proceeding is t
 
 Rules v329 and grounding v106 check the operative predicate and its force before resolving an explicit exception or necessary condition. A complete proof requirement or a bounded compound test may stay in one exact quotation attached to the effect. Checking the whole quotation preserves its proof operator and wording. It takes separate evidence to assert its internal branches. If the compiler cannot verify the governing qualification, it marks the affected clause as ambiguous. A neighboring rule can remain visible when the full selection is accounted for and the clauses are independently supported.
 
+Rules v330 and grounding v107 also recognize a compound test arm by its written subject, finite transitive predicate and overt object. An incomplete arm or a mixture of connectives can still leave the qualification unresolved. The diagram quotes the complete test and leaves its internal logical structure unexpanded.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

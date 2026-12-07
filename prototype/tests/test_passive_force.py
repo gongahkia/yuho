@@ -211,3 +211,42 @@ def test_unresolved_qualification_stays_on_its_own_clause():
     )
     with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION.*unresolved governing"):
         ground_proposal(selection, draft.proposal(selection, root))
+
+
+@pytest.mark.parametrize(
+    ("condition", "status"),
+    [
+        (
+            "the archivist digitises the index and the clerk fastens the tag",
+            "interpreted",
+        ),
+        (
+            "the archivist digitises the index or the clerk fastens the tag",
+            "interpreted",
+        ),
+        ("the archive index and the clerk's tag", "ambiguous"),
+    ],
+)
+def test_compound_qualification_checks_finite_clauses_before_quoting(condition, status):
+    action = "The custodian must retain the envelope"
+    cue = f"unless {condition}"
+    sentence = f"{action} {cue}."
+    selection = prepare_selection(ingest_source("selection", sentence.encode()))
+    result = analyze(selection.source.original_bytes())
+    assert result.validated.artifact.status == status
+    if status == "interpreted":
+        (test,) = (n for n in result.validated.artifact.nodes if isinstance(n, Atom))
+        assert selection.source.recover_text(test.anchors[0]) == condition
+
+    draft = Draft()
+    effect = draft.node("effect", action, value="prohibit")
+    root = except_when(
+        draft,
+        effect,
+        cue,
+        leaf(draft, condition),
+        target_evidence=(action,),
+        excerpts=(sentence,),
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION.*written legal force"):
+        ground_proposal(selection, draft.proposal(selection, root))
