@@ -25,6 +25,7 @@ from .ast import (
     containment,
     cross_links,
 )
+from .citations import citation_context_label
 from .clause_scope import source_clauses
 from .coordinated import actor_restriction_anchor, restricted_power
 from .layout import (
@@ -191,6 +192,11 @@ def project(validated: ValidatedArtifact) -> DiagramGraph:
         )
         owned = containment(node)
         for index, (role, link) in enumerate((*owned, *cross_links(node)), start=1):
+            label = _EDGE_LABELS[role]
+            if role == "mentions" and len(link.anchors) == 1:
+                (span,) = link.anchors
+                wording = sources[span.source_id][span.start : span.end].decode()
+                label = citation_context_label(wording) or label
             edges.append(
                 GraphEdge(
                     f"e_{node.id}_{index}",
@@ -198,7 +204,7 @@ def project(validated: ValidatedArtifact) -> DiagramGraph:
                     f"n_{link.to}",
                     node.id,
                     role,
-                    _EDGE_LABELS[role],
+                    label,
                     link.anchors,
                 )
             )

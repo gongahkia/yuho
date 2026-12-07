@@ -22,7 +22,7 @@ from .ast import (
     SubjectTo,
     containment,
 )
-from .citations import OTHER_PROVISION, REPORTING_VERB, citation_mentions
+from .citations import CONTEXT_CITATION, OTHER_PROVISION, REPORTING_VERB, exact_citation
 from .coordinated import has_separate_action, valid_action, valid_condition
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
@@ -43,6 +43,7 @@ from .modal import (
     EffectMode,
     bounded_claims,
     complete_clause_fragment,
+    complete_finite_test,
     complete_simple_test,
     complete_transitive_test,
     contains_subject_predicate,
@@ -57,7 +58,7 @@ from .numbered_scope import numbered_parts
 from .ownership import SourceRanges, contains, overlaps
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
-from .temporal_scope import sentence_regions
+from .temporal_scope import sentence_regions, temporal_frame
 
 _WORD = r"[^\W\d_][\w’'‑-]*"
 _BEARER = WRITTEN_BEARER
@@ -97,8 +98,30 @@ _PROTECTED_LEADING = re.compile(
     re.IGNORECASE,
 )
 _PROTECTED_TRAILING = re.compile(
-    rf"(?P<effect>[^,;:.!?]+?)\s+(?P<cue>only\s+if|if|unless|subject\s+to)\s+"
+    rf"(?P<effect>[^,;:.!?]+?)\s+(?P<cue>only\s+(?:if|when)|if|unless|subject\s+to)\s+"
     rf"(?P<condition>{_TEST_WORDING})",
+    re.IGNORECASE,
+)
+_CONTEXTUAL_EFFECT = re.compile(
+    r"(?P<context>(?:under|for\s+the\s+purposes?\s+of)\s+[^,;:.!?]+),\s*"
+    r"(?P<effect>[^;:.!?]+)",
+    re.IGNORECASE,
+)
+_CONTEXTUAL_TRIGGER = re.compile(
+    r"(?P<cue>if|where|when)(?:\s*,\s*|\s+)"
+    r"(?P<context>under\s+[^,;:.!?]+),\s*(?P<event>[^,;:.!?]+),\s*"
+    r"(?P<effect>[^,;:.!?]+)",
+    re.IGNORECASE,
+)
+_PASSIVE_AUTHORITY_TRIGGER = re.compile(
+    rf"(?P<cue>if|where|when)\s+(?P<event>{_BEARER}\s+"
+    r"(?:(?:is|are|was|were)|(?:has|have)\s+been)\s+(?:\w+(?:ed|en)|made|given))\s+"
+    r"(?P<context>under\s+[^,;:.!?]+),\s*(?P<effect>[^,;:.!?]+)",
+    re.IGNORECASE,
+)
+_PURPOSE_TREATMENT = re.compile(
+    r"(?:the|an?|any|each|every)\s+[\w’'‑,\s-]+?\s+may\s+be\s+"
+    r"(?:treated|regarded|admitted|received|used)\s+(?:as|in)\s+\S.+",
     re.IGNORECASE,
 )
 _PROVISION_DESIGNATOR = r"(?:section|subsection|article|regulation|rule|paragraph)"
@@ -260,6 +283,7 @@ class WrittenClaim:
     protected_condition: bool = False
     reference: Passage | None = None
     companion: bool = False
+    citation_context: Passage | None = None
 
 
 def _reported_test(test: str) -> bool:
@@ -288,12 +312,7 @@ def _condition_reference(condition: Passage, connective: str) -> Passage | None:
         return None
     if OTHER_PROVISION.fullmatch(reference.text):
         return reference
-    mentions = citation_mentions(reference.text, "", None)
-    if (
-        len(mentions) == 1
-        and mentions[0][0] == len(reference.text)
-        and mentions[0][1] == reference.text
-    ):
+    if exact_citation(reference.text):
         return reference
     return None
 
@@ -368,7 +387,7 @@ def _protected_claim(sentence: Passage) -> WrittenClaim | None:
             qualification = "unresolved"
         elif connective == "unless":
             qualification = "exception"
-        elif connective == "only if":
+        elif connective in {"only if", "only when"}:
             qualification = "necessary"
         elif connective == "subject to":
             qualification = "subject_to"
@@ -386,6 +405,68 @@ def _protected_claim(sentence: Passage) -> WrittenClaim | None:
             reference=reference,
         )
     return None
+
+
+def _contextual_claim(sentence: Passage) -> WrittenClaim | None:
+    body = sentence.slice(0, -1)
+    match = (
+        _CONTEXTUAL_TRIGGER.fullmatch(body.text)
+        or _PASSIVE_AUTHORITY_TRIGGER.fullmatch(body.text)
+        or _CONTEXTUAL_EFFECT.fullmatch(body.text)
+    )
+    if not match:
+        return None
+    parts = Capture(body, match)
+    context, effect = parts["context"], parts["effect"]
+    opening = CONTEXT_CITATION.fullmatch(context.text)
+    assert opening is not None
+    reference = _condition_reference(
+        Capture(context, opening)["citation"], "subject to"
+    )
+    if not reference:
+        return None
+    mode = _operative_mode(effect)
+    effect_text = " ".join(effect.text.split())
+    if (
+        mode is None
+        and opening["role"].casefold().startswith("for ")
+        and (treatment := _PURPOSE_TREATMENT.fullmatch(effect_text))
+        and not _SCOPE_CUE.search(effect_text)
+        and len(re.findall(r"\b(?:may|must|shall)\b", treatment[0], re.I)) == 1
+    ):
+        # This is a permission to use the written subject in the stated way.
+        # The syntax supplies no bearer for the passive permission.
+        mode = "permit"
+    if (
+        mode is None
+        and (frame := temporal_frame(effect, delimited=True))
+        and (frame.mode in {"require", "prohibit"} and frame.effect == (effect,))
+    ):
+        mode = frame.mode
+    if mode is None:
+        # A recognized citation does not establish the force of its host clause.
+        return None
+    condition = cue = None
+    if match.re in {_CONTEXTUAL_TRIGGER, _PASSIVE_AUTHORITY_TRIGGER}:
+        event = parts["event"]
+        if not complete_finite_test(" ".join(event.text.split())):
+            return None
+        extent = max(match.end("context"), match.end("event"))
+        condition = body.slice(
+            min(match.start("context"), match.start("event")), extent
+        )
+        cue = body.slice(0, extent)
+    return WrittenClaim(
+        sentence,
+        effect,
+        mode,
+        condition,
+        cue,
+        quote_condition=condition is not None,
+        protected_condition=True,
+        reference=reference,
+        citation_context=context,
+    )
 
 
 def _bounded_quoted_test(test: str) -> bool:
@@ -674,7 +755,8 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
                 sentence, Capture(body, match)["effect"], "state", condition, condition
             )
     return (
-        _protected_claim(sentence)
+        _contextual_claim(sentence)
+        or _protected_claim(sentence)
         or _qualified_claim(sentence)
         or _evidentiary_claim(sentence)
         or _plain_passive_claim(sentence)
@@ -732,10 +814,44 @@ def _guard_reference(
     if claim.reference is None:
         return True
     anchor = ranges.span(claim.reference)
+    if claim.citation_context is not None:
+        return _contextual_reference_complete(claim, guard, nodes, ranges)
     return any(
         ranges.covers(link.anchors, anchor)
         and _holds_reference(anchor, link, nodes, ranges)
         for link in guard.references
+    )
+
+
+def _citation_has_one_owner(
+    owner: Atom | Effect, citation: Anchor, nodes: dict[str, Node], ranges: SourceRanges
+) -> bool:
+    return not any(
+        other.id != owner.id
+        and isinstance(other, (Atom, Effect))
+        and any(
+            _holds_reference(citation, link, nodes, ranges) for link in other.references
+        )
+        for other in nodes.values()
+    )
+
+
+def _contextual_reference_complete(
+    claim: WrittenClaim,
+    owner: Atom | Effect,
+    nodes: dict[str, Node],
+    ranges: SourceRanges,
+) -> bool:
+    assert claim.citation_context is not None and claim.reference is not None
+    reference = ranges.span(claim.reference)
+    context = ranges.span(claim.citation_context)
+    return _citation_has_one_owner(owner, reference, nodes, ranges) and (
+        ranges.covers(owner.anchors, context)
+        or any(
+            ranges.covers(link.anchors, context)
+            and _holds_reference(reference, link, nodes, ranges)
+            for link in owner.references
+        )
     )
 
 
@@ -786,6 +902,12 @@ def _complete_effect(
     body = ranges.span(claim.sentence.slice(0, -1))
     if node.mode != claim.mode:
         return False
+    if claim.citation_context is not None and claim.condition is None:
+        return (
+            parent is None
+            and ranges.covers(node.anchors, ranges.span(claim.effect))
+            and _contextual_reference_complete(claim, node, nodes, ranges)
+        )
     if claim.qualification == "subject_to":
         return isinstance(parent, Qualified) and _subject_to_effect(
             claim, node, parent, nodes, ranges
@@ -1070,6 +1192,8 @@ def _required_evidence(claim: WrittenClaim, node: Effect) -> str:
     if claim.qualification == "unresolved" and node.mode == claim.mode:
         return "the unresolved governing qualification as a warning on the affected clause."
     if claim.protected_condition:
+        if claim.citation_context:
+            return "the written force and the purpose or authority citation on the clause it qualifies."
         return "the operative force and the complete reported or cited condition on its own rule."
     if claim.qualification:
         return "the written legal force and its governing qualification."

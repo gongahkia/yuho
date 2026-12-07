@@ -96,7 +96,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v336"
+RULES_VERSION = "yuho.rules-baseline/v337"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2778,7 +2778,13 @@ def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
             ),
         )
     assert claim.mode is not None
-    effect = draft.node("effect", claim.effect.text, value=claim.mode)
+    effect = draft.node(
+        "effect",
+        claim.sentence.slice(0, -1).text
+        if claim.citation_context and claim.condition is None
+        else claim.effect.text,
+        value=claim.mode,
+    )
     root = effect
     if claim.qualification == "subject_to":
         assert claim.reference and claim.cue
@@ -2792,9 +2798,13 @@ def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
         draft.link(modifier, "subject_to", reference, claim.cue.text)
         return root
     if not claim.condition or not claim.cue:
+        if claim.citation_context:
+            _write_context_reference(draft, claim, effect)
         return root
     test = _leaf(draft, claim.condition.text)
-    if claim.reference and OTHER_PROVISION.fullmatch(claim.reference.text):
+    if claim.citation_context:
+        _write_context_reference(draft, claim, test[0])
+    elif claim.reference and OTHER_PROVISION.fullmatch(claim.reference.text):
         reference = draft.node(
             "reference", claim.reference.text, value="outside_selection"
         )
@@ -2817,6 +2827,12 @@ def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
         draft.link(root, "when", test[0], claim.cue.text)
         draft.link(root, "then", effect, claim.effect.text)
     return root
+
+
+def _write_context_reference(draft: _Draft, claim: WrittenClaim, owner: str) -> None:
+    assert claim.reference and claim.citation_context
+    reference = draft.node("reference", claim.reference.text, value="outside_selection")
+    draft.link(owner, "mentions", reference, claim.citation_context.text)
 
 
 def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
@@ -2847,8 +2863,18 @@ def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
             return None
     draft = _Draft()
     roots = [_write_claim(draft, claim) for claim in claims]
+    represented = frozenset(
+        (len(text[: claim.reference.start].encode("utf-8")), claim.reference.text)
+        for claim in claims
+        if claim.citation_context and claim.reference and claim.mode
+    )
     if not _link_citations(
-        draft, selection, {}, None, _section_from_metadata(selection)
+        draft,
+        selection,
+        {},
+        None,
+        _section_from_metadata(selection),
+        represented=represented,
     ):
         return None
     proposal = draft.proposal(selection, *roots)

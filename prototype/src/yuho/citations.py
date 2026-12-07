@@ -50,6 +50,28 @@ OTHER_PROVISION = re.compile(
     rf"(?:article|regulation|rule|paragraph)\s+{_GROUP_SECTION_PATH}",
     re.IGNORECASE,
 )
+CONTEXT_CITATION = re.compile(
+    r"(?P<role>under|for\s+the\s+purposes?\s+of)\s+(?P<citation>.+)",
+    re.IGNORECASE,
+)
+
+
+def citation_context_label(text: str) -> str | None:
+    """Label an edge whose evidence includes the complete written context."""
+    match = CONTEXT_CITATION.fullmatch(text)
+    if not match:
+        return None
+    citation = match["citation"]
+    if not (OTHER_PROVISION.fullmatch(citation) or exact_citation(citation)):
+        return None
+    return "under" if match["role"].casefold() == "under" else "for the purposes of"
+
+
+def exact_citation(text: str) -> bool:
+    mentions = citation_mentions(text, "", None)
+    return len(mentions) == 1 and mentions[0][:2] == (len(text), text)
+
+
 REPORTING_VERB = (
     r"(?:say|says|said|states?|stated|records?|recorded|certif(?:y|ies|ied)|"
     r"reports?|reported|declares?|declared|specif(?:y|ies|ied))"

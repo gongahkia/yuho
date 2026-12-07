@@ -196,6 +196,8 @@ Rules v335 and grounding v112 share the reporting vocabulary between those condi
 
 Rules v336 and grounding v113 let the edge cite the whole reported or cited test without repeating its introducer. The source-side check verifies the omitted connector and its relationship before accepting the complete test on that edge.
 
+Rules v337 and grounding v114 preserve bounded citation contexts. A fronted “for the purposes of” phrase limits the effect using the cited provision. A clear “under” phrase remains on the action or triggering event it qualifies. The diagram can label those links from their complete written evidence. A replay can also preserve the qualification by quoting it on its verified owner. Recognizing the citation alone does not establish the legal force of its host clause. A condition that explicitly requires compliance still guards the rule and a written subject-to relation stays a modifier. A citation inside an ordinary object retains its written context without being promoted to a qualifier.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch
