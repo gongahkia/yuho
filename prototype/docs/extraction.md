@@ -190,6 +190,8 @@ Rules v332 and grounding v109 treat a comma inside a bounded nominal series as p
 
 Rules v333 and grounding v110 use the same finite transitive test grammar for fronted clauses and for arms of a trailing compound condition. The presence of a written subject and an overt object can establish the clause shape even when the predicate has no dedicated rule. Exact condition evidence and legal-force checks still apply.
 
+Rules v334 and grounding v111 recognize a bounded condition that turns on an identified report or assessment, or on the requirements or applicability of a cited provision. The condition must keep the whole attribution or dependency on the effect it governs. The operative force belongs to the outer effect. Quoted text stays in the condition, including any apparent modals or connective words inside it. Cited requirements remain in a condition with a reference to their source. A written subject-to relation remains a modifier, and a citation that merely identifies the authority for an act remains a mention. Yuho leaves absent provisions unresolved.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

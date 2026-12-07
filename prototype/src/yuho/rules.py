@@ -95,7 +95,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v333"
+RULES_VERSION = "yuho.rules-baseline/v334"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2772,8 +2772,20 @@ def _write_claim(draft: _Draft, claim: WrittenClaim) -> str:
             value="ambiguous",
             reason="The operative wording is clear, but the governing qualification could not be established.",
         )
+    assert claim.mode is not None
     effect = draft.node("effect", claim.effect.text, value=claim.mode)
     root = effect
+    if claim.qualification == "subject_to":
+        assert claim.reference and claim.cue
+        root = draft.node("qualified", claim.sentence.text)
+        modifier = draft.node("subject_to", claim.cue.text)
+        reference = draft.node(
+            "reference", claim.reference.text, value="outside_selection"
+        )
+        draft.link(root, "qualifies", effect, claim.effect.text)
+        draft.link(root, "modifier", modifier, claim.cue.text)
+        draft.link(modifier, "subject_to", reference, claim.cue.text)
+        return root
     if claim.condition and claim.cue and claim.qualification:
         test = _leaf(draft, claim.condition.text)
         if claim.qualification == "necessary":

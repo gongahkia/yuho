@@ -13,11 +13,16 @@ from .ast import (
     Effect,
     EnrichedArtifact,
     ExceptionModifier,
+    Issue,
+    Link,
     Node,
     Not,
     Qualified,
+    Reference,
+    SubjectTo,
     containment,
 )
+from .citations import citation_mentions
 from .coordinated import has_separate_action, valid_action, valid_condition
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
@@ -47,7 +52,8 @@ from .modal import (
     unresolved_active_may,
     written_authority_mode,
 )
-from .ownership import SourceRanges, contains
+from .numbered_scope import numbered_parts
+from .ownership import SourceRanges, contains, overlaps
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
 from .temporal_scope import sentence_regions
@@ -57,6 +63,10 @@ _BEARER = WRITTEN_BEARER
 _PASSIVE_BEARER = rf"(?:{_BEARER}|(?:{ACTOR_WORD}\s+){{0,4}}{ACTOR_WORD}(?<=s))"
 _FORCE = r"(?:(?:must|shall|may)(?:\s+not)?)"
 _QUALIFIED_FORCE = rf"(?:{_FORCE}|{EXPRESS_PERMISSION}|{EXPRESS_POWER})"
+_OPERATIVE_MODAL = re.compile(
+    rf"(?P<actor>{_BEARER})\s+(?P<force>{_QUALIFIED_FORCE})\s+(?P<action>[^,;:.!?]+)",
+    re.I,
+)
 _SCOPE_CUE = re.compile(
     r"\b(?:unless|except|otherwise|provided|if|where|when|subject\s+to|"
     r"only\s+if|despite|notwithstanding)\b",
@@ -73,6 +83,32 @@ _ATTRIBUTED_VERB = (
     r"(?:is|are)\s+(?:prima\s+facie\s+)?evidence|"
     r"contains?\s+(?:a|the)\s+statement)"
 )
+_REPORT_COMPLEMENT = re.compile(
+    rf"(?P<holder>{_BEARER})\s+(?:"
+    rf"{_ATTRIBUTED_VERB}|(?:is|are)\s+satisfied|"
+    rf"(?:has|have)\s+(?:said|stated|recorded|certified|found|determined|reported))"
+    rf"(?:\s+that\s+(?P<content>.+)|\s*:?\s*(?P<quote>{_LITERAL.pattern}))",
+    re.IGNORECASE,
+)
+_TEST_WORDING = rf"(?:{_LITERAL.pattern}|[^,;:.!?“”‘\"])+"
+_PROTECTED_LEADING = re.compile(
+    rf"(?P<cue>if|where|when|unless|subject\s+to)\s+"
+    rf"(?P<condition>{_TEST_WORDING}),\s*(?P<effect>[^,;:.!?]+)",
+    re.IGNORECASE,
+)
+_PROTECTED_TRAILING = re.compile(
+    rf"(?P<effect>[^,;:.!?]+?)\s+(?P<cue>only\s+if|if|unless|subject\s+to)\s+"
+    rf"(?P<condition>{_TEST_WORDING})",
+    re.IGNORECASE,
+)
+_REFERENCE_TEST = re.compile(
+    r"(?:the\s+(?:conditions?|requirements?|criteria)\s+(?:of|in|under)\s+"
+    r"(?P<criterion>(?:sub)?section\s+.+?)\s+"
+    r"(?:is|are|has\s+been|have\s+been)\s+(?:met|satisfied|fulfilled)"
+    r"|(?P<applicability>(?:sub)?section\s+.+?)\s+applies)",
+    re.IGNORECASE,
+)
+_QUOTED_END = str.maketrans({".": "_", "!": "_", "?": "_"})
 _ATTRIBUTION = re.compile(
     rf"(?P<actor>{_BEARER})\s+(?:(?P<force>{_FORCE})\s+)?"
     rf"(?:(?P<report>{_ATTRIBUTED_VERB})\s+(?:that|whether)\s+.+"
@@ -213,11 +249,135 @@ _USE_LIMIT = re.compile(
 class WrittenClaim:
     sentence: Passage
     effect: Passage
-    mode: EffectMode
+    mode: EffectMode | None
     condition: Passage | None = None
     cue: Passage | None = None
-    qualification: Literal["exception", "necessary", "unresolved"] | None = None
+    qualification: (
+        Literal["exception", "necessary", "subject_to", "unresolved"] | None
+    ) = None
     quote_condition: bool = False
+    protected_condition: bool = False
+    reference: Passage | None = None
+
+
+def _reported_test(test: str) -> bool:
+    match = _REPORT_COMPLEMENT.fullmatch(test)
+    if not match or contains_subject_predicate(match["holder"]):
+        return False
+    if match["quote"] or _LITERAL.fullmatch(match["content"]):
+        return True
+    content = match["content"]
+    return bool(
+        not _LITERAL.search(content)
+        and not _OPEN_END.search(content)
+        and complete_clause_fragment(content)
+        and (_finite_test_arm(content) or _OPERATIVE_MODAL.fullmatch(content))
+    )
+
+
+def _condition_reference(condition: Passage, connective: str) -> Passage | None:
+    if connective == "subject to":
+        reference = condition
+    elif match := _REFERENCE_TEST.fullmatch(condition.text):
+        reference = Capture(condition, match)[
+            "criterion" if match["criterion"] else "applicability"
+        ]
+    else:
+        return None
+    mentions = citation_mentions(reference.text, "", None)
+    if (
+        len(mentions) == 1
+        and mentions[0][0] == len(reference.text)
+        and mentions[0][1] == reference.text
+    ):
+        return reference
+    return None
+
+
+def _operative_mode(effect: Passage) -> EffectMode | None:
+    passive = _PLAIN_PASSIVE.fullmatch(effect.text)
+    match = passive or _OPERATIVE_MODAL.fullmatch(effect.text)
+    if not match:
+        return None
+    actor, force, action = match["actor"], match["force"], match["action"]
+    force = " ".join(force.casefold().split())
+    action = " ".join(action.split())
+    if (
+        contains_subject_predicate(actor)
+        or not simple_modal_actor(actor)
+        or _SCOPE_CUE.search(action)
+        or not complete_clause_fragment(action)
+    ):
+        return None
+    if passive:
+        return passive_effect_mode(actor, force, action)
+    if not (
+        valid_action(action)
+        and ordinary_modal_action(action)
+        and not has_separate_action(action)
+    ):
+        return None
+    if authority := written_authority_mode(actor, force, action):
+        return authority
+    if not re.fullmatch(_FORCE, force):
+        return None
+    if force in {"may", "may not"} and unresolved_active_may(actor, action):
+        return None
+    if force == "may not":
+        return "prohibit" if effect_mode(actor, "may", action) == "permit" else None
+    return effect_mode(actor, force, action)
+
+
+def _protected_claim(sentence: Passage) -> WrittenClaim | None:
+    body = sentence.slice(0, -1)
+    for pattern in (_PROTECTED_LEADING, _PROTECTED_TRAILING):
+        match = pattern.fullmatch(body.text)
+        if not match:
+            continue
+        parts = Capture(body, match)
+        condition, effect = parts["condition"], parts["effect"]
+        connective = " ".join(match["cue"].casefold().split())
+        reference = _condition_reference(condition, connective)
+        if not reference and (
+            connective == "subject to" or not _reported_test(condition.text)
+        ):
+            continue
+        cue = body.slice(match.start("cue"), match.end("condition"))
+        if not (
+            _OPERATIVE_MODAL.fullmatch(effect.text)
+            or _PLAIN_PASSIVE.fullmatch(effect.text)
+        ):
+            # Other assertion families, such as a relative clause introducing
+            # an offence, retain their own matrix-predicate check.
+            continue
+        mode = _operative_mode(effect)
+        qualification: (
+            Literal["exception", "necessary", "subject_to", "unresolved"] | None
+        )
+        if connective == "subject to" and mode is None:
+            continue
+        if mode is None:
+            qualification = "unresolved"
+        elif connective == "unless":
+            qualification = "exception"
+        elif connective == "only if":
+            qualification = "necessary"
+        elif connective == "subject to":
+            qualification = "subject_to"
+        else:
+            qualification = None
+        return WrittenClaim(
+            sentence,
+            effect,
+            mode,
+            condition,
+            cue,
+            qualification,
+            quote_condition=True,
+            protected_condition=True,
+            reference=reference,
+        )
+    return None
 
 
 def _bounded_quoted_test(test: str) -> bool:
@@ -506,7 +666,8 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
                 sentence, Capture(body, match)["effect"], "state", condition, condition
             )
     return (
-        _qualified_claim(sentence)
+        _protected_claim(sentence)
+        or _qualified_claim(sentence)
         or _evidentiary_claim(sentence)
         or _plain_passive_claim(sentence)
         or leading_claim(sentence)
@@ -516,10 +677,78 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
 def source_claims(source: Source) -> tuple[WrittenClaim, ...]:
     if len(source.text) > MAX_RULE_CHARACTERS:
         return ()
-    return tuple(
-        claim
-        for sentence in sentence_regions(source.text)
-        if (claim := written_claim(sentence))
+    text = source.text
+    # A stop inside a complete quotation cannot close the governing sentence.
+    masked = _LITERAL.sub(lambda part: part[0].translate(_QUOTED_END), text)
+    result = []
+    for region in sentence_regions(masked):
+        sentence = Passage(
+            region.start, text[region.start : region.start + len(region.text)]
+        )
+        if claim := written_claim(sentence):
+            result.append(claim)
+    return tuple(result)
+
+
+def _holds_reference(
+    anchor: Anchor, link: Link, nodes: dict[str, Node], ranges: SourceRanges
+) -> bool:
+    node = nodes[link.to]
+    return (
+        isinstance(node, Reference)
+        and (node.resolution != "local" or bool(numbered_parts(ranges.source)[1]))
+        and ranges.covers(node.anchors, anchor)
+        and all(contains(anchor, a) for a in node.anchors)
+    )
+
+
+def _guard_reference(
+    claim: WrittenClaim, guard: Atom, nodes: dict[str, Node], ranges: SourceRanges
+) -> bool:
+    if claim.reference is None:
+        return True
+    anchor = ranges.span(claim.reference)
+    return any(
+        ranges.covers(link.anchors, anchor)
+        and _holds_reference(anchor, link, nodes, ranges)
+        for link in guard.references
+    )
+
+
+def _subject_to_effect(
+    claim: WrittenClaim,
+    effect: Effect,
+    owner: Qualified,
+    nodes: dict[str, Node],
+    ranges: SourceRanges,
+) -> bool:
+    if not claim.reference or not claim.cue or len(owner.modifiers) != 1:
+        return False
+    (link,) = owner.modifiers
+    modifier = nodes[link.to]
+    reference = ranges.span(claim.reference)
+    cue = ranges.span(claim.cue)
+    connective = ranges.span(
+        claim.cue.slice(0, claim.reference.start - claim.cue.start)
+    )
+    action = ranges.span(claim.effect)
+    return (
+        owner.target.to == effect.id
+        and isinstance(modifier, SubjectTo)
+        and ranges.covers(owner.target.anchors, action)
+        and all(contains(action, a) for a in (*effect.anchors, *owner.target.anchors))
+        and ranges.covers(effect.anchors, action)
+        and ranges.covers(modifier.anchors, connective)
+        and ranges.covers(link.anchors, connective)
+        and all(
+            contains(cue, a)
+            for a in (*modifier.anchors, *link.anchors, *modifier.reference.anchors)
+        )
+        and _holds_reference(reference, modifier.reference, nodes, ranges)
+        and (
+            ranges.covers(modifier.reference.anchors, reference)
+            or ranges.covers(modifier.reference.anchors, connective)
+        )
     )
 
 
@@ -533,11 +762,19 @@ def _complete_effect(
     body = ranges.span(claim.sentence.slice(0, -1))
     if node.mode != claim.mode:
         return False
+    if claim.qualification == "subject_to":
+        return isinstance(parent, Qualified) and _subject_to_effect(
+            claim, node, parent, nodes, ranges
+        )
     if claim.qualification:
         return isinstance(parent, Qualified) and _matches_qualification(
             claim, node, parent, nodes, ranges
         )
-    if parent is None and ranges.covers(node.anchors, body):
+    if (
+        not claim.protected_condition
+        and parent is None
+        and ranges.covers(node.anchors, body)
+    ):
         return True  # The entire proposition, including its subject, is quoted.
     if (
         not claim.condition
@@ -548,6 +785,30 @@ def _complete_effect(
         return False
     guard = nodes[parent.condition.to]
     effect, condition = ranges.span(claim.effect), ranges.span(claim.condition)
+    if claim.protected_condition:
+        assert claim.cue is not None
+        cue = ranges.span(claim.cue)
+        connective = ranges.span(
+            claim.cue.slice(0, claim.condition.start - claim.cue.start)
+        )
+        return (
+            isinstance(guard, Atom)
+            and ranges.covers(guard.anchors, condition)
+            and all(
+                contains(cue, a) for a in (*guard.anchors, *parent.condition.anchors)
+            )
+            and (
+                ranges.covers(parent.condition.anchors, condition)
+                or ranges.covers(parent.condition.anchors, connective)
+            )
+            and ranges.covers(node.anchors, effect)
+            and ranges.covers(parent.then.anchors, effect)
+            and all(contains(effect, a) for a in node.anchors)
+            and all(
+                contains(ranges.span(claim.sentence), a) for a in parent.then.anchors
+            )
+            and _guard_reference(claim, guard, nodes, ranges)
+        )
     grouped = isinstance(guard, (All, Any))
     if not grouped and not (
         isinstance(guard, Atom)
@@ -605,7 +866,9 @@ def _matches_qualification(
     ):
         return False
     if claim.qualification == "exception" and isinstance(guard, Atom):
-        return _matches_exception_atom(
+        return _guard_reference(
+            claim, guard, nodes, ranges
+        ) and _matches_exception_atom(
             claim.condition, cue, connective, modifier, guard, ranges
         )
     if claim.quote_condition and claim.qualification == "exception":
@@ -645,6 +908,9 @@ def _matches_qualification(
         return False
     return (
         isinstance(guard, (Atom, All, Any))
+        and (
+            not isinstance(guard, Atom) or _guard_reference(claim, guard, nodes, ranges)
+        )
         and ranges.covers(guard.anchors, test)
         and all(contains(cue, a) for a in guard.anchors)
     )
@@ -688,22 +954,51 @@ def _matches_exception_atom(
 def check_claim_scope(
     artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
 ) -> frozenset[Passage]:
-    claims = source_claims(source)
+    claims = tuple(
+        claim
+        for claim in source_claims(source)
+        if not claim.protected_condition or claim.qualification == "subject_to"
+    )
+    return _check_claims(artifact, source, excluded, claims)[0]
+
+
+def check_protected_conditions(
+    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+) -> tuple[frozenset[Passage], frozenset[Anchor]]:
+    claims = tuple(
+        claim
+        for claim in source_claims(source)
+        if claim.protected_condition and claim.qualification != "subject_to"
+    )
+    return _check_claims(artifact, source, excluded, claims)
+
+
+def _check_claims(
+    artifact: Artifact | EnrichedArtifact,
+    source: Source,
+    excluded: tuple[Anchor, ...],
+    claims: tuple[WrittenClaim, ...],
+) -> tuple[frozenset[Passage], frozenset[Anchor]]:
     if not claims:
-        return frozenset()
+        return frozenset(), frozenset()
     ranges = SourceRanges(source)
     nodes = {node.id: node for node in artifact.nodes}
     owners = {link.to: node for node in nodes.values() for _, link in containment(node)}
     verified_qualifications: set[Passage] = set()
+    protected_conditions: set[Anchor] = set()
     for claim in claims:
         extent = ranges.span(claim.sentence)
         if any(contains(span, extent) for span in excluded):
             continue
-        for node in nodes.values():
-            if not isinstance(node, Effect) or not any(
-                contains(extent, span) for span in node.anchors
-            ):
-                continue
+        intersects = overlaps if claim.protected_condition else contains
+        affected = (
+            node
+            for node in nodes.values()
+            if isinstance(node, Effect)
+            and any(intersects(extent, span) for span in node.anchors)
+        )
+        matched = False
+        for node in affected:
             if not all(contains(extent, span) for span in node.anchors) or (
                 not _complete_effect(node, claim, owners.get(node.id), nodes, ranges)
             ):
@@ -718,12 +1013,33 @@ def check_claim_scope(
                 )
             if claim.qualification:
                 verified_qualifications.add(claim.sentence)
-    return frozenset(verified_qualifications)
+            if claim.protected_condition and claim.condition is not None:
+                protected_conditions.add(ranges.span(claim.condition))
+            matched = True
+        if (
+            claim.protected_condition
+            and not matched
+            and not any(
+                isinstance(node, Issue) and ranges.covers(node.anchors, extent)
+                for node in nodes.values()
+            )
+        ):
+            raise CompilerError(
+                Diagnostic(
+                    "EVIDENCE_ASSERTION",
+                    f"The reported or cited condition at bytes [{extent.start}, {extent.end}) "
+                    "needs its operative rule or a withheld region.",
+                    source_id=source.id,
+                )
+            )
+    return frozenset(verified_qualifications), frozenset(protected_conditions)
 
 
 def _required_evidence(claim: WrittenClaim, node: Effect) -> str:
     if claim.qualification == "unresolved" and node.mode == claim.mode:
         return "the unresolved governing qualification as a warning on the affected clause."
+    if claim.protected_condition:
+        return "the operative force and the complete reported or cited condition on its own rule."
     if claim.qualification:
         return "the written legal force and its governing qualification."
     return "the enclosing assertion, bearer, legal force, and governing limits."

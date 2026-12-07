@@ -27,7 +27,7 @@ from .ast import (
     SubjectTo,
 )
 from .action_scope import action_scopes, check_action_scope
-from .claim_scope import check_claim_scope, written_claim
+from .claim_scope import check_claim_scope, check_protected_conditions, written_claim
 from .citations import citation_mentions, reproduced_wording
 from .assessment_ownership import check_assessment_ownership
 from .clause_scope import check_clause_scope
@@ -82,7 +82,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v110"
+GROUNDING_VERSION = "yuho.source-grounding/v111"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1562,6 +1562,9 @@ def _check_qualifiers(
     clause_evidence = check_clause_scope(result.artifact, source, examples)
     conduct_groups = check_conduct_ownership(result.artifact, source, examples)
     assessment_groups = check_assessment_ownership(result.artifact, source, examples)
+    protected_qualifications, protected_conditions = check_protected_conditions(
+        result.artifact, source, examples
+    )
     isolated = (
         *clause_evidence.isolated,
         *check_partial_lists(result.artifact, source, examples),
@@ -1582,7 +1585,7 @@ def _check_qualifiers(
     ):
         raise _failure(
             "EVIDENCE_SCOPE",
-            "Wording reproduced as an inscription does not supply an operative citation.",
+            "Wording reproduced as an inscription or quoted in a report does not supply an operative citation.",
             source_id=source.id,
         )
     embedded_cues = {
@@ -1780,6 +1783,10 @@ def _check_qualifiers(
         previous_char, previous_byte = cue.end(), end
         if any(span.start <= start and end <= span.end for span in examples):
             continue
+        if any(
+            span.start <= start and end <= span.end for span in protected_conditions
+        ):
+            continue
         covering = [
             anchor for anchor in withheld if anchor.start <= start and end <= anchor.end
         ]
@@ -1846,7 +1853,7 @@ def _check_qualifiers(
             and any(
                 a.source_id == source.id
                 and a.start >= end
-                and re.fullmatch(rb"[,\s]*", raw[end : a.start])
+                and re.fullmatch(r"[,\s]*", raw[end : a.start].decode("utf-8"))
                 for a in operand
             )
             for target, operand in negative_exceptions
@@ -1931,7 +1938,7 @@ def _check_qualifiers(
         examples,
         composed_timing,
         verified_alternatives,
-        verified_qualifications,
+        verified_qualifications | protected_qualifications,
     )
     listed_groups = checked_list_groups(result.artifact, source)
     return (

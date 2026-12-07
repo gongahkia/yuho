@@ -52,13 +52,21 @@ _REPRODUCED_WORDING = re.compile(
     r'(?P<quote>“[^”\r\n]+”|‘[^’\r\n]+’|"[^"\r\n]+")',
     re.I,
 )
+_REPORTED_QUOTATION = re.compile(
+    r"\b(?:says?|said|states?|stated|records?|recorded|certif(?:y|ies|ied)|"
+    r"reports?|reported|declares?|declared|specif(?:y|ies|ied))"
+    r"(?:\s+that)?\s*:?\s*"
+    r'(?P<quote>“[^”\r\n]+”|‘[^’\r\n]+’|"[^"\r\n]+")',
+    re.I,
+)
 
 
 def reproduced_wording(text: str) -> tuple[tuple[int, int], ...]:
-    """Locate an inscription whose words the statement directs someone to reproduce."""
+    """Locate literal content of an inscription or report."""
     return tuple(
         (match.start("quote"), match.end("quote"))
-        for match in _REPRODUCED_WORDING.finditer(text)
+        for pattern in (_REPRODUCED_WORDING, _REPORTED_QUOTATION)
+        for match in pattern.finditer(text)
     )
 
 

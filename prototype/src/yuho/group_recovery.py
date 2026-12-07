@@ -193,6 +193,7 @@ def _guard_for(
         and claim.qualification is None
         and claim.condition
         and claim.cue
+        and claim.mode
     ):
         return _paired_guard(
             region,
