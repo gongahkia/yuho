@@ -65,6 +65,27 @@ _BEARER = WRITTEN_BEARER
 _PASSIVE_BEARER = rf"(?:{_BEARER}|(?:{ACTOR_WORD}\s+){{0,4}}{ACTOR_WORD}(?<=s))"
 _FORCE = r"(?:(?:must|shall|may)(?:\s+not)?)"
 _QUALIFIED_FORCE = rf"(?:{_FORCE}|{EXPRESS_PERMISSION}|{EXPRESS_POWER})"
+_FORMAL_MODAL = re.compile(
+    rf"(?P<actor>.+?)\s+(?P<force>{_QUALIFIED_FORCE})\s+(?P<action>.+)", re.I | re.S
+)
+_APPOINTED_BEARER = re.compile(
+    rf"(?P<office>{_BEARER})\s+(?:appointed|charged|constituted|designated|established)\s+"
+    r"(?:by|under|with|for)\s+[^,;.!?]+",
+    re.I,
+)
+_BEARER_JOIN = re.compile(r",?\s+and\s+(?=(?:the|an?|each|every|any)\s)", re.I)
+_DELEGATED_ACT = re.compile(
+    r"(?:make|adopt|amend|issue|revoke)\s+(?:(?:the|such|any|a|an)\s+)?"
+    r"(?:rules?|regulations?|by[ -]?laws?|practice\s+directions?)"
+    r"(?:\s+(?:as|governing|prescribing|concerning|regulating|relating\s+to|"
+    r"for|with\s+respect\s+to|to)\s+[^:;.!?—–]+)?",
+    re.I,
+)
+_CONVICTION_LIABILITY = re.compile(
+    rf"(?P<actor>{_BEARER})\s+(?P<force>(?:is|are)\s+liable\s+on\s+conviction\s+to)\s+"
+    r"(?P<action>a\s+fine(?:\s+(?:of|not\s+exceeding)\s+(?:S?\$)?\d[\d,]*)?)",
+    re.I,
+)
 _OPERATIVE_MODAL = re.compile(
     rf"(?P<actor>{_BEARER})\s+(?P<force>{_QUALIFIED_FORCE})\s+(?P<action>[^,;:.!?]+)",
     re.I,
@@ -270,6 +291,14 @@ _USE_LIMIT = re.compile(
 
 
 @dataclass(frozen=True, slots=True)
+class OperativeIdentity:
+    bearer: Passage
+    force: Passage
+    action: Passage
+    mode: EffectMode
+
+
+@dataclass(frozen=True, slots=True)
 class WrittenClaim:
     sentence: Passage
     effect: Passage
@@ -284,6 +313,62 @@ class WrittenClaim:
     reference: Passage | None = None
     companion: bool = False
     citation_context: Passage | None = None
+    identity: OperativeIdentity | None = None
+
+
+def _formal_bearers(text: str) -> bool:
+    for phrase in _BEARER_JOIN.split(text):
+        phrase = phrase.rstrip(",").strip()
+        description = _APPOINTED_BEARER.fullmatch(phrase)
+        office = description["office"] if description else phrase
+        if not (
+            re.fullmatch(_BEARER, office, re.I)
+            and simple_modal_actor(office)
+            and not contains_subject_predicate(office)
+        ):
+            return False
+    return bool(text)
+
+
+def _formal_identity(effect: Passage) -> OperativeIdentity | None:
+    if match := _CONVICTION_LIABILITY.fullmatch(effect.text):
+        if not _formal_bearers(match["actor"]):
+            return None
+        parts = Capture(effect, match)
+        return OperativeIdentity(
+            parts["actor"], parts["force"], parts["action"], "state"
+        )
+    match = _FORMAL_MODAL.fullmatch(effect.text)
+    if not match or not _formal_bearers(match["actor"]):
+        return None
+    action = " ".join(match["action"].split())
+    if (
+        not _DELEGATED_ACT.fullmatch(action)
+        or has_separate_action(action)
+        or _SCOPE_CUE.search(action)
+        or _OPEN_END.search(action)
+    ):
+        return None
+    # A determiner and written office description identify the bearer. The
+    # rulemaking predicate supplies the legal sense of the matrix modal. A
+    # subordinate modal can describe the written subject matter of that power.
+    force = " ".join(match["force"].casefold().split())
+    parts = Capture(effect, match)
+    if force == "may not":
+        mode: EffectMode | None = (
+            None if match["actor"].casefold().startswith("no ") else "prohibit"
+        )
+    elif re.fullmatch(_FORCE, force):
+        # Classify the modal using the identified action head. Embedded
+        # content stays in the original action span for the evidence check.
+        mode = effect_mode(match["actor"], force, action.split()[0])
+    else:
+        mode = written_authority_mode(match["actor"], force, action)
+    return (
+        OperativeIdentity(parts["actor"], parts["force"], parts["action"], mode)
+        if mode
+        else None
+    )
 
 
 def _reported_test(test: str) -> bool:
@@ -425,7 +510,8 @@ def _contextual_claim(sentence: Passage) -> WrittenClaim | None:
     )
     if not reference:
         return None
-    mode = _operative_mode(effect)
+    identity = _formal_identity(effect)
+    mode = identity.mode if identity else _operative_mode(effect)
     effect_text = " ".join(effect.text.split())
     if (
         mode is None
@@ -466,6 +552,7 @@ def _contextual_claim(sentence: Passage) -> WrittenClaim | None:
         protected_condition=True,
         reference=reference,
         citation_context=context,
+        identity=identity,
     )
 
 
@@ -754,7 +841,7 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
             return WrittenClaim(
                 sentence, Capture(body, match)["effect"], "state", condition, condition
             )
-    return (
+    claim = (
         _contextual_claim(sentence)
         or _protected_claim(sentence)
         or _qualified_claim(sentence)
@@ -762,6 +849,9 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
         or _plain_passive_claim(sentence)
         or leading_claim(sentence)
     )
+    if claim is None and (identity := _formal_identity(body)):
+        return WrittenClaim(sentence, body, identity.mode, identity=identity)
+    return claim
 
 
 def source_claims(source: Source) -> tuple[WrittenClaim, ...]:
@@ -907,6 +997,15 @@ def _complete_effect(
             parent is None
             and ranges.covers(node.anchors, ranges.span(claim.effect))
             and _contextual_reference_complete(claim, node, nodes, ranges)
+        )
+    if claim.identity is not None and claim.condition is None:
+        return parent is None and all(
+            ranges.covers(node.anchors, ranges.span(part))
+            for part in (
+                claim.identity.bearer,
+                claim.identity.force,
+                claim.identity.action,
+            )
         )
     if claim.qualification == "subject_to":
         return isinstance(parent, Qualified) and _subject_to_effect(
@@ -1136,7 +1235,9 @@ def _check_claims(
         extent = ranges.span(claim.sentence)
         if any(contains(span, extent) for span in excluded):
             continue
-        intersects = overlaps if claim.protected_condition else contains
+        intersects = (
+            overlaps if claim.protected_condition or claim.identity else contains
+        )
         affected = (
             node
             for node in nodes.values()
@@ -1165,7 +1266,7 @@ def _check_claims(
                 protected_conditions.add(ranges.span(claim.cue))
             matched = True
         if (
-            (claim.protected_condition or claim.companion)
+            (claim.protected_condition or claim.companion or claim.identity)
             and not matched
             and not any(
                 isinstance(node, Issue) and ranges.covers(node.anchors, extent)
@@ -1178,6 +1279,8 @@ def _check_claims(
                     (
                         "The independent neighboring sentence"
                         if claim.companion
+                        else "The source-verified legal assertion"
+                        if claim.identity
                         else "The reported or cited condition"
                     )
                     + f" at bytes [{extent.start}, {extent.end}) "
@@ -1195,6 +1298,8 @@ def _required_evidence(claim: WrittenClaim, node: Effect) -> str:
         if claim.citation_context:
             return "the written force and the purpose or authority citation on the clause it qualifies."
         return "the operative force and the complete reported or cited condition on its own rule."
+    if claim.identity:
+        return "the governing bearer, legal force, and complete operative action or liability."
     if claim.qualification:
         return "the written legal force and its governing qualification."
     return "the enclosing assertion, bearer, legal force, and governing limits."

@@ -96,7 +96,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v337"
+RULES_VERSION = "yuho.rules-baseline/v338"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -2848,7 +2848,9 @@ def _complete_claim_proposal(selection: Selection) -> ExtractionProposal | None:
         # Mix supported effects and warnings only when the claims account for
         # the whole selection and none refers to another sentence.
         if not any(
-            claim.qualification == "unresolved" or claim.protected_condition
+            claim.qualification == "unresolved"
+            or claim.protected_condition
+            or claim.identity
             for claim in claims
         ):
             return None
