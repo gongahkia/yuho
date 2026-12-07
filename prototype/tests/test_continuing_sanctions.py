@@ -159,3 +159,128 @@ def test_preserves_explicit_liability_following_a_continuing_condition():
         "An occupier convicted of tampering",
         "if the offence continues",
     ]
+
+
+_LIST_ACTOR = "An occupier who fails to register a café"
+_LIST_FORCE = "shall be liable on conviction"
+_LIST_BASE = "a fine of $100"
+_LIST_DAILY = "a further fine of $100 for each day"
+_ENDPOINT = "until the registration is restored"
+
+
+@pytest.mark.parametrize("marks", (("a", "b"), ("1", "2"), ("i", "ii")))
+@pytest.mark.parametrize("space", ("\r\n\t", "\u00a0"))
+def test_numbered_supplement_keeps_the_endpoint_and_its_own_occurrence(marks, space):
+    first, second = marks
+    text = (
+        f"{_LIST_ACTOR} {_LIST_FORCE}—{space}({first}) to {_LIST_BASE} "
+        f"or imprisonment for one month; and{space}({second}) "
+        f"{_CASE}, to {_LIST_DAILY} {_ENDPOINT}."
+    )
+    raw = text.encode()
+    reading = analyze(raw)
+    artifact = reading.validated.artifact
+    assert artifact.status == "interpreted"
+    assert "LIABILITY: ONE OPTION" in reading.diagram
+    assert reading.diagram.count(_ENDPOINT) == 1
+    assert reading.source_map == analyze(raw).source_map
+    nodes = {node.id: node for node in artifact.nodes}
+    base, further = (nodes[key] for key in artifact.roots)
+    assert isinstance(base, Conditional) and isinstance(further, Conditional)
+    source = artifact.sources[0]
+    assert [source.recover_text(a) for a in base.condition.anchors] == [
+        _LIST_ACTOR,
+        "on conviction",
+    ]
+    assert source.recover_text(further.condition.anchors[-1]) == _CASE
+    assert source.recover_text(further.then.anchors[-1]) == f"{_LIST_DAILY} {_ENDPOINT}"
+    base_option = nodes[base.then.to]
+    assert isinstance(base_option, SanctionGroup)
+    assert source.recover_text(base_option.members[0].anchors[0]) == _LIST_BASE
+    assert base_option.members[0].anchors[0].start < further.then.anchors[-1].start
+
+
+def _replay_list(
+    *,
+    move_gate=False,
+    drop_gate=False,
+    clip_endpoint=False,
+    join="and",
+    period_only=False,
+):
+    period = (
+        "of continued noncompliance following conviction" if period_only else _ENDPOINT
+    )
+    marker = "" if period_only else f"{_CASE}, "
+    fine = f"{_LIST_DAILY} {period}"
+    text = (
+        f"{_LIST_ACTOR} {_LIST_FORCE} to the following penalties: "
+        f"(a) {_LIST_BASE}; {join} (b) {marker}{fine}."
+    )
+    draft = Draft()
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+
+    def rule(words, local):
+        evidence = ("shall be liable", words)
+        test = leaf(draft, "on conviction")
+        if local:
+            test = group_test(draft, "all", [test, leaf(draft, _CASE)])
+        action = draft.node(
+            "effect", words, value="state", excerpts=(_LIST_ACTOR, *evidence)
+        )
+        return guarded(draft, test, action, evidence, excerpts=(text,))
+
+    return ground_proposal(
+        selection,
+        draft.proposal(
+            selection,
+            rule(_LIST_BASE, move_gate),
+            rule(
+                _LIST_DAILY if clip_endpoint else fine,
+                not (drop_gate or move_gate or period_only),
+            ),
+        ),
+    )
+
+
+def test_numbered_list_allows_faithful_split_quote():
+    assert _replay_list().artifact.status == "interpreted"
+
+
+@pytest.mark.parametrize("change", ("move_gate", "drop_gate", "clip_endpoint"))
+def test_numbered_list_rejects_a_scope_change(change):
+    with pytest.raises(CompilerError, match="governs the further fine alone"):
+        _replay_list(**{change: True})
+
+
+def test_numbered_disjunction_cannot_be_asserted_as_two_cumulative_penalties():
+    with pytest.raises(
+        CompilerError, match="do not establish a cumulative further fine"
+    ):
+        _replay_list(join="or")
+
+
+@pytest.mark.parametrize(
+    "period",
+    (
+        "of continued noncompliance after conviction",
+        "during which the failure to comply continues after conviction",
+    ),
+)
+def test_list_preserves_complete_wording_of_continued_conduct(period):
+    text = (
+        f"{_LIST_ACTOR} {_LIST_FORCE} to—(a) {_LIST_BASE}; "
+        "and (b) in the case of a continuing failure to comply, "
+        f"{_LIST_DAILY} {period}."
+    )
+    result = analyze(text.encode())
+    assert result.validated.artifact.status == "interpreted"
+    assert result.diagram.count(period) == 1
+
+
+def test_charging_window_alone_does_not_create_a_second_prerequisite():
+    artifact = _replay_list(period_only=True).artifact
+    rules = [node for node in artifact.nodes if isinstance(node, Conditional)]
+    assert len(rules) == 2 and rules[0].condition.anchors == rules[1].condition.anchors
+    with pytest.raises(CompilerError, match="complete daily wording"):
+        _replay_list(period_only=True, clip_endpoint=True)

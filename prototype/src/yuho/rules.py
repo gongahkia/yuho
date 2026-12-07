@@ -98,7 +98,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v342"
+RULES_VERSION = "yuho.rules-baseline/v343"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3621,6 +3621,8 @@ def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
             draft.segment = f"z{next_scope}"
             next_scope += 2
         consequence = Evidence(segment=draft.segment, excerpt=clause.consequence.text)
+        force = Evidence(segment=draft.segment, excerpt=clause.force.text)
+        base_evidence: tuple[Evidence, ...] = (consequence,)
         if clause.choice:
             effect = draft.node(
                 "sanction_group", clause.sanction_scope.text, value=clause.choice
@@ -3629,25 +3631,31 @@ def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
                 member = draft.node("effect", sanction.text, value=clause.mode)
                 draft.link(effect, "sanction", member, sanction.text)
         else:
-            effect = draft.node("effect", consequence, value=clause.mode)
+            if clause.base_limb:
+                limb = Evidence(segment=draft.segment, excerpt=clause.base_limb.text)
+                base_evidence = (force, limb)
+            effect = draft.node(
+                "effect", consequence, value=clause.mode, excerpts=base_evidence
+            )
         wording = Evidence(segment=f"z{index}", excerpt=clause.wording.text)
         roots.append(
             _guarded(
                 draft,
                 (guard, premise),
                 effect,
-                (consequence,),
+                base_evidence,
                 excerpts=(wording,),
             )
         )
         if supplement := clause.supplement:
-            force = Evidence(segment=draft.segment, excerpt=clause.force.text)
             local = f"z{next_scope - 1}"
-            condition = Evidence(segment=local, excerpt=supplement.condition.text)
             fine = Evidence(segment=local, excerpt=supplement.fine.text)
-            supplemental_premise = (*premise, condition)
+            supplemental_premise = premise + tuple(
+                Evidence(segment=local, excerpt=condition.text)
+                for condition in supplement.premise
+            )
             supplemental_guard = draft.node(
-                "atom", condition, excerpts=supplemental_premise
+                "atom", supplemental_premise[0], excerpts=supplemental_premise
             )
             supplemental_effect = draft.node(
                 "effect", fine, value=clause.mode, excerpts=(force, fine)

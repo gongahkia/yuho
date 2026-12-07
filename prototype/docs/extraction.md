@@ -210,6 +210,8 @@ Rules v342 and grounding v120 separate a base liability from a further daily fin
 
 Grounding accepts split quotations of the liability predicate and complete sanction when the condition and its owning link still establish the relevant scope. A recognized daily fine with an express continuing-offence condition also has a local grounding check when the surrounding sentence cannot be fully interpreted. This local check establishes the ownership of that condition. The rest of the sentence still needs separate grounding.
 
+Rules v343 and grounding v121 use the same scope check for two expressly additive penalty limbs under a shared conviction and liability predicate. The first limb retains any internal fine and imprisonment alternatives. The second owns its continuing condition and the complete daily period, including a stated start or an endpoint inside that limb. Wording such as “for each day of continued obstruction” can define the charging period on the fine without adding a separate condition node. If the list does not establish a cumulative relationship, grounding requires the relationship to stay quoted as written or the list to be withheld. Separately stated deeming rules and first or repeat-offence branches require their own scope proof.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch

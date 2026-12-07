@@ -27,13 +27,14 @@ from .source import Anchor, Source
 from .temporal_scope import sentence_regions
 
 _CONVICTION = r"on\s+conviction"
-_LIABILITY = (
+_LIABILITY_PREDICATE = (
     rf"(?:(?:is|are)\s+liable(?:\s+{_CONVICTION})?"
-    rf"|shall\s+(?:(?:{_CONVICTION}|also)\s+)?be\s+liable(?:\s+{_CONVICTION})?)\s+to"
+    rf"|shall\s+(?:(?:{_CONVICTION}|also)\s+)?be\s+liable(?:\s+{_CONVICTION})?)"
 )
+_LIABILITY = rf"{_LIABILITY_PREDICATE}\s+to"
 _SENTENCE = re.compile(
-    rf"(?P<force>(?P<liability>{_LIABILITY})"
-    rf"|(?:shall|must)\s+(?:{_CONVICTION}\s+)?be\s+punished\s+with)\s+",
+    rf"(?P<force>(?P<liability>{_LIABILITY}|{_LIABILITY_PREDICATE}(?=\s*[:—–]))"
+    rf"|(?:shall|must)\s+(?:{_CONVICTION}\s+)?be\s+punished\s+with)(?:\s+|(?=[:—–]))",
     re.I,
 )
 _OFFENCE_DECLARATION = re.compile(
@@ -66,12 +67,17 @@ _CAP = r"(?:not\s+exceeding|not\s+more\s+than|no\s+more\s+than|up\s+to)"
 _MINIMUM = r"(?:not\s+less\s+than|at\s+least|no\s+less\s+than)"
 _BOUND = rf"(?:of|{_CAP}|{_MINIMUM}|(?:(?:which|that)\s+)?may\s+extend\s+to)"
 _TERM_RANGE = rf"(?:of\s+)?{_MINIMUM}\s+{_TERM}\s+and\s+{_CAP}\s+{_TERM}"
-_DAILY = (
-    r"for\s+(?:each|every)\s+day(?:\s+or\s+part\s+(?:(?:of\s+)?a\s+day|thereof))?"
-    r"\s+(?P<continuation>(?:during\s+which|that|on\s+which)\s+"
-    r"(?:the\s+offence\s+continues(?:\s+after\s+conviction)?|"
-    r"the\s+(?:notice|order|requirement)\s+is\s+not\s+complied\s+with))"
+_DAY = r"for\s+(?:each|every)\s+day(?:\s+or\s+part\s+(?:(?:of\s+)?a\s+day|thereof))?"
+_CONTINUING_KIND = (
+    r"(?:offence|breach|default|failure(?:\s+to\s+comply)?|contravention)"
 )
+_CONTINUING_CONDUCT = rf"the\s+{_CONTINUING_KIND}\s+continues"
+_CONTINUATION = (
+    r"(?:during\s+which|that|on\s+which)\s+"
+    rf"(?:{_CONTINUING_CONDUCT}(?:\s+after\s+conviction)?|"
+    r"the\s+(?:notice|order|requirement)\s+is\s+not\s+complied\s+with)"
+)
+_DAILY = rf"{_DAY}\s+(?P<continuation>{_CONTINUATION})"
 _SANCTION = re.compile(
     rf"(?:(?P<fine>(?:an?\s+)?(?:(?:further|additional)\s+)?fine)"
     rf"(?:\s+{_BOUND}\s+{_AMOUNT})?(?:\s+{_DAILY})?"
@@ -82,9 +88,9 @@ _SANCTION = re.compile(
 _JOIN = re.compile(r",?\s+(?P<choice>or|and)\s+(?:(?:to|with)\s+)?", re.I)
 _BOTH = re.compile(r",?\s+or\s+(?:(?:to|with)\s+)?both", re.I)
 _CONTINUING_CASE = (
-    r"(?:in\s+the\s+case\s+of\s+a\s+continuing\s+offence|"
-    r"(?:if|where)\s+the\s+offence\s+(?:is\s+a\s+continuing\s+offence|"
-    r"continues(?:\s+after\s+conviction)?))"
+    rf"(?:in\s+the\s+case\s+of\s+a\s+continuing\s+{_CONTINUING_KIND}|"
+    r"(?:if|where)\s+the\s+offence\s+is\s+a\s+continuing\s+offence|"
+    rf"(?:if|where|while)\s+{_CONTINUING_CONDUCT}(?:\s+after\s+conviction)?)"
 )
 _SUPPLEMENT = re.compile(
     r"[,;]?\s+and\s*,?\s*"
@@ -94,13 +100,49 @@ _SUPPLEMENT = re.compile(
     r"(?P<fine>(?:an?\s+)?(?:further|additional)\s+fine\b.*))$",
     re.I | re.S,
 )
+_PENALTY_LIST = re.compile(
+    r"(?:the\s+following\s+(?:penalties|punishments|sanctions)\s*)?[:—–]\s*"
+    r"\((?P<first>a|1|i)\)\s*",
+    re.I,
+)
+_NEXT_PENALTY = re.compile(
+    r"(?:[;,]\s*(?:(?P<punctuated>and|or)\b\s*)?|\s+(?P<plain>and|or)\s+)"
+    r"\((?P<second>b|2|ii)\)\s*",
+    re.I,
+)
+_SECOND_LABEL = {"a": "b", "1": "2", "i": "ii"}
+_TO = re.compile(r"to\s+", re.I)
+_LISTED_FINE = re.compile(
+    rf"(?:(?P<condition>{_CONTINUING_CASE})\s*,?\s*)?"
+    rf"(?:to\s+)?(?P<fine>(?:an?\s+)?(?:further|additional)\s+fine\s+{_BOUND}\s+{_AMOUNT}\s+"
+    rf"{_DAY}(?:\s+of\s+continued\s+(?P<activity>[\w’'-]+(?:[^\S\r\n]+[\w’'-]+){{0,3}}?))?"
+    r"(?:\s+(?:after|following)\s+conviction)?"
+    rf"(?:\s+(?P<continuation>{_CONTINUATION}))?"
+    r"(?:,?[^\S\r\n]+until\s+(?P<endpoint>[^,;:.!?()\r\n]+))?)",
+    re.I,
+)
+_WIDER_ENDPOINT = re.compile(
+    r"\b(?:and|or|both|either|each|penalties|paragraphs?|subsections?|otherwise)\b",
+    re.I,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class ContinuingFine:
     wording: Passage
-    condition: Passage
+    condition: Passage | None
     fine: Passage
+
+    @property
+    def premise(self) -> tuple[Passage, ...]:
+        return (self.condition,) if self.condition else ()
+
+
+@dataclass(frozen=True, slots=True)
+class PenaltyList:
+    base: Passage
+    supplement: ContinuingFine
+    conjunction: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +159,7 @@ class SentencingClause:
     sanctions: tuple[Passage, ...]
     choice: SanctionGroupMode | None
     supplement: ContinuingFine | None
+    base_limb: Passage | None = None
 
     @property
     def qualified_bearer(self) -> Passage:
@@ -145,6 +188,45 @@ class SentencingClause:
         if self.mode == "state":
             return self.consequence
         return self.consequence.slice(self.sanctions[0].start - self.consequence.start)
+
+
+def _read_penalty_list(passage: Passage) -> PenaltyList | None:
+    first = _PENALTY_LIST.match(passage.text)
+    if not first:
+        return None
+    second = _NEXT_PENALTY.search(passage.text, first.end())
+    if not second or second["second"].lower() != _SECOND_LABEL[first["first"].lower()]:
+        return None
+    base = passage.slice(first.end(), second.start())
+    if connector := _TO.match(base.text):
+        base = base.slice(connector.end())
+    if (
+        not (penalty := _SANCTION.match(base.text))
+        or penalty["continuation"]
+        or re.match(r"(?:an?\s+)?(?:further|additional)\s+fine\b", base.text, re.I)
+    ):
+        return None
+    limb = passage.slice(second.end())
+    fine = _LISTED_FINE.fullmatch(limb.text)
+    if not fine or not (fine["condition"] or fine["continuation"] or fine["activity"]):
+        return None
+    if any(
+        _UNSETTLED.search(phrase)
+        or _WIDER_ENDPOINT.search(phrase)
+        or MODAL_VERB.search(phrase)
+        for phrase in (fine["activity"], fine["endpoint"])
+        if phrase
+    ):
+        return None
+    parts = Capture(limb, fine)
+    gate = next(
+        (parts[key] for key in ("condition", "continuation") if fine[key]), None
+    )
+    return PenaltyList(
+        base,
+        ContinuingFine(limb, gate, parts["fine"]),
+        (second["punctuated"] or second["plain"] or "").lower(),
+    )
 
 
 def _read_sanctions(
@@ -229,9 +311,16 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
         event = restriction
     if event is None:
         return None
-    choice = _read_sanctions(base.slice(head.end()))
+    sanctions = base.slice(head.end())
+    listed = _read_penalty_list(sanctions)
+    if listed:
+        if supplement or not head["liability"] or listed.conjunction != "and":
+            return None
+        sanctions, supplement = listed.base, listed.supplement
+    choice = _read_sanctions(sanctions)
     if choice is None:
         return None
+    consequence_end = sanctions.start + len(sanctions.text) - base.start
     return SentencingClause(
         wording,
         body,
@@ -240,10 +329,11 @@ def _sentencing_clause(wording: Passage) -> SentencingClause | None:
         offence,
         event,
         force,
-        base.slice(head.start()),
+        base.slice(head.start(), consequence_end),
         "state" if head["liability"] else "require",
         *choice,
         supplement,
+        sanctions if listed else None,
     )
 
 
@@ -270,7 +360,16 @@ def sentencing_clauses(source: Source) -> tuple[SentencingClause, ...]:
 
 
 def sanction_liability_lead(text: str) -> bool:
-    return re.fullmatch(rf"{_LIABILITY}\s+", text, re.I) is not None
+    matched = re.match(rf"{_LIABILITY}(?:\s+|(?=[:—–]))", text, re.I)
+    if matched and matched.end() == len(text):
+        return True
+    if not matched:
+        matched = re.match(rf"{_LIABILITY_PREDICATE}\s*(?=[:—–])", text, re.I)
+    if not matched or not (list_head := _PENALTY_LIST.match(text, matched.end())):
+        return False
+    return (
+        list_head.end() == len(text) or _TO.fullmatch(text, list_head.end()) is not None
+    )
 
 
 def _covers_only(
@@ -368,8 +467,9 @@ def _matches_rule(
     if clause.supplement:
         # The preposition connects the complete predicate to the sanction list.
         connector = re.search(r"\s+to$", clause.force.text, re.I)
-        assert connector is not None
-        predicate = clause.force.slice(0, connector.start())
+        predicate = (
+            clause.force.slice(0, connector.start()) if connector else clause.force
+        )
         force: tuple[Passage, ...]
         if embedded:
             start = clause.conviction.start - predicate.start
@@ -436,7 +536,7 @@ def _matches_supplement(
         isinstance(effect, Effect)
         and effect.mode == clause.mode
         and _matches_premise(
-            root, (*clause.premise, supplement.condition), nodes, ranges
+            root, (*clause.premise, *supplement.premise), nodes, ranges
         )
         and _covers_only(
             ranges, _sanction_evidence(effect, clause, ranges), required, allowed
@@ -503,9 +603,8 @@ def bind_sentencing_bearers(artifact: Artifact, source: Source) -> Artifact:
         ]
         pending: dict[str, Node] = {}
         conviction = ranges.span(clause.conviction)
-        continuation = (
-            (ranges.span(clause.supplement.condition),) if clause.supplement else ()
-        )
+        local_premise = clause.supplement.premise if clause.supplement else ()
+        continuation = tuple(ranges.span(part) for part in local_premise)
         for rule in roots:
             if not isinstance(rule, Conditional):
                 continue
@@ -526,9 +625,9 @@ def bind_sentencing_bearers(artifact: Artifact, source: Source) -> Artifact:
             if anchors == guard.anchors:
                 continue
             if isinstance(guard, All):
-                if not clause.supplement or not _matches_premise(
+                if not local_premise or not _matches_premise(
                     rule,
-                    (clause.conviction, clause.supplement.condition),
+                    (clause.conviction, *local_premise),
                     nodes,
                     ranges,
                 ):
@@ -572,6 +671,32 @@ def bind_sentencing_bearers(artifact: Artifact, source: Source) -> Artifact:
     )
 
 
+def _local_penalties(body: Passage) -> PenaltyList | None:
+    suffix = _SUPPLEMENT.search(body.text)
+    base = body.slice(0, suffix.start()) if suffix else body
+    matches = list(_SENTENCE.finditer(base.text))
+    if len(matches) != 1 or not matches[0]["liability"]:
+        return None
+    base_words = base.slice(matches[0].end())
+    if suffix is None:
+        return _read_penalty_list(base_words)
+    if not suffix["condition"] or _read_sanctions(base_words) is None:
+        return None
+    parts = Capture(body, suffix)
+    fine_words = parts["fine"]
+    fine = _SANCTION.match(fine_words.text)
+    if (
+        not fine
+        or not fine["continuation"]
+        or not re.match(r"(?:$|[,;]\s+)", fine_words.text[fine.end() :])
+    ):
+        return None
+    daily = fine_words.slice(0, fine.end())
+    return PenaltyList(
+        base_words, ContinuingFine(parts["wording"], parts["condition"], daily), "and"
+    )
+
+
 def _check_local_continuing_scope(
     source: Source,
     nodes: dict[str, Node],
@@ -582,36 +707,20 @@ def _check_local_continuing_scope(
     ranges: SourceRanges | None = None
     for region in _sentencing_regions(source):
         body = region.slice(0, -1) if region.text.endswith(".") else region
-        suffix = _SUPPLEMENT.search(body.text)
-        if not suffix or not suffix["condition"]:
-            continue
-        parts = Capture(body, suffix)
-        fine_words = parts["fine"]
-        fine = _SANCTION.match(fine_words.text)
-        if (
-            not fine
-            or not fine["continuation"]
-            or not re.match(r"(?:$|[,;]\s+)", fine_words.text[fine.end() :])
-        ):
-            continue
-        base = body.slice(0, suffix.start())
-        matches = list(_SENTENCE.finditer(base.text))
-        if len(matches) != 1 or not matches[0]["liability"]:
-            continue
-        base_words = base.slice(matches[0].end())
-        if _read_sanctions(base_words) is None:
+        if not (penalties := _local_penalties(body)):
             continue
         if ranges is None:
             ranges = SourceRanges(source)
-        condition = ranges.span(parts["condition"])
-        rate = ranges.span(fine_words.slice(0, fine.end()))
+        local = penalties.supplement.condition
+        condition = ranges.span(local) if local else None
+        rate = ranges.span(penalties.supplement.fine)
         scope = ranges.span(body)
         if any(overlaps(scope, part) for part in excluded):
             continue
         if any(
             (
                 isinstance(root, Issue)
-                and ranges.covers(root.anchors, condition)
+                and (condition is None or ranges.covers(root.anchors, condition))
                 and ranges.covers(root.anchors, rate)
             )
             or (
@@ -622,44 +731,65 @@ def _check_local_continuing_scope(
             for root in roots
         ):
             continue
-        base_span = ranges.span(base_words)
+        base_span = ranges.span(penalties.base)
         valid = 0
         shared = False
         for rule in roots:
-            if (
-                not isinstance(rule, Conditional)
-                or condition not in rule.condition.anchors
+            if not isinstance(rule, Conditional) or (
+                condition is not None and condition not in rule.condition.anchors
             ):
                 continue
             effect = nodes[rule.then.to]
-            if any(
+            covers_base = any(
                 overlaps(anchor, base_span)
                 for anchor in (*rule.then.anchors, *effect.anchors)
-            ):
+            )
+            if covers_base and condition is not None:
                 shared = True
             guard = nodes[rule.condition.to]
             tests = guard.members if isinstance(guard, All) else (rule.condition,)
             if (
                 rule.otherwise is None
+                and not covers_base
                 and isinstance(effect, Effect)
                 and effect.mode == "state"
                 and ranges.covers(effect.anchors, rate)
                 and ranges.covers(rule.then.anchors, rate)
-                and any(
-                    isinstance(atom := nodes[test.to], Atom)
-                    and condition in atom.anchors
-                    and condition in test.anchors
-                    for test in tests
+                and (
+                    condition is None
+                    or any(
+                        isinstance(atom := nodes[test.to], Atom)
+                        and condition in atom.anchors
+                        and condition in test.anchors
+                        for test in tests
+                    )
                 )
             ):
                 valid += 1
-        if valid != 1 or shared:
+        if penalties.conjunction != "and":
             raise CompilerError(
                 Diagnostic(
                     "EVIDENCE_SCOPE",
+                    f"The penalty limbs at bytes [{base_span.start}, {rate.end}) do not establish "
+                    "a cumulative further fine. Keep the written relationship or withhold the list.",
+                    source_id=source.id,
+                )
+            )
+        if valid != 1 or shared:
+            message = (
+                f"The further fine must retain its complete charging period at bytes [{rate.start}, {rate.end}). "
+                "Keep that period on the further fine or withhold the affected sanction."
+            )
+            if condition is not None:
+                message = (
                     f"The continuing-offence condition at bytes [{condition.start}, {condition.end}) "
                     f"governs only the further daily fine at bytes [{rate.start}, {rate.end}). "
-                    "Show that relationship or withhold the affected sanction.",
+                    "Show that relationship or withhold the affected sanction."
+                )
+            raise CompilerError(
+                Diagnostic(
+                    "EVIDENCE_SCOPE",
+                    message,
                     source_id=source.id,
                 )
             )
@@ -701,13 +831,15 @@ def check_sentencing_scope(
             if rule and not ranges.covers(rule.condition.anchors, conviction):
                 message = f"The sentencing condition must cite the written conviction trigger at bytes [{conviction.start}, {conviction.end})."
             elif supplement := clause.supplement:
-                condition = ranges.span(supplement.condition)
                 fine = ranges.span(supplement.fine)
-                message = (
-                    "Keep the base sanction under its common condition. The continuing-offence "
-                    f"condition at bytes [{condition.start}, {condition.end}) governs the further fine alone. "
-                    f"The further fine must retain its complete daily wording at bytes [{fine.start}, {fine.end})."
-                )
+                message = f"The further fine must retain its complete daily wording at bytes [{fine.start}, {fine.end})."
+                if supplement.condition:
+                    condition = ranges.span(supplement.condition)
+                    message = (
+                        "Keep the base sanction under its common condition. The continuing-offence "
+                        f"condition at bytes [{condition.start}, {condition.end}) governs the further fine alone. "
+                        + message
+                    )
             raise CompilerError(
                 Diagnostic(
                     "EVIDENCE_ASSERTION"

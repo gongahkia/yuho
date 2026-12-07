@@ -87,7 +87,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v120"
+GROUNDING_VERSION = "yuho.source-grounding/v121"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1705,10 +1705,11 @@ def _check_qualifiers(
             if re.match(r"if\b", clause.conviction.text, re.I)
         }
         | {
-            len(source.text[: clause.supplement.condition.start].encode())
+            len(source.text[: condition.start].encode())
             for clause in checked_sentencing
             if clause.supplement
-            and re.match(r"if\b", clause.supplement.condition.text, re.I)
+            and (condition := clause.supplement.condition)
+            and re.match(r"if\b", condition.text, re.I)
         }
     )
     series_cues = {
