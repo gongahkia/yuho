@@ -87,6 +87,10 @@ def _has_predicate(text: str) -> bool:
 
 _CUE = r"(?:if|where|when|before|after|while|unless|on\s+(?:the|an?)\s+application\s+of|for\s+the\s+purposes?\s+of|within|during)"
 _SUFFIX_CUE = r"(?:if|when|unless|for\s+the\s+purposes?\s+of)"
+CLOSING_ADJUNCT = (
+    r"(?:if|when|where|unless|with|without|before|after|during|within|"
+    r"in\s+accordance\s+with|subject\s+to)"
+)
 _PREFIX = re.compile(
     rf"(?P<condition>{_CUE}\s+[^,;:.—–]+?)\s*[,—–]\s*(?P<action>.+)", re.I
 )
@@ -343,7 +347,7 @@ def branches(
         final = i == len(wording) - 1 and not truncated
         if final and (
             tail := re.search(
-                r",\s*((?:if|when|where|unless|with|without|before|after|during|within|in\s+accordance\s+with|subject\s+to)\b[^,;]*)$",
+                rf",\s*({CLOSING_ADJUNCT}\b[^,;]*)$",
                 branch.text,
                 re.IGNORECASE,
             )

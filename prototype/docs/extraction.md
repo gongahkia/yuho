@@ -276,6 +276,14 @@ conviction condition open. An assessment can include a counterfactual
 consequence without creating an otherwise branch. Keep embedded
 questions and qualifications of an ordered action intact.
 
+Rules v370 keep a closing qualification separate from the last member
+of a lettered list where its attachment is open. The reading view shows
+the options and a question on the disputed words. A phrase naming a
+particular item can place the qualification there. Express distribution
+across the list must agree with its length. Preserve the full wording
+when punctuation inside the qualification leaves the boundary unclear.
+This changes the displayed roles of an already verified proposition.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

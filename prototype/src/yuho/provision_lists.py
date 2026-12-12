@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from .coordinated import CLOSING_ADJUNCT
 from .layout import MAX_SCOPE_BLOCKS
 from .provision_parts import Detail
 from .rule_passage import Capture, Passage
@@ -20,8 +21,16 @@ LIST_OPENING = re.compile(r"[—–:]\s*\(a\)\s+")
 _NEXT = re.compile(
     r";\s*(?:(?P<join>and|or)\s+)?\((?P<letter>[b-z])\)\s+", re.IGNORECASE
 )
-_FINAL_QUALIFIER = re.compile(
-    r"(?<=,)\s*(?:unless|except|if|when|where|provided\s+that|subject\s+to)\s+.+",
+_TAIL = re.compile(
+    rf",\s*(?P<words>(?:(?P<scope>in\s+(?:(?P<pair>either\s+case|both\s+cases)|"
+    r"each\s+case|all\s+cases|the\s+case\s+of\s+paragraph\s*"
+    r"(?P<item>\([a-z]\))\s+only)),?\s+)?"
+    rf"(?:{CLOSING_ADJUNCT}|except|provided\s+that|despite|while|only\s+if)\s+[^,;]+)$",
+    re.IGNORECASE,
+)
+_COMPLEX_QUALIFIER = re.compile(
+    r"(?<=,)\s*(?:(?:unless|except|if|when|where|provided\s+that|subject\s+to)\s+.+|"
+    r"(?:with|without)\s+[^,;]+,[^;]+\s+(?:and|or)\s+.+)",
     re.IGNORECASE | re.DOTALL,
 )
 _LIST_SCOPE = (
@@ -104,10 +113,53 @@ def enumeration(body: Passage) -> Enumeration | None:
     )
 
 
+def _members(listing: Enumeration, tail: re.Match[str] | None) -> tuple[Detail, ...]:
+    items = listing.items
+    separate: tuple[Detail, ...] = ()
+    target = None
+    if tail:
+        words = items[-1].slice(tail.start("words"))
+        items = (*items[:-1], items[-1].slice(0, tail.start()))
+        if tail["item"] and tail["item"] in {m.text for m in listing.markers}:
+            target = tail["item"]
+            separate = (Detail("qualification", words),)
+        elif (
+            tail["scope"] and not tail["item"] and (not tail["pair"] or len(items) == 2)
+        ):
+            separate = (Detail("applies to all", words),)
+        else:
+            question = (
+                "Which items does this qualification govern?"
+                if tail["scope"]
+                else "Does this qualification govern the whole list or only the last item?"
+            )
+            separate = (
+                Detail("possible qualification", words, question=(words, question)),
+            )
+    members = tuple(
+        Detail(
+            label.text,
+            item,
+            label,
+            _scope_question(item, items[:i]),
+            children=separate if label.text == target else (),
+        )
+        for i, (item, label) in enumerate(zip(items, listing.markers, strict=True))
+    )
+    return members if target else (*members, *separate)
+
+
 def list_details(part: Passage, role: str) -> tuple[Detail, ...]:
     if not (listing := enumeration(part)):
         return (Detail(role, part),)
-    if ending := _FINAL_QUALIFIER.search(listing.items[-1].text):
+    last = listing.items[-1]
+    if last.text.startswith(","):
+        return (Detail(role, part, question=(last, "Is the final item complete?")),)
+    tail = _TAIL.search(last.text)
+    # Do not choose one comma as a boundary inside a longer inserted condition.
+    if (ending := _COMPLEX_QUALIFIER.search(last.text)) and (
+        not tail or tail.start() >= ending.start()
+    ):
         qualifier = listing.items[-1].slice(*ending.span())
         return (
             Detail(
@@ -133,13 +185,6 @@ def list_details(part: Passage, role: str) -> tuple[Detail, ...]:
             head,
             join,
             label=label,
-            children=tuple(
-                Detail(
-                    label.text, item, label, _scope_question(item, listing.items[:i])
-                )
-                for i, (item, label) in enumerate(
-                    zip(listing.items, listing.markers, strict=True)
-                )
-            ),
+            children=_members(listing, tail),
         ),
     )
