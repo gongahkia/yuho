@@ -192,6 +192,8 @@ Rules v357 and grounding v136 distinguish the fact a court may presume from a ne
 
 Rules v358 and grounding v137 keep necessary conditions on jurisdiction separate from an independent clerical duty. A report can mention a possible power without conferring it. A later sentence can attach a sanction to a preceding offence where the written conviction reference and the stated bearer agree. Both the qualified conduct and any ban on combining sanctions stay visible.
 
+Rules v359 and grounding v138 preserve a prohibition and the exception attached to it, including a limited power to compel disclosure if the exception applies. A local definition can show alternative meanings with the provisions they govern. A sentencing bar can be subject to the court’s stated assessment. That condition alone does not prescribe a sentence.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

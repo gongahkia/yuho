@@ -16,6 +16,7 @@ from .parallel_consequences import parallel_liabilities, related_consequence
 from .presumption import presumptions
 from .procedural_access import access_claims, closure_question
 from .procedural_windows import procedural_window
+from .protections import protections
 from .provision_parts import Dependency, Detail, Proposition
 from .rule_passage import Capture, Passage
 from .source import Source
@@ -79,6 +80,12 @@ _OFFENCE = re.compile(
 _EXCEPTION = re.compile(
     r"(?P<head>subsection\s*\((?P<number>\d+[a-z]?)\)(?P<letter>\([a-z]\))?\s+does\s+not\s+apply)"
     r"\s+(?P<scope>(?:to|where|when|if)\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_DEFINED_LIST = re.compile(
+    r"(?P<head>in\s+(?:subsection\s*\((?P<number>\d+[a-z]?)\)|this\s+(?:section|part|act))"
+    r'(?:\s+and\s+section\s+\d+[a-z]?)?,\s*[“"][^“”"]+[”"]\s+(?:means|includes))'
+    r"\s*(?P<list>[—–:].+)",
     re.IGNORECASE | re.DOTALL,
 )
 _DISQUALIFICATION = re.compile(
@@ -365,6 +372,23 @@ def _operative(
                 match["letter"] or "",
             ),
         )
+    if not guard and (match := _DEFINED_LIST.fullmatch(body.text)):
+        capture = Capture(body, match)
+        head = capture["head"]
+        ref = (
+            Dependency(match["number"].upper(), "defines term for", head)
+            if match["number"]
+            else None
+        )
+        return Proposition(
+            sentence,
+            "state",
+            (),
+            (body,),
+            head,
+            _list_details(capture["list"], "meaning"),
+            reference=ref,
+        )
     if not guard and (match := _DISQUALIFICATION.fullmatch(body.text)):
         capture = Capture(body, match)
         other = (Detail("also subject to", capture["other"]),) if match["other"] else ()
@@ -437,6 +461,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return permission
     if inference := presumptions(body):
         return inference
+    if bans := protections(body):
+        return bans
     if access := access_claims(body):
         return access
     if window := procedural_window(body):
@@ -512,7 +538,7 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
         for rule in statements:
             subject = re.split(
                 r"^(?:shall|may|must)\b|\b(?:shall|may|must)$|"
-                r"\b(?:shall|must)\s+not\s+make\s+(?:any|a)\s+presumption\b|"
+                r"\b(?:shall|must)\s+(?:not\s+be|suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
                 r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may)\s+be\b|"
                 r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use)\b|"
                 r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
