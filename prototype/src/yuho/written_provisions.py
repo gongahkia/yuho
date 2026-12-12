@@ -13,6 +13,7 @@ from .conviction_wording import (
 from .declaration_scope import declaration
 from .evidential_relations import evidence_extent, evidence_rules
 from .evidentiary_permission import evidentiary_permission
+from .guarded_steps import guarded_step
 from .layout import MAX_RULE_CHARACTERS
 from .numbered_scope import numbered_parts
 from .order_effects import order_effects
@@ -461,12 +462,15 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
         if len(parts) > 1 and (base := base_liability(part)):
             statements = (base,)
         elif not (statements := _sentence(part)):
-            if len(parts) < 2 or not (step := procedural_step(part)):
+            if len(parts) < 2 or not (
+                step := guarded_step(part, rules[-1] if rules else None)
+                or procedural_step(part)
+            ):
                 return ()
             statements = (step,)
         for rule in statements:
             subject = re.split(
-                r"^(?:shall|may|must)\b|\b(?:shall|may|must)$|"
+                r"^(?:shall|may|must)\b|\b(?:shall|may|must)(?:\s+(?:also|not))?$|"
                 r"\b(?:shall|must)\s+(?:not\s+be|suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
                 r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may|must)\s+(?:also\s+)?be\b|"
                 r"\b(?:must|shall)\s+(?:not\s+)?(?:infer|conclude|prove|show|establish)\b|"

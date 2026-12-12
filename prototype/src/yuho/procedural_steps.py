@@ -38,7 +38,7 @@ _MODAL = re.compile(
     r"\s+(?P<action>(?:allow|demand|send|deliver|lodge|serve|submit|file|give|provide|"
     r"fix|set|grant|refuse|order|direct|require|issue|hold|release|make|take|record|state|"
     r"inspect|enter|use|break|post|return|apply|appeal|determine|adjourn|admit|disprove|"
-    r"prove|identify|notify|withdraw)\s+[^;]+)",
+    r"prove|identify|notify|withdraw|retain)\s+[^;]+)",
     re.IGNORECASE,
 )
 _RESTRICTED = re.compile(

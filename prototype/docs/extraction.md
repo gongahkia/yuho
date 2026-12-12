@@ -266,6 +266,16 @@ statement. The restricted rule and the unaffected rule retain their own words.
 An applicant applying to a court does not establish the scope of a provision.
 An incomplete condition cannot support this reading.
 
+Rules v369 and grounding v149 use the existing modal analysis for orders with distinct guards.
+A direct conviction condition can govern an order. A later order can
+be additional when it repeats the deciding authority and identifies
+a prior conviction of the same person for that offence. Keep the prior
+conviction window, exceptions and decisions about relief local to their
+orders. A reference to the same person alone leaves inheritance of the
+conviction condition open. An assessment can include a counterfactual
+consequence without creating an otherwise branch. Keep embedded
+questions and qualifications of an ordered action intact.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
