@@ -53,6 +53,7 @@ from .numbered_scope import check_numbered_scope, numbered_parts
 from .listed_group_evidence import checked_list_groups
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
 from .modal import EMBEDDED_QUESTION, bounded_claims
+from .ownership import SourceRanges, check_interrupted_claims
 from .partial_lists import check_partial_lists
 from .record_scope import check_record_scope, record_paragraphs
 from .rule_passage import Passage
@@ -88,7 +89,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v128"
+GROUNDING_VERSION = "yuho.source-grounding/v129"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1601,6 +1602,11 @@ def _check_qualifiers(
     protected_qualifications, protected_conditions = check_protected_conditions(
         result.artifact, source, examples
     )
+    verified: tuple[Anchor, ...] = ()
+    if checked_sentencing:
+        ranges = SourceRanges(source)
+        verified = tuple(ranges.span(clause.wording) for clause in checked_sentencing)
+    check_interrupted_claims(result.artifact.nodes, source, verified)
     isolated = (
         *clause_evidence.isolated,
         *check_partial_lists(result.artifact, source, examples),

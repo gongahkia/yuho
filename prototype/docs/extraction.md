@@ -170,6 +170,8 @@ Rules v349 and grounding v127 can place a standalone defence under the complete 
 
 Rules v350 and grounding v128 keep a conditional application or appeal with its complete trigger. For example, if refusal or failure to return a book allows a clerk to apply for a summons, either trigger can support the application. The permission belongs to the clerk. The reading view links the requested relief to that permission without asserting that the judge must issue the summons. It can also show a written filing method or the terms of an appeal. An additional action that could belong to the applicant stays in the complete quotation. A question or report about permission can remain a statement with its speaker. Grounding checks the complete condition and permission on both the nodes and their links.
 
+Grounding v129 checks for omitted wording between excerpts of a test or consequence. For instance, a proposal might skip “other than sealed records” even though the parent conditional quotes the entire sentence. In simple claims the diagnostic identifies the affected role and skipped UTF-8 byte range. Other operative leaves and verified sentencing lists have separate checks for the ownership of interrupted wording. An omission at the beginning or end of a single quotation needs its own boundary check.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

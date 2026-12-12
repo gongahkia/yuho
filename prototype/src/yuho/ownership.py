@@ -1,8 +1,20 @@
 """Compare source-local relationships with evidence on the validated AST."""
 
-from itertools import accumulate
+import re
+from itertools import accumulate, pairwise
 
-from .ast import ExceptionModifier, Link, Node, TemporalModifier, containment
+from .ast import (
+    Atom,
+    Conditional,
+    Effect,
+    ExceptionModifier,
+    Link,
+    Node,
+    Reference,
+    TemporalModifier,
+    containment,
+)
+from .diagnostics import CompilerError, Diagnostic
 from .rule_passage import Passage
 from .source import Anchor, Source
 
@@ -20,6 +32,68 @@ def overlaps(left: Anchor, right: Anchor) -> bool:
         and left.start < right.end
         and right.start < left.end
     )
+
+
+def check_interrupted_claims(
+    nodes: tuple[Node, ...], source: Source, verified: tuple[Anchor, ...]
+) -> None:
+    """A parent quotation cannot account for words cut out of a test or effect."""
+    if not all(isinstance(n, (Atom, Effect, Conditional, Reference)) for n in nodes):
+        return
+    leaves = [n for n in nodes if isinstance(n, (Atom, Effect))]
+    if all(len(n.anchors) == 1 for n in leaves):
+        return
+    # Only inspect an uninterrupted omission. A gap containing another leaf
+    # (e.g. an embedded condition) needs the corresponding ownership proof.
+    spans = sorted((a.start, a.end) for n in leaves for a in n.anchors)
+    gaps = set()
+    cursor = spans[0][1]
+    for start, end in spans[1:]:
+        if start > cursor:
+            gaps.add((cursor, start))
+        cursor = max(end, cursor)
+    raw = source.original_bytes()
+    for leaf in leaves:
+        for left, right in pairwise(leaf.anchors):
+            lo, hi = left.end, right.start
+            if (lo, hi) not in gaps or any(
+                v.start <= lo and hi <= v.end for v in verified
+            ):
+                continue
+            words = raw[lo:hi].decode()
+            if (
+                not re.search(r"\w", words)
+                or re.search(r"[.!?](?:\s|$)", words)
+                or re.fullmatch(
+                    r"\s*(?:[—–:]|;(?:\s+(?:and|or))?)\s*\((?:[a-z]{1,2}|[0-9]+)\)\s*",
+                    words,
+                    re.IGNORECASE,
+                )
+                or (
+                    source.recover_text(left).casefold() in {"and", "or"}
+                    and re.fullmatch(r"\s*\([a-z]{1,2}\)\s*", words, re.IGNORECASE)
+                )
+                or (
+                    words.strip().casefold() == "who"
+                    and any(start < left.start and stop == lo for start, stop in spans)
+                )
+            ):
+                continue
+            start = hi - len(words.lstrip().encode())
+            end = lo + len(words.rstrip().encode())
+            phrase = " ".join(words.split())
+            if len(phrase) > 100:
+                phrase = phrase[:97] + "…"
+            role = "condition" if isinstance(leaf, Atom) else "consequence"
+            raise CompilerError(
+                Diagnostic(
+                    "EVIDENCE_SCOPE",
+                    f"The {role} omits “{phrase}” at bytes [{start}, {end}). "
+                    "Keep these words with their governing rule.",
+                    node_id=leaf.id,
+                    source_id=source.id,
+                )
+            )
 
 
 class SourceRanges:
