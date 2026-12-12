@@ -1,7 +1,7 @@
 """Bound complete statutory propositions before interpreting their internal lists."""
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from .conviction_wording import (
     adjacent_penalty,
@@ -11,7 +11,7 @@ from .conviction_wording import (
     recovery,
 )
 from .evidentiary_permission import evidentiary_permission
-from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
+from .layout import MAX_RULE_CHARACTERS
 from .numbered_scope import numbered_parts
 from .order_effects import order_effects
 from .parallel_consequences import parallel_liabilities, related_consequence
@@ -19,25 +19,13 @@ from .presumption import document_inference, presumptions
 from .procedural_access import access_claims, closure_question
 from .procedural_windows import procedural_window
 from .protections import protections
+from .provision_lists import LIST_OPENING, Enumeration, enumeration, list_details
 from .provision_parts import Dependency, Detail, Proposition
 from .rule_passage import Capture, Passage
-from .shared_lead import shared_actor
+from .shared_lead import decision_after_list, shared_actor
 from .source import Source
 from .temporal_scope import sentence_regions
 
-
-@dataclass(frozen=True, slots=True)
-class Enumeration:
-    lead: Passage
-    items: tuple[Passage, ...]
-    connective: Passage
-    markers: tuple[Passage, ...]
-
-
-_OPEN = re.compile(r"[—–:]\s*\(a\)\s+")
-_NEXT = re.compile(
-    r";\s*(?:(?P<join>and|or)\s+)?\((?P<letter>[b-z])\)\s+", re.IGNORECASE
-)
 _START = re.compile(r"(?:where|if|when|whenever)\b", re.IGNORECASE)
 _REPORT = re.compile(
     r"\b(?:says?|asks?|states?|claims?|alleges?|reports?|recites?|"
@@ -91,6 +79,12 @@ _DEFINED_LIST = re.compile(
     r"\s*(?P<list>[—–:].+)",
     re.IGNORECASE | re.DOTALL,
 )
+_SCOPED_MEANING = re.compile(
+    r"(?P<scope>in\s+this\s+(?:section|part|act)(?:\s+and\s+section\s+\d+[a-z]*)?)"
+    r"\s+but\s+(?P<limit>subject\s+to\s+subsection\s*\((?P<number>\d+[a-z]?)\)),\s*"
+    r'(?P<head>[“"][^“”"]+[”"]\s+(?:means|includes))\s+(?P<meaning>[^;]+)',
+    re.IGNORECASE,
+)
 _DISQUALIFICATION = re.compile(
     r"(?:(?P<other>in\s+addition\s+to\s+[^,;]+),\s*)?"
     r"(?P<head>(?:an?|the|every|any)\s+(?:[\w-]+\s+){1,6}is\s+disqualified)\s+"
@@ -130,108 +124,11 @@ _CONSIDERATION = re.compile(
     r"(?P<subject>[^,;]+?)\s+(?P<head>(?:is\s+to|must|shall)\s+be\s+taken\s+into\s+(?:account|consideration))\.?",
     re.IGNORECASE,
 )
-_FINAL_QUALIFIER = re.compile(
-    r"(?<=,)\s*(?:unless|except|if|when|where|provided\s+that|subject\s+to)\s+.+",
-    re.IGNORECASE | re.DOTALL,
-)
 _EVIDENCE_TAIL = re.compile(
     r"\bor\s+to\s+be\s+[^,;]+,\s*(?P<tail>(?:made|given|signed|taken|issued|"
     r"executed|lodged|kept|prepared|certified|delivered|produced|filed|sent)\s+.+)",
     re.IGNORECASE | re.DOTALL,
 )
-_LIST_SCOPE = (
-    (
-        re.compile(
-            r"\b(?:materially|substantially|knowingly|wilfully|intentionally|recklessly)\s+"
-            r"[a-z]+(?:ed|ing|s)(?:\s+to)?,?\s+or\s+[a-z]+(?:ed|ing|s)\b",
-            re.IGNORECASE,
-        ),
-        "Does the opening adverb qualify both actions?",
-    ),
-    (
-        re.compile(
-            r"\b(?:the|an?)\s+[\w-]+\s+or\s+such\s+other\s+[\w-]+\s+as\s+"
-            r"(?:is|may\s+be)\s+(?:named|specified|designated)\b",
-            re.IGNORECASE,
-        ),
-        "Must the first role also be named or specified?",
-    ),
-)
-
-
-def _scope_question(part: Passage) -> tuple[Passage, str] | None:
-    for pattern, question in _LIST_SCOPE:
-        if match := pattern.search(part.text):
-            return part.slice(*match.span()), question
-    return None
-
-
-def enumeration(body: Passage) -> Enumeration | None:
-    opening = _OPEN.search(body.text)
-    if not opening:
-        return None
-    more = list(_NEXT.finditer(body.text, opening.end()))
-    if not more or len(more) >= MAX_SCOPE_BLOCKS or not more[-1]["join"]:
-        return None
-    join = more[-1]["join"]
-    if any(
-        m["letter"] != chr(ord("b") + i)
-        or m["join"]
-        and m["join"].casefold() != join.casefold()
-        for i, m in enumerate(more)
-    ):
-        return None
-    items = tuple(
-        body.slice(a.end(), b.start() if b else None)
-        for a, b in zip([opening, *more], [*more, None], strict=True)
-    )
-    if any(
-        not item.text or ";" in item.text or _OPEN.search(item.text) for item in items
-    ):
-        return None
-    markers = tuple(
-        body.slice(m.start() + m[0].rindex("("), m.end()) for m in [opening, *more]
-    )
-    return Enumeration(
-        body.slice(0, opening.start()), items, Capture(body, more[-1])["join"], markers
-    )
-
-
-def _list_details(part: Passage, role: str) -> tuple[Detail, ...]:
-    if not (listing := enumeration(part)):
-        return (Detail(role, part),)
-    if ending := _FINAL_QUALIFIER.search(listing.items[-1].text):
-        qualifier = listing.items[-1].slice(*ending.span())
-        return (
-            Detail(
-                role,
-                part,
-                question=(
-                    qualifier,
-                    "Does this qualification govern the whole list or only the last item?",
-                ),
-            ),
-        )
-    join = listing.connective
-    kind = "All of the following" if join.text.casefold() == "and" else "Alternatives"
-    head = listing.lead if listing.lead.text else join
-    label = (
-        kind
-        if not listing.lead.text or listing.lead.text.casefold() == "if"
-        else f"{kind} · {listing.lead.text}"
-    )
-    return (
-        Detail(
-            role,
-            head,
-            join,
-            label=label,
-            children=tuple(
-                Detail(label.text, item, label, _scope_question(item))
-                for item, label in zip(listing.items, listing.markers, strict=True)
-            ),
-        ),
-    )
 
 
 def _operative(
@@ -269,7 +166,7 @@ def _operative(
                 ),
             )
         facts = capture["facts"]
-        details = document_inference(facts) or _list_details(facts, "facts presumed")
+        details = document_inference(facts) or list_details(facts, "facts presumed")
         return Proposition(
             sentence, "require", prefix, (body,), capture["head"], (*when, *details)
         )
@@ -291,7 +188,7 @@ def _operative(
             prefix,
             (body,),
             capture["head"],
-            (*when, *_list_details(capture["terms"], "terms of order")),
+            (*when, *list_details(capture["terms"], "terms of order")),
         )
     if not guard and (match := _APPEAL.fullmatch(body.text)):
         capture = Capture(body, match)
@@ -326,7 +223,7 @@ def _operative(
             capture["head"],
             (
                 *when,
-                *_list_details(capture["test"], "further test" if guard else "test"),
+                *list_details(capture["test"], "further test" if guard else "test"),
             ),
         )
     if not guard and (match := _NECESSARY.fullmatch(body.text)):
@@ -345,7 +242,7 @@ def _operative(
     if (
         not guard
         and (match := _OFFENCE.fullmatch(body.text))
-        and _OPEN.search(match["test"])
+        and LIST_OPENING.search(match["test"])
     ):
         capture = Capture(body, match)
         return Proposition(
@@ -354,7 +251,7 @@ def _operative(
             (capture["test"],),
             (capture["head"],),
             capture["head"],
-            _list_details(capture["test"], "offence condition"),
+            list_details(capture["test"], "offence condition"),
         )
     if not guard and (match := _EXCEPTION.fullmatch(body.text)):
         capture = Capture(body, match)
@@ -372,6 +269,21 @@ def _operative(
                 match["letter"] or "",
             ),
         )
+    if not guard and (match := _SCOPED_MEANING.fullmatch(body.text)):
+        p = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            (),
+            (body,),
+            p["head"],
+            (
+                Detail("applies in", p["scope"]),
+                Detail("limit", p["limit"]),
+                Detail("meaning", p["meaning"]),
+            ),
+            reference=Dependency(match["number"].upper(), "subject to", p["limit"]),
+        )
     if not guard and (match := _DEFINED_LIST.fullmatch(body.text)):
         capture = Capture(body, match)
         head = capture["head"]
@@ -386,7 +298,7 @@ def _operative(
             (),
             (body,),
             head,
-            _list_details(capture["list"], "meaning"),
+            list_details(capture["list"], "meaning"),
             reference=ref,
         )
     if not guard and (match := _DISQUALIFICATION.fullmatch(body.text)):
@@ -412,7 +324,7 @@ def _operative(
             (capture["cases"],),
             (capture["head"],),
             capture["head"],
-            _list_details(capture["cases"], "ends when"),
+            list_details(capture["cases"], "ends when"),
         )
     return None
 
@@ -472,12 +384,12 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
     if consequence := related_consequence(body):
         return (consequence,)
     listing = enumeration(body)
+    if listing and (decision := decision_after_list(body, listing)):
+        return (decision,)
     if listing and listing.connective.text.casefold() == "and":
         if liabilities := parallel_liabilities(body, listing.lead, listing.items):
             return liabilities
-        if coordinated := shared_actor(
-            body, listing.lead, listing.markers, listing.items
-        ):
+        if coordinated := shared_actor(body, listing):
             return coordinated
     if _START.match(body.text):
         if listing and listing.connective.text.casefold() == "and":

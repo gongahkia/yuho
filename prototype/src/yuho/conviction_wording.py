@@ -2,6 +2,7 @@
 
 import re
 
+from .provision_lists import enumeration, list_details
 from .provision_parts import Dependency, Detail, Proposition
 from .rule_passage import Capture, Passage
 
@@ -228,6 +229,23 @@ def _bearers(actor: Passage) -> tuple[Detail, ...]:
     return (Detail("who", actor),)
 
 
+def _conduct(actor: Passage) -> tuple[Detail, ...]:
+    if not actor.text.endswith(","):
+        return ()
+    part = actor.slice(0, -1)
+    if (
+        not (listing := enumeration(part))
+        or not re.fullmatch(
+            r"(?:the|an?|any|each|every)\s+(?:[\w‑'-]+\s+){1,8}who",
+            listing.lead.text,
+            re.IGNORECASE,
+        )
+        or any(_FORBIDDEN.search(i.text) for i in (listing.lead, *listing.items))
+    ):
+        return ()
+    return list_details(part, "who and conduct")
+
+
 def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
     """The relative clause belongs to the offender, even when a penalty reuses it."""
     if not re.search(r"\b(?:on|upon)\s+conviction\b", sentence.text, re.IGNORECASE):
@@ -257,6 +275,7 @@ def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
     parts = Capture(body, match)
     opening = parts["actor"]
     verdict = parts["verdict"]
+    conduct = _conduct(opening)
     condition: tuple[Passage, ...] = ()
     reference = None
     if front := _EVENT.fullmatch(opening.text):
@@ -272,7 +291,7 @@ def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
             )
         trigger = condition
         offence = body.slice(actor.start - body.start, match.end("verdict"))
-    elif _RELATIVE.fullmatch(opening.text) and not earlier:
+    elif (conduct or _RELATIVE.fullmatch(opening.text)) and not earlier:
         actor = opening
         trigger = (actor,)
         offence = verdict
@@ -282,7 +301,7 @@ def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
     liability = parts["liability"]
     conviction = parts["conviction"]
     credited: tuple[Passage, ...] = (offence,)
-    bearers = _bearers(actor)
+    bearers = conduct or _bearers(actor)
     if _EACH.fullmatch(actor.text):
         if ":" not in terms.text:
             return ()
@@ -292,7 +311,9 @@ def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
         penalty = terms.slice(0, stop)
         credited = (offence, terms.slice(stop))
         bearers = (Detail("who", actor, children=roles),)
-    if _FORBIDDEN.search(actor.text) or _LIABILITY_LIMIT.search(penalty.text):
+    if (not conduct and _FORBIDDEN.search(actor.text)) or _LIABILITY_LIMIT.search(
+        penalty.text
+    ):
         return ()
     shared: tuple[Passage, ...] = ()
     if verdict.text.lower().startswith("shall ") and liability.text.lower().startswith(

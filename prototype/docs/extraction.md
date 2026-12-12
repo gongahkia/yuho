@@ -214,6 +214,14 @@ actor does not make a discretionary step mandatory. When a separate
 conviction liability precedes the list, the later decision test belongs
 only to those additional measures.
 
+Rules v364 and grounding v143 locate the main predicate after a complete lettered list.
+A decision test between a modal and its action remains with that power.
+Where the list supplies conduct for an offence, the verdict and liability
+on conviction follow the listed alternatives. An adverb on the earlier
+acts need not determine the mental element for participation. A definition
+limited by a numbered subsection links to its controlling provision when
+the passage supplies one unique target.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
