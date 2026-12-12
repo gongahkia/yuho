@@ -246,6 +246,18 @@ participation clause preserves its evidence, including a question about
 the reach of a mental requirement. Blank lines and layout that establishes
 scope still need separate treatment.
 
+Rules v367 and grounding v147 separate what counts as evidence from what
+it can establish, the basis for a required or prohibited inference, and the
+extent left for a decision maker to assess. A common scope can reach each
+independently stated proof rule in a conjunctive list. A relative description
+stays with its subject. An evidentiary statement inside a report or in the
+description of an abolished rule supplies no independent rule of proof.
+
+A presumption about an attribute keeps the attribute apart from the objects
+it concerns. A final condition expressly referring to the former or latter
+object follows that reference. With two parallel objects and no clear target,
+the diagram asks whether the condition on the last also reaches the first.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

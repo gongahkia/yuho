@@ -2,6 +2,7 @@
 
 import re
 
+from .modal import MODAL_VERB
 from .provision_parts import Detail, Proposition
 from .rule_passage import Capture, Passage
 
@@ -116,7 +117,61 @@ def _presumed_fact(fact: Passage) -> tuple[Detail, ...]:
     return (Detail("may presume", fact),)
 
 
+_PRESUMED_ATTRIBUTE = re.compile(
+    rf"(?P<head>{_AUTHORITY}\s+(?:is\s+to|shall|must)\s+presume)\s+"
+    r"(?P<fact>the\s+[\w‑-]+(?:\s+[\w‑-]+)?)\s+"
+    r"(?P<items>of\s+(?P<determiner>each|every|any|the|an?)\s+[^;]+?)"
+    r"(?:,\s*(?P<condition>(?:if|when|unless|provided\s+that)\s+[^;]+))?",
+    re.IGNORECASE,
+)
+
+
+def _attribute(body: Passage, match: re.Match[str]) -> Proposition:
+    """Distinguish the presumed property from the objects it concerns."""
+    p = Capture(body, match)
+    items = p["items"]
+    pattern = rf",?\s+(?P<join>and|or)\s+(?=of\s+{match['determiner']}\s+)"
+    divisions = list(re.finditer(pattern, items.text, re.IGNORECASE))
+    objects: tuple[Passage, ...] = (items,)
+    if len(divisions) == 1:
+        boundary = divisions[0]
+        objects = (items.slice(0, boundary.start()), items.slice(boundary.end()))
+    named = re.match(
+        r"(?:if|when|unless|provided\s+that)\s+the\s+(former|latter)\b",
+        match["condition"] or "",
+        re.IGNORECASE,
+    )
+    target = 0 if named and named[1].casefold() == "former" else len(objects) - 1
+    details = [Detail("fact presumed", p["fact"])]
+    for index, part in enumerate(objects):
+        limits: tuple[Detail, ...] = ()
+        if match["condition"] and index == target:
+            condition = p["condition"]
+            question = None
+            if len(objects) > 1 and not named:
+                question = (
+                    (*objects, condition),
+                    "Does this condition extend to the first group as well?",
+                )
+            role = (
+                "exception"
+                if condition.text.casefold().startswith("unless")
+                else "condition"
+            )
+            limits = (Detail(role, condition, question=question),)
+        if index:
+            join = Capture(items, divisions[0])["join"]
+            details.append(Detail(join.text.casefold(), part, join, children=limits))
+        else:
+            details.append(Detail("about", part, children=limits))
+    return Proposition(body, "require", (), (body,), p["head"], tuple(details))
+
+
 def presumptions(body: Passage) -> tuple[Proposition, ...]:
+    if (match := _PRESUMED_ATTRIBUTE.fullmatch(body.text)) and not MODAL_VERB.search(
+        body.text, match.end("head")
+    ):
+        return (_attribute(body, match),)
     if match := _EXCLUSION.fullmatch(body.text):
         p = Capture(body, match)
         return (

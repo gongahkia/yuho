@@ -10,6 +10,7 @@ from .conviction_wording import (
     implied_penalty,
     recovery,
 )
+from .evidential_relations import evidence_extent, evidence_rules
 from .evidentiary_permission import evidentiary_permission
 from .layout import MAX_RULE_CHARACTERS
 from .numbered_scope import numbered_parts
@@ -137,6 +138,8 @@ def _operative(
 ) -> Proposition | None:
     prefix = (guard,) if guard else ()
     when = (Detail("when", guard),) if guard else ()
+    if guard and (extent := evidence_extent(sentence, body, guard)):
+        return extent
     if guard and (entitlement := recovery(sentence, body, guard)):
         return entitlement
     if guard and (penalty := implied_penalty(sentence, body, guard)):
@@ -385,6 +388,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
     if consequence := related_consequence(body):
         return (consequence,)
     listing = enumeration(body)
+    if proofs := evidence_rules(body, listing):
+        return proofs
     if listing and (decision := decision_after_list(body, listing)):
         return (decision,)
     if listing and listing.connective.text.casefold() == "and":
@@ -461,6 +466,7 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
                 r"^(?:shall|may|must)\b|\b(?:shall|may|must)$|"
                 r"\b(?:shall|must)\s+(?:not\s+be|suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
                 r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may)\s+be\b|"
+                r"\b(?:must|shall)\s+(?:not\s+)?(?:infer|conclude|prove|show|establish)\b|"
                 r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use|order)\b|"
                 r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
                 rule.predicate.text,
