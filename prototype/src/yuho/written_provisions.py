@@ -7,6 +7,7 @@ from .conviction_wording import conviction_pair, implied_penalty, recovery
 from .evidentiary_permission import evidentiary_permission
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
+from .parallel_consequences import parallel_liabilities, related_consequence
 from .procedural_access import access_claims, closure_question
 from .provision_parts import Dependency, Detail, Proposition
 from .record_scope import record_body
@@ -401,10 +402,17 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return permission
     if access := access_claims(body):
         return access
+    if consequence := related_consequence(body):
+        return (consequence,)
+    listing = enumeration(body)
+    if (
+        listing
+        and listing.connective.text.casefold() == "and"
+        and (liabilities := parallel_liabilities(body, listing.lead, listing.items))
+    ):
+        return liabilities
     if _START.match(body.text):
-        if (
-            listing := enumeration(body)
-        ) and listing.connective.text.casefold() == "and":
+        if listing and listing.connective.text.casefold() == "and":
             if listed := _listed_subject(body, listing):
                 return (listed,)
             branches = tuple(
@@ -438,8 +446,8 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
             return ()
         for rule in statements:
             subject = re.split(
-                r"\b(?:is\s+to|must|shall)\s+presume|\b(?:shall|may)\s+be\b|"
-                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request)\b|"
+                r"^(?:shall|may|must)\b|\b(?:is\s+to|must|shall)\s+presume|\b(?:shall|may)\s+be\b|"
+                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover)\b|"
                 r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
                 rule.predicate.text,
                 flags=re.IGNORECASE,

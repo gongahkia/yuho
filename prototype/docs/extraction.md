@@ -184,6 +184,8 @@ Rules v353 and grounding v132 can separate two kinds of evidentiary permission. 
 
 Rules v354 and grounding v133 distinguish an inspection duty, a permission to request a copy and the duty to send the requested copy. A dispatch deadline, any alternative period and its starting event belong to dispatch. Where an offence cites that period, a click on the link shows the time reference and the destination is the unique time limit in the named subsection. If the text gives a power to close the same register without settling inspection during a closure, the question links to both statements.
 
+Rules v355 and grounding v134 keep parallel liabilities under the written conduct that triggers both. For example, an unlawful payment may create both an offence and a debt to creditors. Only the criminal penalty is linked through conviction. A limit on the amount owed and a right of recovery belong to the creditor branch. A further right to seek contribution retains its triggering event and the qualifications on the other person.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
