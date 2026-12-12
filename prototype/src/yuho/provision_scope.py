@@ -5,9 +5,10 @@ from itertools import pairwise
 from .ast import Artifact, Atom, Conditional, Effect, EnrichedArtifact
 from .diagnostics import CompilerError, Diagnostic
 from .ownership import SourceRanges, contains
+from .provision_parts import Proposition
 from .rule_passage import Passage
 from .source import Anchor
-from .written_provisions import Proposition, written_provisions
+from .written_provisions import written_provisions
 
 
 def _missing(
@@ -63,21 +64,36 @@ def bind_provisions(
     errors = []
     for key, rule in zip(artifact.roots, rules, strict=True):
         root = nodes[key]
+        outcome = rule.outcome
         checks: list[tuple[str, tuple[Passage, ...], tuple[Anchor, ...]]] = []
         if isinstance(root, Conditional) and rule.condition and not root.otherwise:
             condition = nodes[root.condition.to]
             effect = nodes[root.then.to]
             if not isinstance(condition, Atom) or not isinstance(effect, Effect):
                 return ()
+            if rule.shared_force and ranges.covers(
+                effect.anchors, ranges.span(rule.shared_force[0])
+            ):
+                outcome = rule.shared_force
+            trigger = rule.condition
+            if (
+                rule.conviction
+                and len(trigger) > 1
+                and condition.anchors == (ranges.span(rule.conviction),)
+                and root.condition.anchors == condition.anchors
+            ):
+                # The preceding, separately verified declaration carries the
+                # event. Conviction of that same offence is the additional test.
+                trigger = (rule.conviction,)
             checks = [
-                ("condition", rule.condition, condition.anchors),
-                ("condition link", rule.condition, root.condition.anchors),
-                ("consequence link", rule.outcome, root.then.anchors),
+                ("condition", trigger, condition.anchors),
+                ("condition link", trigger, root.condition.anchors),
+                ("consequence link", outcome, root.then.anchors),
             ]
             parent = ranges.span(rule.sentence)
             if not all(contains(parent, anchor) for anchor in root.anchors):
                 return ()
-            for phrase in (*rule.condition, *rule.outcome):
+            for phrase in (*rule.condition, *outcome):
                 target = ranges.span(
                     phrase.slice(0, -1) if phrase.text.endswith(".") else phrase
                 )
@@ -92,7 +108,7 @@ def bind_provisions(
             effect = root
         else:
             return ()
-        checks.append(("consequence", rule.outcome, effect.anchors))
+        checks.append(("consequence", outcome, effect.anchors))
         if effect.mode != rule.mode:
             errors.append(
                 (

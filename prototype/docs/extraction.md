@@ -176,6 +176,10 @@ Rules v351 and grounding v130 use a common reading of complete propositions for 
 
 The reading view uses these roles only when the validated roots and their evidence match the same source derivation. For a list with a disputed final qualification, the view can retain the complete list and flag the words whose reach is uncertain. A local question does not choose a reading. Ordinary conditions, state, permission and obligation nodes remain in the existing semantic AST. The reader can inspect both the native graph and the more detailed reading view.
 
+Rules v352 and grounding v131 trace the same qualified actor through an offence declaration and its conviction penalty. For example, if a default makes an association and each officer in default guilty, both the guilt and liability branches must retain the officer restriction on their nodes and links. A qualification under a nested “each of the following” stays on its own class. A condition on the offence can be carried by the preceding declaration when a separate liability names the same actor and cites conviction. The reading view links that liability to the declaration through the written conviction trigger.
+
+A single duty following a list of subjects can govern each identified class. A separate obligation to comply with an earlier subsection can identify both that subsection and an express variation. The reading view also distinguishes an exception to a disqualification, the events that end it and a later offence of acting while disqualified.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

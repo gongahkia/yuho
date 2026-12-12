@@ -3,34 +3,13 @@
 import re
 from dataclasses import dataclass, replace
 
-from .ast import Mode
+from .conviction_wording import conviction_pair, implied_penalty, recovery
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
+from .provision_parts import Dependency, Detail, Proposition
 from .record_scope import record_body
 from .rule_passage import Capture, Passage
 from .source import Source
-
-
-@dataclass(frozen=True, slots=True)
-class Detail:
-    relation: str
-    wording: Passage
-    cue: Passage | None = None
-    question: tuple[Passage, str] | None = None
-    children: tuple["Detail", ...] = ()
-    label: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Proposition:
-    sentence: Passage
-    mode: Mode
-    condition: tuple[Passage, ...]
-    outcome: tuple[Passage, ...]
-    predicate: Passage
-    details: tuple[Detail, ...]
-    number: str = ""
-    excepts: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +54,29 @@ _OFFENCE = re.compile(
 _EXCEPTION = re.compile(
     r"(?P<head>subsection\s*\((?P<number>\d+[a-z]?)\)(?P<letter>\([a-z]\))?\s+does\s+not\s+apply)"
     r"\s+(?P<scope>(?:to|where|when|if)\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_DISQUALIFICATION = re.compile(
+    r"(?:(?P<other>in\s+addition\s+to\s+[^,;]+),\s*)?"
+    r"(?P<head>(?:an?|the|every|any)\s+(?:[\w-]+\s+){1,6}is\s+disqualified)\s+"
+    r"(?P<scope>from\s+[^;]+?),\s*(?P<exception>except\s+with\s+(?:the\s+)?"
+    r"(?:permission|consent|approval|leave)\s+of\s+[^,;]+)",
+    re.IGNORECASE,
+)
+_CESSATION = re.compile(
+    r"(?P<head>(?:an?|the|every|any)\s+(?:disqualification|prohibition|suspension|"
+    r"restriction|requirement|obligation)\s+[^,;]+?\s+ceases)\s+"
+    r"(?P<cases>when\s*[—–:].+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_DUTY = re.compile(
+    r",\s*(?P<action>(?:must|shall)\s+(?:have|show|bear|include|contain|display|give)\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_SUBSTITUTION = re.compile(
+    r"(?P<head>(?:an?|the|every|any)\s+[^,;]+?\s+(?:must|shall)\s+"
+    r"comply\s+with\s+subsection\s*\((?P<number>\d+[a-z]?)\)),\s*"
+    r"(?P<change>except\s+that\s+.+)",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -202,6 +204,22 @@ def _operative(
 ) -> Proposition | None:
     prefix = (guard,) if guard else ()
     when = (Detail("when", guard),) if guard else ()
+    if guard and (entitlement := recovery(sentence, body, guard)):
+        return entitlement
+    if guard and (penalty := implied_penalty(sentence, body, guard)):
+        return penalty
+    if not guard and (match := _SUBSTITUTION.fullmatch(body.text)):
+        capture = Capture(body, match)
+        head = capture["head"]
+        return Proposition(
+            sentence,
+            "require",
+            (),
+            (body,),
+            head,
+            (Detail("variation", capture["change"]),),
+            reference=Dependency(match["number"].upper(), "incorporates", head),
+        )
     if match := _EVIDENCE.fullmatch(body.text):
         capture = Capture(body, match)
         if guard and (tail := _EVIDENCE_TAIL.search(guard.text)):
@@ -302,18 +320,87 @@ def _operative(
             (body,),
             capture["head"],
             (Detail("excluded cases", capture["scope"]),),
-            excepts=(match["number"].upper(), match["letter"] or ""),
+            reference=Dependency(
+                match["number"].upper(),
+                "exception to",
+                capture["head"],
+                match["letter"] or "",
+            ),
+        )
+    if not guard and (match := _DISQUALIFICATION.fullmatch(body.text)):
+        capture = Capture(body, match)
+        other = (Detail("also subject to", capture["other"]),) if match["other"] else ()
+        return Proposition(
+            sentence,
+            "state",
+            (),
+            (body,),
+            capture["head"],
+            (
+                *other,
+                Detail("scope", capture["scope"]),
+                Detail("exception", capture["exception"]),
+            ),
+        )
+    if not guard and (match := _CESSATION.fullmatch(body.text)):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            (capture["cases"],),
+            (capture["head"],),
+            capture["head"],
+            _list_details(capture["cases"], "ends when"),
         )
     return None
+
+
+def _listed_subject(body: Passage, listing: Enumeration) -> Proposition | None:
+    """A single post-list predicate can govern all the recorded subjects."""
+    tail = listing.items[-1]
+    if not (match := _DUTY.search(tail.text)):
+        return None
+    action = Capture(tail, match)["action"]
+    subjects = (*listing.items[:-1], tail.slice(0, match.start()))
+    if any(
+        not re.match(r"(?:each|every|all)\s+", s.text, re.IGNORECASE)
+        or re.search(r"\b(?:must|may|shall)\b", s.text, re.IGNORECASE)
+        for s in subjects
+    ):
+        return None
+    items = tuple(
+        Detail(marker.text, member, marker)
+        for marker, member in zip(listing.markers, subjects, strict=True)
+    )
+    return Proposition(
+        body,
+        "require",
+        (listing.lead,),
+        (body.slice(listing.markers[0].start - body.start),),
+        action,
+        (
+            Detail("when", listing.lead),
+            Detail(
+                "applies to",
+                listing.connective,
+                label="All of the following",
+                children=items,
+            ),
+        ),
+    )
 
 
 def _sentence(body: Passage) -> tuple[Proposition, ...]:
     if not body.text.endswith(".") or re.search(r"[.!?](?:\s|$)", body.text[:-1]):
         return ()
+    if pair := conviction_pair(body):
+        return pair
     if _START.match(body.text):
         if (
             listing := enumeration(body)
         ) and listing.connective.text.casefold() == "and":
+            if listed := _listed_subject(body, listing):
+                return (listed,)
             branches = tuple(
                 rule
                 for item in listing.items
@@ -337,7 +424,7 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
     """Every selected subsection needs a complete, locally supported reading."""
     if len(source.text) > MAX_RULE_CHARACTERS:
         return ()
-    _, sections = numbered_parts(source)
+    _, sections = numbered_parts(source, nested_lists=True)
     parts = [(s.label, s.clause) for s in sections] or [("", record_body(source.text))]
     rules = []
     for number, part in parts:
@@ -345,11 +432,12 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
             return ()
         for rule in statements:
             subject = re.split(
-                r"\s+(?:is\s+to|must|shall)\s+presume|\s+(?:shall|may)\s+be\b",
+                r"\b(?:is\s+to|must|shall)\s+presume|\b(?:shall|may)\s+be\b|"
+                r"\b(?:must|shall)\s+(?:comply|have|show|bear|include|contain|display|give)\b",
                 rule.predicate.text,
                 flags=re.IGNORECASE,
             )[0]
-            if _REPORT.search(subject):
+            if _REPORT.search(re.sub(r"^that\s+", "", subject, flags=re.IGNORECASE)):
                 return ()
             rules.append(replace(rule, number=number))
     return tuple(rules)

@@ -109,7 +109,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v351"
+RULES_VERSION = "yuho.rules-baseline/v352"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3816,7 +3816,11 @@ def _written_proposal(selection: Selection) -> ExtractionProposal | None:
     draft = _Draft()
     roots = []
     for statement in statements:
-        words = tuple(part.text for part in statement.outcome)
+        outcome = statement.outcome
+        if statement.shared_force and selection.source.text.count(outcome[0].text) > 1:
+            # A repeated list heading can be identified by its governing modal.
+            outcome = statement.shared_force
+        words = tuple(part.text for part in outcome)
         result = draft.node("effect", words[0], excerpts=words, value=statement.mode)
         if statement.condition:
             test = tuple(part.text for part in statement.condition)

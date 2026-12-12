@@ -39,13 +39,13 @@ from .numbered_scope import numbered_parts, subsection_restrictions
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
 from .ownership import SourceRanges, contains
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
+from .provision_parts import Dependency, Detail, Proposition
 from .provision_scope import bind_provisions
 from .rule_passage import Passage
 from .sentencing_scope import penalty_interaction_notes, sanction_liability_lead
 from .single_rule import selection_rule
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
-from .written_provisions import Detail, Proposition
 
 _EDGE_LABELS = {
     "when": "when",
@@ -1588,7 +1588,7 @@ def _provision_graph(
     edges: list[GraphEdge] = []
     roots: list[str] = []
     targets: dict[tuple[str, str], list[GraphNode]] = defaultdict(list)
-    references: list[tuple[GraphNode, str, str]] = []
+    references: list[tuple[GraphNode, Dependency]] = []
 
     def detail(parent: GraphNode, item: Detail, number: str) -> None:
         part = ranges.span(item.wording)
@@ -1641,12 +1641,12 @@ def _provision_graph(
         for child in item.children:
             detail(node, child, number)
 
-    for root, rule in zip(artifact.roots, rules, strict=True):
+    for index, (root, rule) in enumerate(zip(artifact.roots, rules, strict=True)):
         heading = " ".join(rule.predicate.text.split())
         number = f"({rule.number}) " if rule.number else ""
         label = f"{number}{rule.mode.upper()}: {heading}"
         owner = GraphNode(
-            f"n_provision_{len(roots)}",
+            f"n_provision_{index}",
             root,
             "proposition",
             label,
@@ -1654,15 +1654,28 @@ def _provision_graph(
             True,
         )
         nodes.append(owner)
-        roots.append(owner.id)
-        if rule.number:
+        if rule.conviction:
+            edges.append(
+                GraphEdge(
+                    f"e_role_{len(edges)}",
+                    roots[-1],
+                    owner.id,
+                    root,
+                    "on_conviction",
+                    "only on conviction",
+                    (ranges.span(rule.conviction),),
+                )
+            )
+        else:
+            roots.append(owner.id)
+        if rule.number and not rule.conviction:
             targets[rule.number, ""].append(owner)
-        if rule.excepts:
-            references.append((owner, *rule.excepts))
+        if rule.reference:
+            references.append((owner, rule.reference))
         for item in rule.details:
             detail(owner, item, rule.number)
-    for owner, number, letter in references:
-        matches = targets[number, letter]
+    for owner, reference in references:
+        matches = targets[reference.number, reference.letter]
         if len(matches) == 1 and matches[0] != owner:
             target = matches[0]
             edges.append(
@@ -1671,9 +1684,11 @@ def _provision_graph(
                     owner.id,
                     target.id,
                     owner.ast_id,
-                    "refers_to",
-                    "exception to",
-                    owner.anchors,
+                    "refers_to"
+                    if reference.relation == "exception to"
+                    else reference.relation.replace(" ", "_"),
+                    reference.relation,
+                    (ranges.span(reference.wording),),
                 )
             )
     return DiagramGraph(

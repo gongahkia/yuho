@@ -424,7 +424,7 @@ def _overrides(
 
 
 def numbered_parts(
-    source: Source, *, stop: int | None = None
+    source: Source, *, stop: int | None = None, nested_lists: bool = False
 ) -> tuple[str, tuple[NumberedPart, ...]]:
     passage = Passage(0, source.text[:stop]).slice(0)
     if passage.text.startswith("\ufeff"):
@@ -445,7 +445,7 @@ def numbered_parts(
         return section, ()
     statute = metadata.statute if metadata else None
     marks = complete_subsections(passage.text)
-    if not marks and not _INLINE_LIST_MARKER.search(passage.text):
+    if not marks and (nested_lists or not _INLINE_LIST_MARKER.search(passage.text)):
         marks = inline_subsections(passage.text)
     if not marks:
         return section, ()
