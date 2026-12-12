@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 
 from .conviction_wording import (
     adjacent_penalty,
+    base_liability,
     conviction_pair,
     implied_penalty,
     recovery,
@@ -20,6 +21,7 @@ from .procedural_windows import procedural_window
 from .protections import protections
 from .provision_parts import Dependency, Detail, Proposition
 from .rule_passage import Capture, Passage
+from .shared_lead import shared_actor
 from .source import Source
 from .temporal_scope import sentence_regions
 
@@ -470,12 +472,13 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
     if consequence := related_consequence(body):
         return (consequence,)
     listing = enumeration(body)
-    if (
-        listing
-        and listing.connective.text.casefold() == "and"
-        and (liabilities := parallel_liabilities(body, listing.lead, listing.items))
-    ):
-        return liabilities
+    if listing and listing.connective.text.casefold() == "and":
+        if liabilities := parallel_liabilities(body, listing.lead, listing.items):
+            return liabilities
+        if coordinated := shared_actor(
+            body, listing.lead, listing.markers, listing.items
+        ):
+            return coordinated
     if _START.match(body.text):
         if listing and listing.connective.text.casefold() == "and":
             if listed := _listed_subject(body, listing):
@@ -533,7 +536,10 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
                 )
             )
             continue
-        if not (statements := _sentence(part)):
+        statements: tuple[Proposition, ...]
+        if len(parts) > 1 and (base := base_liability(part)):
+            statements = (base,)
+        elif not (statements := _sentence(part)):
             return ()
         for rule in statements:
             subject = re.split(

@@ -81,17 +81,24 @@ def bind_provisions(
     errors = []
     for key, rule in zip(artifact.roots, rules, strict=True):
         root = nodes[key]
-        outcome = rule.outcome
-        checks: list[tuple[str, tuple[Passage, ...], tuple[Anchor, ...]]] = []
         if isinstance(root, Conditional) and rule.condition and not root.otherwise:
-            condition = nodes[root.condition.to]
             effect = nodes[root.then.to]
-            if not isinstance(condition, Atom) or not isinstance(effect, Effect):
+        elif isinstance(root, Effect) and not rule.condition:
+            effect = root
+        else:
+            return ()
+        if not isinstance(effect, Effect):
+            return ()
+        outcome = rule.outcome
+        if rule.shared_force and ranges.covers(
+            effect.anchors, ranges.span(rule.shared_force[0])
+        ):
+            outcome = rule.shared_force
+        checks: list[tuple[str, tuple[Passage, ...], tuple[Anchor, ...]]] = []
+        if isinstance(root, Conditional):
+            condition = nodes[root.condition.to]
+            if not isinstance(condition, Atom):
                 return ()
-            if rule.shared_force and ranges.covers(
-                effect.anchors, ranges.span(rule.shared_force[0])
-            ):
-                outcome = rule.shared_force
             trigger = rule.condition
             if (
                 rule.conviction
@@ -121,10 +128,6 @@ def bind_provisions(
                             "A conditional must cover both its complete condition and outcome.",
                         )
                     )
-        elif isinstance(root, Effect) and not rule.condition:
-            effect = root
-        else:
-            return ()
         checks.append(("consequence", outcome, effect.anchors))
         if effect.mode != rule.mode:
             errors.append(

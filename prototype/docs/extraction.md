@@ -208,6 +208,12 @@ and that proposal retain the final role and its qualification in a local
 ambiguity, with no inferred separate routes to guilt. A parent quotation
 cannot make up for an actor missing from the condition or its link.
 
+Rules v363 and grounding v142 read each modal after a common actor and an explicit
+conjunctive list. The purpose or condition governs every item. A shared
+actor does not make a discretionary step mandatory. When a separate
+conviction liability precedes the list, the later decision test belongs
+only to those additional measures.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

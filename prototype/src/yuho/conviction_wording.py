@@ -74,6 +74,38 @@ _CONVICTED = re.compile(
     r"(?P<terms>to\s+(?:a\s+fine|imprisonment|disqualification)\s+[^;]+))",
     re.IGNORECASE,
 )
+_BASE = re.compile(
+    r"(?P<actor>(?:an?|any|every|each|the)\s+(?:[\w-]+\s+){1,5}who\s+[^,;]+?)\s+"
+    r"(?P<outcome>(?P<head>(?:is|shall\s+be)\s+liable)\s+"
+    r"(?P<conviction>(?:on|upon)\s+conviction)\s+"
+    r"(?P<terms>to\s+(?:a\s+fine|imprisonment|disqualification)\s+[^;]+))",
+    re.IGNORECASE,
+)
+
+
+def base_liability(body: Passage) -> Proposition | None:
+    """Keep the qualified offender and conviction independent of later measures."""
+    if (
+        not body.text.endswith(".")
+        or re.search(r"[.!?](?:\s|$)", body.text[:-1])
+        or not (match := _BASE.fullmatch(body.text))
+        or _FORBIDDEN.search(match["actor"])
+        or _LIABILITY_LIMIT.search(match["terms"])
+    ):
+        return None
+    p = Capture(body, match)
+    return Proposition(
+        body,
+        "state",
+        (p["actor"],),
+        (p["outcome"],),
+        p["head"],
+        (
+            Detail("who", p["actor"]),
+            Detail("only on conviction", p["conviction"]),
+            Detail("sanction", p["terms"]),
+        ),
+    )
 
 
 def adjacent_penalty(first: Passage, second: Passage) -> tuple[Proposition, ...]:
