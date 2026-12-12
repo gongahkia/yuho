@@ -109,7 +109,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v364"
+RULES_VERSION = "yuho.rules-baseline/v365"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3844,12 +3844,19 @@ class RulesExtractor:
         proposal = self._propose(selection)
         source = selection.source
         withheld = any(n.kind == "issue" for n in proposal.nodes)
-        single_effect = len(proposal.nodes) == 1 and proposal.nodes[0].kind == "effect"
+        flat = all(n.kind in {"effect", "reference"} for n in proposal.nodes)
         if (
-            (withheld or single_effect)
+            (withheld or flat)
             and not find_illustrations(source)
             and (complete := _written_proposal(selection))
-            and (withheld or len(complete.roots) > 1)
+            and (
+                withheld
+                or len(complete.roots) > len(proposal.roots)
+                or (
+                    len(complete.roots) == len(proposal.roots) > 1
+                    and any(n.kind == "conditional" for n in complete.nodes)
+                )
+            )
         ):
             return complete
         local_owner = has_conduct_qualification(source) or has_assessment_wording(

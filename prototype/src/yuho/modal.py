@@ -263,13 +263,20 @@ def scoped_may_observation(subject: str, body: str) -> bool:
     )
 
 
+def reported_bearer(subject: str) -> bool:
+    # In "the notice says the clerk may ...", the clerk is the bearer
+    # inside a report even without an explicit "that".
+    report = REQUEST_REPORT.match(subject)
+    return report is not None and permission_bearer(subject[report.end() :])
+
+
 def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
     modal = " ".join(verb.casefold().split())
     if body.rstrip(".").strip().casefold() in {"be", "have been", "have to", "not"}:
         return None
     if _NEGATED_BODY.match(body) or MODAL_VERB.search(body):
         return None
-    if (
+    if reported_bearer(subject) or (
         modal == "may"
         and re.match(r"(?:apply|appeal)\s+to\b", body, re.IGNORECASE)
         and REQUEST_REPORT.match(subject)

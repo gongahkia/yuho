@@ -17,6 +17,7 @@ from .order_effects import order_effects
 from .parallel_consequences import parallel_liabilities, related_consequence
 from .presumption import document_inference, presumptions
 from .procedural_access import access_claims, closure_question
+from .procedural_steps import procedural_step
 from .procedural_windows import procedural_window
 from .protections import protections
 from .provision_lists import LIST_OPENING, Enumeration, enumeration, list_details
@@ -452,7 +453,9 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
         if len(parts) > 1 and (base := base_liability(part)):
             statements = (base,)
         elif not (statements := _sentence(part)):
-            return ()
+            if len(parts) < 2 or not (step := procedural_step(part)):
+                return ()
+            statements = (step,)
         for rule in statements:
             subject = re.split(
                 r"^(?:shall|may|must)\b|\b(?:shall|may|must)$|"

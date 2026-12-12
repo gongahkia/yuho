@@ -222,6 +222,13 @@ acts need not determine the mental element for participation. A definition
 limited by a numbered subsection links to its controlling provision when
 the passage supplies one unique target.
 
+Rules v365 and grounding v144 distinguish a filing deadline, a later dispatch deadline and
+a receipt condition in a sequence of procedural steps. An inserted
+application, purpose or assessment stays on the indicated decision.
+An expressly lawful response under an earlier subsection retains that
+dependency. A report about a named decision maker can omit “that” without
+giving the reported act legal force.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

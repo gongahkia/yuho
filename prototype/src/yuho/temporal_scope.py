@@ -26,6 +26,7 @@ from .modal import (
     effect_mode,
     factual_cause,
     permission_bearer,
+    reported_bearer,
     scoped_may_observation,
     unresolved_active_may,
     written_authority_mode,
@@ -258,6 +259,8 @@ def _force(
         return "permit"
     if cue.startswith(("has ", "have ")):
         return written_authority_mode(actor, cue, body)
+    if reported_bearer(actor):
+        return "state"
     if cue in {"may", "may not"}:
         if _FACTUAL.match(body) or factual_cause(actor, body):
             if (
