@@ -3,6 +3,8 @@ from yuho.analysis import analyze
 from yuho.ast import All, Conditional, Effect
 from yuho.diagnostics import CompilerError
 from yuho.extract import Evidence, ground_proposal, prepare_selection
+from yuho.graph import project_for_rendering
+from yuho.rule_draft import Draft
 from yuho.rules import RulesExtractor
 from yuho.source import ingest_source
 
@@ -289,3 +291,163 @@ def test_inline_replay_rejects_dropping_officer_qualification_from_its_own_path(
     nodes = tuple(widened if node.id == atom.id else node for node in intact.nodes)
     with pytest.raises(CompilerError, match="each actor’s local qualification"):
         ground_proposal(selection, intact.model_copy(update={"nodes": nodes}))
+
+
+def _clicks(raw, reading, kind):
+    labels = {
+        edge.id: edge.label for edge in project_for_rendering(reading.validated).edges
+    }
+    return [
+        (
+            labels[edge["id"]],
+            [raw[a["start"] : a["end"]].decode() for a in edge["anchors"]],
+        )
+        for edge in reading.source_map["edges"]
+        if edge["kind"] == kind
+    ]
+
+
+@pytest.mark.parametrize("separator", (" ", "\r\n", "\u00a0"))
+def test_ambiguous_scope_quotes_the_pair_without_choosing_an_owner(separator):
+    earlier = "Any manager or steward of a café"
+    last = "or any other worker"
+    relative = "who breaks a seal issued under subsection (4)"
+    raw = separator.join(("(7)", earlier, last, relative, _VERDICT + ".")).encode()
+    reading = analyze(raw)
+    assert reading.validated.artifact.status == "ambiguous"
+    assert "cover both earlier roles" in reading.diagram
+    assert "extend beyond the last role" in reading.diagram
+    assert not _clicks(raw, reading, "then")
+    assert _clicks(raw, reading, "withheld_quote") == [
+        ("first two alternatives", ["Any manager or steward"]),
+        ("description after the pair", ["of a café"]),
+        ("last alternative", [last]),
+        ("qualification in question", [relative]),
+        ("offence wording", [_VERDICT]),
+    ]
+    for node in reading.source_map["nodes"]:
+        if node["kind"] == "withheld_quote":
+            (span,) = node["anchors"]
+            assert raw[span["start"] : span["end"]].decode() == node["label"]
+
+
+def test_a_new_determiner_does_not_prove_the_final_restriction_is_local():
+    raw = (
+        b"A keeper or a registrar or any other officer who holds a key "
+        b"commits an offence by removing the record."
+    )
+    reading = analyze(raw)
+    assert reading.validated.artifact.status == "ambiguous"
+    assert "who holds a key" in reading.diagram
+    assert "by removing the record" in reading.diagram
+    assert not _clicks(raw, reading, "then")
+
+
+def test_joint_warning_shows_both_actors_and_the_necessary_cue():
+    raw = b"A guard and a clerk commit an offence only if they jointly open the vault."
+    reading = analyze(raw)
+    assert _clicks(raw, reading, "withheld_quote") == [
+        ("subject wording", ["A guard and a clerk"]),
+        ("offence wording", ["commit an offence"]),
+        ("condition or conduct", ["only if they jointly open the vault"]),
+    ]
+
+
+def test_shared_determiner_keeps_the_whole_subject_and_excuse():
+    subject = "Any senior or junior inspector"
+    conduct = "who, without reasonable excuse, breaches section 8"
+    raw = f"{subject} {conduct} commits an offence.".encode()
+    reading = analyze(raw)
+    assert reading.validated.artifact.status == "interpreted"
+    assert _clicks(raw, reading, "member") == [
+        ("member", [subject]),
+        ("member", [conduct]),
+    ]
+    assert len(_clicks(raw, reading, "then")) == 1
+
+
+_PARALLEL = (
+    "A café manager who conceals a notice, or a clerk who destroys a receipt "
+    "or conceals it shall be guilty of an offence "
+    "and shall be liable on conviction to a fine not exceeding $300."
+)
+
+
+def test_parallel_conduct_uses_the_actor_join_and_own_conviction():
+    raw = _PARALLEL.encode()
+    reading = analyze(raw)
+    assert reading.validated.artifact.status == "interpreted"
+    links = [
+        quotes
+        for label, quotes in _clicks(raw, reading, "then")
+        if "alternative route" in label
+    ]
+    assert links == [[_VERDICT, "or"], [_VERDICT, "or"]]
+    assert len(_clicks(raw, reading, "sentencing_context")) == 2
+    for edge in reading.source_map["edges"]:
+        if (
+            edge["kind"] == "then"
+            and len(edge["anchors"]) == 2
+            and raw[edge["anchors"][-1]["start"] : edge["anchors"][-1]["end"]] == b"or"
+        ):
+            assert edge["anchors"][-1]["start"] == raw.index(b"or a clerk")
+
+
+@pytest.mark.parametrize(
+    "original,altered",
+    [
+        ("who conceals a notice", "who destroys a receipt"),
+        ("who destroys a receipt", "who conceals a notice"),
+        ("on conviction", "who destroys a receipt"),
+    ],
+)
+def test_parallel_replay_checks_each_relative_and_the_conviction(original, altered):
+    raw = _PARALLEL.replace(" or conceals it", "").encode()
+    selection = prepare_selection(ingest_source("selection", raw))
+    proposal = RulesExtractor().propose(selection)
+    ground_proposal(selection, proposal)
+    target = next(
+        n
+        for n in proposal.nodes
+        if n.kind == "atom" and n.evidence[0].excerpt == original
+    )
+    changed = target.model_copy(
+        update={"evidence": (Evidence(segment="s0", excerpt=altered),)}
+    )
+    nodes = tuple(changed if n.id == target.id else n for n in proposal.nodes)
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))
+
+
+@pytest.mark.parametrize(
+    ("subject", "drop", "diagnostic"),
+    [
+        (
+            "Any senior or junior inspector who, without reasonable excuse, breaches section 8",
+            ", without reasonable excuse,",
+            "complete qualifying conduct",
+        ),
+        (
+            "Any manager or steward of a café or any other worker who breaks a seal",
+            "or any other worker",
+            "last alternative",
+        ),
+        (
+            "Any manager or steward of a café or any other worker who breaks a seal",
+            "of a café",
+            "description after the pair",
+        ),
+    ],
+)
+def test_whole_offence_replay_cannot_skip_a_material_phrase(subject, drop, diagnostic):
+    text = f"{subject} {_VERDICT}."
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+
+    def replay(excerpts):
+        draft = Draft()
+        root = draft.node("effect", text, value="state", excerpts=excerpts)
+        return ground_proposal(selection, draft.proposal(selection, root))
+
+    assert replay((text,)).artifact.status == "interpreted"
+    with pytest.raises(CompilerError, match=diagnostic):
+        replay(tuple(part.strip() for part in text.split(drop)))

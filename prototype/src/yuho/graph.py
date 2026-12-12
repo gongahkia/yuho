@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from itertools import count, pairwise
 
-from .actor_roster import offence_roster_paths
+from .actor_roster import offence_roster_paths, roster_opening
 from .alternative_triggers import UnresolvedTrailingChoice
 from .ast import (
     All,
@@ -1728,16 +1728,21 @@ def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
             ranges.span(part)
             for part in (
                 *model.basis,
-                *((model.event,) if len(model.events) > 1 else ()),
+                *(model.events[:1] if len(model.events) > 1 else ()),
             )
         )
         if scope:
             offences = {path.offence.id for path in paths}
+            roles = {"when", "shared_case"} if model.event else {"then"}
             reading_view = replace(
                 reading_view,
                 edges=tuple(
-                    replace(edge, anchors=tuple(dict.fromkeys((*edge.anchors, *scope))))
-                    if edge.ast_id in offences and edge.kind in {"when", "shared_case"}
+                    replace(
+                        edge,
+                        label=edge.label if model.event else "then (alternative route)",
+                        anchors=tuple(dict.fromkeys((*edge.anchors, *scope))),
+                    )
+                    if edge.ast_id in offences and edge.kind in roles
                     else edge
                     for edge in reading_view.edges
                 ),
@@ -1964,6 +1969,20 @@ def _show_operative_scopes(
         return result
 
     for source in graph.sources:
+        if (
+            len(roots) == 1
+            and isinstance(issue := roots[0], Issue)
+            and (opening := roster_opening(source))
+            and opening.inline
+            and issue.reason == opening.inline.reason
+        ):
+            ranges = SourceRanges(source)
+            if ranges.covers(issue.anchors, ranges.span(opening.body)):
+                owner = nodes[f"n_{issue.id}"]
+                for phrase, label in opening.withheld_wording():
+                    card(
+                        owner, "withheld_quote", phrase.text, ranges.span(phrase), label
+                    )
         _, numbered = (
             numbered_parts(source)
             if any(isinstance(root, Issue) for root in roots)

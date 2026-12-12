@@ -108,7 +108,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v347"
+RULES_VERSION = "yuho.rules-baseline/v348"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3625,7 +3625,10 @@ def _actor_roster_proposal(selection: Selection) -> ExtractionProposal | None:
         guard = _test_group(
             draft,
             "all",
-            [_leaf(draft, evidence[term]) for term in (roster.event, *actor.terms)],
+            [
+                _leaf(draft, evidence[term])
+                for term in (*roster.events[:1], *actor.terms)
+            ],
         )
         verdict = evidence[roster.verdict]
         effect = draft.node(

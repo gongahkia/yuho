@@ -20,6 +20,7 @@ from .sentencing_scope import (
     _covers_only,
     _offence_history,
     _read_sanctions,
+    sentencing_clauses,
 )
 from .source import Anchor, Source
 
@@ -117,7 +118,7 @@ class RosterPenalty:
 @dataclass(frozen=True, slots=True)
 class OffenceRoster:
     wording: Passage
-    event: Passage
+    event: Passage | None
     actors: tuple[OffenceActor, ...]
     verdict: Passage
     basis: tuple[Passage, ...] = ()
@@ -131,6 +132,8 @@ class OffenceRoster:
 
     @property
     def events(self) -> tuple[Passage, ...]:
+        if self.event is None:
+            return ()
         if (
             self.basis
             and self.event.start > self.verdict.start
@@ -142,7 +145,7 @@ class OffenceRoster:
 
     @property
     def excerpts(self) -> tuple[Passage, ...]:
-        parts = [self.event, self.verdict]
+        parts = [*self.events[:1], self.verdict]
         for actor in self.actors:
             parts.extend(actor.terms)
         if self.force and self.conviction:
@@ -159,7 +162,7 @@ class OffenceRoster:
 @dataclass(frozen=True, slots=True)
 class RosterOpening:
     body: Passage
-    event: Passage
+    event: Passage | None
     listing: Passage
     verdict: Passage
     tail: Passage | None
@@ -167,11 +170,24 @@ class RosterOpening:
     distributive: bool
     inline: InlineActors | None = None
 
+    def withheld_wording(self) -> tuple[tuple[Passage, str], ...]:
+        if not self.inline or not self.inline.reason:
+            return ()
+        parts = list(self.inline.wording or ((self.listing, "subject wording"),))
+        parts.append((self.verdict, "offence wording"))
+        if self.event:
+            parts.append((self.event, "condition or conduct"))
+        if self.tail:
+            parts.append((self.tail, "following wording"))
+        return tuple(parts)
+
 
 def roster_opening(source: Source) -> RosterOpening | None:
     if len(source.text) > MAX_RULE_CHARACTERS:
         return None
     body = record_body(source.text)
+    if marker := re.match(r"^\(\d+[A-Z]?\)\r?\n", body.text):
+        body = body.slice(marker.end())
     terminal = body.text.endswith(".")
     last = len(body.text) - int(terminal)
     boundary = list(re.finditer(r"[.!?](?=\s)", body.text[:last]))
@@ -234,8 +250,8 @@ def _inline_opening(
         return None
     listing = body.slice(subject_start, verdict.start())
     declared = Capture(body, verdict)["verdict"]
-    if not (actors := inline_actors(listing, declared)):
-        return None
+    event = None
+    necessary = False
     after = stop + 1 if later_sentence else verdict.end()
     if front:
         event = Capture(body, front)["event"]
@@ -245,21 +261,31 @@ def _inline_opening(
         join = _INLINE_PENALTY.search(body.text, verdict.end(), stop)
         event_end = join.start() if join else stop
         test = _INLINE_AFTER.fullmatch(body.text, verdict.end(), event_end)
-        if not test:
+        if test:
+            event = Capture(body, test)["event"]
+            if test["only"]:
+                necessary = True
+                event = body.slice(test.start("only"), event_end)
+        elif event_end != verdict.end():
             return None
-        event = Capture(body, test)["event"]
-        if test["only"]:
-            reason = (
-                _NECESSARY_JOINT_CONDUCT
-                if _JOINT_TRIGGER.search(event.text)
-                else _NECESSARY_CONDITION
-            )
-            actors = InlineActors(reason=reason)
         if not later_sentence:
             after = event_end
         elif join:
             return None
     tail = body.slice(after, last) if after < last else None
+    actors = inline_actors(listing, declared, shared_event=event is not None)
+    if not actors:
+        return None
+    if tail and not event and len(actors.actors) < 2:
+        # Keep the complete qualified bearer with the existing sentencing analysis.
+        return None
+    if necessary and event:
+        reason = (
+            _NECESSARY_JOINT_CONDUCT
+            if _JOINT_TRIGGER.search(event.text)
+            else _NECESSARY_CONDITION
+        )
+        actors = InlineActors(reason=reason)
     return RosterOpening(
         body, event, listing, declared, tail, later_sentence, True, actors
     )
@@ -268,10 +294,15 @@ def _inline_opening(
 def offence_roster(source: Source) -> OffenceRoster | None:
     if not (candidate := roster_opening(source)):
         return None
-    if _MODIFIER.search(candidate.event.text):
+    if candidate.event and _MODIFIER.search(candidate.event.text):
         return None
     if candidate.inline:
         if not candidate.inline.actors:
+            return None
+        if not candidate.event and any(
+            a.qualifier and _MODIFIER.search(a.qualifier.text)
+            for a in candidate.inline.actors
+        ):
             return None
         return _roster_penalties(
             candidate, candidate.inline.actors, candidate.inline.basis
@@ -481,8 +512,12 @@ def _matching_rule(
         required = (*roster.force_parts, consequence)
         allowed = _penalty_evidence(roster, consequence)
     else:
-        premises = tuple(
-            (event, *local) for event in roster.events for local in locals_by_form
+        premises = (
+            tuple(
+                (event, *local) for event in roster.events for local in locals_by_form
+            )
+            if roster.event
+            else locals_by_form
         )
         consequence = roster.verdict
         required = allowed = (consequence,)
@@ -628,6 +663,14 @@ def check_offence_roster(
         and ranges.covers(root.anchors, ranges.span(candidate.body))
     ):
         return frozenset()
+    if (
+        not candidate.event
+        and candidate.tail
+        and any(isinstance(root, Effect) for root in roots)
+        and sentencing_clauses(source)
+    ):
+        # A replay may still quote the whole offence above a structured sanction.
+        return None
     message = (
         candidate.inline.reason if candidate.inline else None
     ) or ROSTER_UNRESOLVED
@@ -640,6 +683,14 @@ def check_offence_roster(
                 if isinstance(nodes[rule.condition.to], All)
             )
         message = _scope_failure(roster, roots, nodes, ranges)
+    elif candidate.inline and candidate.inline.wording:
+        for part, role in candidate.inline.wording:
+            span = ranges.span(part)
+            if not ranges.covers(
+                tuple(a for root in roots for a in root.anchors), span
+            ):
+                message = f"Keep the complete {role} at bytes [{span.start}, {span.end}). {message}"
+                break
     raise CompilerError(
         Diagnostic(
             "EVIDENCE_SCOPE",
@@ -660,6 +711,8 @@ def _scope_failure(
         if len(label) > 96:
             label = label[:93].rsplit(" ", 1)[0] + "…"
         if not _matching_rule(roots, roster, actor, None, nodes, ranges):
+            if not roster.event:
+                return f"Keep the complete qualifying conduct with “{label}” on its offence path, including any excuse and alternatives."
             return f"Verify the common offence condition and each actor’s local qualification on its own branch. The offence path for “{label}” is missing, duplicated or out of scope."
         for penalty in roster.penalties:
             if not _matching_rule(roots, roster, actor, penalty, nodes, ranges):

@@ -224,6 +224,10 @@ Rules v347 and grounding v125 apply the same checks to bounded inline subjects. 
 
 An inline roster can share a fronted condition, a following condition or an expressly introduced act. Penalties still require conviction of the offence on the relevant actor path. A complete quoted conjunction can retain an additional named penalty when the text states it expressly without supplying its definition.
 
+Rules v348 and grounding v126 also recognize disjunctive actors with separate conduct clauses. In “A keeper who conceals a log, or a clerk who destroys a seal”, each path needs its own conduct. The offence links open the written `or`. A short subject with a shared determiner such as “Any senior or junior inspector” can stay together under one stated contravention, including a reasonable excuse limit.
+
+When a final qualification could extend over earlier roles, the reading view quotes the affected wording under the ambiguity note. For example, in “a custodian or a clerk who holds a pass”, the clerk needs the pass and the custodian's position remains open. A description after a pair can have its own attachment question. Dotted links open the exact phrases without asserting separate paths. The same view shows the actors and complete `only if` wording when joint conduct is necessary.
+
 In a bounded evidentiary statement, the effect can keep the complete quoted proceeding, evidentiary status or permission, and purpose. For example, wording that makes a receipt admissible to establish delivery in a specified prosecution remains qualified by those words. An effect that drops the proceeding or proof purpose is rejected. A production or filing event can still govern admissibility through its own condition.
 
 ### Evidence for an explicit branch
