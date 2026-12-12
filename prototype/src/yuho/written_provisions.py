@@ -10,6 +10,7 @@ from .conviction_wording import (
     implied_penalty,
     recovery,
 )
+from .declaration_scope import declaration
 from .evidential_relations import evidence_extent, evidence_rules
 from .evidentiary_permission import evidentiary_permission
 from .layout import MAX_RULE_CHARACTERS
@@ -417,6 +418,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return ()
     if rule := _operative(body, body):
         return (rule,)
+    if statement := declaration(body):
+        return (statement,)
     return ()
 
 
@@ -465,7 +468,7 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
             subject = re.split(
                 r"^(?:shall|may|must)\b|\b(?:shall|may|must)$|"
                 r"\b(?:shall|must)\s+(?:not\s+be|suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
-                r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may)\s+be\b|"
+                r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may|must)\s+(?:also\s+)?be\b|"
                 r"\b(?:must|shall)\s+(?:not\s+)?(?:infer|conclude|prove|show|establish)\b|"
                 r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use|order)\b|"
                 r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",

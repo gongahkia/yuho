@@ -258,6 +258,14 @@ it concerns. A final condition expressly referring to the former or latter
 object follows that reference. With two parallel objects and no clear target,
 the diagram asks whether the condition on the last also reaches the first.
 
+Rules v368 and grounding v148 identify an express application, exclusion,
+saving or change of legal status. A restriction on the application of another
+subsection can point to the statement it limits. A final exception can qualify
+a presumption or a permission, while an express concession preserves the
+statement. The restricted rule and the unaffected rule retain their own words.
+An applicant applying to a court does not establish the scope of a provision.
+An incomplete condition cannot support this reading.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
