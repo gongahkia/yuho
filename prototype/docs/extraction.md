@@ -196,6 +196,11 @@ Rules v359 and grounding v138 preserve a prohibition and the exception attached 
 
 Rules v360 and grounding v139 separate permission to make an order from the obligation to serve it. A time limit and an exception for a contrary direction stay with service. The diagram asks how far that direction can reach when the text does not settle the question. A recovery power can also identify an additional method and preserve the limits on each object of recovery.
 
+Rules v361 and grounding v140 distinguish a document's stated characteristics from the
+facts a court must presume about it. A final description after coordinated
+authorities can have uncertain reach. A negative evidentiary rule keeps
+its alternative exceptions without implying a positive entitlement.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

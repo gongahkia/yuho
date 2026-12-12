@@ -14,7 +14,7 @@ from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
 from .order_effects import order_effects
 from .parallel_consequences import parallel_liabilities, related_consequence
-from .presumption import presumptions
+from .presumption import document_inference, presumptions
 from .procedural_access import access_claims, closure_question
 from .procedural_windows import procedural_window
 from .protections import protections
@@ -266,13 +266,10 @@ def _operative(
                     ),
                 ),
             )
+        facts = capture["facts"]
+        details = document_inference(facts) or _list_details(facts, "facts presumed")
         return Proposition(
-            sentence,
-            "require",
-            prefix,
-            (body,),
-            capture["head"],
-            (*when, *_list_details(capture["facts"], "facts presumed")),
+            sentence, "require", prefix, (body,), capture["head"], (*when, *details)
         )
     if guard and (match := _ADMISSIBLE.fullmatch(body.text)):
         capture = Capture(body, match)

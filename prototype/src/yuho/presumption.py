@@ -41,6 +41,69 @@ _CORRESPONDENCE = re.compile(
     r"(?P<comparison>corresponds\s+(?:with|to)\s+[^;]+)",
     re.IGNORECASE,
 )
+_DOCUMENT = re.compile(
+    r"(?P<that>that)\s+(?P<item>(?:a|an|the|each|every|any)\s+"
+    r"(?:[\w-]+\s+){0,3}(?:copy|certificate|document|instrument|record|entry)\s+"
+    r"purporting\s+to\s+[^;]+?),\s+(?P<fact>(?:is|was|has\s+been)\s+so\s+[^,;]+)",
+    re.IGNORECASE,
+)
+_OFFICIALS = re.compile(
+    r"\b(?:by|before)\s+(?P<list>(?P<names>(?:(?!\b(?:by|before)\b)[^,;])+?"
+    r"\s+(?:or|and)\s+[^;]+?)\s+of\s+[^,;]+)$",
+    re.IGNORECASE,
+)
+_EXCLUSION = re.compile(
+    r"(?P<head>[^,;]+?\s+(?:is\s+not|are\s+not|shall\s+not\s+be)\s+(?:relevant|admissible))\s+"
+    r"(?P<exceptions>unless\s+[^;]+)",
+    re.IGNORECASE,
+)
+_ALTERNATIVE = re.compile(r",\s*(?P<or>or)\s+(?=unless\b)", re.IGNORECASE)
+_DOCUMENT_REFERENCE = re.compile(r"\ba\s+document\s+produced\b", re.IGNORECASE)
+
+
+def document_inference(words: Passage) -> tuple[Detail, ...]:
+    """The document's description is distinct from the fact presumed about it."""
+    if not (match := _DOCUMENT.fullmatch(words.text)):
+        return ()
+    p = Capture(words, match)
+    item = p["item"]
+    question = None
+    if officials := _OFFICIALS.search(item.text):
+        names = Capture(item, officials)["list"]
+        if not re.search(r"\b(?:by|before|of)\b", officials["names"], re.IGNORECASE):
+            question = (
+                names,
+                "Does the final description extend beyond the last authority? If so, to whom?",
+            )
+    return (
+        Detail("document described", item, p["that"], question),
+        Detail("fact presumed", p["fact"]),
+    )
+
+
+def _exceptions(head: Passage, words: Passage) -> tuple[Detail, ...]:
+    alternatives = list(_ALTERNATIVE.finditer(words.text))
+    if (
+        len(alternatives) != 1
+        or len(re.findall(r"\bunless\b", words.text, re.IGNORECASE)) != 2
+    ):
+        return (Detail("exception wording", words),)
+    boundary = alternatives[0]
+    second = words.slice(boundary.end())
+    question = None
+    if re.search(r"\bcontents\s+of\s+a\s+document\b", head.text, re.IGNORECASE) and (
+        reference := _DOCUMENT_REFERENCE.search(second.text)
+    ):
+        question = (
+            (head, second.slice(*reference.span())),
+            "Must this be the same document whose contents are in issue?",
+        )
+    return (
+        Detail("exception", words.slice(0, boundary.start())),
+        Detail(
+            "alternative exception", second, Capture(words, boundary)["or"], question
+        ),
+    )
 
 
 def _presumed_fact(fact: Passage) -> tuple[Detail, ...]:
@@ -54,6 +117,18 @@ def _presumed_fact(fact: Passage) -> tuple[Detail, ...]:
 
 
 def presumptions(body: Passage) -> tuple[Proposition, ...]:
+    if match := _EXCLUSION.fullmatch(body.text):
+        p = Capture(body, match)
+        return (
+            Proposition(
+                body,
+                "state",
+                (),
+                (body,),
+                p["head"],
+                _exceptions(p["head"], p["exceptions"]),
+            ),
+        )
     if match := _CONTRAST.fullmatch(body.text):
         p = Capture(body, match)
         return (
