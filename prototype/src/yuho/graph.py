@@ -1654,21 +1654,25 @@ def _provision_graph(
             True,
         )
         nodes.append(owner)
-        if rule.conviction:
+        link = (
+            ("only on conviction", rule.conviction) if rule.conviction else rule.follows
+        )
+        if link:
+            relation, wording = link
             edges.append(
                 GraphEdge(
                     f"e_role_{len(edges)}",
                     roots[-1],
                     owner.id,
                     root,
-                    "on_conviction",
-                    "only on conviction",
-                    (ranges.span(rule.conviction),),
+                    "on_conviction" if rule.conviction else relation.replace(" ", "_"),
+                    relation,
+                    (ranges.span(wording),),
                 )
             )
         else:
             roots.append(owner.id)
-        if rule.number and not rule.conviction:
+        if rule.number and not link:
             targets[rule.number, ""].append(owner)
         if rule.reference:
             references.append((owner, rule.reference))

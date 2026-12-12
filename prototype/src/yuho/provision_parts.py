@@ -36,3 +36,4 @@ class Proposition:
     reference: Dependency | None = None
     conviction: Passage | None = None
     shared_force: tuple[Passage, ...] = ()
+    follows: tuple[str, Passage] | None = None

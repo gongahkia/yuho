@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, replace
 
 from .conviction_wording import conviction_pair, implied_penalty, recovery
+from .evidentiary_permission import evidentiary_permission
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
 from .provision_parts import Dependency, Detail, Proposition
@@ -395,6 +396,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return ()
     if pair := conviction_pair(body):
         return pair
+    if permission := evidentiary_permission(body):
+        return permission
     if _START.match(body.text):
         if (
             listing := enumeration(body)
@@ -433,6 +436,7 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
         for rule in statements:
             subject = re.split(
                 r"\b(?:is\s+to|must|shall)\s+presume|\b(?:shall|may)\s+be\b|"
+                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant)\b|"
                 r"\b(?:must|shall)\s+(?:comply|have|show|bear|include|contain|display|give)\b",
                 rule.predicate.text,
                 flags=re.IGNORECASE,
