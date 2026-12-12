@@ -63,6 +63,50 @@ _DEADLINE = re.compile(
     r"\s+(?:by|in|under)\s+subsection\s*\((\d+[a-z]?)\)",
     re.IGNORECASE,
 )
+_DECLARATION = re.compile(
+    r"(?P<actor>(?:any|an?|every|each|the)\s+(?P<role>[\w-]+)\s+who\s+[^;]+?)\s+"
+    r"(?P<verdict>(?:(?:shall\s+be|is)\s+guilty\s+of|commits)\s+an\s+offence\.)",
+    re.IGNORECASE,
+)
+_CONVICTED = re.compile(
+    r"(?P<trigger>(?:on|upon)\s+conviction\s+of\s+(?:that|this|the)\s+offence),\s*"
+    r"(?P<result>(?P<head>the\s+(?P<role>[\w-]+)\s+(?:is|shall\s+be)\s+liable)\s+"
+    r"(?P<terms>to\s+(?:a\s+fine|imprisonment|disqualification)\s+[^;]+))",
+    re.IGNORECASE,
+)
+
+
+def adjacent_penalty(first: Passage, second: Passage) -> tuple[Proposition, ...]:
+    """A new sentence needs its own conviction trigger and matching bearer."""
+    if not (
+        (offence := _DECLARATION.fullmatch(first.text))
+        and (sentence := _CONVICTED.fullmatch(second.text))
+        and offence["role"].casefold() == sentence["role"].casefold()
+        and not _FORBIDDEN.search(offence["actor"])
+        and not _LIABILITY_LIMIT.search(sentence["terms"])
+    ):
+        return ()
+    a = Capture(first, offence)
+    b = Capture(second, sentence)
+    return (
+        Proposition(
+            first,
+            "state",
+            (a["actor"],),
+            (a["verdict"],),
+            a["verdict"],
+            (Detail("who", a["actor"]),),
+        ),
+        Proposition(
+            second,
+            "state",
+            (b["trigger"],),
+            (b["result"],),
+            b["head"],
+            (Detail("sanction", b["terms"]),),
+            conviction=b["trigger"],
+        ),
+    )
 
 
 def implied_penalty(

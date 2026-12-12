@@ -3,7 +3,12 @@
 import re
 from dataclasses import dataclass, replace
 
-from .conviction_wording import conviction_pair, implied_penalty, recovery
+from .conviction_wording import (
+    adjacent_penalty,
+    conviction_pair,
+    implied_penalty,
+    recovery,
+)
 from .evidentiary_permission import evidentiary_permission
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
@@ -49,6 +54,21 @@ _JURISDICTION = re.compile(
     r"(?P<head>(?:the|a|an)\s+[^,;.!?]{1,80}?\s+has\s+jurisdiction)\s+"
     r"(?P<test>if\s+.+)",
     re.IGNORECASE | re.DOTALL,
+)
+_NECESSARY = re.compile(
+    r"(?P<head>(?:the|an?)\s+(?:[\w-]+\s+){1,6}has\s+jurisdiction)\s+"
+    r"(?P<scope>to\s+[^,;]+?)\s+(?P<conditions>only\s+if\s+[^;]+)",
+    re.IGNORECASE,
+)
+_DOCUMENT_REPORT = re.compile(
+    r"(?P<head>(?:an?|the|that)\s+(?:[\w’'‑-]+\s+){0,4}(?:report|notice|letter|certificate)\s+"
+    r"(?:also\s+)?(?:says|reports|states|claims|recites|alleges))\s+"
+    r"(?P<words>that\s+[^;]+)",
+    re.IGNORECASE,
+)
+_REPORTED_POWER = re.compile(
+    r"\bmay\s+(?:close|open|issue|enter|order|apply|require|refuse|grant|withdraw|inspect)\b",
+    re.IGNORECASE,
 )
 _OFFENCE = re.compile(
     r"(?P<head>(?:the|an?|any|every|each)\s+[^,;.!?]{1,160}?\s+"
@@ -302,6 +322,19 @@ def _operative(
                 *_list_details(capture["test"], "further test" if guard else "test"),
             ),
         )
+    if not guard and (match := _NECESSARY.fullmatch(body.text)):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            (),
+            (body,),
+            capture["head"],
+            (
+                Detail("scope", capture["scope"]),
+                Detail("necessary conditions", capture["conditions"]),
+            ),
+        )
     if (
         not guard
         and (match := _OFFENCE.fullmatch(body.text))
@@ -448,8 +481,32 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
     parts = [(s.label, s.clause) for s in sections] or [
         ("", sentence) for sentence in sentence_regions(source.text)
     ]
+    if len(parts) == 2 and (pair := adjacent_penalty(parts[0][1], parts[1][1])):
+        return tuple(
+            replace(rule, number=part[0])
+            for rule, part in zip(pair, parts, strict=True)
+        )
     rules = []
     for number, part in parts:
+        if report := _DOCUMENT_REPORT.fullmatch(part.text):
+            p = Capture(part, report)
+            question = (
+                (p["words"], "Does the report describe permission or a possible event?")
+                if _REPORTED_POWER.search(p["words"].text)
+                else None
+            )
+            rules.append(
+                Proposition(
+                    part,
+                    "state",
+                    (),
+                    (part,),
+                    p["head"],
+                    (Detail("reported words", p["words"], question=question),),
+                    number=number,
+                )
+            )
+            continue
         if not (statements := _sentence(part)):
             return ()
         for rule in statements:

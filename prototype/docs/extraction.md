@@ -190,6 +190,8 @@ Rules v356 and grounding v135 bind a time limit before the comma in a procedural
 
 Rules v357 and grounding v136 distinguish the fact a court may presume from a neighbouring fact about which it must make no presumption. A single permissive effect cannot cover both. A separate use of a presumption retains any purpose limit. For a statement already proved, a hypothetical test of what could have been proved can limit both purposes for which evidence is permitted. The hypothetical stays with the scope of proof instead of becoming a second factual trigger.
 
+Rules v358 and grounding v137 keep necessary conditions on jurisdiction separate from an independent clerical duty. A report can mention a possible power without conferring it. A later sentence can attach a sanction to a preceding offence where the written conviction reference and the stated bearer agree. Both the qualified conduct and any ban on combining sanctions stay visible.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
