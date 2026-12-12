@@ -11,7 +11,7 @@ from .actor_roster import (
     offence_roster,
     roster_opening,
 )
-from .assessment_ownership import has_assessment_wording
+from .assessment_ownership import has_assessment_wording, standalone_defence
 from .claim_scope import WrittenClaim, source_claims
 from .citations import (
     GROUPED_SECTION_CITATION,
@@ -108,7 +108,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v348"
+RULES_VERSION = "yuho.rules-baseline/v349"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3952,7 +3952,15 @@ class RulesExtractor:
                 reason=opening.inline.reason or ROSTER_UNRESOLVED,
             )
             return draft.proposal(selection, issue)
-        root = _statement(draft, text) if within_limit else None
+        root: str | None
+        if within_limit and (defence := standalone_defence(original)):
+            consequence = defence.action.text
+            effect = draft.node("effect", consequence, value="state")
+            root = _guarded(
+                draft, _leaf(draft, defence.whole.text), effect, (consequence,)
+            )
+        else:
+            root = _statement(draft, text) if within_limit else None
         if root is not None:
             linked = _link_citations(
                 draft, selection, {}, None, _section_from_metadata(selection)

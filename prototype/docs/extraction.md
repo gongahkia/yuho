@@ -166,6 +166,8 @@ Grounding also checks local ownership when other wording in the passage falls ou
 
 For a supported assessment or defence, grounding identifies the governing consequence, who assesses or proves the proposition, any written proof standard, the connective between premises, and any separately delimited prerequisite. A proposal that quotes every premise can still fail if it makes either of two required premises sufficient. An issue can cover a relationship the compiler cannot establish. These checks operate on bounded source constructions. A successful replay establishes only the relationships the verifier recognized.
 
+Rules v349 and grounding v127 can place a standalone defence under the complete proof required of the person charged. A prosecution limit stays on the defence. A charge identifying the person stays with that person's proof, including any express requirement to satisfy the court. For example, proving that a keeper did not see and could not reasonably have seen a notice requires both facts. The diagram keeps the shared object inside one quoted test. A replay can also quote the complete defence in one statement.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

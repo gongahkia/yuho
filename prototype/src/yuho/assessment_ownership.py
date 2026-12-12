@@ -18,6 +18,7 @@ from .ast import (
     Node,
     containment,
 )
+from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import effect_mode
@@ -32,9 +33,19 @@ _RELATIVE = (
 )
 _STANDARD = r"(?:is\s+(?:satisfied|of\s+(?:the\s+)?opinion)|believes|finds|determines|has\s+(?:reasonable\s+)?(?:grounds|reason)\s+to\s+believe|proves)"
 _SCALE = r"(?:,?\s*(?:on\s+(?:a|the)\s+balance\s+of\s+probabilities|beyond\s+(?:a\s+)?reasonable\s+doubt),?)?"
+_DEFENCE = (
+    r"it\s+is\s+a\s+defen[cs]e"
+    r"(?:\s+in\s+(?:a|any)\s+prosecution\s+for\s+(?:a\s+)?(?:contravention|breach)\s+of\s+"
+    rf"(?:{SUBSECTION_CITATION.pattern}|{SECTION_CITATION.pattern}))?"
+)
+_CHARGE = (
+    r"(?:\s+charged\s+with\s+failing\s+to"
+    r"(?:\s+(?!(?:to|and|or|if|unless|who|that|must|shall|may)\b)[\w()’'‑-]+){1,12})?"
+)
+_COURT = r"(?:\s+to\s+the\s+satisfaction\s+of\s+the\s+court)?"
 _LEAD = re.compile(
     rf"\b(?:(?:if|where|when)\s+(?P<judgment>(?:it\s+appears\s+to\s+{_HOLDER}{_RELATIVE}|{_HOLDER}\s+{_STANDARD}){_SCALE})"
-    rf"|(?P<defence>it\s+is\s+a\s+defen[cs]e)\s+(?P<proof>for\s+{_HOLDER}\s+to\s+prove{_SCALE}))\s+that\b",
+    rf"|(?P<defence>{_DEFENCE})\s+(?P<proof>for\s+{_HOLDER}{_CHARGE}\s+to\s+prove{_SCALE}{_COURT}))\s+that\b",
     re.IGNORECASE,
 )
 _PREDICATE = re.compile(
@@ -180,7 +191,7 @@ def _consequence(
     if not prefix.text:
         return None
     if proof:
-        if not re.fullmatch(r"it\s+is\s+a\s+defen[cs]e", prefix.text, re.IGNORECASE):
+        if not re.fullmatch(_DEFENCE, prefix.text, re.IGNORECASE):
             return None
         return (
             prefix,
@@ -287,6 +298,19 @@ def _assessments[T](
 
 def has_assessment_wording(text: str) -> bool:
     return next(_assessments(text, lambda passage: passage), None) is not None
+
+
+def standalone_defence(text: str) -> Assessment[Passage] | None:
+    """Keep the entire proof with its holder and any stated decision maker."""
+    claim = next(_assessments(text, lambda passage: passage), None)
+    if (
+        claim
+        and claim.burden
+        and not claim.prerequisite
+        and claim.sentence.text.strip() == text.strip()
+    ):
+        return claim
+    return None
 
 
 def check_assessment_ownership(
@@ -491,6 +515,12 @@ def _check(
     def supports(effect: Effect) -> bool:
         if effect.mode != claim.mode or not covers(effect.anchors, claim.action):
             return False
+        if claim.burden and not claim.prerequisite and effect.id not in parents:
+            return (
+                len(effect.anchors) == 1
+                and contains(claim.sentence, effect.anchors[0])
+                and covers(effect.anchors, claim.whole)
+            )
         if claim.prerequisite is not None and not any(
             role == "then" and requires(parent.condition, claim.prerequisite)
             for parent, role, _ in governing_rules(effect)
@@ -563,6 +593,34 @@ def _check(
             for n in nodes.values()
         ):
             return set()
+    if claim.burden:
+        evidence = tuple(
+            sorted(
+                (
+                    a
+                    for node in nodes.values()
+                    if isinstance(node, (Atom, Effect))
+                    for a in node.anchors
+                ),
+                key=lambda a: a.start,
+            )
+        )
+        for part, role in (
+            (claim.action, "the defence and its prosecution scope"),
+            (
+                claim.holder,
+                "the person bearing proof, the charge and any stated standard or decision maker",
+            ),
+            *((fact, "the complete fact to be proved") for fact in claim.parts),
+        ):
+            if not covers(evidence, part):
+                raise CompilerError(
+                    Diagnostic(
+                        "EVIDENCE_SCOPE",
+                        f"The defence assessment must retain {role} at bytes [{part.start}, {part.end}).",
+                        source_id=part.source_id,
+                    )
+                )
     raise CompilerError(
         Diagnostic(
             "EVIDENCE_SCOPE",

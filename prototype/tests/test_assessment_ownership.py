@@ -1,4 +1,5 @@
 import pytest
+from yuho.analysis import analyze
 from yuho.assessment_ownership import has_assessment_wording
 from yuho.diagnostics import CompilerError
 from yuho.extract import ground_proposal, prepare_selection
@@ -327,3 +328,68 @@ def test_independent_modifier_cannot_borrow_the_assessment(time):
         d.link(mod, "exception_to", other, cue)
     with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*assessment"):
         ground(text, d, owner, wrapper)
+
+
+_DEFENCE = "It is a defence in a prosecution for a breach of subsection (2) or (4)"
+_PROOF = (
+    "for a café keeper to prove to the satisfaction of the court that "
+    "the keeper did not see and could not reasonably have seen the notice"
+)
+
+
+@pytest.mark.parametrize("gap", [" ", "\u00a0", "\r\n"])
+def test_prosecution_scope_is_distinct_from_the_complete_proof(gap):
+    raw = f"(5)  {_DEFENCE}{gap}{_PROOF}.\n".encode()
+    result = analyze(raw)
+    assert result.validated.artifact.status == "interpreted"
+    edges = result.source_map["edges"]
+    assert {
+        edge["kind"]: [raw[a["start"] : a["end"]].decode() for a in edge["anchors"]]
+        for edge in edges
+        if edge["kind"] in {"when", "then"}
+    } == {"when": [_PROOF], "then": [_DEFENCE]}
+    assert "subsection (2) or (4)" in result.diagram
+    assert "the satisfaction of the court" in result.diagram
+
+
+@pytest.mark.parametrize(
+    ("drop", "diagnostic"),
+    [
+        ("or (4)", "prosecution scope"),
+        ("to the satisfaction of the court", "decision maker"),
+        ("and could not reasonably have seen", "complete fact"),
+    ],
+)
+def test_defence_replay_preserves_the_prosecution_and_proof(drop, diagnostic):
+    text = f"{_DEFENCE} {_PROOF}."
+
+    def quote(*parts):
+        draft = Draft()
+        root = draft.node("effect", text, value="state", excerpts=parts)
+        return ground(text, draft, root)
+
+    assert quote(text).status == "interpreted"
+    with pytest.raises(CompilerError, match=diagnostic):
+        quote(*(part.strip() for part in text.split(drop)))
+
+
+def test_charge_within_the_proof_identifies_the_bearer():
+    charge = "charged with failing to return a ticket"
+    proof = (
+        f"for a driver {charge} to prove that the ticket was lost or that it was stolen"
+    )
+    text = f"It is a defence {proof}."
+    result = analyze(text.encode())
+    assert result.validated.artifact.status == "interpreted"
+    assert charge in result.diagram
+    draft = Draft()
+    parts = tuple(part.strip() for part in proof.split(charge))
+    condition = draft.node("atom", proof, excerpts=parts), parts
+    root = rule(draft, condition, "It is a defence", text, "state")
+    with pytest.raises(CompilerError, match="person bearing proof"):
+        ground(text, draft, root)
+
+
+def test_defence_inside_a_notice_is_not_independently_asserted():
+    raw = f"The clerk must display the words “{_DEFENCE} {_PROOF}.”".encode()
+    assert "STATE: It is a defence" not in analyze(raw).diagram
