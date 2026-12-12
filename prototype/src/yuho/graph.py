@@ -1613,17 +1613,18 @@ def _provision_graph(
                 anchors,
             )
         )
-        if item.relation.startswith("("):
+        if item.relation.startswith("(") or item.relation == "time limit":
             targets[number, item.relation].append(node)
         if item.question:
             words, question = item.question
-            disputed = ranges.span(words)
+            phrases = words if isinstance(words, tuple) else (words,)
+            disputed = tuple(ranges.span(phrase) for phrase in phrases)
             note = GraphNode(
                 f"n_role_{len(nodes)}",
                 parent.ast_id,
                 "scope_note",
                 question,
-                (disputed,),
+                disputed,
                 True,
             )
             nodes.append(note)
@@ -1635,7 +1636,7 @@ def _provision_graph(
                     parent.ast_id,
                     "scope_note",
                     "scope unclear",
-                    (disputed,),
+                    disputed,
                 )
             )
         for child in item.children:
@@ -1679,7 +1680,7 @@ def _provision_graph(
         for item in rule.details:
             detail(owner, item, rule.number)
     for owner, reference in references:
-        matches = targets[reference.number, reference.letter]
+        matches = targets[reference.number, reference.target]
         if len(matches) == 1 and matches[0] != owner:
             target = matches[0]
             edges.append(

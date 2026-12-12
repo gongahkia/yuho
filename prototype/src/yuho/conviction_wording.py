@@ -2,7 +2,7 @@
 
 import re
 
-from .provision_parts import Detail, Proposition
+from .provision_parts import Dependency, Detail, Proposition
 from .rule_passage import Capture, Passage
 
 _JOINED = re.compile(
@@ -58,6 +58,11 @@ _EACH = re.compile(
 )
 _LEVELS = (tuple("abcdefgh"), ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii"))
 _MARK = re.compile(r"(?:^|;)\s*(?:and\s+)?(\(([a-z]+)\))\s+", re.IGNORECASE)
+_DEADLINE = re.compile(
+    r"\bwithin\s+the\s+(?:time|period)\s+(?:prescribed|specified|stated|provided)"
+    r"\s+(?:by|in|under)\s+subsection\s*\((\d+[a-z]?)\)",
+    re.IGNORECASE,
+)
 
 
 def implied_penalty(
@@ -177,10 +182,18 @@ def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
     opening = parts["actor"]
     verdict = parts["verdict"]
     condition: tuple[Passage, ...] = ()
+    reference = None
     if front := _EVENT.fullmatch(opening.text):
         words = Capture(opening, front)
         actor = words["who"]
         condition = (words["event"],)
+        if deadline := _DEADLINE.search(words["event"].text):
+            reference = Dependency(
+                deadline[1].upper(),
+                "uses deadline",
+                words["event"].slice(*deadline.span()),
+                "time limit",
+            )
         trigger = condition
         offence = body.slice(actor.start - body.start, match.end("verdict"))
     elif _RELATIVE.fullmatch(opening.text) and not earlier:
@@ -227,6 +240,7 @@ def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
             credited,
             verdict,
             (*(Detail("when", c) for c in condition), *bearers),
+            reference=reference,
         ),
         Proposition(
             sentence,

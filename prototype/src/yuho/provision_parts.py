@@ -11,7 +11,7 @@ class Detail:
     relation: str
     wording: Passage
     cue: Passage | None = None
-    question: tuple[Passage, str] | None = None
+    question: tuple[Passage | tuple[Passage, ...], str] | None = None
     children: tuple["Detail", ...] = ()
     label: str | None = None
 
@@ -21,7 +21,7 @@ class Dependency:
     number: str
     relation: str
     wording: Passage
-    letter: str = ""
+    target: str = ""
 
 
 @dataclass(frozen=True, slots=True)

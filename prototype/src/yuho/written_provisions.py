@@ -7,6 +7,7 @@ from .conviction_wording import conviction_pair, implied_penalty, recovery
 from .evidentiary_permission import evidentiary_permission
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
+from .procedural_access import access_claims, closure_question
 from .provision_parts import Dependency, Detail, Proposition
 from .record_scope import record_body
 from .rule_passage import Capture, Passage
@@ -398,6 +399,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return pair
     if permission := evidentiary_permission(body):
         return permission
+    if access := access_claims(body):
+        return access
     if _START.match(body.text):
         if (
             listing := enumeration(body)
@@ -436,12 +439,12 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
         for rule in statements:
             subject = re.split(
                 r"\b(?:is\s+to|must|shall)\s+presume|\b(?:shall|may)\s+be\b|"
-                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant)\b|"
-                r"\b(?:must|shall)\s+(?:comply|have|show|bear|include|contain|display|give)\b",
+                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request)\b|"
+                r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
                 rule.predicate.text,
                 flags=re.IGNORECASE,
             )[0]
             if _REPORT.search(re.sub(r"^that\s+", "", subject, flags=re.IGNORECASE)):
                 return ()
             rules.append(replace(rule, number=number))
-    return tuple(rules)
+    return closure_question(rules)
