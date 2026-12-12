@@ -2,11 +2,14 @@
 
 import re
 from itertools import accumulate, pairwise
+from typing import NoReturn
 
 from .ast import (
+    Artifact,
     Atom,
     Conditional,
     Effect,
+    EnrichedArtifact,
     ExceptionModifier,
     Link,
     Node,
@@ -15,6 +18,7 @@ from .ast import (
     containment,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .layout import NUMBERED_SUBSECTION
 from .rule_passage import Passage
 from .source import Anchor, Source
 
@@ -31,6 +35,25 @@ def overlaps(left: Anchor, right: Anchor) -> bool:
         left.source_id == right.source_id
         and left.start < right.end
         and right.start < left.end
+    )
+
+
+def _omission(leaf: Atom | Effect, source: Source, lo: int, hi: int) -> NoReturn:
+    words = source.original_bytes()[lo:hi].decode()
+    start = hi - len(words.lstrip().encode())
+    end = lo + len(words.rstrip().encode())
+    phrase = " ".join(words.split())
+    if len(phrase) > 100:
+        phrase = phrase[:97] + "…"
+    role = "condition" if isinstance(leaf, Atom) else "consequence"
+    raise CompilerError(
+        Diagnostic(
+            "EVIDENCE_SCOPE",
+            f"The {role} omits “{phrase}” at bytes [{start}, {end}). "
+            "Keep these words with their governing rule.",
+            node_id=leaf.id,
+            source_id=source.id,
+        )
     )
 
 
@@ -52,12 +75,19 @@ def check_interrupted_claims(
         if start > cursor:
             gaps.add((cursor, start))
         cursor = max(end, cursor)
+    # A repeated lead can straddle a gap in its sibling's copy. Sharing
+    # the lead does not license shortening it in just one statement.
+    effects = [a for n in leaves if isinstance(n, Effect) for a in n.anchors]
     raw = source.original_bytes()
     for leaf in leaves:
         for left, right in pairwise(leaf.anchors):
             lo, hi = left.end, right.start
-            if (lo, hi) not in gaps or any(
-                v.start <= lo and hi <= v.end for v in verified
+            if lo >= hi or any(v.start <= lo and hi <= v.end for v in verified):
+                continue
+            if (lo, hi) not in gaps and not (
+                isinstance(leaf, Effect)
+                and any(a.start <= left.start and right.end <= a.end for a in effects)
+                and not any(lo <= start < stop <= hi for start, stop in spans)
             ):
                 continue
             words = raw[lo:hi].decode()
@@ -79,21 +109,7 @@ def check_interrupted_claims(
                 )
             ):
                 continue
-            start = hi - len(words.lstrip().encode())
-            end = lo + len(words.rstrip().encode())
-            phrase = " ".join(words.split())
-            if len(phrase) > 100:
-                phrase = phrase[:97] + "…"
-            role = "condition" if isinstance(leaf, Atom) else "consequence"
-            raise CompilerError(
-                Diagnostic(
-                    "EVIDENCE_SCOPE",
-                    f"The {role} omits “{phrase}” at bytes [{start}, {end}). "
-                    "Keep these words with their governing rule.",
-                    node_id=leaf.id,
-                    source_id=source.id,
-                )
-            )
+            _omission(leaf, source, lo, hi)
 
 
 class SourceRanges:
@@ -123,6 +139,68 @@ class SourceRanges:
             if cursor >= part.end:
                 return True
         return False
+
+
+def check_assertion_boundaries(
+    artifact: Artifact | EnrichedArtifact,
+    source: Source,
+    sentences: tuple[Passage, ...],
+    excluded: tuple[Anchor, ...],
+) -> None:
+    """Check outer limits only where one proposition owns the sentence."""
+    if not sentences or not all(
+        isinstance(n, (Atom, Effect, Conditional, Reference)) for n in artifact.nodes
+    ):
+        return
+    nodes = {n.id: n for n in artifact.nodes}
+    ranges = SourceRanges(source)
+    for sentence in sentences:
+        if marker := NUMBERED_SUBSECTION.match(sentence.text):
+            sentence = sentence.slice(marker.end())
+        span = ranges.span(sentence)
+        if any(overlaps(span, a) for a in excluded):
+            continue
+        owners = [
+            nodes[key]
+            for key in artifact.roots
+            if any(overlaps(span, a) for a in nodes[key].anchors)
+        ]
+        if len(owners) != 1:
+            continue
+        root = owners[0]
+        if isinstance(root, Effect):
+            # An opening adjunct ending at the comma limits the whole
+            # statement. A subsection number alone supplies no such limit.
+            start = root.anchors[0].start
+            if span.start < start and root.anchors[-1].end <= span.end:
+                prefix = ranges.raw[span.start : start].decode().rstrip()
+                if prefix.endswith(",") and re.search(r"\w", prefix):
+                    _omission(root, source, span.start, start)
+            continue
+        if not isinstance(root, Conditional) or root.otherwise:
+            continue
+        test, effect = nodes[root.condition.to], nodes[root.then.to]
+        if not (
+            isinstance(test, Atom)
+            and isinstance(effect, Effect)
+            and len(test.anchors) == len(effect.anchors) == 1
+            and contains(span, guard := test.anchors[0])
+            and contains(span, outcome := effect.anchors[0])
+        ):
+            continue
+        if guard.end <= outcome.start:
+            # A leading test runs up to its closing comma. Keep commas
+            # inside a list or an inserted phrase within the test.
+            gap = ranges.raw[guard.end : outcome.start].decode()
+            if not (delimiter := re.search(r",\s*(?:then\s+)?\Z", gap, re.IGNORECASE)):
+                continue
+            end = guard.end + len(gap[: delimiter.start()].encode())
+        elif outcome.end <= guard.start:
+            end = span.end - 1
+        else:
+            continue
+        if re.search(r"\w", ranges.raw[guard.end : end].decode()):
+            _omission(test, source, guard.end, end)
 
 
 def modifier_borrows(nodes: dict[str, Node], extent: Anchor) -> bool:

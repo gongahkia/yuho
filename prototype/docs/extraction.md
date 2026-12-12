@@ -229,6 +229,14 @@ An expressly lawful response under an earlier subsection retains that
 dependency. A report about a named decision maker can omit “that” without
 giving the reported act legal force.
 
+Grounding v145 checks omissions in repeated wording and at sentence boundaries.
+A full quotation on one branch cannot fill a hole inside a second copy of
+the lead. Where a single simple assertion owns a sentence, a fronted limit
+cannot disappear before the effect. A leading test must reach its closing
+comma and a trailing test must reach the end of the sentence. The diagnostic
+identifies the missing words and their byte range. Multi-branch sentences,
+separately verified sanctions and illustrations retain their own scope checks.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

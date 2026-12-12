@@ -53,7 +53,11 @@ from .numbered_scope import check_numbered_scope, numbered_parts
 from .listed_group_evidence import checked_list_groups
 from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragraph
 from .modal import EMBEDDED_QUESTION, bounded_claims
-from .ownership import SourceRanges, check_interrupted_claims
+from .ownership import (
+    SourceRanges,
+    check_assertion_boundaries,
+    check_interrupted_claims,
+)
 from .partial_lists import check_partial_lists
 from .provision_scope import bind_provisions
 from .record_scope import check_record_scope, record_paragraphs
@@ -90,7 +94,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v144"
+GROUNDING_VERSION = "yuho.source-grounding/v145"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -2003,6 +2007,9 @@ def _check_qualifiers(
         )
     verified_qualifications = check_claim_scope(
         result.artifact, source, examples, verified_sentences=sentencing_sentences
+    )
+    check_assertion_boundaries(
+        result.artifact, source, sentence_regions(source.text), (*verified, *examples)
     )
     check_temporal_scope(
         result.artifact,
