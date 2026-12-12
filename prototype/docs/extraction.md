@@ -237,6 +237,15 @@ comma and a trailing test must reach the end of the sentence. The diagnostic
 identifies the missing words and their byte range. Multi-branch sentences,
 separately verified sanctions and illustrations retain their own scope checks.
 
+Rules v366 and grounding v146 use the same consecutive subsection labels,
+including inserted letters, for physical, mixed and inline text. Full stops
+can establish a new subsection after a line wrap. A line break inside a
+citation cannot. A partial series of line starts cannot swallow an additional
+inline label. A soft wrap within a numbered action, a prohibition or a
+participation clause preserves its evidence, including a question about
+the reach of a mental requirement. Blank lines and layout that establishes
+scope still need separate treatment.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

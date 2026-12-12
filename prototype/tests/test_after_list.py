@@ -42,10 +42,11 @@ def test_a_written_discretion_after_a_list_keeps_its_inserted_test(separator):
         ground_proposal(selection, draft.proposal(selection, rule))
 
 
-def test_offence_verdict_after_list_keeps_the_last_limbs_conduct_separate():
+@pytest.mark.parametrize("space", [" ", "\r\n", "\u00a0"])
+def test_offence_verdict_after_list_keeps_the_last_limbs_conduct_separate(space):
     text = (
         "Any keeper of a café who — (a) knowingly conceals a notice; "
-        "(b) knowingly alters a return; or (c) aids any such concealment or alteration, "
+        f"(b) knowingly alters a return; or (c) aids any{space}such concealment or alteration, "
         "shall be guilty of an offence and shall be liable on conviction "
         "to a fine not exceeding 50 coins or to imprisonment for a term not exceeding one day."
     )
@@ -57,6 +58,12 @@ def test_offence_verdict_after_list_keeps_the_last_limbs_conduct_separate():
     ]
     assert len(edges(view, "on_conviction")) == 1
     assert len(edges(view, "scope_note")) == 1
+    (note,) = [n for n in view.source_map["nodes"] if n["kind"] == "scope_note"]
+    assert [text.encode()[a["start"] : a["end"]].decode() for a in note["anchors"]] == [
+        "knowingly",
+        "knowingly",
+        f"aids any{space}such concealment or alteration",
+    ]
     assert "not exceeding 50 coins" in view.diagram
 
 

@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import pairwise
 
+from .citations import SECTION_CITATION, SUBSECTION_CITATION, SUBSECTION_ID
+
 SECTION_HEADING = re.compile(r"(\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
 NUMBERED_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 NUMBERED_EXCEPTION = re.compile(
@@ -37,7 +39,7 @@ _ILLUSTRATION_BOUNDARY = re.compile(
 )
 MAX_RULE_CHARACTERS = 2048
 MAX_SCOPE_BLOCKS = 26
-_INLINE_SUBSECTION = re.compile(r"(?:\A|(?<=\.)[^\S\r\n]+)\((\d+)\)[^\S\r\n]+")
+_INLINE_SUBSECTION = re.compile(r"(?:\A|(?<=\.)\s+)\((\d+[A-Z]?)\)\s+")
 # The empty group has the same position as the physical marker's indentation.
 _INLINE_PARAGRAPH = re.compile(r"(?<!\S)()\(([a-z])\)[^\S\r\n]+")
 _SIBLING_DELIMITER = re.compile(r";(?:\s+(?:and|or))?\s*$", re.IGNORECASE)
@@ -322,24 +324,40 @@ def subsection_body_end(text: str, start: int, end: int) -> int:
     return end
 
 
-def complete_subsections(text: str) -> list[re.Match[str]]:
-    """Identify consecutive, complete physical subsections for bounded parsing."""
-    marks = list(NUMBERED_SUBSECTION.finditer(text))
+def _consecutive(text: str, marks: list[re.Match[str]]) -> bool:
     if not 2 <= len(marks) <= MAX_SCOPE_BLOCKS or marks[0].start() != 0:
-        return []
-    if any(SECTION_HEADING.match(line.lstrip()) for line in text.splitlines()):
-        return []
+        return False
+    if re.search(r"\.\s+\d+[A-Z]*\.(?=\s|[—–])", text) or any(
+        SECTION_HEADING.match(line.lstrip()) for line in text.splitlines()
+    ):
+        return False
     labels: list[tuple[int, int]] = []
     for mark in marks:
         label = _SUBSECTION_LABEL.fullmatch(mark[1])
         if label is None:
-            return []
+            return False
         number, suffix = label.groups()
         labels.append((int(number), ord(suffix) - ord("A") + 1 if suffix else 0))
-    if any(
-        right not in ((number, suffix + 1), (number + 1, 0))
+    return all(
+        right in ((number, suffix + 1), (number + 1, 0))
         for (number, suffix), right in pairwise(labels)
-    ):
+    )
+
+
+def _physical_markers(text: str) -> list[re.Match[str]]:
+    marks = list(NUMBERED_SUBSECTION.finditer(text))
+    # A mix of line starts and inline labels must not yield a plausible
+    # but incomplete series. Compare label positions, not the whitespace.
+    positions = {m.start(1) for m in marks}
+    if any(m.start(1) not in positions for m in _INLINE_SUBSECTION.finditer(text)):
+        return []
+    return marks
+
+
+def complete_subsections(text: str) -> list[re.Match[str]]:
+    """Identify consecutive, complete physical subsections for bounded parsing."""
+    marks = _physical_markers(text)
+    if not _consecutive(text, marks):
         return []
     ends = [*(mark.start() for mark in marks[1:]), len(text)]
     for mark, end in zip(marks, ends, strict=True):
@@ -350,18 +368,35 @@ def complete_subsections(text: str) -> list[re.Match[str]]:
 
 
 def inline_subsections(text: str) -> list[re.Match[str]]:
-    if _LINE_BREAK.search(text) or not text.endswith("."):
+    """Use full stops and consecutive labels even when pasted lines wrap."""
+    if not text.startswith("(") or not text.endswith("."):
         return []
     markers = list(_INLINE_SUBSECTION.finditer(text))
-    if not 2 <= len(markers) <= 26 or markers[0].start() != 0:
+    if not _consecutive(text, markers):
         return []
-    numbers = [item[1] for item in markers]
-    if any(len(number) > 4 for number in numbers):
-        return []
-    first = int(numbers[0])
-    if not first or numbers != [str(first + index) for index in range(len(numbers))]:
-        return []
+    # Do not silently fold a paragraph lacking a full stop into a neighbour.
+    # A line break inside an explicit citation supplies no new subsection.
+    positions = {m.start(1) for m in markers}
+    unmatched = {
+        m.start()
+        for m in NUMBERED_SUBSECTION.finditer(text)
+        if m.start(1) not in positions
+    }
+    if unmatched:
+        cited = {
+            citation.start() + label.start()
+            for pattern in (SECTION_CITATION, SUBSECTION_CITATION)
+            for citation in pattern.finditer(text)
+            for label in re.finditer(SUBSECTION_ID, citation[0])
+        }
+        if not unmatched <= cited:
+            return []
     return markers
+
+
+def subsection_markers(text: str) -> list[re.Match[str]]:
+    """Retain physical forms like deleted subsections and labelled fragments."""
+    return inline_subsections(text) or _physical_markers(text)
 
 
 def unfinished_paragraph(text: str) -> re.Match[str] | None:

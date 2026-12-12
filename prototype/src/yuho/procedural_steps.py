@@ -114,7 +114,9 @@ def _actor(subject: str, verb: str, action: str) -> bool:
         bearer,
         re.IGNORECASE,
     ):
-        return verb.casefold() == "may" and action.casefold().startswith("take place ")
+        return verb.casefold() == "may" and bool(
+            re.match(r"take\s+place\s+", action, re.IGNORECASE)
+        )
     if permission_bearer(bearer):
         return verb.casefold() != "may" or not unresolved_active_may(bearer, action)
     return bool(

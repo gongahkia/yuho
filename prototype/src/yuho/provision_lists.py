@@ -50,7 +50,9 @@ def _scope_question(
     for pattern, question in _LIST_SCOPE:
         if match := pattern.search(part.text):
             return part.slice(*match.span()), question
-    if re.match(r"(?:aids|abets|assists)\b.*\bsuch\b", part.text, re.IGNORECASE):
+    if re.match(
+        r"(?:aids|abets|assists)\b.*\bsuch\b", part.text, re.IGNORECASE | re.DOTALL
+    ):
         mental = tuple(
             item.slice(*m.span())
             for item in earlier

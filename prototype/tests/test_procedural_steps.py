@@ -56,12 +56,13 @@ def test_lodgement_deadline_dispatch_deadline_and_receipt_are_distinct():
     ]
 
 
-def test_an_application_inserted_after_the_modal_belongs_to_the_board():
+@pytest.mark.parametrize("space", [" ", "\r\n", "\u00a0"])
+def test_an_application_inserted_after_the_modal_belongs_to_the_board(space):
     context = "At the hearing of an appeal"
     power = "the board may"
     application = "on the application of a party"
     action = "adjourn the hearing for a site visit."
-    next_rule = "No visit may take place until the parties have been heard."
+    next_rule = f"No visit may take{space}place until the parties have been heard."
     text = f"{context}, {power}, {application}, {action} {next_rule}"
     result = analyze(text.encode())
     assert targets(result, "on_application") == [(f"PERMIT: {power}", application)]

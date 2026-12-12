@@ -61,6 +61,7 @@ from .layout import (
     inline_paragraphs,
     inline_subsections,
     schedule_entries,
+    subsection_markers,
 )
 from .layout import NUMBERED_SUBSECTION as _SUBSECTION
 from .layout import SECTION_HEADING as _SECTION
@@ -109,7 +110,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v365"
+RULES_VERSION = "yuho.rules-baseline/v366"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -504,11 +505,11 @@ _LEADING_TEST = re.compile(r"(?:if|when|where)\b", re.IGNORECASE)
 _TEST_WORDING = r"(?:[^,()]|\([^()]*\))+?"
 _LEADING_TEST_BODY = re.compile(
     rf"((?:if|when|where)\s+{_TEST_WORDING},)\s*(?:then,\s*)?(.+)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 _STAGED_TEST = re.compile(
     rf"((?:when|where|if)\s+{_TEST_WORDING},\s*then,\s*if\s+{_TEST_WORDING},)\s*(.+)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 _REQUIRED_AFTER = re.compile(
     r"if\s+([^,\r\n]+?\bis\s+required\b[^,\r\n]+?)\s+(after\s+it\s+has\s+[^,\r\n]+),",
@@ -524,7 +525,7 @@ _SCOPED_EFFECT = re.compile(
     r"(?P<subject>.+?)\s+"
     r"(?P<verb>(?:must|shall)\s+not|must|shall|may|is\s+(?:deemed|considered)|includes|bars)"
     r"\s+(?P<body>.+)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 _APPLICABILITY = re.compile(
     r"\bto\s+which\s+(?P<citation>(?:section|subsection)\s+"
@@ -646,7 +647,7 @@ def _test(
     return None
 
 
-def _statement(draft: _Draft, text: str) -> str | None:
+def _statement(draft: _Draft, text: str, *, wrapped: bool = False) -> str | None:
     definition = _DEFINITION.fullmatch(text)
     if definition and _plain(definition[1][1:-1]) and _plain(definition[3]):
         return draft.node(
@@ -712,7 +713,7 @@ def _statement(draft: _Draft, text: str) -> str | None:
             draft.link(modifier, "subject_to", reference, qualification[1])
             return root
         return None
-    if effect := _effect(draft, text):
+    if effect := _effect(draft, text, wrapped=wrapped):
         return effect
     if (tail := _TRAILING_IF.fullmatch(text)) and declared_state(tail["effect"]):
         effect, test = _effect(draft, tail["effect"]), _test(draft, tail["test"])
@@ -858,7 +859,14 @@ def _conditional(
 def _scoped_statement(
     draft: _Draft, clause: str, tests: list[str], definitions: list[str]
 ) -> str | None:
-    if _INTERNAL_STOP.search(clause):
+    if _INTERNAL_STOP.search(clause) or (
+        "\n" in clause
+        and (
+            ";" in clause
+            or _PARAGRAPH.search(clause)
+            or re.search(r"\n[^\S\n]*\n", clause)
+        )
+    ):
         return None
     if not tests and (presumption := _REBUTTABLE_DIRECTION.fullmatch(clause)):
         test, directive, cue, rebuttal, proposition = presumption.groups()
@@ -2085,9 +2093,7 @@ def _scoped_proposal(
     section = heading[1].upper() if heading else _section_from_metadata(selection)
     if heading:
         text = text[heading.end() :]
-    subsections = list(_SUBSECTION.finditer(text))
-    if len(subsections) <= 1 and (marked_subsections := inline_subsections(text)):
-        subsections = marked_subsections
+    subsections = subsection_markers(text)
     draft = _Draft()
     sections: dict[str, str] = {}
     if not subsection_limit and (period := _period_rules(draft, text, subsections)):
@@ -2207,7 +2213,7 @@ def _scoped_proposal(
                 retained.append(clause)
                 continue
             node_count, link_count = len(draft.nodes), len(draft.links)
-            root = _statement(draft, clause.removesuffix("."))
+            root = _statement(draft, clause.removesuffix("."), wrapped=True)
             if root is None:
                 del draft.nodes[node_count:]
                 del draft.links[link_count:]

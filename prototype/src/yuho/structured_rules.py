@@ -66,11 +66,11 @@ from .layout import (
     dispersal_context,
     exception_subheading,
     inline_paragraphs,
-    inline_subsections,
     optional_provision_caption,
     schedule_entries,
     sentencing_context_starts,
     subsection_body_end,
+    subsection_markers,
     unfinished_paragraph,
 )
 from .modal import (
@@ -104,7 +104,6 @@ from .rule_passage import Unmatched as _Unmatched
 from .source import Source
 
 _HEADING = re.compile(r"(?P<section>\d+[A-Z]*)\.[^\S\r\n]*(?:[—–][^\S\r\n]*)?")
-_SUBSECTION = re.compile(r"^\((\d+[A-Z]?)\)[^\S\r\n]+", re.MULTILINE)
 _LETTER = re.compile(r"^([ \t]*)\(([a-z])\)[^\S\r\n]+", re.MULTILINE)
 _LETTER_WITH_INSERTIONS = re.compile(
     r"^([ \t]*)\(([a-z]{1,2})\)[^\S\r\n]+", re.MULTILINE
@@ -324,9 +323,7 @@ def _provision_body(text: str) -> _Passage:
 
 
 def _subsections(passage: _Passage) -> dict[str, _Passage]:
-    markers = list(_SUBSECTION.finditer(passage.text))
-    if len(markers) < 2:
-        markers = inline_subsections(passage.text) or markers
+    markers = subsection_markers(passage.text)
     if not markers or markers[0].start() != 0:
         return {}
     ends = [*(marker.start() for marker in markers[1:]), len(passage.text)]
