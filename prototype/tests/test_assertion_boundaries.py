@@ -119,3 +119,199 @@ def test_the_connector_is_not_part_of_the_test(connector):
     claim = draft.node("effect", outcome, value="state")
     rule = guarded(draft, leaf(draft, guard), claim, (outcome,))
     ground_proposal(selection, draft.proposal(selection, rule))
+
+
+@pytest.mark.parametrize(
+    "before, left, change, right, mode",
+    [
+        (
+            True,
+            "A collector who requests payment",
+            "knowing it to be unlawful",
+            "commits a separate offence",
+            "state",
+        ),
+        (
+            True,
+            "Every agent who transfers a share",
+            "without written consent",
+            "is guilty of an offence",
+            "state",
+        ),
+        (
+            False,
+            "The chair of the panel may renew the notice",
+            "on the application of both parties",
+            "if an inquiry is pending",
+            "permit",
+        ),
+        (
+            False,
+            "A bond is discharged",
+            "to the extent of the payment",
+            "when the debtor pays",
+            "state",
+        ),
+    ],
+)
+@pytest.mark.parametrize("change_edge_only", [False, True])
+def test_a_parent_cannot_fill_the_space_between_its_two_branches(
+    before, left, change, right, mode, change_edge_only
+):
+    first = "The café log is an official record."
+    words = f"{left} {change} {right}."
+    selection = _selection(f"(1) {first}\r\n(2) {words}")
+
+    def replay(clip):
+        draft = Draft()
+        root = draft.node("effect", first, value="state")
+        whole = f"{left} {change}"
+        link = left if clip else whole
+        quote = whole if change_edge_only else link
+        effect = draft.node("effect", right if before else quote, value=mode)
+        test = draft.node("atom", quote if before else right)
+        rule = guarded(
+            draft,
+            (test, (link if before else right,)),
+            effect,
+            (right if before else link,),
+            excerpts=(words,),
+        )
+        return ground_proposal(selection, draft.proposal(selection, root, rule))
+
+    replay(False)
+    where = "link" if change_edge_only else ""
+    with pytest.raises(CompilerError, match=f"EVIDENCE_SCOPE.*{where}.*{change}"):
+        replay(True)
+
+
+@pytest.mark.parametrize(
+    "test", ["", "On receipt of the report", "In proceedings before a panel"]
+)
+@pytest.mark.parametrize(
+    "change",
+    [
+        "on the day specified",
+        "to the extent of the allowance",
+        "in relation to that sale",
+    ],
+)
+def test_end_of_an_effect_is_checked_with_or_without_a_guard(test, change):
+    claim = ("the" if test else "The") + " register proves the amount paid"
+    statement = f"{claim} {change}"
+    words = (f"{test}, " if test else "") + statement + "."
+    other = "The entry is open for inspection."
+    selection = _selection(f"12. {words} {other}")
+
+    def replay(quoted):
+        draft = Draft()
+        node = draft.node("effect", quoted, value="state")
+        root = (
+            guarded(draft, leaf(draft, test), node, (quoted,), excerpts=(words,))
+            if test
+            else node
+        )
+        neighbour = draft.node("effect", other, value="state")
+        return ground_proposal(selection, draft.proposal(selection, root, neighbour))
+
+    replay(statement)
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*" + change):
+        replay(claim)
+
+
+@pytest.mark.parametrize("join", [" if ", " when ", ", where ", ", then "])
+def test_a_structural_cue_can_lie_between_the_leaf_excerpts(join):
+    first, second = "The fee becomes payable", "the form is received"
+    prefix = join == ", then "
+    if prefix:
+        first, second = "If the form is received", "the fee becomes payable"
+    words = first + join + second + "."
+    selection = _selection(words)
+    draft = Draft()
+    effect = second if prefix else first
+    test = first if prefix else second
+    node = draft.node("effect", effect, value="state")
+    root = guarded(
+        draft,
+        (
+            draft.node("atom", test),
+            ((join.strip(", ") + " " + test) if not prefix else test,),
+        ),
+        node,
+        (effect,),
+        excerpts=(words,),
+    )
+    ground_proposal(selection, draft.proposal(selection, root))
+
+
+@pytest.mark.parametrize("omit", ["at noon", "on business days"])
+def test_a_different_unresolved_sentence_does_not_waive_evidence_checks(omit):
+    first = "The tally establishes attendance at noon on business days."
+    second = "The station might close."
+    selection = _selection(f"{first} {second}")
+
+    def replay(*phrases):
+        draft = Draft()
+        node = draft.node("effect", phrases[0], excerpts=phrases, value="state")
+        issue = draft.node(
+            "issue", second, value="ambiguous", reason="The legal force is unclear."
+        )
+        return ground_proposal(selection, draft.proposal(selection, node, issue))
+
+    replay(first)
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*" + omit):
+        replay(
+            *(word.strip() for word in first.rstrip(".").split(omit) if word.strip())
+        )
+
+
+def test_condition_link_may_be_just_the_connective():
+    test = "If the building is closed"
+    effect = "the ticket is void"
+    words = f"{test}, {effect}."
+    selection = _selection(words)
+    draft = Draft()
+    node = draft.node("effect", effect, value="state")
+    root = guarded(
+        draft, (draft.node("atom", test), ("If",)), node, (effect,), excerpts=(words,)
+    )
+    ground_proposal(selection, draft.proposal(selection, root))
+
+
+@pytest.mark.parametrize(
+    "connector",
+    ["in cases in which", "in a case where", "which is", "that is", "who are"],
+)
+def test_relative_connectors_are_distinct_from_their_conditions(connector):
+    relative = connector.startswith(("which", "that", "who"))
+    first = (
+        "The benefit is denied to applicants"
+        if connector.startswith("who")
+        else "No claim arises under a contract"
+    )
+    end = "not registered" if relative else "the office remains closed"
+    sentences = f"{first} {connector} {end}."
+    selection = _selection(sentences)
+    draft = Draft()
+    node = draft.node("effect", first, value="state")
+    root = guarded(draft, leaf(draft, end), node, (first,), excerpts=(sentences,))
+    ground_proposal(selection, draft.proposal(selection, root))
+    altered = Draft()
+    claim = altered.node("effect", first, value="state")
+    short = end.split(" ", 1)[1]
+    missing = guarded(
+        altered, leaf(altered, short), claim, (first,), excerpts=(sentences,)
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*" + end.split()[0]):
+        ground_proposal(selection, altered.proposal(selection, missing))
+
+
+def test_literal_alone_cannot_prove_who_must_reproduce_it():
+    words = "The assistant must copy the title “A day in June” onto the label."
+    selection = _selection(words)
+    draft = Draft()
+    quoted = draft.node("effect", "A day in June", value="require")
+    with pytest.raises(
+        CompilerError, match="EVIDENCE_SCOPE.*quoted.*actor.*complete action"
+    ):
+        ground_proposal(selection, draft.proposal(selection, quoted))

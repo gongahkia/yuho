@@ -11,6 +11,7 @@ from .ast import (
     Effect,
     EnrichedArtifact,
     ExceptionModifier,
+    Issue,
     Link,
     Node,
     Reference,
@@ -19,6 +20,7 @@ from .ast import (
 )
 from .diagnostics import CompilerError, Diagnostic
 from .layout import NUMBERED_SUBSECTION
+from .modal import MODAL_VERB
 from .rule_passage import Passage
 from .source import Anchor, Source
 
@@ -38,7 +40,9 @@ def overlaps(left: Anchor, right: Anchor) -> bool:
     )
 
 
-def _omission(leaf: Atom | Effect, source: Source, lo: int, hi: int) -> NoReturn:
+def _omission(
+    leaf: Atom | Effect, source: Source, lo: int, hi: int, *, link: bool = False
+) -> NoReturn:
     words = source.original_bytes()[lo:hi].decode()
     start = hi - len(words.lstrip().encode())
     end = lo + len(words.rstrip().encode())
@@ -46,6 +50,8 @@ def _omission(leaf: Atom | Effect, source: Source, lo: int, hi: int) -> NoReturn
     if len(phrase) > 100:
         phrase = phrase[:97] + "…"
     role = "condition" if isinstance(leaf, Atom) else "consequence"
+    if link:
+        role += " link"
     raise CompilerError(
         Diagnostic(
             "EVIDENCE_SCOPE",
@@ -61,14 +67,21 @@ def check_interrupted_claims(
     nodes: tuple[Node, ...], source: Source, verified: tuple[Anchor, ...]
 ) -> None:
     """A parent quotation cannot account for words cut out of a test or effect."""
-    if not all(isinstance(n, (Atom, Effect, Conditional, Reference)) for n in nodes):
+    if not all(
+        isinstance(n, (Atom, Effect, Conditional, Reference, Issue)) for n in nodes
+    ):
         return
     leaves = [n for n in nodes if isinstance(n, (Atom, Effect))]
     if all(len(n.anchors) == 1 for n in leaves):
         return
     # Only inspect an uninterrupted omission. A gap containing another leaf
     # (e.g. an embedded condition) needs the corresponding ownership proof.
-    spans = sorted((a.start, a.end) for n in leaves for a in n.anchors)
+    spans = sorted(
+        (a.start, a.end)
+        for n in nodes
+        if isinstance(n, (Atom, Effect, Issue))
+        for a in n.anchors
+    )
     gaps = set()
     cursor = spans[0][1]
     for start, end in spans[1:]:
@@ -141,6 +154,79 @@ class SourceRanges:
         return False
 
 
+def _unquoted_end(
+    ranges: SourceRanges,
+    leaf: Atom | Effect,
+    start: int,
+    stop: int,
+    *,
+    between: bool = False,
+    link: bool = False,
+) -> None:
+    """A conditional may cite its connective separately from its two leaves."""
+    if start >= stop:
+        return
+    words = ranges.raw[start:stop].decode()
+    if between and re.fullmatch(
+        r"\s*,?\s*(?:then|if|when|where|(?:which|that|who)\s+(?:is|are)|"
+        r"in\s+(?:(?:a|any|the)\s+)?cases?\s+(?:in\s+which|where))\s*",
+        words,
+        re.IGNORECASE,
+    ):
+        return
+    words = words.rstrip(" \r\n\t,;.")
+    if re.search(r"\w", words):
+        _omission(leaf, ranges.source, start, start + len(words.encode()), link=link)
+
+
+def _check_shortened_link(
+    ranges: SourceRanges, leaf: Atom | Effect, evidence: tuple[Anchor, ...]
+) -> None:
+    if len(evidence) != 1:
+        return
+    link = evidence[0]
+    claim = leaf.anchors[0]
+    if (
+        link.start == claim.start
+        and link.end < claim.end
+        and not re.fullmatch(
+            r"(?:if|when|where|then)", ranges.source.recover_text(link), re.IGNORECASE
+        )
+    ):
+        _unquoted_end(ranges, leaf, link.end, claim.end, link=True)
+
+
+def _check_effect_boundary(ranges: SourceRanges, root: Effect, span: Anchor) -> None:
+    source = ranges.source
+    # An opening adjunct ending at the comma limits the whole
+    # statement. A subsection number alone supplies no such limit.
+    start = root.anchors[0].start
+    if span.start < start and root.anchors[-1].end <= span.end:
+        prefix = ranges.raw[span.start : start].decode().rstrip()
+        if (
+            len(root.anchors) == 1
+            and MODAL_VERB.search(prefix)
+            and prefix.endswith(("“", "‘", '"'))
+            and ranges.raw[root.anchors[0].end : span.end]
+            .decode()
+            .lstrip()
+            .startswith(("”", "’", '"'))
+        ):
+            raise CompilerError(
+                Diagnostic(
+                    "EVIDENCE_SCOPE",
+                    "The quoted words alone cannot establish the rule. Keep the actor, force and "
+                    f"complete action at bytes [{span.start}, {span.end}).",
+                    node_id=root.id,
+                    source_id=source.id,
+                )
+            )
+        if prefix.endswith(",") and re.search(r"\w", prefix):
+            _omission(root, source, span.start, start)
+    if len(root.anchors) == 1 and contains(span, root.anchors[0]):
+        _unquoted_end(ranges, root, root.anchors[0].end, span.end)
+
+
 def check_assertion_boundaries(
     artifact: Artifact | EnrichedArtifact,
     source: Source,
@@ -149,7 +235,8 @@ def check_assertion_boundaries(
 ) -> None:
     """Check outer limits only where one proposition owns the sentence."""
     if not sentences or not all(
-        isinstance(n, (Atom, Effect, Conditional, Reference)) for n in artifact.nodes
+        isinstance(n, (Atom, Effect, Conditional, Reference, Issue))
+        for n in artifact.nodes
     ):
         return
     nodes = {n.id: n for n in artifact.nodes}
@@ -169,13 +256,7 @@ def check_assertion_boundaries(
             continue
         root = owners[0]
         if isinstance(root, Effect):
-            # An opening adjunct ending at the comma limits the whole
-            # statement. A subsection number alone supplies no such limit.
-            start = root.anchors[0].start
-            if span.start < start and root.anchors[-1].end <= span.end:
-                prefix = ranges.raw[span.start : start].decode().rstrip()
-                if prefix.endswith(",") and re.search(r"\w", prefix):
-                    _omission(root, source, span.start, start)
+            _check_effect_boundary(ranges, root, span)
             continue
         if not isinstance(root, Conditional) or root.otherwise:
             continue
@@ -188,19 +269,20 @@ def check_assertion_boundaries(
             and contains(span, outcome := effect.anchors[0])
         ):
             continue
+        first: Atom | Effect
+        second: Atom | Effect
         if guard.end <= outcome.start:
-            # A leading test runs up to its closing comma. Keep commas
-            # inside a list or an inserted phrase within the test.
-            gap = ranges.raw[guard.end : outcome.start].decode()
-            if not (delimiter := re.search(r",\s*(?:then\s+)?\Z", gap, re.IGNORECASE)):
-                continue
-            end = guard.end + len(gap[: delimiter.start()].encode())
+            first, second = test, effect
         elif outcome.end <= guard.start:
-            end = span.end - 1
+            first, second = effect, test
         else:
             continue
-        if re.search(r"\w", ranges.raw[guard.end : end].decode()):
-            _omission(test, source, guard.end, end)
+        _unquoted_end(
+            ranges, first, first.anchors[0].end, second.anchors[0].start, between=True
+        )
+        _unquoted_end(ranges, second, second.anchors[0].end, span.end)
+        _check_shortened_link(ranges, test, root.condition.anchors)
+        _check_shortened_link(ranges, effect, root.then.anchors)
 
 
 def modifier_borrows(nodes: dict[str, Node], extent: Anchor) -> bool:

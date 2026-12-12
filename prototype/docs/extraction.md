@@ -284,6 +284,14 @@ across the list must agree with its length. Preserve the full wording
 when punctuation inside the qualification leaves the boundary unclear.
 This changes the displayed roles of an already verified proposition.
 
+Grounding v150 checks the end of a lone consequence and the words
+between a single condition and its consequence, in either order.
+The two quotations must account for the wording even when their
+parent cites the entire sentence. A link citing a shortened prefix
+of the corresponding assertion must keep its material limit.
+A connective can still support its own link. A separate withheld
+sentence does not excuse an omission within an asserted rule.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

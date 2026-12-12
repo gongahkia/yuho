@@ -94,7 +94,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v149"
+GROUNDING_VERSION = "yuho.source-grounding/v150"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1618,7 +1618,6 @@ def _check_qualifiers(
     if checked_sentencing:
         ranges = SourceRanges(source)
         verified = tuple(ranges.span(clause.wording) for clause in checked_sentencing)
-    check_interrupted_claims(result.artifact.nodes, source, verified)
     isolated = (
         *clause_evidence.isolated,
         *check_partial_lists(result.artifact, source, examples),
@@ -2005,6 +2004,7 @@ def _check_qualifiers(
             f"Qualifier {word!r} at bytes [{start}, {end}) needs matching relationship evidence or a withheld region.",
             source_id=source.id,
         )
+    check_interrupted_claims(result.artifact.nodes, source, verified)
     verified_qualifications = check_claim_scope(
         result.artifact, source, examples, verified_sentences=sentencing_sentences
     )
