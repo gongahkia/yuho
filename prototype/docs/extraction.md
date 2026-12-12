@@ -201,6 +201,13 @@ facts a court must presume about it. A final description after coordinated
 authorities can have uncertain reach. A negative evidentiary rule keeps
 its alternative exceptions without implying a positive entitlement.
 
+Rules v362 and grounding v141 also accept an undivided offence condition when the
+whole coordinated subject, relative wording, declaration and links agree.
+The source still leaves the earlier roles in doubt. Both the ordinary input
+and that proposal retain the final role and its qualification in a local
+ambiguity, with no inferred separate routes to guilt. A parent quotation
+cannot make up for an actor missing from the condition or its link.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

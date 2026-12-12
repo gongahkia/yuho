@@ -1,5 +1,5 @@
 import pytest
-from yuho.analysis import analyze
+from yuho.analysis import analyze, render_analysis
 from yuho.ast import All, Conditional, Effect
 from yuho.diagnostics import CompilerError
 from yuho.extract import Evidence, ground_proposal, prepare_selection
@@ -451,3 +451,41 @@ def test_whole_offence_replay_cannot_skip_a_material_phrase(subject, drop, diagn
     assert replay((text,)).artifact.status == "interpreted"
     with pytest.raises(CompilerError, match=diagnostic):
         replay(tuple(part.strip() for part in text.split(drop)))
+
+
+@pytest.mark.parametrize("punctuation", ["", "."])
+def test_one_qualified_guard_keeps_the_unresolved_reach_of_a_relative(punctuation):
+    lead = "Any manager or steward of a café"
+    last = "or any other worker"
+    conduct = "who removes a record"
+    subject = f"{lead} {last} {conduct}"
+    outcome = _VERDICT + punctuation
+    sentence = f"{subject} {_VERDICT}."
+    raw = f"(8)\r\n{sentence}".encode()
+    selection = prepare_selection(ingest_source("selection", raw))
+
+    def replay(guard, link, result=outcome, mode="state"):
+        draft = Draft()
+        test = draft.node("atom", subject, excerpts=guard)
+        effect = draft.node("effect", result, value=mode)
+        root = draft.node("conditional", sentence)
+        draft.link(root, "when", test, *link)
+        draft.link(root, "then", effect, result)
+        return ground_proposal(selection, draft.proposal(selection, root))
+
+    intact = (subject,)
+    view = render_analysis(replay(intact, intact))
+    assert view.validated.artifact.status == "ambiguous"
+    assert _clicks(raw, view, "withheld_quote") == _clicks(
+        raw, analyze(raw), "withheld_quote"
+    )
+    assert "extend beyond the last role" in view.diagram
+    assert "applies to the last role" in view.diagram
+    assert not _clicks(raw, view, "then")
+    for guard, link in (((lead, conduct), intact), (intact, (lead, conduct))):
+        with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*last alternative"):
+            replay(guard, link)
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        replay(intact, intact, "guilty of an offence")
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
+        replay(intact, intact, mode="permit")

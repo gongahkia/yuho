@@ -648,6 +648,60 @@ def _paths(
     return (tuple(paths), None) if not roots else ((), None)
 
 
+def retain_qualified_roster(artifact: Artifact, source: Source) -> Artifact:
+    """An unsplit subject preserves the wording without resolving its attachment."""
+    if len(artifact.nodes) != 3 or len(artifact.roots) != 1:
+        return artifact
+    nodes = {node.id: node for node in artifact.nodes}
+    root = nodes[artifact.roots[0]]
+    if not (
+        isinstance(root, Conditional)
+        and not root.otherwise
+        and isinstance(guard := nodes[root.condition.to], Atom)
+        and isinstance(effect := nodes[root.then.to], Effect)
+        and effect.mode == "state"
+        and (opening := roster_opening(source))
+        and not opening.event
+        and not opening.tail
+        and opening.inline
+        and opening.inline.wording
+        and opening.inline.reason
+    ):
+        return artifact
+    ranges = SourceRanges(source)
+    expected = (ranges.span(opening.listing),)
+    conclusion = opening.body.slice(opening.verdict.start - opening.body.start)
+    if (
+        root.anchors != (ranges.span(opening.body),)
+        or root.then.anchors != effect.anchors
+        or effect.anchors
+        not in ((ranges.span(opening.verdict),), (ranges.span(conclusion),))
+    ):
+        return artifact
+    for anchors in (guard.anchors, root.condition.anchors):
+        if anchors != expected:
+            for words, role in opening.inline.wording:
+                span = ranges.span(words)
+                if not ranges.covers(anchors, span):
+                    raise CompilerError(
+                        Diagnostic(
+                            "EVIDENCE_SCOPE",
+                            f"The offence condition must retain the complete {role} at bytes [{span.start}, {span.end}).",
+                            node_id=root.id,
+                            source_id=source.id,
+                        )
+                    )
+            return artifact
+    issue = Issue(
+        id=root.id,
+        kind="issue",
+        status="ambiguous",
+        reason=opening.inline.reason,
+        anchors=root.anchors,
+    )
+    return artifact.model_copy(update={"nodes": (issue,), "status": "ambiguous"})
+
+
 def check_offence_roster(
     artifact: Artifact | EnrichedArtifact, source: Source, examples: tuple[Anchor, ...]
 ) -> frozenset[str] | None:

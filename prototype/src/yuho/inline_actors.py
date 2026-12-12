@@ -129,7 +129,11 @@ def _trailing_relative(listing: Passage, shared_event: bool) -> InlineActors | N
                 (earlier.slice(0, start), "first two alternatives"),
                 (earlier.slice(start), "description after the pair"),
             ]
-            reason = "Does the description cover both earlier roles? Does the final qualification extend beyond the last role?"
+            reason = (
+                "The final qualification applies to the last role. "
+                "Does it extend beyond the last role? "
+                "Does the description cover both earlier roles?"
+            )
     wording.append((relative, "qualification in question"))
     return InlineActors(reason=reason, wording=tuple(wording))
 

@@ -7,7 +7,7 @@ from typing import Literal, Protocol
 
 from pydantic import Field, ValidationError
 
-from .actor_roster import check_offence_roster, offence_roster
+from .actor_roster import check_offence_roster, offence_roster, retain_qualified_roster
 from .ast import (
     SANCTION_GROUP_SCHEMA_VERSION,
     SCHEMA_VERSION,
@@ -90,7 +90,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v140"
+GROUNDING_VERSION = "yuho.source-grounding/v141"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -861,6 +861,11 @@ def _resolve_candidate(
         )
     if not excluded and bind_provisions(artifact, diagnose=True):
         return result, frozenset()
+    if (
+        not excluded
+        and (qualified := retain_qualified_roster(artifact, source)) is not artifact
+    ):
+        return validate_artifact(qualified), frozenset()
     bound = bind_sentencing_bearers(artifact, source)
     if bound is not artifact:
         result = validate_artifact(bound)
