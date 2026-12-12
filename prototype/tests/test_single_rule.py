@@ -318,3 +318,150 @@ def test_an_opening_request_cannot_be_cited_as_part_of_the_effect():
     )
     with pytest.raises(CompilerError, match="EVIDENCE_SCOPE"):
         ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))
+
+
+def test_summons_is_sought_under_one_permission_with_both_triggers():
+    guard = "If a clerk refuses or neglects to return a café register"
+    grant = "the prosecutor may apply to a magistrate"
+    request = "to issue a summons for the clerk to appear and produce the register"
+    raw = f"(3)\u00a0{guard},\r\n{grant} {request}.".encode()
+    result = analyze(raw)
+    artifact = result.validated.artifact
+    assert artifact.status == "interpreted"
+    (effect,) = [node for node in artifact.nodes if isinstance(node, Effect)]
+    assert effect.mode == "permit"
+    source = artifact.sources[0]
+    assert source.original_bytes() == raw
+    assert source.recover_text(effect.anchors[0]).rstrip(".") == f"{grant} {request}"
+    assert "refuses or neglects" in result.diagram
+    assert f'["PERMIT: {grant}"]' in result.diagram
+    items = {n["id"]: n for n in result.source_map["nodes"]}
+    (edge,) = [e for e in result.source_map["edges"] if e["kind"] == "request_detail"]
+    assert f'{edge["id"]}@-->|"relief sought"|' in result.diagram
+    for item, phrase in (
+        (items[edge["source"]], grant),
+        (items[edge["target"]], request),
+        (edge, request),
+    ):
+        (anchor,) = item["anchors"]
+        assert raw[anchor["start"] : anchor["end"]].decode() == phrase
+
+
+@pytest.mark.parametrize(
+    ("text", "label", "detail"),
+    [
+        (
+            "Where an exhibit is lost, the keeper may apply to the court for an order under subsection (2).",
+            "relief sought",
+            "for an order under subsection (2)",
+        ),
+        (
+            "If a clerk disputes the entry, the clerk may apply to the registrar, by written notice, to revise the entry.",
+            "filing method",
+            "by written notice",
+        ),
+        (
+            "If the board has suspended or revoked a permit, the operator concerned may appeal to the Minister against the suspension or revocation within 15 days after notice of the suspension or revocation.",
+            "appeal terms",
+            "against the suspension or revocation within 15 days after notice of the suspension or revocation",
+        ),
+    ],
+)
+def test_procedural_details_have_their_own_evidence(text, label, detail):
+    raw = text.encode()
+    output = analyze(raw)
+    edges = output.source_map["edges"]
+    (link,) = [e for e in edges if f'{e["id"]}@-->|"{label}"|' in output.diagram]
+    (span,) = link["anchors"]
+    assert raw[span["start"] : span["end"]].decode() == detail
+    if "subsection" in detail:
+        (citation,) = [e for e in edges if e["kind"] == "mentions"]
+        assert citation["source"] == link["target"]
+
+
+@pytest.mark.parametrize(
+    ("omit", "message"),
+    [
+        ("refuses or ", "trigger"),
+        (", by written notice,", "filing method"),
+        (" to a judge", "applicant and authority"),
+        (" and produce the book", "relief sought"),
+    ],
+)
+@pytest.mark.parametrize("on_link", [False, True])
+def test_replay_checks_the_permission_and_both_owning_links(omit, message, on_link):
+    guard = "If a keeper refuses or fails to return a book"
+    grant = "the clerk may apply to a judge, by written notice, to issue a summons for the keeper to appear and produce the book"
+    text = f"{guard}, {grant}."
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+
+    def proposal(change):
+        def parts(words, link):
+            if change and link == on_link:
+                return tuple(v.strip() for v in words.split(omit) if v.strip())
+            return (words,)
+
+        draft = Draft()
+        root = draft.node("conditional", text)
+        test = draft.node("atom", guard, excerpts=parts(guard, False))
+        effect = draft.node(
+            "effect", grant, value="permit", excerpts=parts(grant, False)
+        )
+        draft.link(root, "when", test, *parts(guard, True))
+        draft.link(root, "then", effect, *parts(grant, True))
+        return draft.proposal(selection, root)
+
+    assert ground_proposal(selection, proposal(False)).artifact.status == "interpreted"
+    with pytest.raises(CompilerError, match=f"EVIDENCE_SCOPE: .*{message} in bytes"):
+        ground_proposal(selection, proposal(True))
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "the clerk says the keeper may apply to a judge for directions",
+        "the keeper may apply to a judge for directions and pay the fee",
+        "the keeper may apply to a judge for directions and the case is stayed",
+        "the keeper may apply to a judge who may grant a stay",
+        "the keeper may apply to a judge for relief unless the clerk objects",
+        "no keeper may apply to a judge for relief",
+        "the seal may apply to the court for registration",
+    ],
+)
+def test_request_view_needs_a_single_affirmative_permission(action):
+    source = ingest_source("selection", f"If a file is lost, {action}.".encode())
+    frame = selection_rule(source)
+    assert frame is None or frame.request is None
+    assert "relief sought" not in analyze(source.original_bytes()).diagram
+
+
+@pytest.mark.parametrize("extra", ["or appeal to the board", "and pay\nthe fee"])
+def test_second_action_is_not_promoted_to_requested_relief(extra):
+    effect = f"the clerk may apply to a judge for directions {extra}"
+    text = f"If a notice is lost, {effect}."
+    out = analyze(text.encode())
+    assert "relief sought" not in out.diagram
+    (node,) = [n for n in out.source_map["nodes"] if n["kind"] == "effect"]
+    assert node["label"] == "PERMIT: " + effect
+
+
+@pytest.mark.parametrize(
+    "report", ["asks whether", "doubts", "denies", "believes that"]
+)
+@pytest.mark.parametrize("method", ["", ", by written notice,"])
+def test_report_about_an_application_does_not_grant_permission(report, method):
+    statement = (
+        f"the clerk {report} counsel may apply to the court{method} for directions"
+    )
+    text = f"If a notice is lost, {statement}."
+    out = analyze(text.encode())
+    assert f"STATE: {statement}" in out.diagram
+    assert "PERMIT:" not in out.diagram
+    selection = prepare_selection(out.validated.artifact.sources[0])
+    proposal = RulesExtractor().propose(selection)
+    nodes = tuple(
+        node.model_copy(update={"value": "permit"}) if node.kind == "effect" else node
+        for node in proposal.nodes
+    )
+    with pytest.raises(CompilerError, match="EVIDENCE_(SCOPE|CLAUSE)"):
+        ground_proposal(selection, proposal.model_copy(update={"nodes": nodes}))

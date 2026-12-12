@@ -20,9 +20,13 @@ from .citations import SECTION_CITATION, SUBSECTION_CITATION
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
+    REPORT_VERB,
+    REQUEST_REPORT,
+    WRITTEN_BEARER,
     EffectMode,
     complete_interrupted_test,
     complete_simple_test,
+    complete_transitive_test,
     effect_mode,
     ordinary_modal_action,
     permission_bearer,
@@ -48,11 +52,7 @@ _DOC_RELATIVE = re.compile(
     r"\s+(?:signed|issued|served|made|prepared|recorded|furnished|given|filed)\s+(?:by|under|in)\s+",
     re.I,
 )
-_MATRIX = re.compile(
-    r"\b(?:says?|states?|believes?|claims?|anticipates?|expects?|thinks?|reports?|"
-    r"shows?|assumes?|suggests?|alleges?|understands?|finds?)\b",
-    re.I,
-)
+_MATRIX = re.compile(REPORT_VERB, re.IGNORECASE)
 _COMMISSION = re.compile(r"[Tt]he\s+(?:[A-Z][a-z]+\s+)*Commission\Z")
 _SUBORDINATE_MODAL = re.compile(
     r"\b(?:as|which|that)\s+may\s+be\s+(?:necessary|required|prescribed|"
@@ -85,6 +85,30 @@ _REQUEST = re.compile(
     re.I,
 )
 _LEADING_REQUEST = re.compile(rf"(?P<guard>{_REQUEST.pattern}),\s*", re.I)
+_FAILURE = re.compile(
+    rf"{WRITTEN_BEARER}\s+(?:(?:refuses|fails|neglects)\s+or\s+)?"
+    rf"(?:refuses|fails|neglects)\s+to\s+{_WORD}\s+\S.+",
+    re.IGNORECASE,
+)
+_REQUEST_VERB = r"(?:issue|make|order|direct|review|revise|set\s+aside|vary)"
+_PROCEDURAL_REQUEST = re.compile(
+    r"(?P<permission>(?P<actor>(?:(?:the|an?|any|each|every)\s+)?"
+    r"(?:(?:public|official|chief|deputy|judicial|registered|energy)\s+){0,2}"
+    rf"(?P<role>{_WORD}))(?:\s+concerned)?\s+may\s+"
+    r"(?P<verb>apply|appeal)\s+to\s+(?:the|a)\s+"
+    r"(?:court|judge|magistrate|tribunal|minister|registrar|commissioner|comptroller|board))"
+    r"(?:,\s*(?P<method>by\s+(?:a\s+)?(?:written\s+)?notice(?:\s+of\s+\w+)?),)?"
+    rf"\s+(?P<matter>(?:against|for|to\s+{_REQUEST_VERB})\s+[^,]+)",
+    re.IGNORECASE,
+)
+_NESTED_PAIR = re.compile(
+    rf"\bto\s+{_REQUEST_VERB}\s+and\s+to\s+{_REQUEST_VERB}\b"
+    rf"|\bfor\s+(?:the|that|an?)\s+(?:{_WORD}\s+){{1,4}}to\s+appear"
+    rf"(?:\s+before\s+(?:the|a)\s+{_WORD})?\s+and\s+(?:show\s+cause|produce|give|bring)\b"
+    r"|\bbe\s+\w+ed\s+or\s+\w+ed\b"
+    r"|\b(?:against|of)\s+the\s+\w+(?:tion|sion|ment)\s+or\s+\w+(?:tion|sion|ment)\b",
+    re.IGNORECASE,
+)
 _INTERRUPTED_TEST = re.compile(r"(?:if|when|where)\s+(?P<test>[^,]+)", re.I)
 _NAMING = re.compile(
     r"such\s+(?:examination|hearing|inquiry|proceeding|application|evidence|testimony|"
@@ -206,12 +230,21 @@ _UNBALANCED_QUOTING = re.compile(r"""["“”‘«»‹›`]|(?<!\w)'(?=\S)""")
 
 
 @dataclass(frozen=True, slots=True)
+class ProceduralRequest:
+    permission: Passage
+    matter: Passage
+    method: Passage | None
+    appeal: bool
+
+
+@dataclass(frozen=True, slots=True)
 class SingleRule:
     wording: Passage
     effect: tuple[Passage, ...]
     mode: EffectMode
     guards: tuple[Passage, ...] = ()
     exception: Passage | None = None
+    request: ProceduralRequest | None = None
 
     def evidence(self) -> tuple[Passage, ...]:
         return tuple(
@@ -460,6 +493,45 @@ def _operative(
     return SingleRule(passage, effect, mode, guards, exception)
 
 
+def _procedural_request(test: str, effect: Passage) -> ProceduralRequest | None:
+    """One permission to seek relief, even when that relief describes another act."""
+    match = _PROCEDURAL_REQUEST.fullmatch(effect.text)
+    if not match:
+        return None
+    actor = match["actor"]
+    appeal = match["verb"].casefold() == "appeal"
+    matter = _without_local_wording(match["matter"])
+    applicant = permission_bearer(actor) or match["role"].casefold() in {
+        "transferor",
+        "transferee",
+        "liquidator",
+        "auditor",
+    }
+    if (
+        not applicant
+        or effect_mode(actor, "may", effect.text[match.start("verb") :]) != "permit"
+        or appeal != bool(re.match(r"against\b", matter, re.IGNORECASE))
+        or not _complete(matter)
+        or _COORDINATED_CLAUSE.search(matter)
+        or _ACCIDENTAL.search(effect.text)
+    ):
+        return None
+    wording = _without_local_wording(test)
+    if not _test(test) and not (
+        _complete(wording)
+        and not _COORDINATED_CLAUSE.search(wording)
+        and (complete_transitive_test(wording) or _FAILURE.fullmatch(wording))
+    ):
+        return None
+    parts = Capture(effect, match)
+    return ProceduralRequest(
+        parts["permission"],
+        parts["matter"],
+        parts["method"] if match["method"] else None,
+        appeal,
+    )
+
+
 def single_rule(region: Passage) -> SingleRule | None:
     if (
         not region.text.endswith(".")
@@ -477,10 +549,21 @@ def single_rule(region: Passage) -> SingleRule | None:
         exception = Capture(passage, front)["cue"]
         passage = passage.slice(front.end())
     elif leading := _LEADING_TEST.match(passage.text):
-        if not _test(leading["test"]):
-            return None
         guards = (Capture(passage, leading)["guard"],)
         passage = passage.slice(leading.end())
+        report = REQUEST_REPORT.match(passage.text)
+        request_body = passage.slice(report.end()) if report else passage
+        if procedure := _procedural_request(leading["test"], request_body):
+            if report:
+                return SingleRule(region, (passage,), "state", guards)
+            # A coordinated action may belong to the applicant instead of
+            # the requested order. Keep the permission intact in that case.
+            remaining = _NESTED_PAIR.sub("pair", procedure.matter.text)
+            if re.search(r"\b(?:and|or|nor)\b", remaining, re.IGNORECASE):
+                return SingleRule(region, (passage,), "permit", guards)
+            return SingleRule(region, (passage,), "permit", guards, request=procedure)
+        if not _test(leading["test"]):
+            return None
     elif request := _LEADING_REQUEST.match(passage.text):
         guard = Capture(passage, request)["guard"]
         if not _complete(_without_local_wording(guard.text)):
@@ -571,6 +654,10 @@ def check_single_rule(
 
     def matches_guard(node: Conditional) -> bool:
         test = roots[node.condition.to]
+        if frame.request and not (
+            isinstance(test, Atom) and scoped_to(node.then.anchors, frame.effect)
+        ):
+            return False
         required = frame.effect
         if len(frame.effect) == 2 and (
             modal := _MODAL_END.search(frame.effect[0].text)
@@ -645,10 +732,37 @@ def check_single_rule(
             ):
                 return frozenset((root.condition.to,))
             return frozenset()
+    message = "Keep the complete operative clause, legal force and governing condition on the same rule."
+    if request := frame.request:
+        message = "Keep one conditional permission to apply or appeal. Requested relief is not an independent effect."
+        root = roots[artifact.roots[0]]
+        if isinstance(root, Conditional):
+            # A complete root quotation cannot supply words missing from a branch or link.
+            for role, part, link in (
+                ("trigger", frame.guards[0], root.condition),
+                ("applicant and authority", request.permission, root.then),
+                ("filing method", request.method, root.then),
+                (
+                    "appeal terms" if request.appeal else "relief sought",
+                    request.matter,
+                    root.then,
+                ),
+            ):
+                if not part:
+                    continue
+                words = part
+                if link == root.condition and (cue := _GUARD_CUE.match(part.text)):
+                    words = part.slice(cue.end())
+                if not covers(link.anchors, part) or not covers(
+                    roots[link.to].anchors, words
+                ):
+                    start, end = interval(part)
+                    message = f"Keep the complete {role} in bytes [{start}, {end}) with the permission, including its link."
+                    break
     raise CompilerError(
         Diagnostic(
             "EVIDENCE_SCOPE",
-            "Keep the complete operative clause, legal force and governing condition on the same rule.",
+            message,
             source_id=source.id,
         )
     )

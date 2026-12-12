@@ -90,6 +90,14 @@ ACTOR_WORD = r"(?!(?:must|shall|may|who|whom|whose|from)\b)[^\W\d_][\w’'‑-]*
 WRITTEN_BEARER = (
     rf"(?:the|an?|each|every|any|no)\s+(?:{ACTOR_WORD}\s+){{0,8}}{ACTOR_WORD}"
 )
+REPORT_VERB = (
+    r"\b(?:says?|states?|believes?|claims?|anticipates?|expects?|thinks?|reports?|"
+    r"shows?|assumes?|suggests?|alleges?|understands?|finds?)\b"
+)
+REQUEST_REPORT = re.compile(
+    rf"{WRITTEN_BEARER}\s+(?:asks?\s+whether|(?:{REPORT_VERB}|doubts?|denies)(?:\s+that)?)\s+",
+    re.IGNORECASE,
+)
 _FINITE_TRANSITIVE_TEST = re.compile(
     rf"(?P<subject>{WRITTEN_BEARER})\s+[a-z]{{2,}}(?<!s)s\s+{ACTIVE_OBJECT}.*",
     re.IGNORECASE,
@@ -261,6 +269,12 @@ def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
         return None
     if _NEGATED_BODY.match(body) or MODAL_VERB.search(body):
         return None
+    if (
+        modal == "may"
+        and re.match(r"(?:apply|appeal)\s+to\b", body, re.IGNORECASE)
+        and REQUEST_REPORT.match(subject)
+    ):
+        return "state"
     if modal == "must" and (perfect := _PERFECT_MODAL.match(body)):
         # A perfect infinitive can describe a past inference or a prerequisite.
         if perfect["participle"].casefold() == "misunderstood" or (

@@ -168,6 +168,8 @@ For a supported assessment or defence, grounding identifies the governing conseq
 
 Rules v349 and grounding v127 can place a standalone defence under the complete proof required of the person charged. A prosecution limit stays on the defence. A charge identifying the person stays with that person's proof, including any express requirement to satisfy the court. For example, proving that a keeper did not see and could not reasonably have seen a notice requires both facts. The diagram keeps the shared object inside one quoted test. A replay can also quote the complete defence in one statement.
 
+Rules v350 and grounding v128 keep a conditional application or appeal with its complete trigger. For example, if refusal or failure to return a book allows a clerk to apply for a summons, either trigger can support the application. The permission belongs to the clerk. The reading view links the requested relief to that permission without asserting that the judge must issue the summons. It can also show a written filing method or the terms of an appeal. An additional action that could belong to the applicant stays in the complete quotation. A question or report about permission can remain a statement with its speaker. Grounding checks the complete condition and permission on both the nodes and their links.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

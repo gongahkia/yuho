@@ -37,10 +37,11 @@ from .layout import (
 )
 from .numbered_scope import numbered_parts, subsection_restrictions
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
-from .ownership import SourceRanges
+from .ownership import SourceRanges, contains
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
 from .rule_passage import Passage
 from .sentencing_scope import penalty_interaction_notes, sanction_liability_lead
+from .single_rule import selection_rule
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
 
@@ -1971,6 +1972,48 @@ def _show_operative_scopes(
     for source in graph.sources:
         if (
             len(roots) == 1
+            and isinstance(rule := roots[0], Conditional)
+            and isinstance(effect := by_id[rule.then.to], Effect)
+            and effect.mode == "permit"
+            and (frame := selection_rule(source))
+            and (request := frame.request)
+        ):
+            ranges = SourceRanges(source)
+            extent = ranges.span(frame.effect[0])
+            if ranges.covers(effect.anchors, extent) and ranges.covers(
+                rule.then.anchors, extent
+            ):
+                owner = nodes[f"n_{effect.id}"]
+                nodes[owner.id] = replace(
+                    owner,
+                    label=f"PERMIT: {request.permission.text}",
+                    anchors=(ranges.span(request.permission),),
+                )
+                if request.method:
+                    card(
+                        owner,
+                        "request_detail",
+                        request.method.text,
+                        ranges.span(request.method),
+                        "filing method",
+                    )
+                matter = ranges.span(request.matter)
+                detail = card(
+                    owner,
+                    "request_detail",
+                    request.matter.text,
+                    matter,
+                    "appeal terms" if request.appeal else "relief sought",
+                )
+                for key, edge in edges.items():
+                    if (
+                        edge.source == owner.id
+                        and edge.kind == "mentions"
+                        and all(contains(matter, anchor) for anchor in edge.anchors)
+                    ):
+                        edges[key] = replace(edge, source=detail.id)
+        if (
+            len(roots) == 1
             and isinstance(issue := roots[0], Issue)
             and (opening := roster_opening(source))
             and opening.inline
@@ -2323,6 +2366,7 @@ def _show_complete_wording(
             "power_instrument",
             "power_option",
             "power_limit",
+            "request_detail",
             "withheld_quote",
         }:
             mode, candidate = "", True
