@@ -9,10 +9,11 @@ from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
 from .parallel_consequences import parallel_liabilities, related_consequence
 from .procedural_access import access_claims, closure_question
+from .procedural_windows import procedural_window
 from .provision_parts import Dependency, Detail, Proposition
-from .record_scope import record_body
 from .rule_passage import Capture, Passage
 from .source import Source
+from .temporal_scope import sentence_regions
 
 
 @dataclass(frozen=True, slots=True)
@@ -402,6 +403,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return permission
     if access := access_claims(body):
         return access
+    if window := procedural_window(body):
+        return (window,)
     if consequence := related_consequence(body):
         return (consequence,)
     listing = enumeration(body)
@@ -439,14 +442,17 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
     if len(source.text) > MAX_RULE_CHARACTERS:
         return ()
     _, sections = numbered_parts(source, nested_lists=True)
-    parts = [(s.label, s.clause) for s in sections] or [("", record_body(source.text))]
+    parts = [(s.label, s.clause) for s in sections] or [
+        ("", sentence) for sentence in sentence_regions(source.text)
+    ]
     rules = []
     for number, part in parts:
         if not (statements := _sentence(part)):
             return ()
         for rule in statements:
             subject = re.split(
-                r"^(?:shall|may|must)\b|\b(?:is\s+to|must|shall)\s+presume|\b(?:shall|may)\s+be\b|"
+                r"^(?:shall|may|must)\b|\b(?:shall|may|must)$|"
+                r"\b(?:is\s+to|must|shall)\s+presume|\b(?:shall|may)\s+be\b|"
                 r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover)\b|"
                 r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
                 rule.predicate.text,

@@ -186,6 +186,8 @@ Rules v354 and grounding v133 distinguish an inspection duty, a permission to re
 
 Rules v355 and grounding v134 keep parallel liabilities under the written conduct that triggers both. For example, an unlawful payment may create both an offence and a debt to creditors. Only the criminal penalty is linked through conviction. A limit on the amount owed and a right of recovery belong to the creditor branch. A further right to seek contribution retains its triggering event and the qualifications on the other person.
 
+Rules v356 and grounding v135 bind a time limit before the comma in a procedural trigger to the initiating event. A timely application can give the registrar power to extend a period. Attaching the applicant’s deadline to the registrar's decision changes the rule even when the two quotations together still cover every word. For supported consecutive sentences Yuho checks the trigger and the response in each statement and can preserve a separate rule about the effect of a pending application.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
