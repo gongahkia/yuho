@@ -168,8 +168,10 @@ _REFERENCE_TEST = re.compile(
     re.IGNORECASE,
 )
 _QUOTED_END = str.maketrans({".": "_", "!": "_", "?": "_"})
+# Stop at the first reporting verb. Its complement can itself report a duty.
 _ATTRIBUTION = re.compile(
-    rf"(?P<actor>{_BEARER})\s+(?:(?P<force>{_FORCE})\s+)?"
+    rf"(?P<actor>(?:the|an?|each|every|any|no)\s+{ACTOR_WORD}(?:\s+{ACTOR_WORD}){{0,8}}?)"
+    rf"\s+(?:(?P<force>{_FORCE})\s+)?"
     rf"(?:(?P<report>{_ATTRIBUTED_VERB})\s+(?:that|whether)\s+.+"
     r"|(?P<literal>contain|include|reproduce|set\s+out)\s+(?:the\s+)?(?:following\s+)?"
     r'(?:words|wording|text|statement)\s*[:—–]?\s*(?:“[^”]+”|‘[^’]+’|"[^"]+"))',

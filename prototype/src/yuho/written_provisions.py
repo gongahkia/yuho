@@ -1,0 +1,355 @@
+"""Bound complete statutory propositions before interpreting their internal lists."""
+
+import re
+from dataclasses import dataclass, replace
+
+from .ast import Mode
+from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
+from .numbered_scope import numbered_parts
+from .record_scope import record_body
+from .rule_passage import Capture, Passage
+from .source import Source
+
+
+@dataclass(frozen=True, slots=True)
+class Detail:
+    relation: str
+    wording: Passage
+    cue: Passage | None = None
+    question: tuple[Passage, str] | None = None
+    children: tuple["Detail", ...] = ()
+    label: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Proposition:
+    sentence: Passage
+    mode: Mode
+    condition: tuple[Passage, ...]
+    outcome: tuple[Passage, ...]
+    predicate: Passage
+    details: tuple[Detail, ...]
+    number: str = ""
+    excepts: tuple[str, str] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Enumeration:
+    lead: Passage
+    items: tuple[Passage, ...]
+    connective: Passage
+    markers: tuple[Passage, ...]
+
+
+_OPEN = re.compile(r"[—–:]\s*\(a\)\s+")
+_NEXT = re.compile(
+    r";\s*(?:(?P<join>and|or)\s+)?\((?P<letter>[b-z])\)\s+", re.IGNORECASE
+)
+_START = re.compile(r"(?:where|if|when|whenever)\b", re.IGNORECASE)
+_REPORT = re.compile(
+    r"\b(?:says?|asks?|states?|claims?|alleges?|reports?|recites?|"
+    r"whether|that|believes?|must|may|shall)\b",
+    re.IGNORECASE,
+)
+_EVIDENCE = re.compile(
+    r"(?P<head>(?:the|a|an)\s+[^,;.!?]{1,100}?\s+(?:is\s+to|must|shall)\s+presume)"
+    r"(?P<facts>\s+(?:that\b|[—–:]).+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_ADMISSIBLE = re.compile(
+    r"(?P<head>(?:the|a|an|such)\s+[^,;.!?]{1,100}?\s+(?:is|shall\s+be)\s+admissible)"
+    r"\s+(?P<use>(?:only\s+)?(?:for|in|as|to|against)\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_JURISDICTION = re.compile(
+    r"(?P<head>(?:the|a|an)\s+[^,;.!?]{1,80}?\s+has\s+jurisdiction)\s+"
+    r"(?P<test>if\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_OFFENCE = re.compile(
+    r"(?P<head>(?:the|an?|any|every|each)\s+[^,;.!?]{1,160}?\s+"
+    r"(?:(?:shall\s+be|is)\s+guilty\s+of|commits)\s+an\s+offence)"
+    r"\s+(?P<test>if\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_EXCEPTION = re.compile(
+    r"(?P<head>subsection\s*\((?P<number>\d+[a-z]?)\)(?P<letter>\([a-z]\))?\s+does\s+not\s+apply)"
+    r"\s+(?P<scope>(?:to|where|when|if)\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+_ORDER = re.compile(
+    r"(?P<head>(?:an?|the)\s+(?:[\w-]+\s+){0,3}order\s+may\s+be\s+made)"
+    r"\s*(?P<terms>[—–:].+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_APPEAL = re.compile(
+    r"(?P<head>no\s+appeal\s+lies)\s+(?P<scope>(?:from|against|in)\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_CONSIDERATION = re.compile(
+    r"(?P<purpose>in\s+(?:determining|considering|deciding)\s+[^,;]+),\s*"
+    r"(?P<subject>[^,;]+?)\s+(?P<head>(?:is\s+to|must|shall)\s+be\s+taken\s+into\s+(?:account|consideration))\.?",
+    re.IGNORECASE,
+)
+_FINAL_QUALIFIER = re.compile(
+    r"(?<=,)\s*(?:unless|except|if|when|where|provided\s+that|subject\s+to)\s+.+",
+    re.IGNORECASE | re.DOTALL,
+)
+_EVIDENCE_TAIL = re.compile(
+    r"\bor\s+to\s+be\s+[^,;]+,\s*(?P<tail>(?:made|given|signed|taken|issued|"
+    r"executed|lodged|kept|prepared|certified|delivered|produced|filed|sent)\s+.+)",
+    re.IGNORECASE | re.DOTALL,
+)
+_LIST_SCOPE = (
+    (
+        re.compile(
+            r"\b(?:materially|substantially|knowingly|wilfully|intentionally|recklessly)\s+"
+            r"[a-z]+(?:ed|ing|s)(?:\s+to)?,?\s+or\s+[a-z]+(?:ed|ing|s)\b",
+            re.IGNORECASE,
+        ),
+        "Does the opening adverb qualify both actions?",
+    ),
+    (
+        re.compile(
+            r"\b(?:the|an?)\s+[\w-]+\s+or\s+such\s+other\s+[\w-]+\s+as\s+"
+            r"(?:is|may\s+be)\s+(?:named|specified|designated)\b",
+            re.IGNORECASE,
+        ),
+        "Must the first role also be named or specified?",
+    ),
+)
+
+
+def _scope_question(part: Passage) -> tuple[Passage, str] | None:
+    for pattern, question in _LIST_SCOPE:
+        if match := pattern.search(part.text):
+            return part.slice(*match.span()), question
+    return None
+
+
+def enumeration(body: Passage) -> Enumeration | None:
+    opening = _OPEN.search(body.text)
+    if not opening:
+        return None
+    more = list(_NEXT.finditer(body.text, opening.end()))
+    if not more or len(more) >= MAX_SCOPE_BLOCKS or not more[-1]["join"]:
+        return None
+    join = more[-1]["join"]
+    if any(
+        m["letter"] != chr(ord("b") + i)
+        or m["join"]
+        and m["join"].casefold() != join.casefold()
+        for i, m in enumerate(more)
+    ):
+        return None
+    items = tuple(
+        body.slice(a.end(), b.start() if b else None)
+        for a, b in zip([opening, *more], [*more, None], strict=True)
+    )
+    if any(
+        not item.text or ";" in item.text or _OPEN.search(item.text) for item in items
+    ):
+        return None
+    markers = tuple(
+        body.slice(m.start() + m[0].rindex("("), m.end()) for m in [opening, *more]
+    )
+    return Enumeration(
+        body.slice(0, opening.start()), items, Capture(body, more[-1])["join"], markers
+    )
+
+
+def _list_details(part: Passage, role: str) -> tuple[Detail, ...]:
+    if not (listing := enumeration(part)):
+        return (Detail(role, part),)
+    if ending := _FINAL_QUALIFIER.search(listing.items[-1].text):
+        qualifier = listing.items[-1].slice(*ending.span())
+        return (
+            Detail(
+                role,
+                part,
+                question=(
+                    qualifier,
+                    "Does this qualification govern the whole list or only the last item?",
+                ),
+            ),
+        )
+    join = listing.connective
+    kind = "All of the following" if join.text.casefold() == "and" else "Alternatives"
+    head = listing.lead if listing.lead.text else join
+    label = (
+        kind
+        if not listing.lead.text or listing.lead.text.casefold() == "if"
+        else f"{kind} · {listing.lead.text}"
+    )
+    return (
+        Detail(
+            role,
+            head,
+            join,
+            label=label,
+            children=tuple(
+                Detail(label.text, item, label, _scope_question(item))
+                for item, label in zip(listing.items, listing.markers, strict=True)
+            ),
+        ),
+    )
+
+
+def _operative(
+    sentence: Passage, body: Passage, guard: Passage | None = None
+) -> Proposition | None:
+    prefix = (guard,) if guard else ()
+    when = (Detail("when", guard),) if guard else ()
+    if match := _EVIDENCE.fullmatch(body.text):
+        capture = Capture(body, match)
+        if guard and (tail := _EVIDENCE_TAIL.search(guard.text)):
+            when = (
+                Detail(
+                    "when",
+                    guard,
+                    question=(
+                        Capture(guard, tail)["tail"],
+                        "Do these requirements apply to every document alternative or only the last?",
+                    ),
+                ),
+            )
+        return Proposition(
+            sentence,
+            "require",
+            prefix,
+            (body,),
+            capture["head"],
+            (*when, *_list_details(capture["facts"], "facts presumed")),
+        )
+    if guard and (match := _ADMISSIBLE.fullmatch(body.text)):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            prefix,
+            (body,),
+            capture["head"],
+            (*when, Detail("evidential scope", capture["use"])),
+        )
+    if guard and (match := _ORDER.fullmatch(body.text)):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "permit",
+            prefix,
+            (body,),
+            capture["head"],
+            (*when, *_list_details(capture["terms"], "terms of order")),
+        )
+    if not guard and (match := _APPEAL.fullmatch(body.text)):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            (),
+            (body,),
+            capture["head"],
+            (Detail("appeal barred", capture["scope"]),),
+        )
+    if not guard and (match := _CONSIDERATION.fullmatch(body.text)):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "require",
+            (),
+            (body,),
+            capture["head"],
+            (
+                Detail("inquiry", capture["purpose"]),
+                Detail("matter to consider", capture["subject"]),
+            ),
+        )
+    if match := _JURISDICTION.fullmatch(body.text):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            prefix,
+            (body,),
+            capture["head"],
+            (
+                *when,
+                *_list_details(capture["test"], "further test" if guard else "test"),
+            ),
+        )
+    if (
+        not guard
+        and (match := _OFFENCE.fullmatch(body.text))
+        and _OPEN.search(match["test"])
+    ):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            (capture["test"],),
+            (capture["head"],),
+            capture["head"],
+            _list_details(capture["test"], "offence condition"),
+        )
+    if not guard and (match := _EXCEPTION.fullmatch(body.text)):
+        capture = Capture(body, match)
+        return Proposition(
+            sentence,
+            "state",
+            (),
+            (body,),
+            capture["head"],
+            (Detail("excluded cases", capture["scope"]),),
+            excepts=(match["number"].upper(), match["letter"] or ""),
+        )
+    return None
+
+
+def _sentence(body: Passage) -> tuple[Proposition, ...]:
+    if not body.text.endswith(".") or re.search(r"[.!?](?:\s|$)", body.text[:-1]):
+        return ()
+    if _START.match(body.text):
+        if (
+            listing := enumeration(body)
+        ) and listing.connective.text.casefold() == "and":
+            branches = tuple(
+                rule
+                for item in listing.items
+                if (rule := _operative(body, item, listing.lead))
+            )
+            if len(branches) == len(listing.items):
+                return branches
+        # Only split where a complete main predicate follows. An opening
+        # condition can itself contain commas and coordinated alternatives.
+        for boundary in reversed(list(re.finditer(r",\s+", body.text))):
+            guard = body.slice(0, boundary.start())
+            if rule := _operative(body, body.slice(boundary.end()), guard):
+                return (rule,)
+        return ()
+    if rule := _operative(body, body):
+        return (rule,)
+    return ()
+
+
+def written_provisions(source: Source) -> tuple[Proposition, ...]:
+    """Every selected subsection needs a complete, locally supported reading."""
+    if len(source.text) > MAX_RULE_CHARACTERS:
+        return ()
+    _, sections = numbered_parts(source)
+    parts = [(s.label, s.clause) for s in sections] or [("", record_body(source.text))]
+    rules = []
+    for number, part in parts:
+        if not (statements := _sentence(part)):
+            return ()
+        for rule in statements:
+            subject = re.split(
+                r"\s+(?:is\s+to|must|shall)\s+presume|\s+(?:shall|may)\s+be\b",
+                rule.predicate.text,
+                flags=re.IGNORECASE,
+            )[0]
+            if _REPORT.search(subject):
+                return ()
+            rules.append(replace(rule, number=number))
+    return tuple(rules)

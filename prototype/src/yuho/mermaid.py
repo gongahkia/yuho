@@ -44,7 +44,8 @@ def to_mermaid(graph: DiagramGraph) -> str:
             Diagnostic("GRAPH_ENDPOINT", "A diagram edge names a missing node.")
         )
     powers = {edge.source for edge in graph.edges if edge.kind == "scope"}
-    lines = ["flowchart LR" if powers else "flowchart TD"]
+    provisions = any(node.kind == "proposition" for node in graph.nodes)
+    lines = ["flowchart LR" if powers or provisions else "flowchart TD"]
     for node in graph.nodes:
         # Only generated line breaks use markup. The original wording stays escaped.
         if node.wrap and "\n" not in node.label and "\r" not in node.label:

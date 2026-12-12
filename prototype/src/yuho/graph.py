@@ -39,11 +39,13 @@ from .numbered_scope import numbered_parts, subsection_restrictions
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
 from .ownership import SourceRanges, contains
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
+from .provision_scope import bind_provisions
 from .rule_passage import Passage
 from .sentencing_scope import penalty_interaction_notes, sanction_liability_lead
 from .single_rule import selection_rule
 from .source import Anchor, Source
 from .validate import ValidatedArtifact
+from .written_provisions import Detail, Proposition
 
 _EDGE_LABELS = {
     "when": "when",
@@ -1577,7 +1579,111 @@ def _share_local_citations(graph: DiagramGraph) -> DiagramGraph:
     )
 
 
+def _provision_graph(
+    validated: ValidatedArtifact, rules: tuple[Proposition, ...]
+) -> DiagramGraph:
+    artifact = validated.artifact
+    ranges = SourceRanges(artifact.sources[0])
+    nodes: list[GraphNode] = []
+    edges: list[GraphEdge] = []
+    roots: list[str] = []
+    targets: dict[tuple[str, str], list[GraphNode]] = defaultdict(list)
+    references: list[tuple[GraphNode, str, str]] = []
+
+    def detail(parent: GraphNode, item: Detail, number: str) -> None:
+        part = ranges.span(item.wording)
+        anchors: tuple[Anchor, ...] = (part,)
+        if item.cue and item.cue != item.wording:
+            anchors = (*anchors, ranges.span(item.cue))
+        key = f"n_role_{len(nodes)}"
+        text = " ".join((item.label or item.wording.text).split())
+        evidence = anchors if item.label else (part,)
+        node = GraphNode(key, parent.ast_id, "wording", text, evidence, True)
+        nodes.append(node)
+        edges.append(
+            GraphEdge(
+                f"e_role_{len(edges)}",
+                parent.id,
+                key,
+                parent.ast_id,
+                "list_member"
+                if item.relation.startswith("(")
+                else item.relation.replace(" ", "_"),
+                item.relation,
+                anchors,
+            )
+        )
+        if item.relation.startswith("("):
+            targets[number, item.relation].append(node)
+        if item.question:
+            words, question = item.question
+            disputed = ranges.span(words)
+            note = GraphNode(
+                f"n_role_{len(nodes)}",
+                parent.ast_id,
+                "scope_note",
+                question,
+                (disputed,),
+                True,
+            )
+            nodes.append(note)
+            edges.append(
+                GraphEdge(
+                    f"e_role_{len(edges)}",
+                    key,
+                    note.id,
+                    parent.ast_id,
+                    "scope_note",
+                    "scope unclear",
+                    (disputed,),
+                )
+            )
+        for child in item.children:
+            detail(node, child, number)
+
+    for root, rule in zip(artifact.roots, rules, strict=True):
+        heading = " ".join(rule.predicate.text.split())
+        number = f"({rule.number}) " if rule.number else ""
+        label = f"{number}{rule.mode.upper()}: {heading}"
+        owner = GraphNode(
+            f"n_provision_{len(roots)}",
+            root,
+            "proposition",
+            label,
+            (ranges.span(rule.predicate),),
+            True,
+        )
+        nodes.append(owner)
+        roots.append(owner.id)
+        if rule.number:
+            targets[rule.number, ""].append(owner)
+        if rule.excepts:
+            references.append((owner, *rule.excepts))
+        for item in rule.details:
+            detail(owner, item, rule.number)
+    for owner, number, letter in references:
+        matches = targets[number, letter]
+        if len(matches) == 1 and matches[0] != owner:
+            target = matches[0]
+            edges.append(
+                GraphEdge(
+                    f"e_role_{len(edges)}",
+                    owner.id,
+                    target.id,
+                    owner.ast_id,
+                    "refers_to",
+                    "exception to",
+                    owner.anchors,
+                )
+            )
+    return DiagramGraph(
+        artifact.status, tuple(roots), tuple(nodes), tuple(edges), artifact.sources
+    )
+
+
 def project_for_rendering(validated: ValidatedArtifact) -> DiagramGraph:
+    if rules := bind_provisions(validated.artifact):
+        return _provision_graph(validated, rules)
     graph = project(validated)
     artifact = validated.artifact
     by_id = {node.id: node for node in artifact.nodes}

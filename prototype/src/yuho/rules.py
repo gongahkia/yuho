@@ -98,6 +98,7 @@ from .sentencing_scope import (
 )
 from .single_rule import selection_rule
 from .source import Anchor
+from .written_provisions import written_provisions
 from .structured_rules import (
     append_local_actions,
     propose_contextual_consent,
@@ -108,7 +109,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v350"
+RULES_VERSION = "yuho.rules-baseline/v351"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3808,10 +3809,42 @@ def _sentencing_proposal(selection: Selection) -> ExtractionProposal | None:
     return proposal
 
 
+def _written_proposal(selection: Selection) -> ExtractionProposal | None:
+    statements = written_provisions(selection.source)
+    if not statements:
+        return None
+    draft = _Draft()
+    roots = []
+    for statement in statements:
+        words = tuple(part.text for part in statement.outcome)
+        result = draft.node("effect", words[0], excerpts=words, value=statement.mode)
+        if statement.condition:
+            test = tuple(part.text for part in statement.condition)
+            condition = draft.node("atom", test[0], excerpts=test)
+            result = _guarded(
+                draft,
+                (condition, test),
+                result,
+                words,
+                excerpts=(statement.sentence.text,),
+            )
+        roots.append(result)
+    proposal = draft.proposal(selection, *roots)
+    if not _unique_evidence(proposal, selection):
+        return None
+    return proposal
+
+
 class RulesExtractor:
     def propose(self, selection: Selection) -> ExtractionProposal:
         proposal = self._propose(selection)
         source = selection.source
+        if (
+            any(n.kind == "issue" for n in proposal.nodes)
+            and not find_illustrations(source)
+            and (complete := _written_proposal(selection))
+        ):
+            return complete
         local_owner = has_conduct_qualification(source) or has_assessment_wording(
             source.text
         )
@@ -3865,6 +3898,7 @@ class RulesExtractor:
                 complete := _actor_roster_proposal(selection)
                 or _sentencing_proposal(selection)
                 or _complete_claim_proposal(selection)
+                or _written_proposal(selection)
             ):
                 return complete
             draft = _Draft()

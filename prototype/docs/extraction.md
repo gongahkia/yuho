@@ -172,6 +172,10 @@ Rules v350 and grounding v128 keep a conditional application or appeal with its 
 
 Grounding v129 checks for omitted wording between excerpts of a test or consequence. For instance, a proposal might skip “other than sealed records” even though the parent conditional quotes the entire sentence. In simple claims the diagnostic identifies the affected role and skipped UTF-8 byte range. Other operative leaves and verified sentencing lists have separate checks for the ownership of interrupted wording. An omission at the beginning or end of a single quotation needs its own boundary check.
 
+Rules v351 and grounding v130 use a common reading of complete propositions for supported lists. If one document condition governs both a presumption and admissibility, each consequence keeps that condition, its legal force and its own limits. A purpose attached to admissibility must survive on the consequence and its link. An exception identifying a particular paragraph can point to just that alternative. A reported duty remains within its enclosing report.
+
+The reading view uses these roles only when the validated roots and their evidence match the same source derivation. For a list with a disputed final qualification, the view can retain the complete list and flag the words whose reach is uncertain. A local question does not choose a reading. Ordinary conditions, state, permission and obligation nodes remain in the existing semantic AST. The reader can inspect both the native graph and the more detailed reading view.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

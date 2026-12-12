@@ -55,6 +55,7 @@ from .layout import MAX_RULE_CHARACTERS, inline_scope_spans, unfinished_paragrap
 from .modal import EMBEDDED_QUESTION, bounded_claims
 from .ownership import SourceRanges, check_interrupted_claims
 from .partial_lists import check_partial_lists
+from .provision_scope import bind_provisions
 from .record_scope import check_record_scope, record_paragraphs
 from .rule_passage import Passage
 from .scope_wording import check_scope_wording
@@ -89,7 +90,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v129"
+GROUNDING_VERSION = "yuho.source-grounding/v130"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -858,6 +859,8 @@ def _resolve_candidate(
             "The rule proposal cites an illustration.",
             source_id=source.id,
         )
+    if not excluded and bind_provisions(artifact, diagnose=True):
+        return result, frozenset()
     bound = bind_sentencing_bearers(artifact, source)
     if bound is not artifact:
         result = validate_artifact(bound)
