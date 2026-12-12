@@ -57,6 +57,23 @@ def bind_provisions(
         return ()
     source = artifact.sources[0]
     rules = written_provisions(source)
+    if (
+        diagnose
+        and len(artifact.nodes) == 1
+        and isinstance(single := artifact.nodes[0], Effect)
+        and len({r.mode for r in rules}) > 1
+        and single.mode != "state"
+    ):
+        other = next(r for r in rules if r.mode != single.mode)
+        raise CompilerError(
+            Diagnostic(
+                "EVIDENCE_SCOPE",
+                f"Keep “{other.predicate.text}” as a separate {other.mode} rule. "
+                f"A single {single.mode} cannot govern both statements.",
+                node_id=single.id,
+                source_id=source.id,
+            )
+        )
     if len(rules) != len(artifact.roots) or not rules:
         return ()
     nodes = {n.id: n for n in artifact.nodes}
