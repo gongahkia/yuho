@@ -194,6 +194,8 @@ Rules v358 and grounding v137 keep necessary conditions on jurisdiction separate
 
 Rules v359 and grounding v138 preserve a prohibition and the exception attached to it, including a limited power to compel disclosure if the exception applies. A local definition can show alternative meanings with the provisions they govern. A sentencing bar can be subject to the court’s stated assessment. That condition alone does not prescribe a sentence.
 
+Rules v360 and grounding v139 separate permission to make an order from the obligation to serve it. A time limit and an exception for a contrary direction stay with service. The diagram asks how far that direction can reach when the text does not settle the question. A recovery power can also identify an additional method and preserve the limits on each object of recovery.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

@@ -12,6 +12,7 @@ from .conviction_wording import (
 from .evidentiary_permission import evidentiary_permission
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .numbered_scope import numbered_parts
+from .order_effects import order_effects
 from .parallel_consequences import parallel_liabilities, related_consequence
 from .presumption import presumptions
 from .procedural_access import access_claims, closure_question
@@ -461,6 +462,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return permission
     if inference := presumptions(body):
         return inference
+    if effects := order_effects(body):
+        return effects
     if bans := protections(body):
         return bans
     if access := access_claims(body):
@@ -540,7 +543,7 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
                 r"^(?:shall|may|must)\b|\b(?:shall|may|must)$|"
                 r"\b(?:shall|must)\s+(?:not\s+be|suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
                 r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may)\s+be\b|"
-                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use)\b|"
+                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use|order)\b|"
                 r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
                 rule.predicate.text,
                 flags=re.IGNORECASE,
