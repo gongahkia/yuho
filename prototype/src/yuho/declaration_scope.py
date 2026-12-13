@@ -121,7 +121,7 @@ def _terms(match: re.Match[str], terms: Passage) -> str | None:
     return "legal effect"
 
 
-def _scope(terms: Passage, role: str) -> tuple[Detail, ...]:
+def application_scope(terms: Passage, role: str) -> tuple[Detail, ...]:
     if role in {"covers", "excluded cases", "limited to"} and (
         relative := re.fullmatch(
             r"(?:only\s+)?to\s+[^,;]+\s+or\s+[^,;]+\s+"
@@ -197,7 +197,7 @@ def declaration(sentence: Passage) -> Proposition | None:
             (),
             (sentence,),
             head,
-            (*context, *_scope(terms, role), *limits),
+            (*context, *application_scope(terms, role), *limits),
             reference=reference,
         )
     if (

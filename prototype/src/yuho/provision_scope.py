@@ -103,13 +103,17 @@ def bind_provisions(
             continue
         if isinstance(root, Conditional) and rule.condition and not root.otherwise:
             effect = nodes[root.then.to]
-        elif isinstance(root, Effect) and not rule.condition:
+        elif isinstance(root, Effect) and (not rule.condition or rule.earlier):
             effect = root
         else:
             return ()
         if not isinstance(effect, Effect):
             return ()
-        outcome = rule.outcome
+        outcome = (
+            (rule.sentence,)
+            if isinstance(root, Effect) and rule.condition
+            else rule.outcome
+        )
         if rule.shared_force and ranges.covers(
             effect.anchors, ranges.span(rule.shared_force[0])
         ):

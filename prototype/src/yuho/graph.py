@@ -1666,6 +1666,19 @@ def _provision_graph(
             True,
         )
         nodes.append(owner)
+        if rule.earlier:
+            for target_index in rule.earlier.indices:
+                edges.append(
+                    GraphEdge(
+                        f"e_role_{len(edges)}",
+                        owner.id,
+                        f"n_provision_{target_index}",
+                        root,
+                        "limits_earlier",
+                        "limits",
+                        (ranges.span(rule.earlier.wording),),
+                    )
+                )
         link = (
             ("only on conviction", rule.conviction) if rule.conviction else rule.follows
         )

@@ -12,6 +12,7 @@ from .conviction_wording import (
     recovery,
 )
 from .declaration_scope import declaration
+from .earlier_rules import earlier_limit
 from .evidential_relations import evidence_extent, evidence_rules
 from .evidentiary_permission import evidentiary_permission
 from .guarded_steps import guarded_step
@@ -21,7 +22,7 @@ from .order_effects import order_effects
 from .parallel_consequences import parallel_liabilities, related_consequence
 from .presumption import document_inference, presumptions
 from .procedural_access import access_claims, closure_question
-from .procedural_steps import procedural_step
+from .procedural_steps import procedural_step, simple_action
 from .procedural_windows import procedural_window
 from .protections import protections
 from .provision_lists import LIST_OPENING, Enumeration, enumeration, list_details
@@ -430,6 +431,9 @@ def written_provisions(source: Source) -> tuple[Provision, ...]:
     if len(source.text) > MAX_RULE_CHARACTERS:
         return ()
     _, sections = numbered_parts(source, nested_lists=True)
+    if any(section.isolated_mixed_condition for section in sections):
+        # Leave the unsettled branch to the numbered partial reading.
+        return ()
     parts = [(s.label, s.clause) for s in sections] or [
         ("", sentence) for sentence in sentence_regions(source.text)
     ]
@@ -437,6 +441,9 @@ def written_provisions(source: Source) -> tuple[Provision, ...]:
     rules: list[Provision] = []
     remaining = iter(enumerate(parts))
     for index, (number, part) in remaining:
+        if index and (limit := earlier_limit(part, rules)):
+            rules.append(replace(limit, number=number))
+            continue
         if index + 1 < len(parts) and (
             pair := adjacent_penalty(part, parts[index + 1][1])
         ):
@@ -472,7 +479,11 @@ def written_provisions(source: Source) -> tuple[Provision, ...]:
                 return ()
             previous = rules[-1] if rules else None
             prior = previous if isinstance(previous, Proposition) else None
-            if step := guarded_step(part, prior) or procedural_step(part):
+            if (
+                step := guarded_step(part, prior)
+                or procedural_step(part)
+                or simple_action(part)
+            ):
                 statements = (step,)
             elif number not in cited and independent_description(part.text):
                 rules.append(Description(part, number))

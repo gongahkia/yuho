@@ -25,6 +25,12 @@ class Dependency:
 
 
 @dataclass(frozen=True, slots=True)
+class EarlierRules:
+    indices: tuple[int, ...]
+    wording: Passage
+
+
+@dataclass(frozen=True, slots=True)
 class Proposition:
     sentence: Passage
     mode: Mode
@@ -37,6 +43,7 @@ class Proposition:
     conviction: Passage | None = None
     shared_force: tuple[Passage, ...] = ()
     follows: tuple[str, Passage] | None = None
+    earlier: EarlierRules | None = None
 
 
 @dataclass(frozen=True, slots=True)

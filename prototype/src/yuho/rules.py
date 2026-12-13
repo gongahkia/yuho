@@ -24,6 +24,7 @@ from .citations import (
 )
 from .conduct_ownership import has_conduct_qualification
 from .diagnostics import CompilerError
+from .earlier_rules import has_earlier_reference
 from .enrich import is_complete_penalty_effect
 from .extract import (
     DEFINITION_SEQUENCE_ALTERNATIVE,
@@ -111,7 +112,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v372"
+RULES_VERSION = "yuho.rules-baseline/v373"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3894,8 +3895,10 @@ class RulesExtractor:
             )
         ):
             return complete
-        local_owner = has_conduct_qualification(source) or has_assessment_wording(
-            source.text
+        local_owner = (
+            has_conduct_qualification(source)
+            or has_assessment_wording(source.text)
+            or has_earlier_reference(source.text)
         )
         if (
             not local_owner

@@ -2,12 +2,14 @@
 
 import re
 
+from .coordinated import ACTIVE_OBJECT, valid_action
 from .modal import (
     REPORT_VERB,
     WRITTEN_BEARER,
     bounded_claims,
     contains_subject_predicate,
     effect_mode,
+    ordinary_modal_action,
     permission_bearer,
     simple_modal_actor,
     unresolved_active_may,
@@ -130,6 +132,44 @@ def _actor(subject: str, verb: str, action: str) -> bool:
     )
 
 
+def _single_bearer(actor: str) -> bool:
+    return bool(
+        re.fullmatch(WRITTEN_BEARER, actor, re.IGNORECASE)
+        and not re.search(r"\s(?:the|an?|any|every|each|no)\s", actor, re.IGNORECASE)
+        and not contains_subject_predicate(actor)
+        and not re.search(REPORT_VERB, actor, re.IGNORECASE)
+    )
+
+
+def simple_action(body: Passage) -> Proposition | None:
+    """An explicit modal and a transitive verb can identify an unfamiliar action."""
+    claims = bounded_claims(body.text)
+    if len(claims) != 1:
+        return None
+    claim, mode = claims[0]
+    if (
+        mode not in ("require", "prohibit", "permit")
+        or claim["test"]
+        or not _single_bearer(claim["subject"])
+    ):
+        return None
+    act = " ".join(claim["body"].split())
+    if (
+        not re.match(rf"[a-z]+\s+{ACTIVE_OBJECT}", act, re.IGNORECASE)
+        or not ordinary_modal_action(act)
+        or not valid_action(act)
+    ):
+        return None
+    return Proposition(
+        body,
+        mode,
+        (),
+        (body,),
+        body.slice(0, claim.end("verb")),
+        (Detail("action", body.slice(claim.start("body"))),),
+    )
+
+
 def procedural_step(body: Passage) -> Proposition | None:
     if not body.text.endswith(".") or re.search(r"[.!?](?:\s|$)", body.text[:-1]):
         return None
@@ -172,18 +212,13 @@ def procedural_step(body: Passage) -> Proposition | None:
         claim["action"]
     ):
         return None
-    if not _actor(claim["actor"], claim["verb"], claim["action"]):
-        # A directly stated duty can name a role outside the permission vocabulary.
-        actor = claim["actor"]
-        if (
-            claim["verb"].casefold() == "may"
-            or not re.fullmatch(WRITTEN_BEARER, actor, re.IGNORECASE)
-            or re.search(r"\s(?:the|an?|any|every|each|no)\s", actor, re.IGNORECASE)
-            or contains_subject_predicate(actor)
-            or re.search(REPORT_VERB, actor, re.IGNORECASE)
-            or not bounded_claims(body.text)
-        ):
-            return None
+    # A directly stated duty can name a role outside the permission vocabulary.
+    if not _actor(claim["actor"], claim["verb"], claim["action"]) and (
+        claim["verb"].casefold() == "may"
+        or not _single_bearer(claim["actor"])
+        or not bounded_claims(body.text)
+    ):
+        return None
     mode = effect_mode(claim["actor"], claim["verb"], claim["action"])
     if mode not in ("require", "permit", "prohibit"):
         return None

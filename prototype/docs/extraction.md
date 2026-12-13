@@ -310,6 +310,16 @@ or a cited subsection needs its own reading. An offence and its matching
 conviction sentence can remain linked when another sentence precedes or
 follows the pair. The link requires adjacency and the same bearer.
 
+Rules v373 and grounding v153 trace references such as “the preceding
+duties” to earlier statements of the specified kind. A suspension can
+reach two duties on opposite sides of an independent permission. A
+condition on the suspension stays on that change. The subject and
+operative words support each link. If the class or number of targets
+cannot be resolved, the diagram asks which earlier rules are affected.
+A restriction on liability can leave the underlying duty in place.
+Withholding a limit alone cannot justify presenting an affected duty
+without it.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

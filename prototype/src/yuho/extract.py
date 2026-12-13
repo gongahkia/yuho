@@ -42,6 +42,7 @@ from .group_recovery import (
     check_unsettled_condition_ownership,
     recover_group_scope,
 )
+from .earlier_rules import check_earlier_limits
 from .enrich import ADDITIONAL_SANCTION_CHOICE
 from .illustrations import (
     find_illustrations,
@@ -94,7 +95,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v152"
+GROUNDING_VERSION = "yuho.source-grounding/v153"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1601,6 +1602,7 @@ def _check_qualifiers(
     )
     sentencing_sentences = frozenset(clause.sentence for clause in checked_sentencing)
     verified_alternatives = check_scope_wording(result.artifact, source, examples)
+    check_earlier_limits(result.artifact, source, examples)
     _check_independent_clauses(result, source)
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
