@@ -105,7 +105,7 @@ def _reference(words: Passage) -> Dependency | None:
     return Dependency(ref[1].upper(), "refers to", words.slice(*ref.span()))
 
 
-def _actor(subject: str, verb: str, action: str) -> bool:
+def procedural_actor(subject: str, verb: str, action: str) -> bool:
     bearer = re.split(r"\s+who\s+", subject, maxsplit=1, flags=re.IGNORECASE)[0]
     if (
         not simple_modal_actor(bearer)
@@ -213,7 +213,7 @@ def procedural_step(body: Passage) -> Proposition | None:
     ):
         return None
     # A directly stated duty can name a role outside the permission vocabulary.
-    if not _actor(claim["actor"], claim["verb"], claim["action"]) and (
+    if not procedural_actor(claim["actor"], claim["verb"], claim["action"]) and (
         claim["verb"].casefold() == "may"
         or not _single_bearer(claim["actor"])
         or not bounded_claims(body.text)

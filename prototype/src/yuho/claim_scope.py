@@ -46,6 +46,7 @@ from .modal import (
     PASSIVE_LEGAL_PREDICATE,
     PASSIVE_TEST_BAR,
     PASSIVE_WITHOUT_BARS,
+    REQUEST_REPORT,
     WRITTEN_BEARER,
     EffectMode,
     bounded_claims,
@@ -54,6 +55,7 @@ from .modal import (
     complete_simple_test,
     complete_transitive_test,
     contains_subject_predicate,
+    copular_mode,
     effect_mode,
     ordinary_modal_action,
     passive_effect_mode,
@@ -63,6 +65,7 @@ from .modal import (
 )
 from .numbered_scope import numbered_parts
 from .ownership import SourceRanges, contains, overlaps
+from .provision_parts import Detail, Proposition
 from .quantity_wording import NUMBER_WORDING
 from .rule_passage import Capture, Passage
 from .source import Anchor, Source
@@ -171,7 +174,7 @@ _QUOTED_END = str.maketrans({".": "_", "!": "_", "?": "_"})
 # Stop at the first reporting verb. Its complement can itself report a duty.
 _ATTRIBUTION = re.compile(
     rf"(?P<actor>(?:the|an?|each|every|any|no)\s+{ACTOR_WORD}(?:\s+{ACTOR_WORD}){{0,8}}?)"
-    rf"\s+(?:(?P<force>{_FORCE})\s+)?"
+    rf"\s+(?:(?P<force>{PASSIVE_LEGAL_FORCE})\s+)?"
     rf"(?:(?P<report>{_ATTRIBUTED_VERB})\s+(?:that|whether)\s+.+"
     r"|(?P<literal>contain|include|reproduce|set\s+out)\s+(?:the\s+)?(?:following\s+)?"
     r'(?:words|wording|text|statement)\s*[:—–]?\s*(?:“[^”]+”|‘[^’]+’|"[^"]+"))',
@@ -853,6 +856,43 @@ def leading_claim(sentence: Passage) -> WrittenClaim | None:
     )
 
 
+def reporting_instruction(sentence: Passage) -> Proposition | None:
+    """Keep the instruction to report separate from the words to report."""
+    if not sentence.text.endswith(".") or re.search(r"[.!?]\s", sentence.text[:-1]):
+        return None
+    if not (match := _ATTRIBUTION.fullmatch(sentence.text)) or (
+        not match["force"]
+        or not match["report"]
+        or not re.fullmatch(REPORTING_VERB, match["report"], re.IGNORECASE)
+        or _SCOPE_CUE.search(sentence.text)
+        or not (mode := copular_mode(match["actor"], match["force"]))
+    ):
+        return None
+    if prefix := REQUEST_REPORT.match(match["actor"]):
+        words = sentence.slice(prefix.end())
+        if not re.fullmatch(_BEARER, match["actor"][prefix.end() :], re.IGNORECASE):
+            return None
+        return Proposition(
+            sentence,
+            "state",
+            (),
+            (sentence,),
+            sentence.slice(0, prefix.end()),
+            (Detail("reported words", words),),
+        )
+    if contains_subject_predicate(match["actor"]):
+        return None
+    end = match.end("report")
+    return Proposition(
+        sentence,
+        mode,
+        (),
+        (sentence,),
+        sentence.slice(0, end),
+        (Detail("content", sentence.slice(end)),),
+    )
+
+
 def written_claim(sentence: Passage) -> WrittenClaim | None:
     """Establish a bounded assertion and the source wording that governs it."""
     body = sentence.slice(0, -1)
@@ -865,12 +905,23 @@ def written_claim(sentence: Passage) -> WrittenClaim | None:
             return None
         # The embedded modal describes content and does not classify the outer verb.
         action = match["report"] or match["literal"]
-        mode = (
-            effect_mode(match["actor"], match["force"], action)
-            if match["force"]
-            else "state"
+        copular = match["force"] and not MODAL_VERB.match(match["force"])
+        mode: EffectMode | None
+        if not match["force"] or REQUEST_REPORT.match(match["actor"]):
+            mode = "state"
+        elif contains_subject_predicate(match["actor"]):
+            return None
+        elif copular:
+            mode = copular_mode(match["actor"], match["force"])
+        else:
+            mode = effect_mode(match["actor"], match["force"], action)
+        # A reporting instruction or presumption includes the final stop
+        # in the projected content. Keep that range within the effect.
+        return (
+            WrittenClaim(sentence, sentence if copular else body, mode)
+            if mode
+            else None
         )
-        return WrittenClaim(sentence, body, mode) if mode else None
     if match := _RESTRICTED_BEARER.fullmatch(body.text):
         mode = effect_mode(match["actor"], match["force"], match["action"])
         if mode and not _SCOPE_CUE.search(match["restriction"] + " " + match["action"]):

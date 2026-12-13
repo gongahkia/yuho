@@ -1,0 +1,115 @@
+"""Check the force of a single assertion even when its neighbours are unresolved."""
+
+import re
+
+from .ast import Effect, Mode
+from .citations import REPORTING_VERB
+from .diagnostics import CompilerError, Diagnostic
+from .layout import MAX_RULE_CHARACTERS
+from .modal import (
+    LIABILITY_STATUS,
+    MODAL_VERB,
+    PASSIVE_LEGAL_ACTION,
+    REPORT_VERB,
+    REQUEST_REPORT,
+    effect_mode,
+    passive_effect_mode,
+)
+from .procedural_steps import procedural_actor
+from .source import Source
+
+_STATUS = re.compile(
+    r"\bshall\s+(?:not\s+)?be\s+(?:guilty\s+of|liable\s+(?:on|upon|to)|"
+    rf"{LIABILITY_STATUS}|deemed|taken\s+to|treated\s+as|entitled\s+to|(?:in)?admissible)\b",
+    re.IGNORECASE,
+)
+_INDICATIVE = re.compile(
+    r"\b(?:(?:is|are)\s+(?:not\s+)?(?:an?\s+|the\s+)?"
+    rf"(?:offence|defence|{LIABILITY_STATUS}|liable|guilty|deemed|treated|entitled|"
+    r"available|unavailable|immaterial|relevant|irrelevant|(?:in)?admissible|"
+    r"(?:conclusive\s+|prima\s+facie\s+)?(?:proof|evidence)|committed)|"
+    r"(?:commits?|constitutes?)\s+(?:an?|the)\s+(?:\w+\s+)?offence|"
+    r"(?:does|do)\s+not\s+(?:apply|extend)|"
+    r"(?:remains?|becomes?)\s+(?:valid|applicable|effective|payable))\b",
+    re.IGNORECASE,
+)
+_FORCE = re.compile(r"\b(?:must|shall|may)(?:\s+not)?\b", re.IGNORECASE)
+_OTHER_FORCE = re.compile(
+    r"\b(?:cannot|need\s+not|(?:is|are)\s+(?:not\s+)?(?:to\s+be|forbidden|"
+    r"permitted|authori[sz]ed|required|bound|prohibited|obliged|lawful|unlawful)|"
+    r"(?:has|have)\s+(?:(?:the|a)\s+)?(?:power|right|duty))\b",
+    re.IGNORECASE,
+)
+_INTRODUCED = re.compile(
+    rf"{REPORT_VERB}|\b(?:that|whether|if|when|where|unless|said|asked|denies|"
+    r"testifies|testified|decides?|orders?|believed|considered)\b",
+    re.IGNORECASE,
+)
+_REPORT = re.compile(rf"(?P<verb>{REPORTING_VERB})\s+that\s+", re.IGNORECASE)
+_PASSIVE = re.compile(
+    rf"(?:{PASSIVE_LEGAL_ACTION}|be\s+(?:adjourned|granted|made|ordered|paid))\b",
+    re.IGNORECASE,
+)
+
+
+def _force(text: str) -> Mode | None:
+    if not (verb := _FORCE.search(text)):
+        return (
+            "state"
+            if _INDICATIVE.search(text) and not _OTHER_FORCE.search(text)
+            else None
+        )
+    # A declaration and liability on conviction can share a complete
+    # quotation. Neither “shall” instructs the offender to do something.
+    if not MODAL_VERB.search(_STATUS.sub("", text)):
+        return "state"
+    subject = text[: verb.start()].strip()
+    action = text[verb.end() :].strip().rstrip(".")
+    if not subject or not action or action.startswith(","):
+        return None
+    if REQUEST_REPORT.match(subject):
+        return "state"
+    if _INTRODUCED.search(subject) or _OTHER_FORCE.search(subject):
+        return None
+    force = verb[0].casefold()
+    if report := _REPORT.match(action):
+        action = report["verb"]
+    if (
+        MODAL_VERB.search(action)
+        or force == "may"
+        and re.match(r"be\s+(?:treated|deemed|taken)\b", action, re.IGNORECASE)
+    ):
+        return None
+    if _PASSIVE.match(action):
+        return passive_effect_mode(subject, force, action)
+    if force == "may not":
+        return None
+    mode = effect_mode(subject, force, action)
+    if mode == "permit" and (
+        not procedural_actor(subject, force, action)
+        or re.match(r"be\b", action, re.IGNORECASE)
+    ):
+        return None
+    return mode
+
+
+def check_effect_force(source: Source, node: Effect) -> None:
+    """A mismatch can refute a proposed effect, never establish its scope."""
+    raw = source.original_bytes()
+    start = end = node.anchors[0].start
+    for anchor in node.anchors:
+        if anchor.start < end or raw[end : anchor.start].decode().strip():
+            return
+        end = anchor.end
+    text = raw[start:end].decode()
+    if len(text) > MAX_RULE_CHARACTERS:
+        return
+    if (mode := _force(" ".join(text.split()))) and mode != node.mode:
+        raise CompilerError(
+            Diagnostic(
+                "EVIDENCE_SCOPE",
+                f"The legal force of “{text}” at bytes [{start}, {end}) must remain {mode}.",
+                node_id=node.id,
+                source_id=source.id,
+            )
+        )

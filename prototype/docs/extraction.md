@@ -328,6 +328,16 @@ subject matter restriction with uncertain reach opens its own question.
 Express wording such as “in either case” links it to both. When the
 governing participle is unclear, the subject stays together.
 
+Rules v375 and grounding v155 check the force of a fully quoted effect
+even when a neighbouring sentence has no complete reading. Each effect
+needs its own words for the duty, permission, prohibition or declaration.
+A conflict can rule out a proposal. Agreement alone cannot establish its
+scope. The words an officer is required to record stay under the duty to
+record them. A report that the officer has that duty can instead show
+the speaker and the reported words. A declaration of immunity or
+liability retains its status when negated. An exception to that
+declaration has its own link.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

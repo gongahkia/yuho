@@ -29,8 +29,12 @@ EVIDENTIARY_EVENT_CUE = re.compile(
     re.I,
 )
 _DECLARED_EVIDENTIARY_STATUS = re.compile(rf"be\s+{EVIDENTIARY_STATUS}\b", re.I)
+LIABILITY_STATUS = (
+    r"(?:(?:immune|exempt)\b|liable(?=\s+for\b)|subject\s+to(?=\s+"
+    r"(?:(?:an?|any|civil|criminal|personal|or|and)\s+){0,5}liabilit(?:y|ies)\b))"
+)
 _LEGAL_STATUS = (
-    r"(?:entitled\s+to\s+\S|liable\s+to\s+\S|"
+    rf"(?:{LIABILITY_STATUS}|entitled\s+to\s+\S|liable\s+to\s+\S|"
     r"guilty\s+of\s+\S|deemed\s+to\s+\S|deemed\s+\w+|"
     r"treated\s+as\s+\S|taken\s+to\s+be\s+\S)"
 )
@@ -76,6 +80,17 @@ _UNINTENTIONAL_OBSERVATION = re.compile(
     re.I,
 )
 _ADJUDICATOR = re.compile(r"\b(?:board|court|judge|magistrate|tribunal)\Z", re.I)
+ORDER_ACTION = re.compile(
+    r"(?:also\s+)?(?:admit|allow|appoint|award|bar|cancel|close|confiscate|"
+    r"defer|detain|direct|discharge|dismiss|dispense\s+with|exclude|extend|"
+    r"forfeit|grant|impose|issue|make|order|pay|postpone|refuse|release|"
+    r"remove|require|revoke|return|stay|suspend|waive)\s+\S",
+    re.IGNORECASE,
+)
+_RESTRICTED_OFFICE = re.compile(
+    r"\s+[a-z]{3,}ing\s+(?:an?|the|any)\s+[\w’'‑-]+(?:\s+[\w’'‑-]+){0,4}$",
+    re.IGNORECASE,
+)
 _PERFECT_MODAL = re.compile(
     r"have\s+(?:(?:already|previously)\s+)?"
     r"(?P<participle>[a-z]{2,}(?:ed|en)|(?:mis)?understood|known|seen|heard|taken|"
@@ -213,7 +228,7 @@ PASSIVE_LEGAL_FORCE = (
     r"(?:not\s+)?(?:permitted|authori[sz]ed)\s+to|"
     r"forbidden\s+to|prohibited\s+from))"
 )
-_COPULAR_PASSIVE_FORCE: dict[str, EffectMode] = {
+_COPULAR_FORCE: dict[str, EffectMode] = {
     "to": "require",
     "required to": "require",
     "bound to": "require",
@@ -229,6 +244,18 @@ _COPULAR_PASSIVE_FORCE: dict[str, EffectMode] = {
 }
 
 
+def copular_mode(subject: str, force: str) -> EffectMode | None:
+    """Classify an express instruction introduced by “is” or “are”."""
+    auxiliary, _, wording = " ".join(force.casefold().split()).partition(" ")
+    if auxiliary not in {"is", "are"} or not (mode := _COPULAR_FORCE.get(wording)):
+        return None
+    if _NEGATED_SUBJECT.match(subject):
+        if _QUANTIFIED_NO.match(subject):
+            return None
+        return "prohibit" if mode == "permit" or wording == "to" else None
+    return mode
+
+
 def passive_effect_mode(
     subject: str, force: str, action: str, *, proof_context: bool = False
 ) -> EffectMode | None:
@@ -236,7 +263,7 @@ def passive_effect_mode(
     force = " ".join(force.casefold().split())
     auxiliary, _, wording = force.partition(" ")
     if auxiliary in {"is", "are"}:
-        copular = _COPULAR_PASSIVE_FORCE.get(wording)
+        copular = copular_mode(subject, force)
         required_auxiliary = "being" if wording.endswith(" from") else "be"
         action_auxiliary, _, predicate = action.partition(" ")
         if (
@@ -246,10 +273,6 @@ def passive_effect_mode(
             or MODAL_VERB.search(predicate)
         ):
             return None
-        if _NEGATED_SUBJECT.match(subject):
-            if _QUANTIFIED_NO.match(subject):
-                return None
-            return "prohibit" if copular == "permit" or wording == "to" else None
         if copular == "require" and (
             _DECLARED_STATUS.match(action) or _DECLARED_EVIDENTIARY_STATUS.match(action)
         ):
@@ -274,14 +297,21 @@ def factual_cause(subject: str, body: str) -> bool:
 
 
 def permission_bearer(subject: str) -> bool:
+    # A participial restriction can narrow a named office without
+    # transferring the power to the object of the participle.
+    role = _RESTRICTED_OFFICE.sub("", subject)
     return bool(
-        _LEGAL_BEARER.fullmatch(subject)
+        _LEGAL_BEARER.fullmatch(role)
         or re.fullmatch(r"[A-Z]", subject)
         or subject.casefold() in {"he", "she", "they"}
     )
 
 
 def unresolved_active_may(subject: str, body: str) -> bool:
+    if re.fullmatch(
+        r"(?:the|an?)\s+(?:chair|panel|prosecution)", subject, re.IGNORECASE
+    ) and ORDER_ACTION.match(body):
+        return False
     return bool(
         not re.match(r"be\b", body, re.I)
         and (not permission_bearer(subject) or _ABILITY_OR_ACCIDENT.match(body))

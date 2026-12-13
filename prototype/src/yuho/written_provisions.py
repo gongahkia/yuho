@@ -4,6 +4,7 @@ import re
 from dataclasses import replace
 
 from .action_scope import independent_description
+from .claim_scope import reporting_instruction
 from .conviction_wording import (
     adjacent_penalty,
     base_liability,
@@ -451,6 +452,9 @@ def written_provisions(source: Source) -> tuple[Provision, ...]:
             rules.extend(
                 (replace(pair[0], number=number), replace(pair[1], number=next_number))
             )
+            continue
+        if instruction := reporting_instruction(part):
+            rules.append(replace(instruction, number=number))
             continue
         if report := _DOCUMENT_REPORT.fullmatch(part.text):
             p = Capture(part, report)

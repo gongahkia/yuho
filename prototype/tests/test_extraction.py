@@ -1827,40 +1827,82 @@ def test_missing_qualifier_is_detected_even_with_broad_statement_anchor():
 
 
 @pytest.mark.parametrize(
-    "text",
+    "text,mode",
     [
-        "The café must treat the application as if it were complete.",
-        "The registrar may copy or otherwise reproduce the record.",
-        "The registrar may transfer or subject to any charge the property.",
-        "The record must be capable of being subject to control.",
-        "The fee (if any) must be paid.",
-        "The number must be disclosed (whether by caller identity or otherwise).",
-        "The authority may accept payment otherwise than by way of cheque.",
-        "The special procedure applies where it is expressly provided that a notice may issue.",
-        "A service includes work offered or provided that involves repairs.",
-        "The person receives the amount they would otherwise have been entitled to.",
-        "A provider shall not be subject to any civil or criminal liability.",
-        "The effect of the statement is, if taken as a whole, misleading.",
-        "The notice must comply with the conditions specified in the regulations, if any.",
-        "The signature must meet the specified requirements (including, if applicable, a requirement for security).",
-        "The penalty is for the offence which would have been committed if the facts had differed.",
-        "The person may rely on a defence that would be available to the association if it were charged.",
-        "The person is, under a law relating to extradition,\r\n or otherwise, liable to detention.",
-        "Under a law relating to extradition, or\n otherwise, liable persons must file a record.",
-        "The salary excludes any allowance however described.",
-        "Members may participate whether as an officer of the union or otherwise.",
-        "The order does not affect any rights the owner may otherwise have.",
-        "The applicant must disclose whether the person is subject to any other subsisting injunction.",
-        "The amount equals the wages they would have earned, if they had not been dismissed.",
-        "The amount reflects the value the goods would have if they conformed to the contract.",
+        ("The café must treat the application as if it were complete.", "require"),
+        ("The registrar may copy or otherwise reproduce the record.", "permit"),
+        ("The registrar may transfer or subject to any charge the property.", "permit"),
+        ("The record must be capable of being subject to control.", "require"),
+        ("The fee (if any) must be paid.", "require"),
         (
-            "An order may issue whether or not there is any likelihood of irreparable harm to a consumer —\n"
-            "  (i) if the supplier acts; or\n  (ii) if the agent acts."
+            "The number must be disclosed (whether by caller identity or otherwise).",
+            "require",
+        ),
+        ("The authority may accept payment otherwise than by way of cheque.", "permit"),
+        (
+            "The special procedure applies where it is expressly provided that a notice may issue.",
+            "state",
+        ),
+        ("A service includes work offered or provided that involves repairs.", "state"),
+        (
+            "The person receives the amount they would otherwise have been entitled to.",
+            "state",
+        ),
+        (
+            "A provider shall not be subject to any civil or criminal liability.",
+            "state",
+        ),
+        ("The effect of the statement is, if taken as a whole, misleading.", "state"),
+        (
+            "The notice must comply with the conditions specified in the regulations, if any.",
+            "require",
+        ),
+        (
+            "The signature must meet the specified requirements (including, if applicable, a requirement for security).",
+            "require",
+        ),
+        (
+            "The penalty is for the offence which would have been committed if the facts had differed.",
+            "state",
+        ),
+        (
+            "The person may rely on a defence that would be available to the association if it were charged.",
+            "permit",
+        ),
+        (
+            "The person is, under a law relating to extradition,\r\n or otherwise, liable to detention.",
+            "state",
+        ),
+        (
+            "Under a law relating to extradition, or\n otherwise, liable persons must file a record.",
+            "require",
+        ),
+        ("The salary excludes any allowance however described.", "state"),
+        (
+            "Members may participate whether as an officer of the union or otherwise.",
+            "permit",
+        ),
+        ("The order does not affect any rights the owner may otherwise have.", "state"),
+        (
+            "The applicant must disclose whether the person is subject to any other subsisting injunction.",
+            "require",
+        ),
+        (
+            "The amount equals the wages they would have earned, if they had not been dismissed.",
+            "state",
+        ),
+        (
+            "The amount reflects the value the goods would have if they conformed to the contract.",
+            "state",
+        ),
+        (
+            "An order may issue whether or not there is any likelihood of irreparable harm to a consumer —\n  (i) if the supplier acts; or\n  (ii) if the agent acts.",
+            "permit",
         ),
     ],
 )
-def test_grounded_embedded_cue_does_not_require_a_separate_branch(text):
-    node = _proposed_node("act", "effect", text, value="require")
+def test_grounded_embedded_cue_does_not_require_a_separate_branch(text, mode):
+    node = _proposed_node("act", "effect", text, value=mode)
     assert _replay(text, _payload(text, [node])).artifact.status == "interpreted"
 
 

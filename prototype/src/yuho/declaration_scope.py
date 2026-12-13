@@ -4,6 +4,7 @@ import re
 
 from .citations import SUBSECTION_CITATION
 from .modal import (
+    LIABILITY_STATUS,
     MODAL_VERB,
     PASSIVE_LEGAL_ACTION,
     REPORT_VERB,
@@ -47,9 +48,9 @@ _DECLARATION = re.compile(
     r"(?:(?P<negative>(?:does|do)\s+not\s+(?:apply|extend))|"
     r"(?P<applies>appl(?:y|ies)|extends?)|"
     r"(?P<independent>(?:has|have)\s+no\s+effect)|"
-    r"(?P<status>(?:is|are|shall\s+be)\s+(?:not\s+)?"
+    r"(?P<status>(?:is|are|shall\s+(?:not\s+)?be)\s+(?:not\s+)?"
     r"(?:(?:treated|regarded|considered)(?=\s+as\b)|"
-    r"taken(?=\s+to\s+(?:be|have|include|mean)\b)|deemed|immune|exempt|(?:un)?available))|"
+    rf"taken(?=\s+to\s+(?:be|have|include|mean)\b)|deemed|{LIABILITY_STATUS}|(?:un)?available))|"
     r"(?P<remains>remains?\s+(?:payable|effective|valid|applicable|in\s+force))|"
     r"(?P<saving>renders?|affects?|prevents?|authorises?|requires?|limits?)))"
     r"(?:\s+(?P<terms>.+))?",
@@ -68,6 +69,10 @@ _INTRANSITIVE = re.compile(
 
 def _ending(part: Passage) -> tuple[Passage, tuple[Detail, ...]] | None:
     matches = list(_END.finditer(part.text))
+    # “Subject to liability” can be the main predicate. A further
+    # qualification after it still needs its own scope check.
+    if matches and (main := _DECLARATION.fullmatch(part.text)) and main["status"]:
+        matches = [m for m in matches if m.end("limit") != main.end("status")]
     if len(matches) != 1 or ";" in part.text:
         return part, ()
     end = matches[0]

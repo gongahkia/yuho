@@ -4,6 +4,7 @@ import re
 
 from .modal import (
     MODAL_VERB,
+    ORDER_ACTION,
     REPORT_VERB,
     complete_clause_fragment,
     complete_finite_test,
@@ -21,13 +22,6 @@ _INITIAL = re.compile(
 _FINAL = re.compile(
     r"\s+(?P<guard>if\s+(?P<assessment>satisfied\s+that\s+)?(?P<test>[^,;.]+)|"
     r"(?:on|upon)\s+(?:the\s+)?conviction\s+of\s+(?P<case>[^,;.]+))\.$",
-    re.IGNORECASE,
-)
-_ACTION = re.compile(
-    r"(?:also\s+)?(?:admit|allow|appoint|award|bar|cancel|close|confiscate|"
-    r"defer|detain|direct|discharge|dismiss|dispense\s+with|exclude|extend|"
-    r"forfeit|grant|impose|issue|make|order|pay|postpone|refuse|release|"
-    r"remove|require|revoke|return|stay|suspend|waive)\s+\S",
     re.IGNORECASE,
 )
 _PASSIVE = re.compile(
@@ -200,7 +194,7 @@ def guarded_step(body: Passage, prior: Proposition | None) -> Proposition | None
         if assessment:
             return None
         heading = main.slice(actor.start - main.start, len(main.text.rstrip(".")))
-    elif permission_bearer(actor.text) and _ACTION.match(action.text):
+    elif permission_bearer(actor.text) and ORDER_ACTION.match(action.text):
         if also := re.match(r"also\s+", action.text, re.IGNORECASE):
             cue = action.slice(0, also.end())
             if frame.mode == "require":

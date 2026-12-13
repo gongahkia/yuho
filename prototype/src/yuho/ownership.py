@@ -19,6 +19,7 @@ from .ast import (
     containment,
 )
 from .diagnostics import CompilerError, Diagnostic
+from .effect_force import check_effect_force
 from .layout import NUMBERED_SUBSECTION
 from .modal import MODAL_VERB
 from .rule_passage import Passage
@@ -257,10 +258,16 @@ def check_assertion_boundaries(
         root = owners[0]
         if isinstance(root, Effect):
             _check_effect_boundary(ranges, root, span)
+            if all(contains(span, a) for a in root.anchors):
+                check_effect_force(source, root)
             continue
         if not isinstance(root, Conditional) or root.otherwise:
             continue
         test, effect = nodes[root.condition.to], nodes[root.then.to]
+        if isinstance(effect, Effect) and all(
+            contains(span, a) for a in effect.anchors
+        ):
+            check_effect_force(source, effect)
         if not (
             isinstance(test, Atom)
             and isinstance(effect, Effect)
