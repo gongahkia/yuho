@@ -301,6 +301,15 @@ conjecture supplies no independent permission. When a relative clause
 could limit either or both of two excluded categories, the question
 opens the disputed clause.
 
+Rules v372 and grounding v152 can keep a bounded description beside
+independently supported rules. The diagram shows the description with
+its legal effect unresolved. Each occurrence opens its own source range.
+A replay may leave out that context or state it in full. The force and
+evidence checks on neighbouring claims still apply. A possible restriction
+or a cited subsection needs its own reading. An offence and its matching
+conviction sentence can remain linked when another sentence precedes or
+follows the pair. The link requires adjacency and the same bearer.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

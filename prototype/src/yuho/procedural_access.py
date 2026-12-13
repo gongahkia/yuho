@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 from itertools import pairwise
 
-from .provision_parts import Detail, Proposition
+from .provision_parts import Detail, Proposition, Provision
 from .rule_passage import Capture, Passage
 
 _SUBJECT = r"(?:the|an?|each|any|every)\s+(?:[\w’'‑-]+\s+){1,10}?"
@@ -96,11 +96,13 @@ def access_claims(body: Passage) -> tuple[Proposition, ...]:
     )
 
 
-def closure_question(rules: list[Proposition]) -> tuple[Proposition, ...]:
+def closure_question(rules: list[Provision]) -> tuple[Provision, ...]:
     """A closure power alone does not say what happens to inspection rights."""
     for index, (a, b) in enumerate(pairwise(rules)):
         if not (
-            a.details
+            isinstance(a, Proposition)
+            and isinstance(b, Proposition)
+            and a.details
             and b.details
             and a.details[0].relation == "closure"
             and b.details[0].relation == "free access"

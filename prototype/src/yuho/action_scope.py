@@ -17,10 +17,13 @@ from .ast import (
     TemporalModifier,
 )
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
+from .coordinated import LEGAL_CHANGE
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
     MODAL_VERB,
+    REPORT_VERB,
+    complete_finite_test,
     complete_simple_test,
     permission_bearer,
     possible_observation,
@@ -147,6 +150,35 @@ _CROSS_SENTENCE = re.compile(
     r"th(?:is|at|ese|ose)\s+\w+|another\s+case|the\s+same|in\s+consequence)\b",
     re.I,
 )
+_DESCRIPTION = re.compile(
+    rf"(?:an?|the)(?:\s+{_WORD}){{1,4}}\s+"
+    rf"(?:(?:is|are)\s+(?![\w-]{{2,}}ed\b){_WORD}|[a-z]{{2,}}s\s+(?:the|an?)(?:\s+{_WORD}){{1,5}})\.",
+    re.IGNORECASE,
+)
+_OPERATIVE = re.compile(
+    rf"{REPORT_VERB}|\b(?:must|shall|may|can|not|no|if|when|where|who|which|under|"
+    r"prior|previous|following|without|before|after|until|means?|includes?|"
+    rf"{_DISPOSITION}s?|conditions?|rules?|provisions?|sections?|orders?|decisions?|"
+    r"restrictions?|prohibitions?|rights?|powers?|bans?|bars?|constitutes?|"
+    r"defences?|offences?|liabilit(?:y|ies)|penalt(?:y|ies)|sanctions?|"
+    r"convictions?|evidence|presumptions?|burdens?|admissible|liable|guilty|"
+    r"necessary|sufficient|void|binding|punishable|immune|(?:un)?lawful|"
+    r"(?:in)?(?:valid|applicable|eligible|operative))\b",
+    re.IGNORECASE,
+)
+
+
+def independent_description(text: str) -> bool:
+    """A simple description may be set aside, never a possible scope change."""
+    return bool(
+        _DESCRIPTION.fullmatch(text)
+        and not _OPERATIVE.search(text)
+        and not LEGAL_CHANGE.search(text)
+        and not _CROSS_SENTENCE.search(text)
+        and not _REACHES_OTHER_RULE.search(text)
+        and not _PROCEDURE_DEPENDENCY.search(text)
+        and complete_finite_test(text[:-1])
+    )
 
 
 def _simple_actor(text: str) -> bool:

@@ -131,7 +131,7 @@ _DOCUMENT_ACTION = re.compile(
     r"record|register|retain|seal|send|serve|sign|stamp|store|submit|supply|write)\s+\S",
     re.I,
 )
-_LEGAL_CHANGE = re.compile(
+LEGAL_CHANGE = re.compile(
     r"\b(?:obligations?|dut(?:y|ies)|requirements?|exceptions?|waivers?|"
     r"(?:revok|rescind|disappl|suspend|repeal|exempt|dispens|cancel|reliev)\w*)\b",
     re.I,
@@ -144,7 +144,7 @@ def mixed_connectives(text: str) -> bool:
 
 def independently_scoped_action(text: str) -> bool:
     """Recognize actions whose wording supports isolating an unresolved branch."""
-    return bool(_DOCUMENT_ACTION.match(text) and not _LEGAL_CHANGE.search(text))
+    return bool(_DOCUMENT_ACTION.match(text) and not LEGAL_CHANGE.search(text))
 
 
 def _restricted_actor(subject: str) -> re.Match[str] | None:

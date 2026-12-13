@@ -83,6 +83,7 @@ from .numbered_scope import (
     numbered_parts,
     subsection_restrictions,
 )
+from .provision_parts import Description
 from .record_scope import RecordClaim, record_body, record_claim, record_paragraphs
 from .rule_draft import RULE_LOG, Test
 from .rule_draft import Draft as _Draft
@@ -110,7 +111,7 @@ from .structured_rules import (
 )
 from .temporal_scope import TemporalFrame, sentence_regions, temporal_frame
 
-RULES_VERSION = "yuho.rules-baseline/v371"
+RULES_VERSION = "yuho.rules-baseline/v372"
 
 # This baseline treats accepted clause text as opaque. It only extracts the
 # relationships in these templates and abstains on unfamiliar scope markers.
@@ -3819,9 +3820,37 @@ def _written_proposal(selection: Selection) -> ExtractionProposal | None:
     statements = written_provisions(selection.source)
     if not statements:
         return None
+    source = selection.source
+    segments = numbered_scope_segments(selection) or temporal_sentence_segments(
+        selection
+    )
+    context = Selection(source, (*selection.segments, *segments))
     draft = _Draft()
     roots = []
     for statement in statements:
+        # Repeated words must resolve inside their own occurrence, including
+        # repeated descriptions on opposite sides of the operative wording.
+        sentence = statement.sentence
+        offset = len(source.text[: sentence.start].encode())
+        draft.segment = next(
+            (
+                s.id
+                for s in segments
+                if s.start <= offset
+                and s.text.encode().startswith(sentence.text.encode(), offset - s.start)
+            ),
+            "s0",
+        )
+        if isinstance(statement, Description):
+            roots.append(
+                draft.node(
+                    "issue",
+                    sentence.text,
+                    value="unsupported",
+                    reason="Legal effect unresolved.",
+                )
+            )
+            continue
         outcome = statement.outcome
         if statement.shared_force and selection.source.text.count(outcome[0].text) > 1:
             # A repeated list heading can be identified by its governing modal.
@@ -3839,8 +3868,8 @@ def _written_proposal(selection: Selection) -> ExtractionProposal | None:
                 excerpts=(statement.sentence.text,),
             )
         roots.append(result)
-    proposal = draft.proposal(selection, *roots)
-    if not _unique_evidence(proposal, selection):
+    proposal = draft.proposal(context, *roots)
+    if not _unique_evidence(proposal, context):
         return None
     return proposal
 

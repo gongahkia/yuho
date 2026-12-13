@@ -39,7 +39,7 @@ from .numbered_scope import numbered_parts, subsection_restrictions
 from .operative_scope import OPERATIVE_CUE, LimitedPower, SplitDuties
 from .ownership import SourceRanges, contains
 from .partial_duties import PARTIAL_DUTY_CUE, PartialDuties
-from .provision_parts import Dependency, Detail, Proposition
+from .provision_parts import Dependency, Description, Detail, Provision
 from .provision_scope import bind_provisions
 from .rule_passage import Passage
 from .sentencing_scope import penalty_interaction_notes, sanction_liability_lead
@@ -1580,7 +1580,7 @@ def _share_local_citations(graph: DiagramGraph) -> DiagramGraph:
 
 
 def _provision_graph(
-    validated: ValidatedArtifact, rules: tuple[Proposition, ...]
+    validated: ValidatedArtifact, rules: tuple[Provision, ...]
 ) -> DiagramGraph:
     artifact = validated.artifact
     ranges = SourceRanges(artifact.sources[0])
@@ -1589,6 +1589,7 @@ def _provision_graph(
     roots: list[str] = []
     targets: dict[tuple[str, str], list[GraphNode]] = defaultdict(list)
     references: list[tuple[GraphNode, Dependency]] = []
+    by_id = {n.id: n for n in artifact.nodes}
 
     def detail(parent: GraphNode, item: Detail, number: str) -> None:
         part = ranges.span(item.wording)
@@ -1643,8 +1644,18 @@ def _provision_graph(
             detail(node, child, number)
 
     for index, (root, rule) in enumerate(zip(artifact.roots, rules, strict=True)):
-        heading = " ".join(rule.predicate.text.split())
         number = f"({rule.number}) " if rule.number else ""
+        if isinstance(rule, Description):
+            leaf = by_id[root]
+            label = number + _label(leaf, {ranges.source.id: ranges.raw})
+            if isinstance(leaf, Issue):
+                label += " “" + " ".join(rule.sentence.text.split()) + "”"
+            roots.append(f"n_provision_{index}")
+            nodes.append(
+                GraphNode(roots[-1], root, leaf.kind, label, leaf.anchors, True)
+            )
+            continue
+        heading = " ".join(rule.predicate.text.split())
         label = f"{number}{rule.mode.upper()}: {heading}"
         owner = GraphNode(
             f"n_provision_{index}",

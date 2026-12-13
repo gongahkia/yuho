@@ -2,10 +2,10 @@
 
 from itertools import pairwise
 
-from .ast import Artifact, Atom, Conditional, Effect, EnrichedArtifact
+from .ast import Artifact, Atom, Conditional, Effect, EnrichedArtifact, Issue
 from .diagnostics import CompilerError, Diagnostic
 from .ownership import SourceRanges, contains
-from .provision_parts import Proposition
+from .provision_parts import Description, Proposition, Provision
 from .rule_passage import Passage
 from .source import Anchor
 from .written_provisions import written_provisions
@@ -49,22 +49,23 @@ def _missing(
 
 def bind_provisions(
     artifact: Artifact | EnrichedArtifact, *, diagnose: bool = False
-) -> tuple[Proposition, ...]:
+) -> tuple[Provision, ...]:
     """Admit only complete derivations, including the evidence on each link."""
     if len(artifact.sources) != 1 or not all(
-        isinstance(n, (Conditional, Atom, Effect)) for n in artifact.nodes
+        isinstance(n, (Conditional, Atom, Effect, Issue)) for n in artifact.nodes
     ):
         return ()
     source = artifact.sources[0]
     rules = written_provisions(source)
+    claims = [r for r in rules if isinstance(r, Proposition)]
     if (
         diagnose
         and len(artifact.nodes) == 1
         and isinstance(single := artifact.nodes[0], Effect)
-        and len({r.mode for r in rules}) > 1
+        and len({r.mode for r in claims}) > 1
         and single.mode != "state"
     ):
-        other = next(r for r in rules if r.mode != single.mode)
+        other = next(r for r in claims if r.mode != single.mode)
         raise CompilerError(
             Diagnostic(
                 "EVIDENCE_SCOPE",
@@ -74,6 +75,10 @@ def bind_provisions(
                 source_id=source.id,
             )
         )
+    # A compact replay can omit nonoperative context. Each asserted claim
+    # must still match its own complete wording and all its links below.
+    if len(claims) == len(artifact.roots):
+        rules = tuple(claims)
     if len(rules) != len(artifact.roots) or not rules:
         return ()
     nodes = {n.id: n for n in artifact.nodes}
@@ -81,6 +86,21 @@ def bind_provisions(
     errors = []
     for key, rule in zip(artifact.roots, rules, strict=True):
         root = nodes[key]
+        if isinstance(rule, Description):
+            if isinstance(root, Effect):
+                if root.mode != "state":
+                    errors.append(
+                        (key, "The descriptive sentence supplies no legal force.")
+                    )
+                elif missing := _missing((rule.sentence,), root.anchors, ranges):
+                    errors.append((key, f"The description must retain {missing}."))
+            elif not isinstance(root, Issue):
+                return ()
+            elif root.anchors != (ranges.span(rule.sentence),):
+                errors.append(
+                    (key, "Mark the whole unresolved sentence at its own position.")
+                )
+            continue
         if isinstance(root, Conditional) and rule.condition and not root.otherwise:
             effect = nodes[root.then.to]
         elif isinstance(root, Effect) and not rule.condition:

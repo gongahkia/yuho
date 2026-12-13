@@ -37,3 +37,14 @@ class Proposition:
     conviction: Passage | None = None
     shared_force: tuple[Passage, ...] = ()
     follows: tuple[str, Passage] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Description:
+    """An independently bounded sentence with no asserted legal effect."""
+
+    sentence: Passage
+    number: str
+
+
+type Provision = Proposition | Description

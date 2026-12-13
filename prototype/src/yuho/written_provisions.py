@@ -3,6 +3,7 @@
 import re
 from dataclasses import replace
 
+from .action_scope import independent_description
 from .conviction_wording import (
     adjacent_penalty,
     base_liability,
@@ -24,7 +25,7 @@ from .procedural_steps import procedural_step
 from .procedural_windows import procedural_window
 from .protections import protections
 from .provision_lists import LIST_OPENING, Enumeration, enumeration, list_details
-from .provision_parts import Dependency, Detail, Proposition
+from .provision_parts import Dependency, Description, Detail, Proposition, Provision
 from .rule_passage import Capture, Passage
 from .shared_lead import decision_after_list, shared_actor
 from .source import Source
@@ -424,21 +425,26 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
     return ()
 
 
-def written_provisions(source: Source) -> tuple[Proposition, ...]:
-    """Every selected subsection needs a complete, locally supported reading."""
+def written_provisions(source: Source) -> tuple[Provision, ...]:
+    """Account for each sentence, including any independently withheld wording."""
     if len(source.text) > MAX_RULE_CHARACTERS:
         return ()
     _, sections = numbered_parts(source, nested_lists=True)
     parts = [(s.label, s.clause) for s in sections] or [
         ("", sentence) for sentence in sentence_regions(source.text)
     ]
-    if len(parts) == 2 and (pair := adjacent_penalty(parts[0][1], parts[1][1])):
-        return tuple(
-            replace(rule, number=part[0])
-            for rule, part in zip(pair, parts, strict=True)
-        )
-    rules = []
-    for number, part in parts:
+    cited = {ref.local_number for s in sections for ref in s.references}
+    rules: list[Provision] = []
+    remaining = iter(enumerate(parts))
+    for index, (number, part) in remaining:
+        if index + 1 < len(parts) and (
+            pair := adjacent_penalty(part, parts[index + 1][1])
+        ):
+            _, (next_number, _) = next(remaining)
+            rules.extend(
+                (replace(pair[0], number=number), replace(pair[1], number=next_number))
+            )
+            continue
         if report := _DOCUMENT_REPORT.fullmatch(part.text):
             p = Capture(part, report)
             question = (
@@ -462,12 +468,17 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
         if len(parts) > 1 and (base := base_liability(part)):
             statements = (base,)
         elif not (statements := _sentence(part)):
-            if len(parts) < 2 or not (
-                step := guarded_step(part, rules[-1] if rules else None)
-                or procedural_step(part)
-            ):
+            if len(parts) < 2:
                 return ()
-            statements = (step,)
+            previous = rules[-1] if rules else None
+            prior = previous if isinstance(previous, Proposition) else None
+            if step := guarded_step(part, prior) or procedural_step(part):
+                statements = (step,)
+            elif number not in cited and independent_description(part.text):
+                rules.append(Description(part, number))
+                continue
+            else:
+                return ()
         for rule in statements:
             subject = re.split(
                 r"^(?:shall|may|must)\b|\b(?:shall|may|must)(?:\s+(?:also|not))?$|"
@@ -482,4 +493,8 @@ def written_provisions(source: Source) -> tuple[Proposition, ...]:
             if _REPORT.search(re.sub(r"^that\s+", "", subject, flags=re.IGNORECASE)):
                 return ()
             rules.append(replace(rule, number=number))
-    return closure_question(rules)
+    return (
+        closure_question(rules)
+        if any(isinstance(r, Proposition) for r in rules)
+        else ()
+    )

@@ -114,6 +114,8 @@ def adjacent_penalty(first: Passage, second: Passage) -> tuple[Proposition, ...]
     if not (
         (offence := _DECLARATION.fullmatch(first.text))
         and (sentence := _CONVICTED.fullmatch(second.text))
+        and second.text.endswith(".")
+        and not any(re.search(r"[.!?](?:\s|$)", p.text[:-1]) for p in (first, second))
         and offence["role"].casefold() == sentence["role"].casefold()
         and not _FORBIDDEN.search(offence["actor"])
         and not _LIABILITY_LIMIT.search(sentence["terms"])
