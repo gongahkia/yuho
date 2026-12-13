@@ -39,8 +39,9 @@ verified 47 mapped source ranges. The local evidence is under
 
 ## Paired scope evaluation
 
-Run a focused paired test of scope verification before expanding automatic
-discovery. Start with the observed failures as development examples. Freeze a
+Use the [blind review protocol](../../TODO.md#development-and-blind-review-protocol)
+when repeating this evaluation. Start with the observed failures as development
+examples. Freeze a
 fresh holdout by Act and drafting form, including operative rules, factual
 passages and genuinely ambiguous attachments. Include offence elements,
 defences and sanctions alongside evidence and procedure as the sample permits.
@@ -54,15 +55,15 @@ defences and sanctions alongside evidence and procedure as the sample permits.
    phrase, or an omitted alternative. Keep both proposals tied to the same
    source bytes. Replay them offline alongside the rules baseline using the
    existing [experiment runner](experiment.md).
-3. Give a separate reviewing subagent the source, frozen reading and rendered
-   artifacts with run identities masked. Ask what a student can recover from
-   the diagram and its evidence, and record disagreements as unresolved.
+3. Give a separate reviewer the diagrams and clickable evidence with run
+   identities masked. Seal the reviewer's answers before revealing the
+   frozen readings for grading. Record disagreements as unresolved.
    Model judgments are provisional and do not establish human learning outcomes
    or adjudicated legal fidelity.
 
-A passing pair renders the supported relationship faithfully and either rejects
-the alteration for a scope reason or visibly withholds the affected
-relationship. Check that the altered proposal is otherwise well formed, so a
+A passing pair renders the supported relationship faithfully. The altered
+replay must reject, correct or visibly withhold the changed relationship for
+the right scope reason. Check that the proposal is otherwise well formed, so a
 schema error earns no scope credit. Track faithful relationships visible in the
 graph, material scope left in prose, valid abstentions, omissions and misleading
 assertions. Count discovery misses and grounding rejections at their own
@@ -97,6 +98,8 @@ rendered faithfully and their altered counterparts failed grounding for
 scope. All three also rendered faithfully through the rules path. These are
 targeted results with provisional source readings. The inspected statutory
 failures include decision-maker belief or satisfaction over a whole
-disjunction. That structure remains outside the supported forms. The local
-records are under `prototype/out/shared-qualification-evaluation-001/`
+disjunction. That structure was unsupported in this evaluation. Later
+[extraction rules](extraction.md) can retain a bounded assessment as one
+quoted condition. The local records are under
+`prototype/out/shared-qualification-evaluation-001/`
 through `prototype/out/shared-qualification-evaluation-004/`.

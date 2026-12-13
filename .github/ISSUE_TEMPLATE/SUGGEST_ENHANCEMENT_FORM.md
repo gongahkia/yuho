@@ -18,7 +18,7 @@ about: Create a report to help us improve
 * <!-- What you suggest should happen -->
 
 ### Versions
-* <!-- Refer to README.md -->
+* <!-- Include the Git revision and Python version. For diagram issues, include the browser and Mermaid versions. -->
 
 ### Additional Information
 * <!-- Any additional information, configuration or data that might be necessary to understand context of your suggestion -->

@@ -21,7 +21,7 @@ about: Create a report to help us improve
 * <!-- What percentage of the time does the issue reproduce? -->
 
 ### Versions
-* <!-- Refer to README.md -->
+* <!-- Include the Git revision and Python version. For diagram issues, include the browser and Mermaid versions. -->
 
 ### Additional Information
 * <!-- Any additional information, configuration or data that might be necessary to reproduce the issue -->

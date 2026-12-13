@@ -1,6 +1,8 @@
-# Semantic AST v1
+# Semantic AST
 
-An artifact has `schema_version` set to `yuho.semantic-ast/v1`, a `sources` array, one interpretation `status`, an ordered `roots` array of node IDs and a `nodes` array. The node table is flat for decoding and reference checking. Following containment links builds an ordered forest. A node's `kind` selects a closed variant. Unknown fields and implicit scalar coercion are refused.
+The base schema is `yuho.semantic-ast/v1`. Core v13 adds sanction groups and core v17 adds timing. The other versions through v18 carry quantity and penalty annotations. Read the artifact's `schema_version` to identify its contract.
+
+Every artifact has a `sources` array, one interpretation `status`, an ordered `roots` array of node IDs and a `nodes` array. The node table is flat for decoding and reference checking. Following containment links builds an ordered forest. A node's `kind` selects a closed variant. Unknown fields and implicit scalar coercion are refused.
 
 Each source has an `id`, `text`, and lowercase SHA-256 `sha256` of that text encoded as UTF-8 exactly as retained. `metadata` may be omitted, null or an object with optional `url`, `jurisdiction`, `statute`, `provision` and `provenance` fields. The content digest identifies the bytes. A supplied statute and provision can also supply context for citation resolution. URLs are stored as data. An empty source is valid as a source record. Empty ranges are recoverable through the source API and cannot substantiate material AST content.
 
@@ -73,15 +75,14 @@ Outside dependencies use an action label when the source identifies what to chec
 
 For complete examples see [`conditional.json`](../tests/fixtures/conditional.json), [`exception.json`](../tests/fixtures/exception.json) and [`partial.json`](../tests/fixtures/partial.json).
 
-## Semantic AST v2, v3 and v4 annotations
+## Semantic AST v2 through v12 annotations
 
 `yuho compile` emits structured quantities and penalties for authored notation.
 Run `yuho enrich input.json --output output.json` to add these annotations to
 an existing grounded artifact offline. The enriched artifact has the same
-sources, status, roots and nodes as v1, plus `quantities` and `penalties` arrays.
-`validate`, `inspect` and `render` load v1 through v4. The graph and its source
-map still reflect the underlying nodes and links. Extraction and experiment
-scoring use the existing v1 contracts.
+sources, status, roots and nodes as its input, plus `quantities` and `penalties` arrays.
+`validate`, `inspect` and `render` load v1 through v18. The graph and its source
+map still reflect the underlying nodes and links.
 
 A quantity names its owning node and the exact source span that supports it.
 It records a decimal value serialized as a string, a unit, an optional
@@ -101,7 +102,7 @@ as upper bounds. It leaves percentages and fraction operands in the
 source wording without emitting a quantity for just their numeric prefix.
 The validator checks saved v2 artifacts with their original quantity
 recognizer. Running `enrich` on a v2 artifact recomputes its annotations
-and writes v3.
+and selects the version required by the recognised annotations.
 
 A penalty names its owning effect and provides the exact source span for the
 choice. Each sanction identifies `fine` or `imprisonment`, cites its own
@@ -197,6 +198,13 @@ its member's exact anchor. The validator checks the conjunction, the
 order and the wording that permits combinations. Enriched v14 adds
 typed sanction annotations to supported member effects while retaining
 the same group and the same individual owners.
+
+## Caning annotations in v15 and v16
+
+V15 recognises “with caning” as a separate required sanction when it shares
+the opening “shall be punished with” in an `all_of` group. V16 also recognises
+a standalone caning sentence. An explicit minimum number of strokes belongs
+to the caning effect. Earlier artifacts retain their original validation rules.
 
 ## Action timing in v17 and v18
 

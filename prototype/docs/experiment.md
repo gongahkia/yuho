@@ -1,28 +1,30 @@
-# T2B semantic extraction experiment
+# Semantic extraction experiments
 
-Use `yuho experiment` to run a fixed manifest through T2A's proposal, grounding
+Use `yuho experiment` to run a fixed manifest through the proposal, grounding
 and validation path. Successful abstentions still produce graphs and diagrams.
 The run records technical admission separately from comparison with a reviewed
-interpretation.
+interpretation. See the [development handoff](../../TODO.md) for the blind review
+protocol and supervised pilot criteria.
 
 ## Reproduce the offline smoke run
 
-Run these commands from the repository root. Use a fresh output directory for
-each run. The OpenAI extra is only necessary for SDK tests and live mode.
+Run these commands from the repository root with the locked dependencies
+cached. Use a fresh output directory for each run. The verification target
+includes the OpenAI extra for offline SDK tests.
 
 ```sh
 workdir=$(mktemp -d)
-uv run --project prototype --locked yuho experiment \
+uv run --project prototype --offline --locked --python 3.12 yuho experiment \
   prototype/experiments/synthetic/manifest.json --mode rules \
   --output "$workdir/rules"
-uv run --project prototype --locked yuho experiment \
+uv run --project prototype --offline --locked --python 3.12 yuho experiment \
   prototype/experiments/synthetic/manifest.json --mode replay --cues both \
   --output "$workdir/replay"
-uv run --project prototype --locked --extra openai pytest -q prototype/tests
+make verify UV_FLAGS=--offline
 ```
 
 The manifest includes six fictional provisions and one layout-only variant.
-Saved proposals include rules output and conversions of human-authored T1 ASTs.
+Saved proposals include rules output and conversions of human-authored ASTs.
 The conditional has a provisional annotation. The examples exercise the
 compiler and runner. They provide no estimate of statutory extraction accuracy
 or of whether line cues help an OpenAI model.
@@ -95,7 +97,8 @@ through the same compiler passes. Run timing records are expected to vary.
 
 ## Scoring and comparison
 
-`yuho.experiment-scoring/v2` reports topology and evidence separately. Each
+The runner records `yuho.experiment-scoring/v5` in `provenance.scoring_version`.
+Since v2, scores report topology and evidence separately. Each
 reviewed score includes `legacy_v1` for reproducibility. V1 embeds normalized
 leaf excerpts inside recursive scope signatures, so a different leaf span can
 produce differences in its ancestor scopes as well.
@@ -167,7 +170,9 @@ result. They supply no measurement of accuracy on real statutes.
 
 ## Live experiment
 
-Only use a locally approved private manifest. Keep its data, run directories
+Obtain fresh approval for the source, model and spend before each live run or
+retry. Check current pricing and use a new experiment ID and a locally
+approved private manifest. Keep its data, run directories
 and provider outputs outside public Git. The repository includes no approved
 real excerpts. Before a real run, record the legislative snapshot and rights
 review for acquisition, retention, and transmission of the exact bytes.
@@ -192,14 +197,14 @@ YUHO_ENABLE_LIVE=1 uv run --project prototype --locked --extra openai \
 
 Both cues use the same prompt, proposal schema, model and selected source.
 `direct` supplies only the full selection, `s0`. `segmented` adds exact
-physical line slices from the unchanged T2A segmenter. The provider receives
+physical line slices from the same selection. The provider receives
 the source digest and segments. Source metadata, gold annotations and local
 paths are kept local.
 
 Live runs request the compact `yuho.extraction-proposal/v2` schema and
 archive it alongside the prompt. Its shared evidence table reduces repeated
-quotations. The replay loader accepts prior expanded proposals and the
-current compact form. Both go through the same source grounding and scoring.
+quotations. Replay accepts [proposal versions v1 through v4](extraction.md#proposal-boundary)
+and applies the same source grounding and scoring.
 New reports record the grounding version alongside the prompt and scoring
 versions.
 
@@ -211,7 +216,7 @@ fails or is interrupted. A later experiment needs separately approved
 settings. These controls bound this experiment and do not replace provider
 billing controls.
 
-The SDK checks model access and uses the free Responses input-count endpoint
+The SDK checks model access and uses the Responses input-count endpoint
 with the same prompt, selection, strict schema, truncation and reasoning effort
 used for generation. Omitting `reasoning_effort` uses the provider default.
 It sends generation to the OpenAI API host with `store=false`
@@ -227,13 +232,11 @@ tier or model halts additional requests. Token-derived estimates use published
 Standard rates and reported cached tokens. Responses do not supply an
 invoice amount. [OpenAI token counting and usage](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens)
 
-Standard short-context rates verified on 2026-11-21 are US$1 / US$5 per million
+The [runner's price snapshot](../src/yuho/experiment_live.py) dated 2026-11-21
+records US$1 / US$5 per million
 input/output tokens for `gpt-6.1-terra` and US$2 / US$10 for
-`gpt-6.2-sol`. Both models list Structured Outputs support. The implemented
-price snapshot expires after 30 days. Review and refresh it before a later
-run. Access and support for this exact proposal schema in the authorised
-project still require a smoke request. A model access check or token count
-alone cannot establish live generation compatibility.
+`gpt-6.2-sol`. The runner rejects snapshots older than 30 days. A model
+access check or token count alone cannot establish live generation compatibility.
 [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
 [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
 
@@ -256,26 +259,9 @@ reconciled accounting and a charge that needs manual reconciliation. A sudden
 process termination or a journal write failure can leave only a reservation or
 an incomplete record. Treat that reservation as potentially charged.
 
-Keep both historical journals, output directories and single-use claims. Review
-provider usage or billing records privately before authorising another run.
-Until the records resolve the two T2C reservations of 26,730 µUSD each, carry
-forward the full 53,460 µUSD (US$0.05346). With no other charges or holds, this
-leaves 446,540 µUSD under the cumulative T2C cap and 1,946,540 µUSD under the
-T2B cap. Deduct any other settled or uncertain amounts from the applicable cap.
-
-After approving a separate attempt, copy the original manifest to a new
-filename in the same private directory. Give the copy a fresh ID, such as
-`t2c_fictional_permit_third`, and set `live.budget_microusd` at or below the
-smaller remaining allowance of 446,540 µUSD. Keep the same approved fixture and
-model, the three-request limit and the 4,096 output-token limit. With
-credentials configured locally, use the command below.
-
-```sh
-YUHO_ENABLE_LIVE=1 uv run --project prototype --locked --extra openai \
-  yuho experiment prototype/out/t2c-smoke/manifest-t2c-third.json \
-  --mode openai --live --model gpt-6.1-terra --cues direct \
-  --output prototype/out/t2c-smoke/live-direct-third
-```
-
-The runner enforces the new manifest's reduced allowance. Accounting across
-distinct experiment IDs remains a maintainer responsibility.
+Preserve journals, output directories and single-use claims. Reconcile usage
+and billing privately across experiment IDs before seeking approval to retry.
+Carry forward unresolved reservations in full. For example, the first two
+T2C reservations totalled 53,460 µUSD (26,730 µUSD each). Historical balances
+do not authorise spending. The runner enforces the individual manifest's cap.
+Maintainers must account for cumulative spend and holds across runs.

@@ -1,6 +1,6 @@
 # Semantic extraction foundation
 
-T2A reads a UTF-8 selection and proposes a T1 semantic artifact. The `rules` and `replay` commands are offline. Ambiguity and unsupported text can be successful results. Invalid evidence, an invalid AST, or a provider error are failures and publish no artifact.
+`yuho extract` reads a UTF-8 selection and produces a validated semantic AST. Both `--extractor rules` and `--extractor replay` run offline. Ambiguity and unsupported text can be successful results. Invalid evidence, an invalid AST, or a provider error are failures and publish no artifact.
 
 ```sh
 cd prototype
@@ -464,7 +464,7 @@ Rules v346 and grounding v124 recognize a shared event or shared conduct and an 
 
 The diagram can show one shared offence event while each actor retains a separately grounded path. A conviction link connects an offence effect only to that actor's penalty. Existing sentencing checks still apply to repeat and further penalties. If the wording establishes the actor and offence paths but leaves the shared penalty unresolved, those paths can remain visible with a source-linked warning.
 
-Rules v347 and grounding v125 apply the same checks to bounded inline subjects. Separate paths need a written disjunction or distributive wording such as \`each\`. A local relative clause must have an identifiable owner. Punctuation or a matching \`either … or\` can establish the boundary. In a pair, a singular first subject and the shared distributive predicate can also establish that the second subject sits outside the first relative clause. Ambiguous attachment remains visible, and an express joint or necessary condition cannot become a pair of independent paths.
+Rules v347 and grounding v125 apply the same checks to bounded inline subjects. Separate paths need a written disjunction or distributive wording such as `each`. A local relative clause must have an identifiable owner. Punctuation or a matching `either … or` can establish the boundary. In a pair, a singular first subject and the shared distributive predicate can also establish that the second subject sits outside the first relative clause. Ambiguous attachment remains visible, and an express joint or necessary condition cannot become a pair of independent paths.
 
 An inline roster can share a fronted condition, a following condition or an expressly introduced act. Penalties still require conviction of the offence on the relevant actor path. A complete quoted conjunction can retain an additional named penalty when the text states it expressly without supplying its definition.
 
@@ -484,7 +484,7 @@ If the split lacks evidence but the owner and the complete condition are clear, 
 
 ## Deterministic coverage
 
-The rules baseline abstains above 2,048 characters of clause text. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
+The basic clause recognizer accepts up to 2,048 characters of clause text. Longer selections can be processed in complete numbered subsections. It covers simple `If …, …` clauses, uniform `and` or `or` lists of repeated copular clauses, explicit copular `not`, `must`, `must not` and `may`, a simple `unless` attachment, quoted term definitions, and leading `subject to section N` qualifications. Clause content stays as anchored text.
 
 Rules v2 also recognizes numbered subsections and certain lettered paragraph lists with a shared `unless` or `subject to` heading. It cites the same heading separately on each governed paragraph. An explicit applicability reference to a recognized subsection links to that subsection's statement when it has a single target. In a numbered provision, the extractor can withhold an unsupported definition as an issue while retaining the supported rules and their exact source spans. It abstains on uncertain list structure, unsupported scope cues, or repeated evidence it cannot disambiguate.
 
@@ -534,7 +534,7 @@ Prompt v2 spells out roots, containment and exception scope after the [third T2C
 
 ```sh
 uv sync --locked --python 3.12 --extra openai
-env -u OPENAI_API_KEY uv run --offline --locked --extra openai pytest -q
+env -u OPENAI_API_KEY -u YUHO_ENABLE_LIVE uv run --offline --locked --extra openai pytest -q
 ```
 
 The provider tests use the actual SDK with an in-process mock transport and a dummy test credential. Install the optional extra before the offline run. Without it, only the optional provider tests are skipped. The [Mermaid test setup](architecture.md#tests-and-extension-point) also works for extracted artifacts.

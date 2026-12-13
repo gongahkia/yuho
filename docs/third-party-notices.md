@@ -22,9 +22,11 @@ bulk research content from the SDK package does not establish permission for
 every embedded quotation. Public redistribution requires a separate review or
 exclusion of material that cannot be redistributed.
 
-Cabal dependencies, GHC, Lean/Elan and test tools retain their own terms. Their
-binaries and caches are not vendored in either source artifact. A future binary
-distribution requires a dependency-license/notice review of its actual contents.
+Python dependencies, Mermaid and browser test tools retain their own terms.
+The same applies to the research edition's Cabal dependencies, GHC, Lean/Elan
+and test tools. Neither research edition source artifact bundled those
+binaries or caches. A future binary distribution requires a dependency-license
+and notice review of its actual contents.
 No new permission for third-party legal texts or dependencies is asserted here.
 
 The [conditional legislation notice](legislation-notice.md) records the
@@ -41,8 +43,8 @@ Apache-2.0 for all four files; the retained owner record includes that decision.
 No third-party image-service origin or grant is invented.
 The two indices `library/_index/sso_acts.json` and
 `library/_index/ipc_bns_mapping.json` still have unresolved upstream permissions.
-All six files are absent from the Cabal SDK archive but remain in the
-repository, full bundle and reachable Git history.
+The archived research edition contains all six files. Its Cabal SDK archive
+excluded them. Only the four mascot files remain in the current source tree.
 Research judgment/speech quotations require their own assessment;
 legislation permission is not an automatic grant for them. No deletion,
 replacement, history rewrite or definitive exclusion boundary is authorised by

@@ -66,7 +66,7 @@ Use the [compiler principles](compiler-principles.md) to decide which relationsh
 3. Withhold the smallest passage whose scope remains uncertain. Retain a neighboring rule when the source establishes its independence. Record missing statutory context separately from uncertain attachment.
 4. Measure transfer with frozen source readings from fresh statutes, grouped by drafting form. Count faithful rule units and useful partial readings, alongside omissions, misleading assertions and correct abstentions. Check UTF-8 evidence and Mermaid acceptance separately. Model judgments can guide development. Use legally reviewed references to establish fidelity for high-stakes use.
 
-The [statutory coverage and scope note](statutory-scope.md) records how source-only proposals recovered missed rules and how grounded diagrams still changed the scope of some rules. It describes the next paired, masked evaluation.
+The [statutory coverage and scope note](statutory-scope.md) records how source-only proposals recovered missed rules and how grounded diagrams still changed the scope of some rules. See the [development handoff](../../TODO.md) for the current evaluation plan.
 
 ## Indentation in IF/THEN review notation
 
@@ -82,7 +82,8 @@ IF
       NO MORE THAN
         2 active permits
 THEN
-  Review the application
+  REQUIRE
+    Review the application
 ```
 
 ### Comparison words in IF/THEN review notation
@@ -109,11 +110,11 @@ Set `YUHO_REVIEW_FIXTURES_MANIFEST` to the private approved fixture manifest whe
 
 ### Compile review notation
 
-`yuho compile example.yh --output example.ast.json` parses the notation and writes a validated `yuho.semantic-ast/v3` artifact with structured quantities and penalties. Use `validate`, `inspect`, and `render` on that artifact. Its evidence spans refer to the authored notation. For the private fixtures, the freeze record links that notation to the reviewed statutory excerpts.
+`yuho compile example.yh --output example.ast.json` parses the notation and writes a validated semantic AST with structured quantities and penalties. The [enrichment rules](ast-schema.md) determine the schema version. Use `validate`, `inspect`, and `render` on that artifact. Its evidence spans refer to the authored notation. For the private fixtures, the freeze record links that notation to the reviewed statutory excerpts.
 
 Test blocks lower to atoms, `all`, `any`, and `not`. Group mixed connectives with indentation. An `IF` with multiple `AND` consequences produces one conditional per consequence, with the same written condition on each. Nested rules keep their own conditions. `ELSE` supports one statement per branch. Each effect retains its wording, including any alternatives or comparison bounds written inside it.
 
-This pass supports `IF`, `REQUIRE`, `PERMIT`, `PROHIBIT`, and `STATE` statements. Other statement forms report `REVIEW_LOWERING`. Run `pytest -q tests/test_review_compiler.py` with the private fixture manifest to check the semantic tree shapes of the four reviewed drafts.
+Use `REQUIRE`, `PERMIT`, `PROHIBIT` or `STATE` for an effect, including inside an `IF` rule. A bare action under `THEN` parses but fails compilation with `REVIEW_LOWERING`. Definitions and scoped statements are described below. Run `pytest -q tests/test_review_compiler.py` with the private fixture manifest to check the semantic tree shapes of the four reviewed drafts.
 
 ### Group tests with ANY, ALL and BOTH
 
@@ -226,13 +227,14 @@ Reference target 1
 
 ## Tests and extension point
 
-The six fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. The optional integration checks use Mermaid 11.12.2 to parse emitted diagrams and compare the parsed vertex and edge identities against their source maps. Node is needed only for these checks.
+The six top-level JSON fixtures are manually authored synthetic examples. The tests check expected graph relations independently of Mermaid serialization. Optional Node.js checks exercise workbench interactions and use Mermaid 11.12.2 to compare parsed vertex and edge identities against the source maps.
 
 Set `YUHO_NOTATION_REPLAY_REPORT` to the private baseline replay report to run the nested qualifier regressions for Employment Act sections 38 and 89 and CPFTA section 2.
 
 ```sh
 parser_dir=$(mktemp -d)
-npm install --prefix "$parser_dir" --no-save --no-package-lock mermaid@11.12.2 jsdom@27.4.0
+cp tests/browser/package*.json "$parser_dir/"
+npm ci --prefix "$parser_dir" --ignore-scripts --no-audit --no-fund
 YUHO_MERMAID_TEST_PREFIX="$parser_dir" uv run --locked pytest -q
 ```
 
