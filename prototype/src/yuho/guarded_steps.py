@@ -16,10 +16,12 @@ from .modal import (
     copular_mode,
     ordinary_modal_action,
     permission_bearer,
+    simple_modal_actor,
     unresolved_active_may,
 )
 from .procedural_steps import single_bearer
 from .provision_parts import Detail, Proposition
+from .quantity_wording import DURATION_UNIT_WORDING, NUMBER_WORDING
 from .rule_passage import Capture, Passage
 from .temporal_scope import temporal_frame
 
@@ -61,7 +63,7 @@ _REPEATED = re.compile(
 )
 
 
-def _complete(test: str) -> bool:
+def _complete(test: str, *, allow_perfect: bool = False) -> bool:
     if (
         _OPEN.search(test)
         or not complete_clause_fragment(test)
@@ -77,9 +79,126 @@ def _complete(test: str) -> bool:
         re.IGNORECASE,
     ):
         return True
-    return not re.search(
-        r"\botherwise\b", test, re.IGNORECASE
-    ) and complete_finite_test(test)
+    return not re.search(r"\botherwise\b", test, re.IGNORECASE) and (
+        complete_finite_test(test)
+        or allow_perfect
+        and re.search(r"\S\s+(?:has|have|had)\s+\S", test, re.IGNORECASE) is not None
+    )
+
+
+_RESULT_DUTY = re.compile(
+    r"(?<!\S)(?P<head>(?:must|shall|(?:is|are)\s+required\s+to)\s+"
+    r"(?P<steps>take\s+(?:all\s+)?(?:(?:reasonable|necessary|practicable)\s+)?"
+    r"(?:measures|steps|precautions)\s+to\s+)?(?:ensure|secure)\s+that)\s+",
+    re.IGNORECASE,
+)
+# Restrict the subject to a status, possession or an act with a written
+# setting. An arbitrary verb can introduce another person's reported duty.
+_COPULA = r"(?:(?:has|have|had)\s+been|is|are|was|were)"
+_RELATIVE = re.compile(
+    rf"(?:who|which)\s+(?:{_COPULA}\s+"
+    r"(?:an?|the|in|on|at|under|responsible\s+for|entitled\s+to)\s+"
+    r"|(?:(?:has|have|had)\s+)?(?:holds?|held|keeps?|kept|owns?|owned|occupies|occupied)\s+"
+    rf"|(?:{_COPULA}\s+)?\w+(?:ed|ing|s)\s+(?:\w+ly\s+)?"
+    r"(?:under|by|in|at|on|before|after|during)\s+)\S.+",
+    re.IGNORECASE | re.DOTALL,
+)
+_PERIOD = re.compile(
+    r"\b(?P<period>for\s+(?:a\s+period\s+of\s+)?(?:(?:at\s+(?:least|most)|"
+    r"(?:no|not)\s+(?:more|less)\s+than|up\s+to)\s+)?"
+    rf"(?:{NUMBER_WORDING})\s+(?:(?:calendar|working|clear)\s+)?(?:{DURATION_UNIT_WORDING}))"
+    r"(?:\s+(?P<event>(?:after|from|following)\s+.+\.)|\.)$",
+    re.IGNORECASE | re.DOTALL,
+)
+_STATE = re.compile(r"(?<=\s)(?:is|are|remains?)\s+", re.IGNORECASE)
+
+
+def _result_detail(words: Passage, role: str) -> Detail:
+    if not (length := _PERIOD.search(words.text)):
+        return Detail(role, words)
+    assertion = words.slice(0, length.start())
+    if not (predicate := _STATE.search(assertion.text)) or re.search(
+        r"\b(?:who|which|that|whose|where|when)\b", assertion.text, re.IGNORECASE
+    ):
+        return Detail(role, words)
+    parts = Capture(words, length)
+    complement = assertion.text[predicate.end() :]
+    if re.search(r"\b(?:or|and|nor)\b", length["event"] or "", re.IGNORECASE):
+        return Detail(role, words)
+    if re.search(r"\b(?:or|and|nor)\b", complement, re.IGNORECASE):
+        return Detail(
+            role,
+            words,
+            question=(
+                words.slice(length.start()),
+                "Does the period govern the whole result or only its last part?",
+            ),
+        )
+    if not re.fullmatch(r"(?:(?:not|\w+ly)\s+){0,2}[\w-]+", complement, re.IGNORECASE):
+        return Detail(role, words)
+    event = (Detail("reference event", parts["event"]),) if length["event"] else ()
+    duration = Detail("duration", parts["period"], children=event)
+    return Detail(role, assertion, children=(duration,))
+
+
+def result_duty(body: Passage) -> Proposition | None:
+    """Distinguish a duty to obtain a result from one to take steps towards it."""
+    if not (duty := _RESULT_DUTY.search(body.text)):
+        return None
+    clause = body
+    guard: tuple[Passage, ...] = ()
+    if initial := _INITIAL.match(body.text):
+        if not _complete(initial["test"], allow_perfect=True):
+            return None
+        guard = (Capture(body, initial)["guard"],)
+        clause = body.slice(initial.end())
+    actor = body.slice(clause.start - body.start, duty.start())
+    qualifiers: tuple[Detail, ...] = ()
+    if relative := re.search(r"\b(?:who|which)\s+", actor.text, re.IGNORECASE):
+        words = actor.slice(relative.start())
+        actor = actor.slice(0, relative.start())
+        if (
+            not _RELATIVE.fullmatch(words.text)
+            or re.search(
+                rf"{REPORT_VERB}|\b(?:that|whether|if|unless|except|and|or)\b",
+                words.text,
+                re.IGNORECASE,
+            )
+            or MODAL_VERB.search(words.text)
+            or not complete_clause_fragment(words.text)
+            or _OPEN.search(words.text)
+        ):
+            return None
+        qualifiers = (Detail("qualification", words),)
+    state = body.slice(duty.end())
+    result = state.text.removesuffix(".")
+    if (
+        not single_bearer(actor.text)
+        or not simple_modal_actor(actor.text)
+        or re.match(r"no\s", actor.text, re.IGNORECASE)
+        or MODAL_VERB.search(result)
+        or _OPEN.search(result)
+        or not complete_clause_fragment(result)
+        or not (complete_finite_test(result) or _STATE.search(result))
+        or re.search(
+            r"[,;:.!?]|\b(?:if|unless|except|provided|otherwise|commits?|guilty|liable)\b",
+            result,
+            re.IGNORECASE,
+        )
+    ):
+        return None
+    return Proposition(
+        body,
+        "require",
+        guard,
+        (clause,),
+        Capture(body, duty)["head"],
+        (
+            *(Detail("when", part) for part in guard),
+            Detail("who", actor, children=qualifiers),
+            _result_detail(state, "aim" if duty["steps"] else "required result"),
+        ),
+    )
 
 
 def copular_step(body: Passage) -> Proposition | None:

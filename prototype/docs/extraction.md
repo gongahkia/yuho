@@ -397,6 +397,13 @@ one continuous excerpt, it must preserve the intervening words. An
 inserted test can account for the gap between its own actor and action.
 Evidence for a connective alone can still point to a complete test.
 
+Rules v382 and grounding v165 separate a duty to secure a result from
+a duty to take steps towards it. A restriction on the person bound stays
+with that person. A period and its starting event can qualify a single
+required state. When several actions compete for a period, the result
+keeps its complete wording and the diagram can ask which actions the
+period governs. A named duty can also be the target of a breach link.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in

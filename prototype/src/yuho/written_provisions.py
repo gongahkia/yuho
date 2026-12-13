@@ -17,7 +17,7 @@ from .declaration_scope import declaration
 from .earlier_rules import earlier_limit
 from .evidential_relations import evidence_extent, evidence_rules
 from .evidentiary_permission import evidentiary_permission
-from .guarded_steps import copular_step, guarded_step
+from .guarded_steps import copular_step, guarded_step, result_duty
 from .layout import MAX_RULE_CHARACTERS
 from .numbered_scope import numbered_parts
 from .order_effects import order_effects
@@ -381,7 +381,7 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return pair
     if directions := coordinated_directions(body):
         return (directions,)
-    if step := copular_step(body):
+    if step := result_duty(body) or copular_step(body):
         return (step,)
     if permission := evidentiary_permission(body):
         return permission
@@ -434,7 +434,7 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
 
 def _reported_subject(rule: Proposition) -> bool:
     subject = re.split(
-        r"^(?:shall|may|must)\b|\b(?:shall|may|must)(?:\s+(?:also|not))?$|"
+        r"^(?:shall|may|must|(?:is|are)\s+required\s+to)\b|\b(?:shall|may|must)(?:\s+(?:also|not))?$|"
         r"\b(?:shall|must)\s+(?:suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
         r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may|must)\s+(?:(?:also|not)\s+)?be\b|"
         r"\b(?:must|shall)\s+(?:not\s+)?(?:infer|conclude|prove|show|establish)\b|"
