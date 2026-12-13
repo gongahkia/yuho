@@ -109,6 +109,18 @@ REPORT_VERB = (
     r"\b(?:says?|states?|believes?|claims?|anticipates?|expects?|thinks?|reports?|"
     r"shows?|assumes?|suggests?|alleges?|understands?|finds?)\b"
 )
+_SETTING = re.compile(
+    r"(?P<setting>(?:at|in|on|under|before|after|during|by|within|upon|until|"
+    r"for|from|throughout|(?:no|not)\s+(?:later|earlier)\s+than)\s+[^\s,;.!?][^,;.!?]*),\s*",
+    re.IGNORECASE,
+)
+_NESTED_SETTING = re.compile(
+    rf"{REPORT_VERB}|\b(?:who|which|whether|that|if|where|when|unless|except|"
+    r"must|shall|may|said|asked|denies|testifies|testified)\b",
+    re.IGNORECASE,
+)
+
+
 _EVIDENCE_MEANS = re.compile(
     r"(?:(?:primary|secondary|direct|oral|documentary|electronic|expert|written)"
     r"(?:\s+or\s+(?:by\s+)?(?:primary|secondary|direct|oral|documentary|electronic|expert|written))?"
@@ -182,6 +194,14 @@ _PROCEDURAL_ACT = re.compile(
     r")\b",
     re.IGNORECASE,
 )
+
+
+def fronted_setting(text: str) -> re.Match[str] | None:
+    """Find a comma-delimited setting before the subject of the assertion."""
+    match = _SETTING.match(text)
+    if not match or _NESTED_SETTING.search(match["setting"]):
+        return None
+    return match
 
 
 def embedded_proof_subject(subject: str) -> bool:
@@ -444,7 +464,7 @@ _PASSIVE_ACTION = (
     r"(?:\s+(?:against|under|in)\s+[^,;:.!?]+?)?)"
 )
 PASSIVE_LEGAL_PREDICATE = (
-    rf"(?:{EVIDENTIARY_ACTION}|instituted|brought|commenced|heard|"
+    rf"(?:{EVIDENTIARY_ACTION}(?:\s+of\s+[^,;:.!?]+)?|instituted|brought|commenced|heard|"
     r"conducted|effected|published|disclosed|filed|released|destroyed|tendered|"
     r"produced|retained|served|dismissed|stayed|signed|recorded|copied|given|"
     r"entered|sent|delivered|opened|arrested|detained|searched|seized|examined|"

@@ -281,11 +281,29 @@ def test_evidentiary_use_keeps_each_material_limit(context, rule, purpose, mode)
 
     full = text[:-1]
     assert replay(full).artifact.status == "interpreted"
-    for fragment in (f"{context}\r\n{rule}", f"{rule}\u00a0{purpose}"):
-        with pytest.raises(CompilerError, match="EVIDENCE_ASSERTION.*governing limits"):
+    for fragment, omitted in (
+        (f"{context}\r\n{rule}", purpose),
+        (f"{rule}\u00a0{purpose}", context.rstrip(",")),
+    ):
+        with pytest.raises(
+            CompilerError, match="EVIDENCE_ASSERTION.*governing limits"
+        ) as error:
             replay(fragment)
+        assert any(omitted in d.message for d in error.value.diagnostics)
+    with pytest.raises(CompilerError) as both:
+        replay(rule)
+    assert context.rstrip(",") in str(both.value)
+    assert purpose in str(both.value)
     result = analyze(source.original_bytes())
     assert result.validated.artifact.status == "interpreted"
     effect = next(n for n in result.validated.artifact.nodes if isinstance(n, Effect))
     assert effect.mode == mode
     assert source.recover_text(effect.anchors[0]).removesuffix(".") == full
+    assert {link["kind"] for link in result.source_map["edges"]} == {
+        "setting",
+        "evidential_scope",
+    }
+    for link in result.source_map["edges"]:
+        (anchor,) = link["anchors"]
+        required = context.rstrip(",") if link["kind"] == "setting" else purpose
+        assert text.encode()[anchor["start"] : anchor["end"]].decode() == required

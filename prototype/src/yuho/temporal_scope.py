@@ -25,6 +25,7 @@ from .modal import (
     declared_state,
     effect_mode,
     factual_cause,
+    passive_effect_mode,
     permission_bearer,
     reported_bearer,
     scoped_may_observation,
@@ -228,6 +229,9 @@ def timing_phrase(part: Passage) -> Timing | None:
     relation = "no_later_than" if len(cue) == 3 else cast(TemporalRelation, cue[0])
     if relation == "by" and not _BY_EVENT.match(match["event"]):
         return None
+    if relation == "before" and permission_bearer(match["event"]):
+        # A hearing before a decision-maker does not date the hearing.
+        return None
     return Timing(part, Capture(part, match)["event"], relation)
 
 
@@ -279,7 +283,7 @@ def _force(
             return None
         if re.match(r"be\b", body, re.I):
             return (
-                ("prohibit" if cue == "may not" else "permit")
+                passive_effect_mode(actor, cue, body)
                 if _LINKABLE_PASSIVE_PERMISSION.match(body)
                 else (
                     "state"

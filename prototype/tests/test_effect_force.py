@@ -57,6 +57,13 @@ def _pair(claim, expected, *, before=False, guard="", split=False):
         ("the notice must be returned to its maker within a week.", "require"),
         ("the holder who filed the plan must supply two copies.", "require"),
         ("no extension may be granted on an oral application.", "prohibit"),
+        (
+            "at a hearing, no statement made in private may be received in evidence.",
+            "prohibit",
+        ),
+        ("in the hearing, no witness shall be examined in private.", "prohibit"),
+        ("no later than the first hearing, a copy may be filed.", "permit"),
+        ("under the order, the officer with no deputy must be notified.", "require"),
         ("the occupier shall not alter the seal.", "prohibit"),
     ],
 )

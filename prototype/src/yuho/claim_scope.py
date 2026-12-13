@@ -760,7 +760,7 @@ def _qualified_claim(sentence: Passage) -> WrittenClaim | None:
     return None
 
 
-def _evidentiary_claim(sentence: Passage) -> WrittenClaim | None:
+def evidentiary_use(sentence: Passage) -> Proposition | None:
     """Keep the proceeding and proof purpose with a bounded evidentiary use."""
     body = sentence.slice(0, -1)
     if not (match := _EVIDENCE_USE.fullmatch(body.text)):
@@ -791,7 +791,22 @@ def _evidentiary_claim(sentence: Passage) -> WrittenClaim | None:
         if resolved is None:
             return None
         mode = resolved
-    return WrittenClaim(sentence, body, mode)
+    p = Capture(body, match)
+    head = body.slice(
+        match.start("subject"), match.end("status" if match["status"] else "action")
+    )
+    details = []
+    if forum:
+        details.append(Detail("setting", p["forum"]))
+    if limit:
+        details.append(Detail("evidential scope", p["limit"]))
+    return Proposition(sentence, mode, (), (sentence,), head, tuple(details))
+
+
+def _evidentiary_claim(sentence: Passage) -> WrittenClaim | None:
+    if use := evidentiary_use(sentence):
+        return WrittenClaim(sentence, sentence.slice(0, -1), use.mode)
+    return None
 
 
 def _plain_passive_claim(sentence: Passage) -> WrittenClaim | None:

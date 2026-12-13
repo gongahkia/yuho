@@ -3,8 +3,9 @@
 from itertools import pairwise
 
 from .ast import Artifact, Atom, Conditional, Effect, EnrichedArtifact, Issue
+from .claim_scope import check_claim_scope
 from .diagnostics import CompilerError, Diagnostic
-from .ownership import SourceRanges, contains
+from .ownership import SourceRanges, contains, overlaps
 from .provision_parts import Description, Proposition, Provision
 from .rule_passage import Passage
 from .source import Anchor
@@ -168,11 +169,38 @@ def bind_provisions(
                         f"The {role} for “{rule.predicate.text[:90]}” must retain {missing}.",
                     )
                 )
-    if errors:
-        if diagnose:
-            node, message = errors[0]
-            raise CompilerError(
-                Diagnostic("EVIDENCE_SCOPE", message, node_id=node, source_id=source.id)
-            )
+    if not errors:
+        return rules
+    if not diagnose:
         return ()
-    return rules
+    if (
+        len(artifact.nodes) == 1
+        and isinstance(single := artifact.nodes[0], Effect)
+        and claims
+        and single.mode == claims[0].mode
+        and ranges.covers(single.anchors, ranges.span(claims[0].predicate))
+    ):
+        # One excerpt can keep the predicate but lose a limit on each side.
+        # Preserve the enclosing assertion diagnosis with every omitted part.
+        lost = []
+        for detail in claims[0].details:
+            span = ranges.span(detail.wording)
+            if any(overlaps(a, span) for a in single.anchors):
+                continue
+            if words := _missing((detail.wording,), single.anchors, ranges):
+                lost.append(f"{detail.relation} {words}")
+        if lost:
+            try:
+                check_claim_scope(artifact, source, ())
+            except CompilerError as error:
+                omission = Diagnostic(
+                    "EVIDENCE_SCOPE",
+                    "Keep the " + " and the ".join(lost) + ".",
+                    node_id=single.id,
+                    source_id=source.id,
+                )
+                raise CompilerError(*error.diagnostics, omission) from error
+    node, message = errors[0]
+    raise CompilerError(
+        Diagnostic("EVIDENCE_SCOPE", message, node_id=node, source_id=source.id)
+    )

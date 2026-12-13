@@ -183,3 +183,45 @@ def test_a_clipped_limit_is_not_a_completed_declaration(ending):
     text = f"The application is deemed to be withdrawn {ending}."
     view = analyze(text.encode())
     assert view.validated.artifact.status != "interpreted"
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        "Before the district judge",
+        "In a café licensing appeal",
+        "At a public\r\ninquiry",
+        "On review",
+    ],
+)
+@pytest.mark.parametrize(
+    "subject,mode", [("no signed copy", "prohibit"), ("a certified copy", "permit")]
+)
+def test_the_forum_limits_the_main_rule_and_keeps_its_subject(context, subject, mode):
+    main = f"{subject} may be admitted"
+    raw = f"{context}, {main} as evidence of service.".encode()
+    view = analyze(raw)
+    head = f"{mode.upper()}: {main}"
+    assert _links(view, "setting") == [(head, " ".join(context.split()))]
+    assert _links(view, "scope") == [(head, "as evidence of service.")]
+    edge = view.source_map["edges"][0]
+    (a,) = edge["anchors"]
+    assert raw[a["start"] : a["end"]].decode() == context
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "At a hearing, no fewer than two copies may be admitted as evidence.",
+        "In an appeal, no copy may not be received in evidence.",
+        "At the meeting, the clerk says no copy may be admitted as evidence.",
+        "Before a judge, a report that no copy may be given in evidence is required.",
+        "In an appeal, a copy may be missing.",
+    ],
+)
+def test_an_opening_context_is_no_evidence_of_an_operative_power(words):
+    view = analyze(words.encode())
+    assert not any(
+        n["label"].startswith(("PERMIT:", "PROHIBIT:"))
+        for n in view.source_map["nodes"]
+    )

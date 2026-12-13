@@ -4,7 +4,7 @@ import re
 from dataclasses import replace
 
 from .action_scope import independent_description
-from .claim_scope import reporting_instruction
+from .claim_scope import evidentiary_use, reporting_instruction
 from .conviction_wording import (
     adjacent_penalty,
     base_liability,
@@ -422,7 +422,7 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return ()
     if rule := _operative(body, body):
         return (rule,)
-    if statement := declaration(body):
+    if statement := evidentiary_use(body) or declaration(body):
         return (statement,)
     return ()
 
@@ -497,8 +497,8 @@ def written_provisions(source: Source) -> tuple[Provision, ...]:
         for rule in statements:
             subject = re.split(
                 r"^(?:shall|may|must)\b|\b(?:shall|may|must)(?:\s+(?:also|not))?$|"
-                r"\b(?:shall|must)\s+(?:not\s+be|suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
-                r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may|must)\s+(?:also\s+)?be\b|"
+                r"\b(?:shall|must)\s+(?:suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
+                r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may|must)\s+(?:(?:also|not)\s+)?be\b|"
                 r"\b(?:must|shall)\s+(?:not\s+)?(?:infer|conclude|prove|show|establish)\b|"
                 r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use|order)\b|"
                 r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",

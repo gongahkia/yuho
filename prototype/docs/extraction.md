@@ -343,6 +343,13 @@ timing event or reported statement. A citation that qualifies a condition stays
 with that condition. A power described in a report stays inside the
 report. The citation still needs a complete provision identifier.
 
+Rules v377 and grounding v158 identify the subject after a leading
+setting. In “Before a tribunal, no copy may be admitted as evidence
+of payment”, the tribunal supplies the setting. The prohibition
+concerns admission of the copy for that evidential use. A time limit
+such as “before the hearing” can still qualify an action. A quantity
+such as “no more than three” requires its own reading.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in

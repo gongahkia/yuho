@@ -13,6 +13,7 @@ from .modal import (
     REPORT_VERB,
     REQUEST_REPORT,
     effect_mode,
+    fronted_setting,
     passive_effect_mode,
 )
 from .procedural_steps import procedural_actor
@@ -67,6 +68,10 @@ def _force(text: str) -> Mode | None:
     action = text[verb.end() :].strip().rstrip(".")
     if not subject or not action or action.startswith(","):
         return None
+    if setting := fronted_setting(subject):
+        subject = subject[setting.end() :]
+        if not subject:
+            return None
     if REQUEST_REPORT.match(subject):
         return "state"
     if _INTRODUCED.search(subject) or _OTHER_FORCE.search(subject):

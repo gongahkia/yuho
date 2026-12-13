@@ -10,6 +10,7 @@ from .modal import (
     REPORT_VERB,
     WRITTEN_BEARER,
     complete_finite_test,
+    fronted_setting,
     passive_effect_mode,
 )
 from .provision_lists import list_details
@@ -57,8 +58,8 @@ _DECLARATION = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _PASSIVE = re.compile(
-    rf"(?P<head>(?P<subject>{_SUBJECT})\s+(?P<modal>may|must|shall)(?:\s+also)?\s+"
-    r"(?P<act>be\s+[\w-]+))\s+(?P<terms>[^,;]+)",
+    rf"(?P<head>(?P<subject>{_SUBJECT})\s+(?P<modal>(?:may|must|shall)(?:\s+not)?)(?:\s+also)?\s+"
+    r"(?P<act>be\s+[\w-]+))(?:\s+(?P<terms>[^,;]+))?\.?",
     re.IGNORECASE,
 )
 _INTRANSITIVE = re.compile(
@@ -205,25 +206,31 @@ def declaration(sentence: Passage) -> Proposition | None:
             (*context, *application_scope(terms, role), *limits),
             reference=reference,
         )
+    if not context and (setting := fronted_setting(main.text)):
+        context = (Detail("setting", Capture(main, setting)["setting"]),)
+        main = main.slice(setting.end())
     if (
-        not limits
+        not (limits or context)
         or not (match := _PASSIVE.fullmatch(main.text))
         or _NESTED.search(match["subject"])
     ):
         return None
     p = Capture(main, match)
     action = main.slice(match.start("act"))
-    if not re.fullmatch(PASSIVE_LEGAL_ACTION, action.text, re.IGNORECASE):
+    if not re.fullmatch(
+        PASSIVE_LEGAL_ACTION, action.text.removesuffix("."), re.IGNORECASE
+    ):
         return None
     mode = passive_effect_mode(match["subject"], match["modal"], action.text)
     if mode not in {"require", "prohibit", "permit"}:
         return None
+    scope = (Detail("scope", p["terms"]),) if match["terms"] else ()
     return Proposition(
         sentence,
         mode,
         (),
         (sentence,),
         p["head"],
-        (*context, Detail("scope", p["terms"]), *limits),
+        (*context, *scope, *limits),
         reference=reference,
     )

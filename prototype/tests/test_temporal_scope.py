@@ -17,6 +17,46 @@ from yuho.validate import load_artifact
 
 
 @pytest.mark.parametrize(
+    "when", ["Before the hearing", "During the inquiry", "Where a dispute arises"]
+)
+@pytest.mark.parametrize(
+    "subject,modal,expected",
+    [
+        ("no entry", "may", "prohibit"),
+        ("a copy", "may", "permit"),
+        ("a copy", "may not", "prohibit"),
+        ("no entry", "may not", None),
+        ("no more than two entries", "may", None),
+    ],
+)
+def test_a_leading_event_does_not_set_the_polarity_of_the_passive(
+    when, subject, modal, expected
+):
+    statement = f"{subject} {modal} be received in evidence"
+    data = f"{when}, {statement}.".encode()
+    result = analyze(data)
+    effects = [n for n in result.validated.artifact.nodes if isinstance(n, Effect)]
+    if expected is None:
+        assert not effects
+        return
+    (effect,) = effects
+    assert effect.mode == expected
+    (span,) = effect.anchors
+    assert data[span.start : span.end].decode().rstrip(".") == statement
+    assert any(when in n["label"] for n in result.source_map["nodes"])
+
+
+@pytest.mark.parametrize(
+    "authority", ["the magistrate", "a tribunal", "the court of appeal"]
+)
+def test_an_appearance_before_an_authority_does_not_set_a_deadline(authority):
+    result = analyze(f"The witness must appear before {authority}.".encode())
+    assert not any(
+        isinstance(n, TemporalModifier) for n in result.validated.artifact.nodes
+    )
+
+
+@pytest.mark.parametrize(
     ("statement", "mode", "relation", "wording", "event"),
     [
         (
