@@ -377,6 +377,13 @@ actor and an action before giving those words legal force. A replay
 cannot supply a duty or permission for a recognised statement of fact
 even when the neighbouring sentence remains unresolved.
 
+Grounding v162 checks related claims in a single sentence even if a
+different sentence is unresolved. The same check covers the complete
+terms and their links. A request and the resulting dispatch duty can
+resolve an apparent conflict about a deadline only when the verified
+sentence and all its governing claims match. A successful local check
+leaves the rest of the passage subject to the other scope checks.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in

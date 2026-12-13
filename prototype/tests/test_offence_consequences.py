@@ -145,3 +145,69 @@ def test_express_variation_qualifies_the_ceiling_not_conviction():
     assert "not exceeding" in nodes[exception["source"]]
     assert "otherwise expressly" in nodes[exception["target"]]
     assert "upon conviction" in view.diagram
+
+
+@pytest.mark.parametrize("before", [False, True])
+@pytest.mark.parametrize("numbered", [False, True])
+@pytest.mark.parametrize("space", [" ", "\r\n"])
+def test_unresolved_neighbour_cannot_change_either_part_of_an_offence(
+    before, numbered, space
+):
+    role = "A guide"
+    qualification = "who conceals a ticket"
+    actor = f"{role} {qualification}"
+    verdict = "commits an offence"
+    liability = "is liable"
+    trigger = "on conviction"
+    amount = "to a fine of $900"
+    combined = "or to imprisonment or to both."
+    penalty = f"{amount} {combined}"
+    sentence = f"{actor} {verdict} and {liability} {trigger} {penalty}"
+    unknown = "A café worker serves at the counter."
+    pieces = (unknown, sentence) if before else (sentence, unknown)
+    text = space.join(
+        f"({i}){space}{part}" if numbered else part for i, part in enumerate(pieces, 1)
+    )
+    selection = prepare_selection(ingest_source("selection", text.encode()))
+
+    def replay(change="", force="state"):
+        draft = Draft()
+        missed = draft.node("issue", unknown, value="unsupported", reason="Unresolved.")
+        status = draft.node(
+            "effect", verdict, value=force if change == "declaration" else "state"
+        )
+        first = guarded(
+            draft, leaf(draft, actor), status, (verdict,), excerpts=(sentence,)
+        )
+
+        def cited(location):
+            return (
+                role if change == "actor " + location else actor,
+                liability,
+                amount if change == "limit " + location else penalty,
+            )
+
+        cost = draft.node(
+            "effect",
+            actor,
+            excerpts=cited("effect"),
+            value=force if change == "liability" else "state",
+        )
+        second = guarded(
+            draft, leaf(draft, trigger), cost, cited("edge"), excerpts=(sentence,)
+        )
+        roots = (missed, first, second) if before else (first, second, missed)
+        return ground_proposal(selection, draft.proposal(selection, *roots))
+
+    assert replay().artifact.status == "partial"
+    for node in ("declaration", "liability"):
+        for force in ("require", "permit", "prohibit"):
+            with pytest.raises(CompilerError, match=r"EVIDENCE_SCOPE.*force.*state"):
+                replay(node, force)
+    for location in ("edge", "effect"):
+        with pytest.raises(
+            CompilerError, match="EVIDENCE_SCOPE.*who conceals a ticket"
+        ):
+            replay("actor " + location)
+        with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*or to both"):
+            replay("limit " + location)

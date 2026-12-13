@@ -432,6 +432,28 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
     return ()
 
 
+def _reported_subject(rule: Proposition) -> bool:
+    subject = re.split(
+        r"^(?:shall|may|must)\b|\b(?:shall|may|must)(?:\s+(?:also|not))?$|"
+        r"\b(?:shall|must)\s+(?:suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
+        r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may|must)\s+(?:(?:also|not)\s+)?be\b|"
+        r"\b(?:must|shall)\s+(?:not\s+)?(?:infer|conclude|prove|show|establish)\b|"
+        r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use|order)\b|"
+        r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
+        rule.predicate.text,
+        flags=re.IGNORECASE,
+    )[0]
+    return bool(_REPORT.search(re.sub(r"^that\s+", "", subject, flags=re.IGNORECASE)))
+
+
+def joint_propositions(part: Passage) -> tuple[Proposition, ...]:
+    """Return the independently checkable group sharing this sentence."""
+    statements = _sentence(part)
+    if len(statements) < 2 or any(_reported_subject(r) for r in statements):
+        return ()
+    return statements
+
+
 def written_provisions(source: Source) -> tuple[Provision, ...]:
     """Account for each sentence, including any independently withheld wording."""
     if len(source.text) > MAX_RULE_CHARACTERS:
@@ -500,17 +522,7 @@ def written_provisions(source: Source) -> tuple[Provision, ...]:
             else:
                 return ()
         for rule in statements:
-            subject = re.split(
-                r"^(?:shall|may|must)\b|\b(?:shall|may|must)(?:\s+(?:also|not))?$|"
-                r"\b(?:shall|must)\s+(?:suffer|not\s+make\s+(?:any|a)\s+presumption)\b|"
-                r"\b(?:is\s+to|must|shall|may)\s+presume|\b(?:shall|may|must)\s+(?:(?:also|not)\s+)?be\b|"
-                r"\b(?:must|shall)\s+(?:not\s+)?(?:infer|conclude|prove|show|establish)\b|"
-                r"\bmay\s+(?:show|demonstrate|prove|establish|give|grant|close|request|recover|use|order)\b|"
-                r"\b(?:must|shall)\s+(?:be|cause|comply|have|show|bear|include|contain|display|give)\b",
-                rule.predicate.text,
-                flags=re.IGNORECASE,
-            )[0]
-            if _REPORT.search(re.sub(r"^that\s+", "", subject, flags=re.IGNORECASE)):
+            if _reported_subject(rule):
                 return ()
             rules.append(replace(rule, number=number))
     return (

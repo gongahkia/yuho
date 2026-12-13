@@ -382,7 +382,10 @@ def source_clauses(source: Source) -> tuple[ClauseScope, ...]:
 
 
 def check_clause_scope(
-    artifact: Artifact | EnrichedArtifact, source: Source, excluded: tuple[Anchor, ...]
+    artifact: Artifact | EnrichedArtifact,
+    source: Source,
+    excluded: tuple[Anchor, ...],
+    joint: dict[tuple[int, int], frozenset[str]],
 ) -> CheckedClauseScope:
     clauses = source_clauses(source)
     if not clauses:
@@ -872,6 +875,10 @@ def check_clause_scope(
             if isinstance(node, Issue) and covers(node.anchors, clause.wording):
                 continue
         if isinstance(clause, PartialDuties):
+            # A complete derivation of exactly this clause can distinguish
+            # a request from the duty and deadline triggered by that request.
+            if joint.get((start, end)) == frozenset(root.id for root in connected):
+                continue
             if supports_partial_duties(connected, clause):
                 isolated.append(bounds(clause.withheld))
                 continue

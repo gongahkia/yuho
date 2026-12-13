@@ -18,9 +18,9 @@ from .ast import (
     TemporalModifier,
     containment,
 )
+from .citations import SUBSECTION_ID
 from .diagnostics import CompilerError, Diagnostic
 from .effect_force import check_effect_force
-from .layout import NUMBERED_SUBSECTION
 from .modal import MODAL_VERB
 from .rule_passage import Passage
 from .source import Anchor, Source
@@ -259,6 +259,13 @@ def _check_effect_boundary(ranges: SourceRanges, root: Effect, span: Anchor) -> 
         _unquoted_end(ranges, root, end, span.end)
 
 
+def sentence_body(sentence: Passage) -> Passage:
+    # Only after proving the sentence boundary may a wrapped number be
+    # separated from the statement without changing its source position.
+    marker = re.match(rf"{SUBSECTION_ID}\s+", sentence.text)
+    return sentence.slice(marker.end()) if marker else sentence
+
+
 def check_assertion_boundaries(
     artifact: Artifact | EnrichedArtifact,
     source: Source,
@@ -274,9 +281,7 @@ def check_assertion_boundaries(
     nodes = {n.id: n for n in artifact.nodes}
     ranges = SourceRanges(source)
     for sentence in sentences:
-        if marker := NUMBERED_SUBSECTION.match(sentence.text):
-            sentence = sentence.slice(marker.end())
-        span = ranges.span(sentence)
+        span = ranges.span(sentence_body(sentence))
         if any(overlaps(span, a) for a in excluded):
             continue
         owners = [

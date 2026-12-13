@@ -60,7 +60,7 @@ from .ownership import (
     check_interrupted_claims,
 )
 from .partial_lists import check_partial_lists
-from .provision_scope import bind_provisions
+from .provision_scope import bind_provisions, check_joint_sentences
 from .record_scope import check_record_scope, record_paragraphs
 from .rule_passage import Passage
 from .scope_wording import check_scope_wording
@@ -95,7 +95,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v161"
+GROUNDING_VERSION = "yuho.source-grounding/v162"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1610,7 +1610,8 @@ def _check_qualifiers(
     composed_timing, local_warnings = check_action_scope(
         result.artifact, source, examples
     )
-    clause_evidence = check_clause_scope(result.artifact, source, examples)
+    joint = check_joint_sentences(result.artifact) if not groups else {}
+    clause_evidence = check_clause_scope(result.artifact, source, examples, joint)
     conduct_groups = check_conduct_ownership(result.artifact, source, examples)
     assessment_groups = check_assessment_ownership(result.artifact, source, examples)
     protected_qualifications, protected_conditions = check_protected_conditions(

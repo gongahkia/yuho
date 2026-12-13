@@ -70,3 +70,30 @@ def test_cross_reference_reaches_dispatch_time_not_the_permission_to_request():
         raw[anchor["start"] : anchor["end"]]
         == b"within the time specified in subsection (1)"
     )
+
+
+def test_an_unresolved_neighbour_does_not_merge_request_and_dispatch():
+    unknown = "A courier walks along the quay."
+    request = "Any tenant may request the association to furnish a copy of the lease"
+    response = (
+        "the association must cause the copy so requested to be supplied to that tenant"
+    )
+    time = "within seven days."
+    duty = f"{response} {time}"
+    raw = f"{unknown}\r\n{request} and {duty}".encode()
+    selection = prepare_selection(ingest_source("selection", raw))
+
+    def proposal(first="permit", second="require", excerpt=duty):
+        draft = Draft()
+        other = draft.node("issue", unknown, value="unsupported", reason="Unresolved.")
+        ask = draft.node("effect", request, value=first)
+        send = draft.node("effect", excerpt, value=second)
+        return ground_proposal(selection, draft.proposal(selection, other, ask, send))
+
+    assert proposal().artifact.status == "partial"
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*force.*permit"):
+        proposal(first="require")
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*force.*require"):
+        proposal(second="permit")
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*within seven days"):
+        proposal(excerpt=response)

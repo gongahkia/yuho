@@ -5,11 +5,13 @@ from itertools import pairwise
 from .ast import Artifact, Atom, Conditional, Effect, EnrichedArtifact, Issue
 from .claim_scope import check_claim_scope
 from .diagnostics import CompilerError, Diagnostic
-from .ownership import SourceRanges, contains, overlaps
+from .layout import MAX_RULE_CHARACTERS
+from .ownership import SourceRanges, contains, overlaps, sentence_body
 from .provision_parts import Description, Proposition, Provision
 from .rule_passage import Passage
 from .source import Anchor
-from .written_provisions import written_provisions
+from .temporal_scope import sentence_regions
+from .written_provisions import joint_propositions, written_provisions
 
 
 def _missing(
@@ -56,8 +58,51 @@ def bind_provisions(
         isinstance(n, (Conditional, Atom, Effect, Issue)) for n in artifact.nodes
     ):
         return ()
+    rules = written_provisions(artifact.sources[0])
+    return _bind(artifact, artifact.roots, rules, diagnose)
+
+
+def check_joint_sentences(
+    artifact: Artifact | EnrichedArtifact,
+) -> dict[tuple[int, int], frozenset[str]]:
+    # Failure to bind another sentence must not switch off the checks on
+    # these claims. A local match cannot certify the rest of the selection.
     source = artifact.sources[0]
-    rules = written_provisions(source)
+    if (
+        len(artifact.roots) < 2
+        or len(source.text) > MAX_RULE_CHARACTERS
+        or not all(
+            isinstance(n, (Conditional, Atom, Effect, Issue)) for n in artifact.nodes
+        )
+    ):
+        return {}
+    ranges = SourceRanges(source)
+    nodes = {n.id: n for n in artifact.nodes}
+    matched = {}
+    for region in sentence_regions(source.text):
+        sentence = sentence_body(region)
+        span = ranges.span(sentence)
+        owners = tuple(
+            key
+            for key in artifact.roots
+            if all(contains(span, anchor) for anchor in nodes[key].anchors)
+        )
+        if (
+            len(owners) > 1
+            and (claims := joint_propositions(sentence))
+            and _bind(artifact, owners, claims, diagnose=True)
+        ):
+            matched[span.start, span.end] = frozenset(owners)
+    return matched
+
+
+def _bind(
+    artifact: Artifact | EnrichedArtifact,
+    roots: tuple[str, ...],
+    rules: tuple[Provision, ...],
+    diagnose: bool,
+) -> tuple[Provision, ...]:
+    source = artifact.sources[0]
     claims = [r for r in rules if isinstance(r, Proposition)]
     if (
         diagnose
@@ -78,14 +123,14 @@ def bind_provisions(
         )
     # A compact replay can omit nonoperative context. Each asserted claim
     # must still match its own complete wording and all its links below.
-    if len(claims) == len(artifact.roots):
+    if len(claims) == len(roots):
         rules = tuple(claims)
-    if len(rules) != len(artifact.roots) or not rules:
+    if len(rules) != len(roots) or not rules:
         return ()
     nodes = {n.id: n for n in artifact.nodes}
     ranges = SourceRanges(source)
     errors = []
-    for key, rule in zip(artifact.roots, rules, strict=True):
+    for key, rule in zip(roots, rules, strict=True):
         root = nodes[key]
         if isinstance(rule, Description):
             if isinstance(root, Effect):
