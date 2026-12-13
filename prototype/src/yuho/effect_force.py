@@ -4,6 +4,7 @@ import re
 
 from .ast import Effect, Mode
 from .citations import REPORTING_VERB
+from .coordinated_directions import coordinated_directions
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
@@ -12,11 +13,13 @@ from .modal import (
     PASSIVE_LEGAL_ACTION,
     REPORT_VERB,
     REQUEST_REPORT,
+    WRITTEN_BEARER,
     effect_mode,
     fronted_setting,
     passive_effect_mode,
 )
 from .procedural_steps import procedural_actor
+from .rule_passage import Passage
 from .source import Source
 
 _STATUS = re.compile(
@@ -47,6 +50,10 @@ _INTRODUCED = re.compile(
     re.IGNORECASE,
 )
 _REPORT = re.compile(rf"(?P<verb>{REPORTING_VERB})\s+that\s+", re.IGNORECASE)
+_RELIEF = re.compile(
+    rf"\b(?:and|or|but)\s+(?:{WRITTEN_BEARER}\s+)?need\s+not\s+\w",
+    re.IGNORECASE,
+)
 _PASSIVE = re.compile(
     rf"(?:{PASSIVE_LEGAL_ACTION}|be\s+(?:adjourned|granted|made|ordered|paid))\b",
     re.IGNORECASE,
@@ -54,6 +61,8 @@ _PASSIVE = re.compile(
 
 
 def _force(text: str) -> Mode | None:
+    if coordinated_directions(Passage(0, text)):
+        return "state"
     if not (verb := _FORCE.search(text)):
         return (
             "state"
@@ -79,6 +88,14 @@ def _force(text: str) -> Mode | None:
     force = verb[0].casefold()
     if report := _REPORT.match(action):
         action = report["verb"]
+    elif (
+        (relief := _RELIEF.search(action))
+        and not _INTRODUCED.search(action, 0, relief.start())
+        and not re.search(r'[“”‘’"]', action)
+    ):
+        # The second clause rules out a single operative force even if
+        # the first “may” could express mere possibility.
+        return "state"
     if (
         MODAL_VERB.search(action)
         or force == "may"

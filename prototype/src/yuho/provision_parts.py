@@ -44,6 +44,7 @@ class Proposition:
     shared_force: tuple[Passage, ...] = ()
     follows: tuple[str, Passage] | None = None
     earlier: EarlierRules | None = None
+    directions: tuple[Passage, Passage] | None = None
 
 
 @dataclass(frozen=True, slots=True)

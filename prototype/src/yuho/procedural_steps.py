@@ -132,7 +132,7 @@ def procedural_actor(subject: str, verb: str, action: str) -> bool:
     )
 
 
-def _single_bearer(actor: str) -> bool:
+def single_bearer(actor: str) -> bool:
     return bool(
         re.fullmatch(WRITTEN_BEARER, actor, re.IGNORECASE)
         and not re.search(r"\s(?:the|an?|any|every|each|no)\s", actor, re.IGNORECASE)
@@ -150,7 +150,7 @@ def simple_action(body: Passage) -> Proposition | None:
     if (
         mode not in ("require", "prohibit", "permit")
         or claim["test"]
-        or not _single_bearer(claim["subject"])
+        or not single_bearer(claim["subject"])
     ):
         return None
     act = " ".join(claim["body"].split())
@@ -215,7 +215,7 @@ def procedural_step(body: Passage) -> Proposition | None:
     # A directly stated duty can name a role outside the permission vocabulary.
     if not procedural_actor(claim["actor"], claim["verb"], claim["action"]) and (
         claim["verb"].casefold() == "may"
-        or not _single_bearer(claim["actor"])
+        or not single_bearer(claim["actor"])
         or not bounded_claims(body.text)
     ):
         return None

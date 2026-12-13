@@ -350,6 +350,15 @@ concerns admission of the copy for that evidential use. A time limit
 such as “before the hearing” can still qualify an action. A quantity
 such as “no more than three” requires its own reading.
 
+Rules v378 and grounding v159 retain a joint statement when the two
+actions have different legal force. The diagram exposes each actor,
+force and action under the written “and” or “or”. “Need not” imposes
+no duty to take that action. A time limit on the second action may
+also govern the first.
+That uncertainty points to the connector and the time limit. A phrase
+like “a form filed before noon” stays together when the time could
+describe the filing.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in

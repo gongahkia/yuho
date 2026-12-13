@@ -1656,7 +1656,11 @@ def _provision_graph(
             )
             continue
         heading = " ".join(rule.predicate.text.split())
-        label = f"{number}{rule.mode.upper()}: {heading}"
+        label = (
+            f"{number}{heading.upper()}"
+            if rule.directions
+            else f"{number}{rule.mode.upper()}: {heading}"
+        )
         owner = GraphNode(
             f"n_provision_{index}",
             root,

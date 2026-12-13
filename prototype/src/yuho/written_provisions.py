@@ -12,6 +12,7 @@ from .conviction_wording import (
     implied_penalty,
     recovery,
 )
+from .coordinated_directions import coordinated_directions
 from .declaration_scope import declaration
 from .earlier_rules import earlier_limit
 from .evidential_relations import evidence_extent, evidence_rules
@@ -378,6 +379,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return ()
     if pair := conviction_pair(body):
         return pair
+    if directions := coordinated_directions(body):
+        return (directions,)
     if permission := evidentiary_permission(body):
         return permission
     if inference := presumptions(body):

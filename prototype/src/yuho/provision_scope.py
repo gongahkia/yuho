@@ -155,12 +155,14 @@ def bind_provisions(
                     )
         checks.append(("consequence", outcome, effect.anchors))
         if effect.mode != rule.mode:
-            errors.append(
-                (
-                    effect.id,
-                    f"The legal force of “{rule.predicate.text}” must remain {rule.mode}.",
+            if rule.directions:
+                left, right = rule.directions
+                message = (
+                    f"Keep the separate forces of “{left.text}” and “{right.text}”."
                 )
-            )
+            else:
+                message = f"The legal force of “{rule.predicate.text}” must remain {rule.mode}."
+            errors.append((effect.id, message))
         for role, expected, actual in checks:
             if missing := _missing(expected, actual, ranges):
                 errors.append(

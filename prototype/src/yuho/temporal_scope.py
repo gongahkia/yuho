@@ -322,7 +322,7 @@ def _opaque_action(text: str) -> bool:
     return not (
         _DEPENDENT.search(bare)
         or re.search(
-            r"[,:;!?—–()]|\b(?:may|must|shall|if|when|where|once|is\s+to\s+be)\b",
+            r"[,:;!?—–()]|\b(?:may|must|shall|need\s+not|cannot|if|when|where|once|is\s+to\s+be)\b",
             bare,
             re.I,
         )
@@ -330,7 +330,7 @@ def _opaque_action(text: str) -> bool:
     )
 
 
-def _action_allows_trailing_time(text: str, timing: Timing) -> bool:
+def action_allows_trailing_time(text: str, timing: Timing) -> bool:
     if _EMBEDDED.search(text) or _DISJUNCTION.search(text) or _INFINITIVE.search(text):
         return False
     if passive := _PASSIVE.match(text):
@@ -442,7 +442,7 @@ def temporal_frame(
             )
             timing = timing_phrase(tail)
             if timing is None or not (
-                comma or _action_allows_trailing_time(action.text, timing)
+                comma or action_allows_trailing_time(action.text, timing)
             ):
                 return None
             if _DISJUNCTION.search(action.text) or _EMBEDDED.search(action.text):
