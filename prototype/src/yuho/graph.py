@@ -1703,6 +1703,10 @@ def _provision_graph(
             roots.append(owner.id)
         if rule.number and not link:
             targets[rule.number, ""].append(owner)
+        if rule.number and rule.mode in {"require", "prohibit"}:
+            # A duty may be triggered by a request. The permission to make
+            # that request cannot itself supply the obligation breached.
+            targets[rule.number, "obligation"].append(owner)
         if rule.reference:
             references.append((owner, rule.reference))
         for item in rule.details:

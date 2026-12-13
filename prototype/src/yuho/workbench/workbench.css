@@ -102,8 +102,12 @@ button:disabled { color: #6b6879; background: #f4f3f7; }
 .diagram svg { display: block; margin: .75rem auto; }
 .diagram [data-evidence-id] { cursor: pointer; }
 .diagram path[data-evidence-id] { pointer-events: stroke; }
+.diagram .edge-target { fill: none; stroke: transparent; stroke-width: 12px; }
+.diagram .edge-target + .flowchart-link { pointer-events: none; }
+.diagram .edge-target:is(:hover, :focus-visible, [aria-pressed="true"]) + .flowchart-link,
 .diagram [data-evidence-id]:hover,
 .diagram [data-evidence-id][aria-pressed="true"] { filter: drop-shadow(0 0 3px #8067c5); }
+.diagram .edge-target[data-context-match="true"] + .flowchart-link,
 .diagram [data-context-match="true"] { filter: drop-shadow(0 0 3px #6751aa); }
 #diagram-error { color: #894500; font-size: .9rem; }
 #evidence { margin-top: 1.15rem; }

@@ -3,16 +3,19 @@
 import re
 from dataclasses import replace
 
+from .citations import SUBSECTION_ID
 from .coordinated import NOMINAL_SERIES
 from .layout import MAX_SCOPE_BLOCKS
+from .modal import WRITTEN_BEARER
 from .provision_lists import enumeration, list_details
 from .provision_parts import Dependency, Detail, Proposition
 from .rule_passage import Capture, Passage
 
+_SANCTION = r"(?:a\s+fine|imprisonment|disqualification)"
 _JOINED = re.compile(
     r"(?P<actor>.+?)\s+(?P<verdict>(?:shall\s+be|is|are)\s+guilty\s+of\s+an\s+offence|commits?\s+an\s+offence)"
     r"\s*,?\s+and\s+(?P<liability>(?:shall\s+be|is|are)\s+liable)\s+"
-    r"(?P<conviction>(?:on|upon)\s+conviction)\s+(?P<terms>to\s+(?:a\s+fine|imprisonment)\b.+)",
+    rf"(?P<conviction>(?:on|upon)\s+conviction)\s+(?P<terms>to\s+{_SANCTION}\b.+)",
     re.IGNORECASE | re.DOTALL,
 )
 _PRECEDING = re.compile(
@@ -92,16 +95,32 @@ _DECLARATION = re.compile(
 _CONVICTED = re.compile(
     r"(?P<trigger>(?:on|upon)\s+conviction\s+of\s+(?:that|this|the)\s+offence),\s*"
     r"(?P<result>(?P<head>the\s+(?P<role>[\w-]+)\s+(?:is|shall\s+be)\s+liable)\s+"
-    r"(?P<terms>to\s+(?:a\s+fine|imprisonment|disqualification)\s+[^;]+))",
+    rf"(?P<terms>to\s+{_SANCTION}\s+[^;]+))",
     re.IGNORECASE,
 )
 _BASE = re.compile(
     r"(?P<actor>(?:an?|any|every|each|the)\s+(?:[\w-]+\s+){1,5}who\s+[^,;]+?)\s+"
     r"(?P<outcome>(?P<head>(?:is|shall\s+be)\s+liable)\s+"
     r"(?P<conviction>(?:on|upon)\s+conviction)\s+"
-    r"(?P<terms>to\s+(?:a\s+fine|imprisonment|disqualification)\s+[^;]+))",
+    rf"(?P<terms>to\s+{_SANCTION}\s+[^;]+))",
     re.IGNORECASE,
 )
+_BREACH = re.compile(
+    rf"{WRITTEN_BEARER}\s+who\s+(?P<breach>(?:contravenes?|breach(?:es)?|"
+    rf"fails?\s+to\s+comply\s+with)\s+subsection\s*(?P<number>{SUBSECTION_ID}))",
+    re.IGNORECASE,
+)
+
+
+def _breach(actor: Passage) -> Dependency | None:
+    if match := _BREACH.fullmatch(actor.text):
+        return Dependency(
+            match["number"][1:-1].upper(),
+            "breach of",
+            Capture(actor, match)["breach"],
+            "obligation",
+        )
+    return None
 
 
 def base_liability(body: Passage) -> Proposition | None:
@@ -110,6 +129,9 @@ def base_liability(body: Passage) -> Proposition | None:
         not body.text.endswith(".")
         or re.search(r"[.!?](?:\s|$)", body.text[:-1])
         or not (match := _BASE.fullmatch(body.text))
+        # A conjunction can join the verdict to the liability. It cannot
+        # finish the subject of a standalone penalty.
+        or re.search(r"\b(?:and|or|but)$", match["actor"], re.IGNORECASE)
         or _FORBIDDEN.search(match["actor"])
         or _LIABILITY_LIMIT.search(match["terms"])
     ):
@@ -126,6 +148,7 @@ def base_liability(body: Passage) -> Proposition | None:
             Detail("only on conviction", p["conviction"]),
             Detail("sanction", p["terms"]),
         ),
+        reference=_breach(p["actor"]),
     )
 
 
@@ -455,7 +478,7 @@ def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:
             credited,
             verdict,
             (*(Detail("when", c) for c in condition), *bearers),
-            reference=reference,
+            reference=reference or _breach(actor),
         ),
         Proposition(
             sentence,

@@ -389,22 +389,45 @@ function restoreLabelPunctuation(target, label) {
   }
 }
 
+function edgeTarget(line) {
+  const geometry = line.getAttribute("d");
+  if (!geometry) return line;
+  // Keep Mermaid's stroke and arrowheads intact. A wider transparent path
+  // makes the curve selectable without competing with the nodes at its ends.
+  const target = document.createElementNS(line.namespaceURI, "path");
+  target.classList.add("edge-target");
+  target.setAttribute("d", geometry);
+  if (line.hasAttribute("transform")) target.setAttribute("transform", line.getAttribute("transform"));
+  const length = line.getTotalLength?.();
+  if (length) {
+    const inset = Math.min(10, length / 6);
+    target.setAttribute("stroke-dasharray", [0, inset, length - 2 * inset, inset + 1].join(" "));
+  }
+  line.before(target);
+  return target;
+}
+
 function bindDiagram(container, items) {
   const bound = new Set();
-  for (const target of container.querySelectorAll("g.node, path.flowchart-link, g.edgeLabel")) {
-    const nodeId = /^flowchart-(n_[A-Za-z0-9_]+)-\d+$/.exec(target.id)?.[1];
+  for (const element of container.querySelectorAll("g.node, path.flowchart-link, g.edgeLabel")) {
+    const nodeId = /^flowchart-(n_[A-Za-z0-9_]+)-\d+$/.exec(element.id)?.[1];
     // Mermaid numbers mind-map SVG nodes in their authored order.
-    const index = /^node_(\d+)$/.exec(target.id)?.[1];
-    const mindmapId = target.classList.contains("mindmap-node") && index !== undefined
+    const index = /^node_(\d+)$/.exec(element.id)?.[1];
+    const mindmapId = element.classList.contains("mindmap-node") && index !== undefined
       ? "i_" + index
       : undefined;
-    const id = nodeId ?? mindmapId ?? target.getAttribute("data-id") ?? target.id;
+    const labelId = element.matches("g.edgeLabel")
+      ? element.querySelector("g.label[data-id]")?.getAttribute("data-id")
+      : undefined;
+    const id = nodeId ?? mindmapId ?? element.getAttribute("data-id") ?? labelId ?? element.id;
     const item = items.get(id);
     if (!item) continue;
+    const target = element.matches("path") ? edgeTarget(element) : element;
     if (nodeId) restoreLabelPunctuation(target, item.label);
+    // The curve and its label share one keyboard stop.
+    target.setAttribute("tabindex", bound.has(id) ? "-1" : "0");
     bound.add(id);
     target.dataset.evidenceId = id;
-    target.setAttribute("tabindex", "0");
     target.setAttribute("role", "button");
     target.setAttribute("aria-label", item.label);
     target.setAttribute("aria-pressed", String(itemPicker.value === id));

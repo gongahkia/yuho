@@ -384,6 +384,13 @@ resolve an apparent conflict about a deadline only when the verified
 sentence and all its governing claims match. A successful local check
 leaves the rest of the passage subject to the other scope checks.
 
+Rules v381 and grounding v163 distinguish a declaration joined to a
+conviction penalty from a penalty stated on its own. An actor description
+cannot end with the conjunction joining those consequences. When the
+offender expressly breaches a cited subsection, a link can point to
+its single duty or prohibition. The duty to respond to a request may
+be that target even when the subsection opens with permission to ask.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in

@@ -110,8 +110,10 @@ try {
     ],
   };
   svg = '<svg><g class="node" id="flowchart-n_rule-0"></g><g class="node" id="flowchart-n_guard-1"></g>' +
-    '<g class="node" id="flowchart-n_effect-2"></g><path class="flowchart-link" data-id="e_when"></path>' +
-    '<path class="flowchart-link" data-id="e_then"></path></svg>';
+    '<g class="node" id="flowchart-n_effect-2"></g>' +
+    '<path class="flowchart-link" data-id="e_when" d="M0,0L100,0" transform="translate(5 3)"></path>' +
+    '<path class="flowchart-link" data-id="e_then"></path>' +
+    '<g class="edgeLabel"><g class="label" data-id="e_when"><text>when</text></g></g></svg>';
   paste(full);
   const start = editor.value.indexOf(effect);
   await select(start, start + effect.length, "focus-selection");
@@ -125,6 +127,25 @@ try {
   linkedGuard.click();
   assert.equal(field("excerpt").textContent, guard);
   assert.equal(window.document.activeElement, field("evidence-item"));
+
+  const container = field("diagram");
+  const line = container.querySelector("path.flowchart-link");
+  const hit = container.querySelector('path[data-evidence-id="e_when"]');
+  assert.notEqual(hit, line);
+  assert.equal(hit.getAttribute("d"), line.getAttribute("d"));
+  assert.equal(hit.getAttribute("transform"), line.getAttribute("transform"));
+  assert.equal(container.querySelectorAll('[data-evidence-id="e_when"][tabindex="0"]').length, 1);
+  const label = container.querySelector("g.edgeLabel");
+  assert.equal(label.dataset.evidenceId, "e_when");
+  for (const target of [hit, label.querySelector("text")]) {
+    container.querySelector('[data-evidence-id="n_effect"]').dispatchEvent(new window.MouseEvent("click"));
+    assert.equal(field("excerpt").textContent, effect);
+    target.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    assert.equal(field("evidence-item").value, "e_when");
+    assert.equal(label.getAttribute("aria-pressed"), "true");
+    assert.equal(hit.getAttribute("aria-pressed"), "true");
+    assert.equal(editor.value.slice(editor.selectionStart, editor.selectionEnd), guard);
+  }
 
   // The explicit isolated mode keeps the same source selection behavior.
   payload.source_map = { nodes: [{ ...effectNode, anchors: [anchor(0, effect.length)] }], edges: [] };
