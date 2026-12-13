@@ -147,6 +147,25 @@ try {
     assert.equal(editor.value.slice(editor.selectionStart, editor.selectionEnd), guard);
   }
 
+  // Exercise geometry APIs that jsdom leaves to the browser.
+  const prototype = window.SVGElement.prototype;
+  prototype.getTotalLength = () => 100;
+  prototype.getPointAtLength = distance => ({ x: distance, y: 0 });
+  try {
+    await analyze();
+    const curve = container.querySelector('path[data-evidence-id="e_when"]');
+    assert.match(curve.getAttribute("d"), /^M10,0 .*L90,0$/);
+    assert.equal(curve.hasAttribute("stroke-dasharray"), false);
+    assert.equal(curve.getAttribute("transform"), "translate(5 3)");
+    assert.equal(container.querySelector("path.flowchart-link").getAttribute("d"), "M0,0L100,0");
+    curve.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter" }));
+    assert.equal(field("evidence-item").value, "e_when");
+    assert.equal(editor.value.slice(editor.selectionStart, editor.selectionEnd), guard);
+  } finally {
+    delete prototype.getTotalLength;
+    delete prototype.getPointAtLength;
+  }
+
   // The explicit isolated mode keeps the same source selection behavior.
   payload.source_map = { nodes: [{ ...effectNode, anchors: [anchor(0, effect.length)] }], edges: [] };
   svg = '<svg><g class="node" id="flowchart-n_effect-0"></g></svg>';

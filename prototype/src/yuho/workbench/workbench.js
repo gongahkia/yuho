@@ -400,8 +400,16 @@ function edgeTarget(line) {
   if (line.hasAttribute("transform")) target.setAttribute("transform", line.getAttribute("transform"));
   const length = line.getTotalLength?.();
   if (length) {
+    // Trim the actual hit geometry. A dashed stroke has a sharp boundary
+    // where rounding a pointer coordinate can leave a visible edge unselected.
     const inset = Math.min(10, length / 6);
-    target.setAttribute("stroke-dasharray", [0, inset, length - 2 * inset, inset + 1].join(" "));
+    const span = length - 2 * inset;
+    const steps = Math.min(256, Math.ceil(span / 6));
+    const points = Array.from({ length: steps + 1 }, (_, index) => {
+      const { x, y } = line.getPointAtLength(inset + span * index / steps);
+      return x + "," + y;
+    });
+    target.setAttribute("d", "M" + points.join(" L"));
   }
   line.before(target);
   return target;
