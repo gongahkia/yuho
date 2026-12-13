@@ -52,7 +52,7 @@ OTHER_PROVISION = re.compile(
 )
 CONTEXT_CITATION = re.compile(
     r"(?P<role>under|for\s+the\s+purposes?\s+of)\s+(?P<citation>.+)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 
 

@@ -168,7 +168,7 @@ _REFERENCE_TEST = re.compile(
     rf"(?P<criterion>{_PROVISION_DESIGNATOR}\s+.+?)\s+"
     r"(?:is|are|has\s+been|have\s+been)\s+(?:met|satisfied|fulfilled)"
     rf"|(?P<applicability>{_PROVISION_DESIGNATOR}\s+.+?)\s+applies)",
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 _QUOTED_END = str.maketrans({".": "_", "!": "_", "?": "_"})
 # Stop at the first reporting verb. Its complement can itself report a duty.
@@ -178,7 +178,7 @@ _ATTRIBUTION = re.compile(
     rf"(?:(?P<report>{_ATTRIBUTED_VERB})\s+(?:that|whether)\s+.+"
     r"|(?P<literal>contain|include|reproduce|set\s+out)\s+(?:the\s+)?(?:following\s+)?"
     r'(?:words|wording|text|statement)\s*[:—–]?\s*(?:“[^”]+”|‘[^’]+’|"[^"]+"))',
-    re.IGNORECASE,
+    re.IGNORECASE | re.DOTALL,
 )
 _RESTRICTED_BEARER = re.compile(
     rf"(?P<actor>{_BEARER}),\s*(?:other\s+than|excluding)\s+(?P<restriction>[^,;]+),"
@@ -545,8 +545,8 @@ def _contextual_claim(sentence: Passage) -> WrittenClaim | None:
         return None
     parts = Capture(body, match)
     context, effect = parts["context"], parts["effect"]
-    opening = CONTEXT_CITATION.fullmatch(context.text)
-    assert opening is not None
+    if not (opening := CONTEXT_CITATION.fullmatch(context.text)):
+        return None
     reference = _condition_reference(
         Capture(context, opening)["citation"], "subject to"
     )
@@ -557,7 +557,7 @@ def _contextual_claim(sentence: Passage) -> WrittenClaim | None:
     effect_text = " ".join(effect.text.split())
     if (
         mode is None
-        and opening["role"].casefold().startswith("for ")
+        and opening["role"].casefold().startswith("for")
         and (treatment := _PURPOSE_TREATMENT.fullmatch(effect_text))
         and not _SCOPE_CUE.search(effect_text)
         and len(re.findall(r"\b(?:may|must|shall)\b", treatment[0], re.I)) == 1

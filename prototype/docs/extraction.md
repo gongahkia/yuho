@@ -338,6 +338,11 @@ the speaker and the reported words. A declaration of immunity or
 liability retains its status when negated. An exception to that
 declaration has its own link.
 
+Rules v376 and grounding v156 preserve line breaks inside a citation,
+timing event or reported statement. A citation that qualifies a condition stays
+with that condition. A power described in a report stays inside the
+report. The citation still needs a complete provision identifier.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

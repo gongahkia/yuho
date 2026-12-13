@@ -46,18 +46,23 @@ _COPULA = (
 )
 _FORCE = rf"(?:(?:must|shall|may)(?:\s+not)?|{_COPULA}|{EXPRESS_POWER})"
 _NORM = re.compile(
-    rf"(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>.+)", re.I
+    rf"(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})\s+(?P<action>.+)",
+    re.IGNORECASE | re.DOTALL,
 )
 _INTERRUPTED = re.compile(
     rf"(?P<head>(?P<actor>{_BEARER})\s+(?P<force>{_FORCE})),\s*"
     r"(?P<time>[^,]+),\s*(?P<action>[^,]+)",
     re.I,
 )
-_INHERITED_NORM = re.compile(rf"(?P<force>{_FORCE})\s+(?P<action>.+)", re.I)
+_INHERITED_NORM = re.compile(
+    rf"(?P<force>{_FORCE})\s+(?P<action>.+)", re.IGNORECASE | re.DOTALL
+)
 _INHERITED_INTERRUPTION = re.compile(
     rf"(?P<head>(?P<force>{_FORCE})),\s*(?P<time>[^,]+),\s*(?P<action>[^,]+)", re.I
 )
-_TRIGGER = re.compile(r"(?:if|when|where|once|on|upon)\s+(?P<event>.+)", re.I)
+_TRIGGER = re.compile(
+    r"(?:if|when|where|once|on|upon)\s+(?P<event>.+)", re.IGNORECASE | re.DOTALL
+)
 _NOMINAL_TRIGGER = re.compile(
     r"(?:\w+ing|(?:(?:the|a|its|their)\s+)?(?:receipt|service|delivery|filing|"
     r"publication|submission|presentation|issue|return|registration|withdrawal)\b)",
@@ -78,12 +83,14 @@ _NOMINAL_SERIES_WORDING = (
 _NOMINAL_SERIES = re.compile(rf"\b{_NOMINAL_SERIES_WORDING}", re.I)
 _FRONTED_TRIGGER = re.compile(r"(?:if|where|when|once|on|upon|after)\b", re.I)
 _DIRECTION = r"(?:no|not)\s+later\s+than|before|after|until|during"
-_TIMING = re.compile(rf"(?P<relation>{_DIRECTION}|by)\s+(?P<event>.+)", re.I)
+_TIMING = re.compile(
+    rf"(?P<relation>{_DIRECTION}|by)\s+(?P<event>.+)", re.IGNORECASE | re.DOTALL
+)
 _WINDOW = re.compile(
     rf"within\s+(?:{NUMBER_WORDING})\s+"
     rf"(?:(?:clear|calendar|business|working)\s+)?(?:{DURATION_UNIT_WORDING})"
     r"\s+(?:after|before|from|of)\s+(?P<event>.+)",
-    re.I,
+    re.IGNORECASE | re.DOTALL,
 )
 _BY_EVENT = re.compile(
     r"(?:the\s+(?:time|end|close|expiry|start|beginning|date)\b|midnight\b|noon\b|"
@@ -392,9 +399,9 @@ def temporal_frame(
             complete_trigger = nominal or complete_finite_test(event)
             if "," in first.text and not complete_trigger:
                 return None
-        elif first.text.casefold().startswith("after ") and _plain_event(
-            first.text[6:]
-        ):
+        elif (
+            after := re.match(r"after\s+", first.text, re.IGNORECASE)
+        ) and _plain_event(first.text[after.end() :]):
             trigger = first
             complete_trigger = True
         else:

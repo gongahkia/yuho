@@ -17,6 +17,12 @@ from yuho.source import ingest_source
             "for the purposes of",
         ),
         ("Under regulation 8", "regulation 8", "under"),
+        ("Under regulation\r\n8", "regulation\r\n8", "under"),
+        (
+            "For\nthe purposes of section\n9(2)",
+            "section\n9(2)",
+            "for the purposes of",
+        ),
     ],
 )
 def test_explicit_context_limits_the_effect_without_becoming_a_test(
@@ -64,8 +70,10 @@ def test_explicit_context_limits_the_effect_without_becoming_a_test(
         "If the warrant is issued under section 18(2)(a)",
     ],
 )
-def test_enabling_citation_inside_a_trigger_stays_with_the_trigger(trigger):
-    citation = "section 18(2)(a)"
+@pytest.mark.parametrize("space", [" ", "\n", "\r\n"])
+def test_enabling_citation_inside_a_trigger_stays_with_the_trigger(trigger, space):
+    citation = f"section{space}18(2)(a)"
+    trigger = trigger.replace("section 18(2)(a)", citation)
     source = ingest_source(
         "selection",
         f"{trigger}, the clerk must record the decision.".encode(),
@@ -105,9 +113,10 @@ def test_enabling_citation_inside_a_trigger_stays_with_the_trigger(trigger):
             )
 
 
-def test_context_keeps_permission_to_treat_without_an_invented_actor():
+@pytest.mark.parametrize("space", [" ", "\r\n"])
+def test_context_keeps_permission_to_treat_without_an_invented_actor(space):
     text = (
-        "For the purposes of section 9, an entry, endorsement or other filing "
+        f"For{space}the purposes of section{space}9, an entry, endorsement or other filing "
         "may be treated as giving notice."
     )
     analysis = analyze(text.encode())
@@ -121,15 +130,20 @@ def test_context_keeps_permission_to_treat_without_an_invented_actor():
     )
 
 
-def test_incorporation_and_object_mentions_keep_their_distinct_roles():
+@pytest.mark.parametrize("space", [" ", "\r\n"])
+def test_incorporation_and_object_mentions_keep_their_distinct_roles(space):
     context = analyze(
-        b"If the requirements under section 7 are met, the clerk may grant leave to appeal."
+        f"If the requirements under section{space}7 are met, the clerk may grant leave to appeal.".encode()
     )
     nodes = {node.id: node for node in context.validated.artifact.nodes}
     rule = nodes[context.validated.artifact.roots[0]]
     assert isinstance(rule, Conditional)
     guard = nodes[rule.condition.to]
-    assert isinstance(guard, Atom) and guard.references
+    assert isinstance(guard, Atom)
+    (link,) = guard.references
+    recovered = context.validated.artifact.sources[0].recover_text
+    assert recovered(link.anchors[0]) == f"section{space}7"
+    assert recovered(nodes[link.to].anchors[0]) == f"section{space}7"
     assert '|"when"|' in context.diagram
 
     source = analyze(b"The clerk must file the notice under section 6.")
@@ -137,3 +151,23 @@ def test_incorporation_and_object_mentions_keep_their_distinct_roles():
         isinstance(n, (Conditional, SubjectTo)) for n in source.validated.artifact.nodes
     )
     assert '|"mentions"|' in source.diagram
+
+
+@pytest.mark.parametrize("context", ["Under the authority\nof a delegate", "Under   "])
+def test_a_wrapped_opening_without_a_citation_does_not_license_a_power(context):
+    analysis = analyze(f"{context}, the clerk may grant leave.".encode())
+    assert not any(
+        isinstance(node, (Reference, Effect))
+        for node in analysis.validated.artifact.nodes
+    )
+
+
+def test_a_wrapped_report_preserves_its_subject_and_inside_reference():
+    wording = "The return says that under section\r\n9 the clerk may grant a licence"
+    result = analyze(f"{wording}.".encode())
+    artifact = result.validated.artifact
+    (effect,) = (node for node in artifact.nodes if isinstance(node, Effect))
+    assert effect.mode == "state"
+    assert artifact.sources[0].recover_text(effect.anchors[0]) == wording
+    (reference,) = (node for node in artifact.nodes if isinstance(node, Reference))
+    assert artifact.sources[0].recover_text(reference.anchors[0]) == "section\r\n9"
