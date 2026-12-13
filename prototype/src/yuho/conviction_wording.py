@@ -1,7 +1,10 @@
 """Offence declarations with a shared actor and a separate conviction liability."""
 
 import re
+from dataclasses import replace
 
+from .coordinated import NOMINAL_SERIES
+from .layout import MAX_SCOPE_BLOCKS
 from .provision_lists import enumeration, list_details
 from .provision_parts import Dependency, Detail, Proposition
 from .rule_passage import Capture, Passage
@@ -35,6 +38,23 @@ _TWO_CLASSES = re.compile(
 _RELATIVE = re.compile(
     r"(?:the|an?|any|every|each)\s+(?:[\w-]+\s+){1,6}who\s+.+",
     re.IGNORECASE | re.DOTALL,
+)
+_LIST_SUBJECT = re.compile(
+    r"(?P<who>(?:the|an?|any|each|every)\s+(?:[\w‑'’-]+\s+){1,8})"
+    r"(?P<link>who)(?:,\s*(?P<terms>.+))?",
+    re.IGNORECASE | re.DOTALL,
+)
+_NEXT_RELATIVE = re.compile(r",?\s+(?P<join>or|and)\s+who,\s*", re.IGNORECASE)
+_ADJUNCT = re.compile(
+    r"(?:being|having|while|when|with|without|acting|for|in|by|on)\s+\S", re.IGNORECASE
+)
+_REPEATABLE = re.compile(
+    r"(?:for\s+the\s+purposes?\s+of|in\s+the\s+course\s+of|"
+    r"in\s+connection\s+with|by\s+reason\s+of)\s+",
+    re.IGNORECASE,
+)
+_FINAL_LIMIT = re.compile(
+    r",\s*(?P<limit>(?:under|within|before|after)\s+[^,]+)$", re.IGNORECASE
 )
 _LIABILITY_LIMIT = re.compile(
     r"\b(?:if|unless|except|provided\s+that|continuing|for\s+a\s+(?:first|second)|shall|may|must)\b|[;:]",
@@ -231,21 +251,117 @@ def _bearers(actor: Passage) -> tuple[Detail, ...]:
     return (Detail("who", actor),)
 
 
+def _embedded_statement(part: Passage) -> bool:
+    # A reporting word inside a series of nouns need not introduce a claim.
+    # Keep every other potential predicate, including one after the series.
+    def series(m: re.Match[str]) -> str:
+        # “... or reports the loss” may introduce a separate action.
+        follows = part.text[m.end() :].lstrip()
+        end = (
+            ""
+            if not follows or follows.startswith(",")
+            else r"(?=\s*,|\s+(?:and|or)\b)"
+        )
+        return re.sub(r"\breports?\b" + end, "items", m[0], flags=re.IGNORECASE)
+
+    text = NOMINAL_SERIES.sub(series, part.text)
+    return bool(
+        _FORBIDDEN.search(text) or re.search(r"\brespectively\b", text, re.IGNORECASE)
+    )
+
+
+def _circumstances(part: Passage, *, relative: bool = True) -> Detail:
+    """Group only repetitions of the same explicit introductory words."""
+    unsplit = Detail("circumstance", part)
+    if relative:
+        pattern = _NEXT_RELATIVE
+    elif cue := _REPEATABLE.match(part.text):
+        words = r"\s+".join(cue[0].split())
+        pattern = re.compile(
+            rf",?\s+(?P<join>or|and)\s+(?={words}\s+\S)", re.IGNORECASE
+        )
+    else:
+        return unsplit
+    joins = list(pattern.finditer(part.text))
+    if not joins:
+        return _circumstances(part, relative=False) if relative else unsplit
+    connector = Capture(part, joins[0])["join"]
+    kind = connector.text.casefold()
+    if len(joins) >= MAX_SCOPE_BLOCKS or any(
+        m["join"].casefold() != kind for m in joins
+    ):
+        return unsplit
+    items = tuple(
+        part.slice(start, end)
+        for start, end in zip(
+            [0, *(m.end() for m in joins)],
+            [*(m.start() for m in joins), None],
+            strict=True,
+        )
+    )
+    if any(not _ADJUNCT.match(item.text) for item in items):
+        return unsplit
+    children = []
+    for i, item in enumerate(items):
+        if relative:
+            children.append(_circumstances(item, relative=False))
+        elif i and (end := _FINAL_LIMIT.search(item.text)):
+            limit = Capture(item, end)["limit"]
+            phrase = item.slice(0, end.start())
+            children.append(Detail("circumstance", phrase))
+            children.append(
+                Detail(
+                    "possible qualification",
+                    limit,
+                    question=(
+                        (*items[:i], phrase, limit),
+                        "Does this qualification also govern the preceding wording?",
+                    ),
+                )
+            )
+        else:
+            children.append(Detail("circumstance", item))
+    return Detail(
+        "circumstances",
+        connector,
+        children=tuple(children),
+        label="Alternatives" if kind == "or" else "All of the following",
+    )
+
+
 def _conduct(actor: Passage) -> tuple[Detail, ...]:
     if not actor.text.endswith(","):
         return ()
     part = actor.slice(0, -1)
     if (
         not (listing := enumeration(part))
-        or not re.fullmatch(
-            r"(?:the|an?|any|each|every)\s+(?:[\w‑'-]+\s+){1,8}who",
-            listing.lead.text,
-            re.IGNORECASE,
-        )
-        or any(_FORBIDDEN.search(i.text) for i in (listing.lead, *listing.items))
+        or not (match := _LIST_SUBJECT.fullmatch(listing.lead.text))
+        or any(_embedded_statement(i) for i in (listing.lead, *listing.items))
     ):
         return ()
-    return list_details(part, "who and conduct")
+    if not match["terms"]:
+        return list_details(part, "who and conduct")
+    if not _ADJUNCT.match(match["terms"]):
+        return ()
+    # An instruction about “a …” followed by acts about “the …” needs
+    # an object identity check, even when the list structure is clear.
+    if re.search(r"\bto\s+[\w‑-]+\s+an?\s+\w", match["terms"], re.IGNORECASE) and any(
+        re.search(r"\b(?:the|that|such)\s+", item.text, re.IGNORECASE)
+        for item in listing.items
+    ):
+        return ()
+    words = Capture(listing.lead, match)
+    circumstances = _circumstances(words["terms"])
+    (conduct,) = list_details(part.slice(len(listing.lead.text)), "conduct")
+    if circumstances.children and not conduct.question:
+        conduct = replace(
+            conduct,
+            question=(
+                (words["terms"], *listing.markers),
+                "Does each circumstance cover the whole list or only particular acts?",
+            ),
+        )
+    return Detail("who", words["who"], words["link"]), circumstances, conduct
 
 
 def conviction_pair(sentence: Passage) -> tuple[Proposition, ...]:

@@ -262,6 +262,20 @@ def valid_action(text: str) -> bool:
     )
 
 
+# A comma inside a determiner-led nominal series does not close a clause.
+_SERIES_ITEM = (
+    r"(?!(?:and|or|nor|is|are|was|were|has|have|if|when|where|"
+    r"unless|except|may|must|shall)\b)[^\W\d_][\w’'‑-]*"
+)
+_SERIES_DETERMINER = r"(?:the|an?|any|each|every|such)"
+_SERIES_MEMBER = rf"(?:{_SERIES_DETERMINER}\s+)?{_SERIES_ITEM}"
+_NOMINAL_SERIES_WORDING = (
+    rf"{_SERIES_DETERMINER}\s+{_SERIES_ITEM}"
+    rf"(?:\s*,\s*{_SERIES_MEMBER}){{1,8}}(?:\s*,\s*|\s+)"
+    rf"(?:and|or)\s+{_SERIES_MEMBER}\b"
+)
+NOMINAL_SERIES = re.compile(rf"\b{_NOMINAL_SERIES_WORDING}", re.IGNORECASE)
+
 _NOMINAL_OBJECT_PAIR = re.compile(
     r"\b(?:any|the|an?|such)\s+[\w’-]+\s+(?:and|or)\s+"
     r"(?:(?P<possessive>its|his|her|their)\s+)?(?P<last>[\w’-]+)\Z",

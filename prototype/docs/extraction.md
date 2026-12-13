@@ -359,6 +359,15 @@ That uncertainty points to the connector and the time limit. A phrase
 like “a form filed before noon” stays together when the time could
 describe the filing.
 
+Rules v379 and grounding v160 separate an offender's qualifications
+from the following list of acts. Repetition of “who” or of the same
+opening phrase can mark distinct circumstances. The diagram asks
+which acts they govern and points to a later limit whose reach is
+unclear. A noun in a list such as “a log, report or file” need not
+introduce a reported statement. The complete qualifications must still
+be present wherever the offence or its conviction penalty cites the
+offender.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in

@@ -16,6 +16,7 @@ from .ast import (
     TemporalRelation,
 )
 from .citations import SECTION_CITATION, SUBSECTION_CITATION
+from .coordinated import NOMINAL_SERIES
 from .diagnostics import CompilerError, Diagnostic
 from .layout import MAX_RULE_CHARACTERS, MAX_SCOPE_BLOCKS
 from .modal import (
@@ -69,19 +70,6 @@ _NOMINAL_TRIGGER = re.compile(
     r"publication|submission|presentation|issue|return|registration|withdrawal)\b)",
     re.I,
 )
-# A comma inside a determiner-led nominal series does not close the condition.
-_SERIES_ITEM = (
-    rf"(?!(?:and|or|nor|is|are|was|were|has|have|if|when|where|"
-    rf"unless|except|may|must|shall)\b){_WORD}"
-)
-_SERIES_DETERMINER = r"(?:the|an?|any|each|every|such)"
-_SERIES_MEMBER = rf"(?:{_SERIES_DETERMINER}\s+)?{_SERIES_ITEM}"
-_NOMINAL_SERIES_WORDING = (
-    rf"{_SERIES_DETERMINER}\s+{_SERIES_ITEM}"
-    rf"(?:\s*,\s*{_SERIES_MEMBER}){{1,8}}(?:\s*,\s*|\s+)"
-    rf"(?:and|or)\s+{_SERIES_MEMBER}\b"
-)
-_NOMINAL_SERIES = re.compile(rf"\b{_NOMINAL_SERIES_WORDING}", re.I)
 _FRONTED_TRIGGER = re.compile(r"(?:if|where|when|once|on|upon|after)\b", re.I)
 _DIRECTION = r"(?:no|not)\s+later\s+than|before|after|until|during"
 _TIMING = re.compile(
@@ -318,7 +306,7 @@ def _opaque_action(text: str) -> bool:
         # boundary check. The effect still cites the original wording.
         if re.search(r"\band\b", bare, re.I) and re.search(r"\bor\b", bare, re.I):
             return False
-        bare = _NOMINAL_SERIES.sub("the items", bare)
+        bare = NOMINAL_SERIES.sub("the items", bare)
     return not (
         _DEPENDENT.search(bare)
         or re.search(
@@ -365,7 +353,7 @@ def action_allows_trailing_time(text: str, timing: Timing) -> bool:
 def _leading_scope_comma(text: str) -> int:
     if _FRONTED_TRIGGER.match(text):
         start = 0
-        for series in _NOMINAL_SERIES.finditer(text):
+        for series in NOMINAL_SERIES.finditer(text):
             if (comma := text.find(",", start, series.start())) >= 0:
                 return comma
             start = series.end()
@@ -399,7 +387,7 @@ def temporal_frame(
             ):
                 return None
             trigger = first
-            event = _NOMINAL_SERIES.sub("the items", leading["event"])
+            event = NOMINAL_SERIES.sub("the items", leading["event"])
             complete_trigger = nominal or complete_finite_test(event)
             if "," in first.text and not complete_trigger:
                 return None
