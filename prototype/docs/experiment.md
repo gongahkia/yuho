@@ -9,8 +9,7 @@ protocol and supervised pilot criteria.
 ## Reproduce the offline smoke run
 
 Run these commands from the repository root with the locked dependencies
-cached. Use a fresh output directory for each run. The verification target
-includes the OpenAI extra for offline SDK tests.
+installed or cached. Use a fresh output directory for each run.
 
 ```sh
 workdir=$(mktemp -d)
@@ -20,8 +19,12 @@ uv run --project prototype --offline --locked --python 3.12 yuho experiment \
 uv run --project prototype --offline --locked --python 3.12 yuho experiment \
   prototype/experiments/synthetic/manifest.json --mode replay --cues both \
   --output "$workdir/replay"
-make verify UV_FLAGS=--offline
 ```
+
+For the full offline suite, run `make verify UV_FLAGS=--offline`. This also
+requires the `openai` extra for mocked SDK tests. If those packages are
+missing, prepare the environment while online with
+`uv sync --project prototype --locked --python 3.12 --extra openai`.
 
 The manifest includes six fictional provisions and one layout-only variant.
 Saved proposals include rules output and conversions of human-authored ASTs.
@@ -233,9 +236,8 @@ Standard rates and reported cached tokens. Responses do not supply an
 invoice amount. [OpenAI token counting and usage](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens)
 
 The [runner's price snapshot](../src/yuho/experiment_live.py) dated 2026-11-21
-records US$1 / US$5 per million
-input/output tokens for `gpt-6.1-terra` and US$2 / US$10 for
-`gpt-6.2-sol`. The runner rejects snapshots older than 30 days. A model
+records US$1 / US$5 per million input/output tokens for `gpt-6.1-terra` and
+US$2 / US$10 for `gpt-6.2-sol`. The runner rejects snapshots older than 30 days. A model
 access check or token count alone cannot establish live generation compatibility.
 [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
 [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)

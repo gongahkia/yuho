@@ -43,7 +43,7 @@ Source IDs and node IDs are unique within their own domains. Identifiers begin w
 - `ambiguous` has only issue roots, including at least one `ambiguous` issue.
 - `unsupported` has only `unsupported` issue roots.
 
-For partial output, the issue's anchors must cover the whole affected region, including a parent statement if its interpretation depends on the unresolved modifier. Retained evidence must be disjoint from withheld ranges. The author decides what the uncertainty affects. Yuho checks the asserted ranges for consistency. It does not infer missing issues or require every byte to be classified. T1 carries a reason for ambiguity and leaves alternative ASTs to later work.
+For partial output, the issue's anchors must cover the whole affected region, including a parent statement if its interpretation depends on the unresolved modifier. Retained evidence must be disjoint from withheld ranges. The author decides what the uncertainty affects. Yuho checks the asserted ranges for consistency. It does not infer missing issues or require every byte to be classified. An issue records the reason for ambiguity. A [review overlay](operations.md#compare-a-reviewed-reading) can pair a separate reading with the original AST.
 
 ## Bounds and source maps
 

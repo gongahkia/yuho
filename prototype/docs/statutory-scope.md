@@ -41,15 +41,14 @@ verified 47 mapped source ranges. The local evidence is under
 
 Use the [blind review protocol](../../TODO.md#development-and-blind-review-protocol)
 when repeating this evaluation. Start with the observed failures as development
-examples. Freeze a
-fresh holdout by Act and drafting form, including operative rules, factual
-passages and genuinely ambiguous attachments. Include offence elements,
+examples. Freeze a fresh holdout by Act and drafting form. Include operative
+rules, factual passages and genuinely ambiguous attachments. Cover offence elements,
 defences and sanctions alongside evidence and procedure as the sample permits.
 
 1. Give a source-only subagent each passage and the proposal contract. Freeze its
    proposed effects, qualifiers, source spans and unresolved readings before
-   replay. Use a separate source-only reader to check the reference and record
-   disagreements before either reader sees a diagram.
+   replay. Have a second reader seal an independent reading before checking
+   the first. Record disagreements before either reader sees a diagram.
 2. Pair each supported proposal with a version that changes one material
    relationship. Start with the connective, the owner of a time or exception
    phrase, or an omitted alternative. Keep both proposals tied to the same
