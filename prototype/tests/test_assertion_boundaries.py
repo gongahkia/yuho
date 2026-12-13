@@ -413,3 +413,76 @@ def test_an_unresolved_ending_is_not_a_missing_piece_of_the_previous_claim():
         "issue", remainder, value="ambiguous", reason="Unclear effect of a copy."
     )
     ground_proposal(selection, draft.proposal(selection, result, issue))
+
+
+@pytest.mark.parametrize("space", [" ", "\r\n", "\u00a0"])
+@pytest.mark.parametrize(
+    "left,missing,right,mode",
+    [
+        ("the receipt is", "only", "evidence of payment", "state"),
+        ("the tenant", "who holds the key", "must sign the ledger", "require"),
+        ("the renter must", "take reasonable steps to", "secure the door", "require"),
+        ("the board may sit for", "at most", "one week", "permit"),
+    ],
+)
+def test_a_link_cannot_drop_words_inside_a_continuous_quotation(
+    left, missing, right, mode, space
+):
+    test = ("When the café", "first", "opens")
+    action = (left, missing, right)
+    condition = space.join(test)
+    result = space.join(action)
+    sentence = f"{condition},{space}{result}."
+    selection = _selection(sentence)
+
+    def replay(which):
+        draft = Draft()
+        guard = draft.node("atom", condition)
+        effect = draft.node("effect", result, value=mode)
+        root = guarded(
+            draft,
+            (guard, test[::2] if which == "condition" else test),
+            effect,
+            action[::2] if which == "consequence" else action,
+            excerpts=(sentence,),
+        )
+        ground_proposal(selection, draft.proposal(selection, root))
+
+    replay(None)
+    for role, omitted in [("condition", "first"), ("consequence", missing)]:
+        with pytest.raises(CompilerError, match=f"EVIDENCE_SCOPE.*{role} link") as e:
+            replay(role)
+        start = sentence.encode().index(omitted.encode())
+        assert (
+            f"“{omitted}” at bytes [{start}, {start + len(omitted.encode())})"
+            in str(e.value)
+        )
+
+
+@pytest.mark.parametrize("space", [" ", "\u2002", "\r\n"])
+@pytest.mark.parametrize("split", [True, False])
+def test_an_inserted_condition_can_interrupt_its_own_action(space, split):
+    actor = "The clerk"
+    test = "if the board agrees"
+    result = "may amend the record"
+    claim = f"{actor},{space}{test},{space}{result}"
+    selection = _selection(claim + ".")
+    draft = Draft()
+    effect = draft.node("effect", claim, value="permit")
+    evidence = ("if the board", "agrees") if split else (test,)
+    atom = draft.node("atom", test, excerpts=evidence)
+    root = guarded(draft, (atom, evidence), effect, (actor, result), excerpts=(claim,))
+    ground_proposal(selection, draft.proposal(selection, root))
+
+
+def test_an_inserted_condition_does_not_also_account_for_a_time_limit():
+    actor = "The clerk may"
+    test = "if the board agrees"
+    result = "amend the record"
+    claim = f"{actor}, {test}, within ten days {result}"
+    selection = _selection(claim + ".")
+    draft = Draft()
+    effect = draft.node("effect", claim, value="permit")
+    root = guarded(draft, leaf(draft, test), effect, (actor, result), excerpts=(claim,))
+    with pytest.raises(CompilerError, match="EVIDENCE_SCOPE.*link.*within ten days"):
+        ground_proposal(selection, draft.proposal(selection, root))

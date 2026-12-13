@@ -58,6 +58,7 @@ from .ownership import (
     SourceRanges,
     check_assertion_boundaries,
     check_interrupted_claims,
+    check_link_quotations,
 )
 from .partial_lists import check_partial_lists
 from .provision_scope import bind_provisions, check_joint_sentences
@@ -95,7 +96,7 @@ TEMPORAL_PROPOSAL_VERSION: Literal["yuho.extraction-proposal/v4"] = (
 )
 COMPACT_PROPOSAL_VERSION = "yuho.extraction-proposal/v2"
 PROMPT_VERSION = "yuho.extraction-prompt/v5"
-GROUNDING_VERSION = "yuho.source-grounding/v163"
+GROUNDING_VERSION = "yuho.source-grounding/v164"
 MAX_PROPOSAL_BYTES = 256 * 1024
 MAX_SEGMENTS = 128
 Kind = Literal[
@@ -1607,6 +1608,7 @@ def _check_qualifiers(
     check_numbered_scope(result.artifact, source, examples)
     check_record_scope(result.artifact, source, examples)
     single_groups = check_single_rule(result.artifact, source, examples)
+    check_link_quotations(result.artifact.nodes, source)
     composed_timing, local_warnings = check_action_scope(
         result.artifact, source, examples
     )

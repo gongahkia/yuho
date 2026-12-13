@@ -64,6 +64,37 @@ def _omission(
     )
 
 
+def check_link_quotations(nodes: tuple[Node, ...], source: Source) -> None:
+    """Words inside a continuous child quotation matter on its link too."""
+    children = {n.id: n for n in nodes}
+    raw = source.original_bytes()
+    for rule in nodes:
+        if not isinstance(rule, Conditional):
+            continue
+        test = children[rule.condition.to]
+        for role, link in containment(rule):
+            leaf = children[link.to]
+            if not isinstance(leaf, (Atom, Effect)):
+                continue
+            for left, right in pairwise(link.anchors):
+                lo, hi = left.end, right.start
+                if lo >= hi or not any(
+                    contains(a, left) and contains(a, right) for a in leaf.anchors
+                ):
+                    continue
+                gap = raw[lo:hi].decode()
+                if not re.search(r"\w", gap):
+                    continue
+                # An actor and its action can straddle the same rule's test.
+                if role == "then" and all(
+                    a.end <= b.start
+                    and re.fullmatch(r"[\s,]*", raw[a.end : b.start].decode())
+                    for a, b in pairwise((left, *test.anchors, right))
+                ):
+                    continue
+                _omission(leaf, source, lo, hi, link=True)
+
+
 def check_interrupted_claims(
     nodes: tuple[Node, ...], source: Source, verified: tuple[Anchor, ...]
 ) -> None:

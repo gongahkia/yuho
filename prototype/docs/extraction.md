@@ -391,6 +391,12 @@ offender expressly breaches a cited subsection, a link can point to
 its single duty or prohibition. The duty to respond to a request may
 be that target even when the subsection opens with permission to ask.
 
+Grounding v164 also checks the middle of an incoming conditional link.
+When the link quotes a test or outcome on either side of a gap within
+one continuous excerpt, it must preserve the intervening words. An
+inserted test can account for the gap between its own actor and action.
+Evidence for a connective alone can still point to a complete test.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in
