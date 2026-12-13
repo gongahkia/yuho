@@ -315,3 +315,101 @@ def test_literal_alone_cannot_prove_who_must_reproduce_it():
         CompilerError, match="EVIDENCE_SCOPE.*quoted.*actor.*complete action"
     ):
         ground_proposal(selection, draft.proposal(selection, quoted))
+
+
+@pytest.mark.parametrize(
+    "actor,mode,closing,limit",
+    [
+        ("the receipt", "state", "is evidence of payment", "only for this application"),
+        ("the custodian", "require", "must issue a copy", "within three working days"),
+        (
+            "the applicant",
+            "permit",
+            "may recover the deposit",
+            "or the value of the goods",
+        ),
+    ],
+)
+@pytest.mark.parametrize("clip", ["node", "link", "both"])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_a_second_outcome_needs_its_own_complete_ending(
+    actor, mode, closing, limit, clip, reverse
+):
+    opening = "When a café closes"
+    first = "the return is final"
+    guard = "if certified"
+    full = f"{closing}\r\n{limit}"
+    words = f"{opening}, {first} and {actor}, {guard}, {full}."
+    selection = _selection(words)
+
+    def replay(cut):
+        draft = Draft()
+        result = draft.node("effect", first, value="state")
+        one = guarded(draft, leaf(draft, opening), result, (first,), excerpts=(words,))
+        node = (actor, closing if cut in ("node", "both") else full)
+        link = (actor, closing if cut in ("link", "both") else full)
+        outcome = draft.node("effect", actor, excerpts=node, value=mode)
+        two = guarded(draft, leaf(draft, guard), outcome, link, excerpts=(words,))
+        roots = (two, one) if reverse else (one, two)
+        return ground_proposal(selection, draft.proposal(selection, *roots))
+
+    replay(None)
+    with pytest.raises(CompilerError, match=f"EVIDENCE_SCOPE.*{limit}") as error:
+        replay(clip)
+    start = words.encode().index(limit.encode())
+    assert f"bytes [{start}, {start + len(limit.encode())})" in str(error.value)
+    assert ("consequence link" in str(error.value)) is (clip == "link")
+
+
+@pytest.mark.parametrize("clip", ["node", "link", "both"])
+def test_a_postposed_limit_can_close_a_sentence_with_several_owners(clip):
+    first = "The record establishes identity"
+    effect = "the entry proves payment"
+    condition = "when the buyer signs"
+    restriction = "in the seller’s presence"
+    full = f"{condition} {restriction}"
+    words = f"{first} and {effect} {full}."
+    selection = _selection(words)
+
+    def replay(cut):
+        draft = Draft()
+        other = draft.node("effect", first, value="state")
+        claim = draft.node("effect", effect, value="state")
+        test = draft.node("atom", condition if cut in ("node", "both") else full)
+        when = condition if cut in ("link", "both") else full
+        root = guarded(draft, (test, (when,)), claim, (effect,), excerpts=(words,))
+        return ground_proposal(selection, draft.proposal(selection, root, other))
+
+    replay(None)
+    with pytest.raises(
+        CompilerError, match=f"EVIDENCE_SCOPE.*condition.*{restriction}"
+    ):
+        replay(clip)
+
+
+def test_a_compact_quotation_keeps_the_end_of_the_last_sentence():
+    head = "The pass admits the holder. Admission extends only to the gallery"
+    restriction = "named on the pass"
+    whole = f"{head} {restriction}"
+    selection = _selection(whole + ".")
+
+    def replay(text):
+        draft = Draft()
+        result = draft.node("effect", text, value="state")
+        return ground_proposal(selection, draft.proposal(selection, result))
+
+    replay(whole)
+    with pytest.raises(CompilerError, match=f"EVIDENCE_SCOPE.*{restriction}"):
+        replay(head)
+
+
+def test_an_unresolved_ending_is_not_a_missing_piece_of_the_previous_claim():
+    first = "The return proves receipt"
+    remainder = "a copy might suffice"
+    selection = _selection(f"{first}; {remainder}.")
+    draft = Draft()
+    result = draft.node("effect", first, value="state")
+    issue = draft.node(
+        "issue", remainder, value="ambiguous", reason="Unclear effect of a copy."
+    )
+    ground_proposal(selection, draft.proposal(selection, result, issue))

@@ -183,10 +183,10 @@ def _unquoted_end(
 def _check_shortened_link(
     ranges: SourceRanges, leaf: Atom | Effect, evidence: tuple[Anchor, ...]
 ) -> None:
-    if len(evidence) != 1:
+    if not evidence or evidence[:-1] != leaf.anchors[:-1]:
         return
-    link = evidence[0]
-    claim = leaf.anchors[0]
+    link = evidence[-1]
+    claim = leaf.anchors[-1]
     if (
         link.start == claim.start
         and link.end < claim.end
@@ -195,6 +195,37 @@ def _check_shortened_link(
         )
     ):
         _unquoted_end(ranges, leaf, link.end, claim.end, link=True)
+
+
+def _check_sentence_end(
+    ranges: SourceRanges, span: Anchor, nodes: tuple[Node, ...]
+) -> None:
+    """A shared parent cannot supply the final words of a child claim."""
+    end = max(
+        (
+            a.end
+            for node in nodes
+            if not isinstance(node, Conditional)
+            for a in node.anchors
+            if overlaps(span, a)
+        ),
+        default=0,
+    )
+    if end > span.end:
+        return
+    closing = {
+        node.id: node
+        for node in nodes
+        if isinstance(node, (Atom, Effect)) and node.anchors[-1].end == end
+    }
+    if not closing:
+        return
+    _unquoted_end(ranges, next(iter(closing.values())), end, span.end)
+    for node in nodes:
+        if isinstance(node, Conditional):
+            for _, link in containment(node):
+                if leaf := closing.get(link.to):
+                    _check_shortened_link(ranges, leaf, link.anchors)
 
 
 def _check_effect_boundary(ranges: SourceRanges, root: Effect, span: Anchor) -> None:
@@ -224,8 +255,8 @@ def _check_effect_boundary(ranges: SourceRanges, root: Effect, span: Anchor) -> 
             )
         if prefix.endswith(",") and re.search(r"\w", prefix):
             _omission(root, source, span.start, start)
-    if len(root.anchors) == 1 and contains(span, root.anchors[0]):
-        _unquoted_end(ranges, root, root.anchors[0].end, span.end)
+    if span.start < (end := root.anchors[-1].end) <= span.end:
+        _unquoted_end(ranges, root, end, span.end)
 
 
 def check_assertion_boundaries(
@@ -234,7 +265,7 @@ def check_assertion_boundaries(
     sentences: tuple[Passage, ...],
     excluded: tuple[Anchor, ...],
 ) -> None:
-    """Check outer limits only where one proposition owns the sentence."""
+    """Check the ending even when the rest has several possible owners."""
     if not sentences or not all(
         isinstance(n, (Atom, Effect, Conditional, Reference, Issue))
         for n in artifact.nodes
@@ -253,15 +284,16 @@ def check_assertion_boundaries(
             for key in artifact.roots
             if any(overlaps(span, a) for a in nodes[key].anchors)
         ]
-        if len(owners) != 1:
+        if not owners:
             continue
         root = owners[0]
-        if isinstance(root, Effect):
+        if len(owners) == 1 and isinstance(root, Effect):
             _check_effect_boundary(ranges, root, span)
             if all(contains(span, a) for a in root.anchors):
                 check_effect_force(source, root)
             continue
-        if not isinstance(root, Conditional) or root.otherwise:
+        _check_sentence_end(ranges, span, artifact.nodes)
+        if len(owners) != 1 or not isinstance(root, Conditional) or root.otherwise:
             continue
         test, effect = nodes[root.condition.to], nodes[root.then.to]
         if isinstance(effect, Effect) and all(

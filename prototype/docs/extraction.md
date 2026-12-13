@@ -345,6 +345,12 @@ report. The citation still needs a complete provision identifier.
 
 ### Evidence for the enclosing assertion
 
+Grounding v157 checks the end of the last condition or consequence in
+a sentence, even when several rules share it. A complete parent quotation
+cannot supply a missing limit on that node or a shortened copy on its
+link. For example, an alternative remedy at the end of the sentence
+must survive even if the remedies share an actor named much earlier.
+
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
 
 The same source check lets an ordinary selection retain some complete quoted rules, including attributed statements and offence conditions. A supported leading condition may be quoted on its owning link while the authority and its limits stay on the consequence. The compiler separately checks any proposed split of that condition.
