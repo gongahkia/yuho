@@ -2,15 +2,23 @@
 
 import re
 
+from .coordinated import ACTIVE_OBJECT, valid_action
 from .modal import (
+    COPULAR_DIRECTION,
     MODAL_VERB,
     ORDER_ACTION,
     REPORT_VERB,
+    WRITTEN_BEARER,
+    EffectMode,
     complete_clause_fragment,
     complete_finite_test,
     contains_subject_predicate,
+    copular_mode,
+    ordinary_modal_action,
     permission_bearer,
+    unresolved_active_may,
 )
+from .procedural_steps import single_bearer
 from .provision_parts import Detail, Proposition
 from .rule_passage import Capture, Passage
 from .temporal_scope import temporal_frame
@@ -18,6 +26,12 @@ from .temporal_scope import temporal_frame
 _EXCEPTION = re.compile(r"^(?P<limit>unless\s+(?P<test>[^,;]+)),\s*", re.IGNORECASE)
 _INITIAL = re.compile(
     r"^(?P<guard>(?:if|where|when|once)\s+(?P<test>[^,;]+)),\s*", re.IGNORECASE
+)
+_DIRECTION = re.compile(
+    rf"(?P<head>(?P<actor>{WRITTEN_BEARER})\s+"
+    rf"(?P<force>(?P<relief>(?:is|are)\s+not\s+required\s+to)|{COPULAR_DIRECTION}))"
+    rf"\s+(?P<act>[a-z]+\s+{ACTIVE_OBJECT}[^,;:.!?]*\.?)",
+    re.IGNORECASE,
 )
 _FINAL = re.compile(
     r"\s+(?P<guard>if\s+(?P<assessment>satisfied\s+that\s+)?(?P<test>[^,;.]+)|"
@@ -66,6 +80,56 @@ def _complete(test: str) -> bool:
     return not re.search(
         r"\botherwise\b", test, re.IGNORECASE
     ) and complete_finite_test(test)
+
+
+def copular_step(body: Passage) -> Proposition | None:
+    """An instruction can use “is to” in place of a modal verb."""
+    clause = body
+    guard: tuple[Passage, ...] = ()
+    if initial := _INITIAL.match(body.text):
+        if not _complete(initial["test"]):
+            return None
+        guard = (Capture(body, initial)["guard"],)
+        clause = body.slice(initial.end())
+    if not (match := _DIRECTION.fullmatch(clause.text)):
+        return None
+    subject = match["actor"]
+    force = " ".join(match["force"].casefold().split())
+    act = " ".join(match["act"].removesuffix(".").split())
+    if (
+        not single_bearer(subject)
+        or not ordinary_modal_action(act)
+        or not valid_action(act)
+    ):
+        return None
+    mode: EffectMode | None
+    if match["relief"]:
+        if re.match(r"no\s+", subject, re.IGNORECASE):
+            return None
+        mode = "state"
+    else:
+        mode = copular_mode(subject, force)
+        if not mode:
+            return None
+        # A purpose can start “the aim is to ...”, a prediction “is bound to ...”.
+        if force.partition(" ")[2] in {
+            "to",
+            "not to",
+            "bound to",
+        } and unresolved_active_may(subject, act):
+            return None
+    p = Capture(clause, match)
+    return Proposition(
+        body,
+        mode,
+        guard,
+        (clause,),
+        p["head"],
+        (
+            *(Detail("when", part) for part in guard),
+            Detail("no duty" if match["relief"] else "action", p["act"]),
+        ),
+    )
 
 
 def _preceding_conviction(prior: Proposition | None) -> Passage | None:

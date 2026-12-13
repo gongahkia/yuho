@@ -242,12 +242,13 @@ def written_authority_mode(subject: str, force: str, action: str) -> EffectMode 
     return None
 
 
-PASSIVE_LEGAL_FORCE = (
-    r"(?:(?:must|shall|may)(?:\s+not)?|(?:is|are)\s+(?:"
+COPULAR_DIRECTION = (
+    r"(?:is|are)\s+(?:"
     r"(?:not\s+)?to|(?:required|bound)\s+to|"
     r"(?:not\s+)?(?:permitted|authori[sz]ed)\s+to|"
-    r"forbidden\s+to|prohibited\s+from))"
+    r"forbidden\s+to|prohibited\s+from)"
 )
+PASSIVE_LEGAL_FORCE = rf"(?:(?:must|shall|may)(?:\s+not)?|{COPULAR_DIRECTION})"
 _COPULAR_FORCE: dict[str, EffectMode] = {
     "to": "require",
     "required to": "require",

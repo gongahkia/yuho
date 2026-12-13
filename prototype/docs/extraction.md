@@ -368,6 +368,15 @@ introduce a reported statement. The complete qualifications must still
 be present wherever the offence or its conviction penalty cites the
 offender.
 
+Rules v380 and grounding v161 recognise direct instructions such as
+“the registrar is to sign the form”. A condition on that instruction
+stays with the act. “Is not required to” lifts a duty, while “is not
+permitted to” prohibits the act. Purpose statements and predictions
+can contain the same introductory words. The check looks for an
+actor and an action before giving those words legal force. A replay
+cannot supply a duty or permission for a recognised statement of fact
+even when the neighbouring sentence remains unresolved.
+
 ### Evidence for the enclosing assertion
 
 Grounding v157 checks the end of the last condition or consequence in

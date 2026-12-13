@@ -1,6 +1,7 @@
 import pytest
 from yuho.analysis import analyze
 from yuho.diagnostics import CompilerError
+from yuho.effect_force import _force
 from yuho.extract import ground_proposal, prepare_selection
 from yuho.rule_draft import Draft, guarded, leaf
 from yuho.source import ingest_source
@@ -223,3 +224,85 @@ def test_a_further_exception_to_liability_keeps_its_role():
         "liability for damage",
         "unless the auditor consents.",
     ]
+
+
+@pytest.mark.parametrize("guard", ["", "When the inspection ends"])
+@pytest.mark.parametrize(
+    "words",
+    [
+        "A licence is a certificate issued by the desk.",
+        "A receipt is not a guarantee of admission.",
+        "An endorsement is registered.",
+        "The application does not extend the period.",
+        "The refusal does not settle the appeal.",
+        "The copy constitutes proof of the payment.",
+        "The notice is taken to have arrived at noon.",
+        "The exemption extends to every employer.",
+        "A ticket counts as a receipt.",
+        "A direction ceases to have effect.",
+        "An entry has no legal effect.",
+        "An order is in force for three months.",
+        "No further receipt is required.",
+    ],
+)
+def test_statements_do_not_let_replay_supply_a_duty_or_permission(words, guard):
+    _pair(words, "state", guard=guard)
+
+
+@pytest.mark.parametrize("lead", ["", "If the form is signed, "])
+@pytest.mark.parametrize(
+    "aux,mode",
+    [
+        ("is to", "require"),
+        ("is not to", "prohibit"),
+        ("is bound to", "require"),
+        ("is not permitted to", "prohibit"),
+        ("is authorised to", "permit"),
+        ("is not required to", "state"),
+    ],
+)
+def test_instruction_without_a_modal_keeps_actor_action_and_own_guard(lead, aux, mode):
+    subject = "An officer"
+    action = "examine the café register."
+    head = f"{subject} {aux}"
+    claim = f"{head} {action}"
+    _pair(claim, mode, guard=lead.removesuffix(", "))
+    view = analyze((lead + claim).encode())
+    assert view.validated.artifact.status == "interpreted"
+    assert any(
+        n["label"] == f"{mode.upper()}: {head}" for n in view.source_map["nodes"]
+    )
+    assert any(n["label"] == action for n in view.source_map["nodes"])
+    edges = view.source_map["edges"]
+    assert len([e for e in edges if e["kind"] == "when"]) == bool(lead)
+    assert any(e["kind"] == ("no_duty" if mode == "state" else "action") for e in edges)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "The aim is to examine the form.",
+        "An officer is bound to misread the slip.",
+        "The letter explains that a judge is to examine the file.",
+        "A record is to be treated as a licence.",
+        "No clerk is not permitted to open the bag.",
+        "The applicant is to pay the fee unless excused.",
+    ],
+)
+def test_a_purpose_prediction_or_embedded_instruction_is_not_a_direct_duty(words):
+    view = analyze(words.encode())
+    assert all(e["kind"] != "action" for e in view.source_map["edges"])
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "The registrar is free to direct a further inquiry.",
+        "A witness has the statutory right to leave.",
+        "The owner is under an obligation to repair the wall.",
+        "A judge is requested to examine the seal.",
+        "The witness is not to be questioned.",
+    ],
+)
+def test_an_unresolved_directive_is_not_inferred_to_be_a_fact(words):
+    assert _force(words) is None

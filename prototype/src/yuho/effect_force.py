@@ -5,7 +5,9 @@ import re
 from .ast import Effect, Mode
 from .citations import REPORTING_VERB
 from .coordinated_directions import coordinated_directions
+from .declaration_scope import declaration
 from .diagnostics import CompilerError, Diagnostic
+from .guarded_steps import copular_step
 from .layout import MAX_RULE_CHARACTERS
 from .modal import (
     LIABILITY_STATUS,
@@ -14,6 +16,7 @@ from .modal import (
     REPORT_VERB,
     REQUEST_REPORT,
     WRITTEN_BEARER,
+    complete_finite_test,
     effect_mode,
     fronted_setting,
     passive_effect_mode,
@@ -28,9 +31,9 @@ _STATUS = re.compile(
     re.IGNORECASE,
 )
 _INDICATIVE = re.compile(
-    r"\b(?:(?:is|are)\s+(?:not\s+)?(?:an?\s+|the\s+)?"
+    r"\b(?:(?:is|are|constitutes?)\s+(?:not\s+)?(?:an?\s+|the\s+)?"
     rf"(?:offence|defence|{LIABILITY_STATUS}|liable|guilty|deemed|treated|entitled|"
-    r"available|unavailable|immaterial|relevant|irrelevant|(?:in)?admissible|"
+    r"available|unavailable|immaterial|relevant|irrelevant|punishable|(?:in)?admissible|"
     r"(?:conclusive\s+|prima\s+facie\s+)?(?:proof|evidence)|committed)|"
     r"(?:commits?|constitutes?)\s+(?:an?|the)\s+(?:\w+\s+)?offence|"
     r"(?:does|do)\s+not\s+(?:apply|extend)|"
@@ -42,6 +45,23 @@ _OTHER_FORCE = re.compile(
     r"\b(?:cannot|need\s+not|(?:is|are)\s+(?:not\s+)?(?:to\s+be|forbidden|"
     r"permitted|authori[sz]ed|required|bound|prohibited|obliged|lawful|unlawful)|"
     r"(?:has|have)\s+(?:(?:the|a)\s+)?(?:power|right|duty))\b",
+    re.IGNORECASE,
+)
+_POSSIBLE_INSTRUCTION = re.compile(
+    r"\b(?:(?:is|are|has|have)\s+(?:[\w-]+\s+){0,4}to|"
+    r"at\s+liberty|obligation|duty|power|discretion|entitlement|right|"
+    r"mandatory|necessary|compulsory|allowed|permissible|unlawful|"
+    r"directs?|requires?|permits?|prohibits?|forbids?|authori[sz]es?|"
+    r"orders|enjoins?|empowers?|need|ought|can|could|should|will|would)\b",
+    re.IGNORECASE,
+)
+_RELATION = re.compile(
+    rf"(?:{WRITTEN_BEARER}|it)\s+(?:(?:does|do|did)\s+not\s+[\w-]+|"
+    r"[a-z]{2,}s\s+(?:as|no)\s+\S)",
+    re.IGNORECASE,
+)
+_NO_REQUIREMENT = re.compile(
+    rf"(?=no\s){WRITTEN_BEARER}\s+(?:is|are)\s+required\.?",
     re.IGNORECASE,
 )
 _INTRODUCED = re.compile(
@@ -64,11 +84,24 @@ def _force(text: str) -> Mode | None:
     if coordinated_directions(Passage(0, text)):
         return "state"
     if not (verb := _FORCE.search(text)):
-        return (
-            "state"
-            if _INDICATIVE.search(text) and not _OTHER_FORCE.search(text)
-            else None
-        )
+        sentence = Passage(0, text.removesuffix(".") + ".")
+        if step := copular_step(sentence) or declaration(sentence):
+            return step.mode
+        if _NO_REQUIREMENT.fullmatch(text):
+            return "state"
+        if _OTHER_FORCE.search(text):
+            return None
+        if _INDICATIVE.search(text):
+            return "state"
+        # Only a complete indicative clause can refute an unsupported
+        # direction. Missing modal words alone prove nothing.
+        if (
+            re.match(r"(?:the|an?|any|each|every|it)\s+", text, re.IGNORECASE)
+            and not _POSSIBLE_INSTRUCTION.search(text)
+            and (complete_finite_test(text.removesuffix(".")) or _RELATION.match(text))
+        ):
+            return "state"
+        return None
     # A declaration and liability on conviction can share a complete
     # quotation. Neither “shall” instructs the offender to do something.
     if not MODAL_VERB.search(_STATUS.sub("", text)):

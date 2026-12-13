@@ -17,7 +17,7 @@ from .declaration_scope import declaration
 from .earlier_rules import earlier_limit
 from .evidential_relations import evidence_extent, evidence_rules
 from .evidentiary_permission import evidentiary_permission
-from .guarded_steps import guarded_step
+from .guarded_steps import copular_step, guarded_step
 from .layout import MAX_RULE_CHARACTERS
 from .numbered_scope import numbered_parts
 from .order_effects import order_effects
@@ -381,6 +381,8 @@ def _sentence(body: Passage) -> tuple[Proposition, ...]:
         return pair
     if directions := coordinated_directions(body):
         return (directions,)
+    if step := copular_step(body):
+        return (step,)
     if permission := evidentiary_permission(body):
         return permission
     if inference := presumptions(body):
