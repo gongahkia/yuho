@@ -94,8 +94,32 @@ REPORT_VERB = (
     r"\b(?:says?|states?|believes?|claims?|anticipates?|expects?|thinks?|reports?|"
     r"shows?|assumes?|suggests?|alleges?|understands?|finds?)\b"
 )
+_EVIDENCE_MEANS = re.compile(
+    r"(?:(?:primary|secondary|direct|oral|documentary|electronic|expert|written)"
+    r"(?:\s+or\s+(?:by\s+)?(?:primary|secondary|direct|oral|documentary|electronic|expert|written))?"
+    r"\s+evidence|"
+    r"(?:an?|the|any)\s+(?:(?:certified|authenticated|written|oral|electronic)\s+)?"
+    r"(?:admission|affidavit|certificate|copy|declaration|evidence|original|statement|testimony)"
+    r"(?:\s+(?:of|from|by)\s+[^,;:.!?]+)?)",
+    re.IGNORECASE,
+)
+_PROOF_EMBEDDED = re.compile(
+    rf"{REPORT_VERB}|\b(?:saying|said|asserts?|suggested|reported|stated|testified|"
+    r"testifies|denies|contends?|declares?|asks?|requests?|"
+    r"is|are|was|were|had|has|have|unless|if|except|provided|subject\s+to|whether\s+(?:an?|the|any)|"
+    r"that\s+(?:the|an?|any|he|she|they|it))\b",
+    re.IGNORECASE,
+)
+_PROOF_DESCRIPTION = re.compile(
+    r"\b(?:as\s+(?:is|are)\s+)?(?:alleged|said|claimed|purported)\s+to\s+be\b",
+    re.IGNORECASE,
+)
+_PROOF_ACTION = re.compile(
+    r"be\s+(?:proved|disproved|corroborated|contradicted)\b", re.IGNORECASE
+)
 REQUEST_REPORT = re.compile(
-    rf"{WRITTEN_BEARER}\s+(?:asks?\s+whether|(?:{REPORT_VERB}|doubts?|denies)(?:\s+that)?)\s+",
+    rf"{WRITTEN_BEARER}\s+(?:asks?\s+whether|(?:{REPORT_VERB}|doubts?|denies|"
+    r"said|stated|reported|testified|testifies)(?:\s+that)?)\s+",
     re.IGNORECASE,
 )
 _FINITE_TRANSITIVE_TEST = re.compile(
@@ -143,6 +167,17 @@ _PROCEDURAL_ACT = re.compile(
     r")\b",
     re.IGNORECASE,
 )
+
+
+def embedded_proof_subject(subject: str) -> bool:
+    return bool(_PROOF_EMBEDDED.search(_PROOF_DESCRIPTION.sub("", subject)))
+
+
+def evidence_methods(means: str) -> bool:
+    if _EVIDENCE_MEANS.fullmatch(means):
+        return True
+    methods = re.split(r"\s+or\s+by\s+", means, flags=re.IGNORECASE)
+    return len(methods) == 2 and all(_EVIDENCE_MEANS.fullmatch(m) for m in methods)
 
 
 def contains_subject_predicate(subject: str) -> bool:
@@ -194,7 +229,9 @@ _COPULAR_PASSIVE_FORCE: dict[str, EffectMode] = {
 }
 
 
-def passive_effect_mode(subject: str, force: str, action: str) -> EffectMode | None:
+def passive_effect_mode(
+    subject: str, force: str, action: str, *, proof_context: bool = False
+) -> EffectMode | None:
     """Classify a passive whose predicate is already identified by the caller."""
     force = " ".join(force.casefold().split())
     auxiliary, _, wording = force.partition(" ")
@@ -219,8 +256,13 @@ def passive_effect_mode(subject: str, force: str, action: str) -> EffectMode | N
             return "state"
         return copular
     if force == "may not":
-        return "prohibit" if effect_mode(subject, "may", action) == "permit" else None
-    return effect_mode(subject, force, action)
+        return (
+            "prohibit"
+            if effect_mode(subject, "may", action, proof_context=proof_context)
+            == "permit"
+            else None
+        )
+    return effect_mode(subject, force, action, proof_context=proof_context)
 
 
 def factual_cause(subject: str, body: str) -> bool:
@@ -267,15 +309,34 @@ def reported_bearer(subject: str) -> bool:
     # In "the notice says the clerk may ...", the clerk is the bearer
     # inside a report even without an explicit "that".
     report = REQUEST_REPORT.match(subject)
-    return report is not None and permission_bearer(subject[report.end() :])
+    if not report:
+        return False
+    inner = subject[report.end() :]
+    return permission_bearer(inner) or bool(
+        re.fullmatch(WRITTEN_BEARER, inner, re.IGNORECASE)
+    )
 
 
-def effect_mode(subject: str, verb: str, body: str) -> EffectMode | None:
+def effect_mode(
+    subject: str, verb: str, body: str, *, proof_context: bool = False
+) -> EffectMode | None:
     modal = " ".join(verb.casefold().split())
     if body.rstrip(".").strip().casefold() in {"be", "have been", "have to", "not"}:
         return None
     if _NEGATED_BODY.match(body) or MODAL_VERB.search(body):
         return None
+    if proof := _PROOF_ACTION.match(body):
+        if embedded_proof_subject(subject):
+            return None
+        if modal == "may" and not proof_context:
+            # The possibility of proving a claim does not grant permission.
+            means = re.fullmatch(
+                r"\s+by\s+(.+)",
+                body[proof.end() :].rstrip("."),
+                re.IGNORECASE | re.DOTALL,
+            )
+            if not means or not evidence_methods(means[1]):
+                return None
     if reported_bearer(subject) or (
         modal == "may"
         and re.match(r"(?:apply|appeal)\s+to\b", body, re.IGNORECASE)

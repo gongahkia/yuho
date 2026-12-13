@@ -3,6 +3,7 @@
 import re
 
 from .modal import MODAL_VERB, REPORT_VERB, contains_subject_predicate
+from .proof_obligations import proof_obligation
 from .provision_lists import Enumeration
 from .provision_parts import Detail, Proposition
 from .rule_passage import Capture, Passage
@@ -113,6 +114,8 @@ def _proof(
 def evidence_rules(
     body: Passage, listing: Enumeration | None
 ) -> tuple[Proposition, ...]:
+    if not listing and (obligation := proof_obligation(body)):
+        return (obligation,)
     if _SCOPE.match(body.text):
         if listing and listing.connective.text.casefold() == "and":
             # Only distribute a scope across independently predicated limbs.

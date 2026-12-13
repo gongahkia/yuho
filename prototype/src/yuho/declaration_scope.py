@@ -121,6 +121,28 @@ def _terms(match: re.Match[str], terms: Passage) -> str | None:
     return "legal effect"
 
 
+def _scope(terms: Passage, role: str) -> tuple[Detail, ...]:
+    if role in {"covers", "excluded cases", "limited to"} and (
+        relative := re.fullmatch(
+            r"(?:only\s+)?to\s+[^,;]+\s+or\s+[^,;]+\s+"
+            r"(?P<test>(?:to|under|for|in)\s+which\s+[^,;]+)",
+            terms.text,
+            re.IGNORECASE,
+        )
+    ):
+        return (
+            Detail(
+                role,
+                terms,
+                question=(
+                    Capture(terms, relative)["test"],
+                    "Does this restriction cover both alternatives or only the last one?",
+                ),
+            ),
+        )
+    return list_details(terms, role)
+
+
 def declaration(sentence: Passage) -> Proposition | None:
     """Keep restrictions with their own subject, including saved applications."""
     if not sentence.text.endswith(".") or re.search(r"[.!?]\s", sentence.text[:-1]):
@@ -175,7 +197,7 @@ def declaration(sentence: Passage) -> Proposition | None:
             (),
             (sentence,),
             head,
-            (*context, *list_details(terms, role), *limits),
+            (*context, *_scope(terms, role), *limits),
             reference=reference,
         )
     if (

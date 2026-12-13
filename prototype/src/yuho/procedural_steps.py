@@ -4,6 +4,8 @@ import re
 
 from .modal import (
     REPORT_VERB,
+    WRITTEN_BEARER,
+    bounded_claims,
     contains_subject_predicate,
     effect_mode,
     permission_bearer,
@@ -171,7 +173,17 @@ def procedural_step(body: Passage) -> Proposition | None:
     ):
         return None
     if not _actor(claim["actor"], claim["verb"], claim["action"]):
-        return None
+        # A directly stated duty can name a role outside the permission vocabulary.
+        actor = claim["actor"]
+        if (
+            claim["verb"].casefold() == "may"
+            or not re.fullmatch(WRITTEN_BEARER, actor, re.IGNORECASE)
+            or re.search(r"\s(?:the|an?|any|every|each|no)\s", actor, re.IGNORECASE)
+            or contains_subject_predicate(actor)
+            or re.search(REPORT_VERB, actor, re.IGNORECASE)
+            or not bounded_claims(body.text)
+        ):
+            return None
     mode = effect_mode(claim["actor"], claim["verb"], claim["action"])
     if mode not in ("require", "permit", "prohibit"):
         return None

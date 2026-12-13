@@ -92,6 +92,8 @@ from .modal import (
     complete_clause_fragment,
     complete_interrupted_test,
     effect_mode,
+    embedded_proof_subject,
+    evidence_methods,
     nominal_deadline_event,
     ordinary_modal_action,
     shared_receipt,
@@ -27922,15 +27924,6 @@ _PROOF_BY_EVIDENCE = re.compile(
     r"(?P<means>[^,;:.!?]+)",
     re.I,
 )
-_EVIDENCE_MEANS = re.compile(
-    r"(?:(?:primary|secondary|direct|oral|documentary|electronic|expert|written)"
-    r"(?:\s+or\s+(?:by\s+)?(?:primary|secondary|direct|oral|documentary|electronic|expert|written))?"
-    r"\s+evidence|"
-    r"(?:an?|the|any)\s+(?:(?:certified|authenticated|written|oral|electronic)\s+)?"
-    r"(?:admission|affidavit|certificate|copy|declaration|evidence|original|statement|testimony)"
-    r"(?:\s+(?:of|from|by)\s+[^,;:.!?]+)?)",
-    re.I,
-)
 _CITED_PROOF_EXCEPTION = re.compile(
     r"(?P<rule>.+?)\s+(?P<exception>except\s+"
     r"(?P<condition>in\s+the\s+(?:cases?|circumstances)\s+"
@@ -27987,12 +27980,8 @@ def _proof_by_evidence(
     ):
         raise _Unmatched
     # Alternatives are means of proving one thing, with one modal.
-    if not _EVIDENCE_MEANS.fullmatch(means):
-        methods = re.split(r"\s+or\s+by\s+", means, flags=re.I)
-        if len(methods) != 2 or not all(
-            _EVIDENCE_MEANS.fullmatch(method) for method in methods
-        ):
-            raise _Unmatched
+    if embedded_proof_subject(subject) or not evidence_methods(means):
+        raise _Unmatched
     mode: Literal["permit", "require"] = (
         "permit" if match["modal"].casefold() == "may" else "require"
     )

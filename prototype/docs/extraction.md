@@ -292,6 +292,15 @@ of the corresponding assertion must keep its material limit.
 A connective can still support its own link. A separate withheld
 sentence does not excuse an omission within an asserted rule.
 
+Rules v371 and grounding v151 distinguish a requirement to prove a fact,
+a permitted means of proof and the assignment of the burden. A passive
+requirement can leave the proponent unnamed. A stated purpose stays with
+the evidence, and alternative circumstances of making a statement open
+their own words. A report about proof or a possibility of proving a
+conjecture supplies no independent permission. When a relative clause
+could limit either or both of two excluded categories, the question
+opens the disputed clause.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.
