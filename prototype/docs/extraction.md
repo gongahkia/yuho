@@ -320,6 +320,14 @@ A restriction on liability can leave the underlying duty in place.
 Withholding a limit alone cannot justify presenting an affected duty
 without it.
 
+Rules v374 and grounding v154 distinguish the relevance or admissibility
+of a qualified subject from a power to act. A common participle can
+govern two phrases introduced by the same preposition. The diagram keeps
+the written connective and each phrase's own qualifications. A closing
+subject matter restriction with uncertain reach opens its own question.
+Express wording such as “in either case” links it to both. When the
+governing participle is unclear, the subject stays together.
+
 ### Evidence for the enclosing assertion
 
 An effect can quote exact words without establishing that the source asserts them as a legal rule. For supported forms, grounding checks the enclosing assertion and legal force. A notice that must state that an officer may enter supports a requirement about the notice. The permission inside it can remain in the quoted requirement. A clipped proposal that promotes the permission fails with `EVIDENCE_ASSERTION`.

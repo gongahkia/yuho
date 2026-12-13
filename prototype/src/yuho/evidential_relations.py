@@ -2,6 +2,7 @@
 
 import re
 
+from .evidential_status import evidential_status
 from .modal import MODAL_VERB, REPORT_VERB, contains_subject_predicate
 from .proof_obligations import proof_obligation
 from .provision_lists import Enumeration
@@ -114,7 +115,9 @@ def _proof(
 def evidence_rules(
     body: Passage, listing: Enumeration | None
 ) -> tuple[Proposition, ...]:
-    if not listing and (obligation := proof_obligation(body)):
+    if not listing and (
+        obligation := proof_obligation(body) or evidential_status(body)
+    ):
         return (obligation,)
     if _SCOPE.match(body.text):
         if listing and listing.connective.text.casefold() == "and":
