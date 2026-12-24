@@ -84,7 +84,8 @@ button:disabled { color: #6b6879; background: #f4f3f7; }
 .status { color: var(--ink-muted); margin: 0 0 .8rem; font-size: .9rem; }
 .status[data-status="interpreted"] { color: #18583c; font-weight: 650; }
 .status[data-status="partial"], .status[data-status="ambiguous"],
-.status[data-status="unsupported"], .status[data-status="error"] {
+.status[data-status="unsupported"], .status[data-status="error"],
+.status[data-status="unverified"] {
   color: #894500;
   font-weight: 650;
 }

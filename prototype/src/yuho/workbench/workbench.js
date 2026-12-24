@@ -531,11 +531,15 @@ async function displayReview() {
   resetResult();
   await displayReading(savedReview[choice], {
     reading: readingPicker.selectedOptions[0].textContent, inspecting: true, offset: 0, preferredSource,
+    unverified: choice === "reviewed" && attribution.reviewer_kind === "model",
   }, job);
 }
 
-async function displayReading(payload, { reading, inspecting, offset, isolated, focus, bytes, preferredSource }, job) {
-  setStatus(payload.status, reading + " · " + statusText[payload.status]);
+async function displayReading(payload, { reading, inspecting, offset, isolated, focus, bytes, preferredSource, unverified }, job) {
+  if (unverified) { // a model's reading is attributed, never presented as the compiler's own result
+    const withheld = payload.status === "interpreted" ? [] : [statusText[payload.status]];
+    setStatus("unverified", [reading, "Model reading, not verified", ...withheld].join(" · "));
+  } else setStatus(payload.status, reading + " · " + statusText[payload.status]);
   if (isolated) {
     focusStatus.hidden = false;
     focusStatus.textContent = "This diagram uses the selected bytes alone. Context elsewhere in the source may affect this passage.";

@@ -210,7 +210,8 @@ try {
   reading.dispatchEvent(new window.Event("change"));
   await new Promise(done => setImmediate(done));
   assert.equal(requests, beforeToggle);
-  assert.match(field("status").textContent, /^Reviewed reading/);
+  assert.equal(field("status").textContent, "Reviewed reading · Model reading, not verified");
+  assert.equal(field("status").dataset.status, "unverified");
   assert.equal(field("evidence-item").selectedOptions[0].textContent, "Reviewed permission");
   assert.equal(field("excerpt").textContent, effect);
   field("return-to-paste").click();
