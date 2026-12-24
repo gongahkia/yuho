@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from importlib.resources import files
 
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 from openai.types.responses import Response, ResponseTextConfigParam
@@ -13,9 +14,11 @@ from .extract import (
     extraction_prompt,
     load_proposal,
 )
+from .repair import Refusal
 
 MAX_INPUT_BYTES = 16 * 1024
 MAX_OUTPUT_TOKENS = 4096
+REPAIR_PROMPT_VERSION = "yuho.repair-prompt/v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,21 +28,32 @@ class PreparedRequest:
     text: ResponseTextConfigParam
 
 
-def prepare_request(selection: Selection) -> PreparedRequest:
-    payload = json.dumps(
-        {
-            "source_sha256": selection.source.sha256,
-            "segments": [
-                {"id": segment.id, "text": segment.text}
-                for segment in selection.segments
-            ],
-        },
-        ensure_ascii=False,
-    )
+def repair_prompt() -> str:
+    resource = REPAIR_PROMPT_VERSION.removeprefix("yuho.").replace("/", "-") + ".txt"
+    return files("yuho").joinpath(resource).read_bytes().decode("utf-8")
+
+
+def prepare_request(
+    selection: Selection, refused: tuple[Refusal, ...] = ()
+) -> PreparedRequest:
+    fields: dict[str, object] = {
+        "source_sha256": selection.source.sha256,
+        "segments": [
+            {"id": segment.id, "text": segment.text} for segment in selection.segments
+        ],
+    }
+    if refused:  # the latest refusal is enough to repair and keeps the input bounded
+        last = refused[-1]
+        fields["refused"] = {
+            "proposal": last.proposal.decode("utf-8", "replace"),
+            "reason": last.reason,
+        }
+    payload = json.dumps(fields, ensure_ascii=False)
     if len(payload.encode("utf-8")) > MAX_INPUT_BYTES:
         raise _error("RESOURCE_LIMIT", "Provider selection and segments exceed 16 KiB.")
     return PreparedRequest(
-        instructions=extraction_prompt(),
+        instructions=extraction_prompt()
+        + ("\n\n" + repair_prompt() if refused else ""),
         input=payload,
         text={
             "format": {
@@ -61,7 +75,11 @@ class OpenAIExtractor:
     retry_transient: bool = False
 
     def propose(self, selection: Selection) -> ExtractionProposal:
-        request = prepare_request(selection)
+        return load_proposal(self.draft(selection, ()))
+
+    def draft(self, selection: Selection, refused: tuple[Refusal, ...]) -> bytes:
+        """Return a proposal, or a repair of the last refused one."""
+        request = prepare_request(selection, refused)
         try:
             response = self.client.with_options(
                 max_retries=int(self.retry_transient), timeout=15.0
@@ -75,7 +93,7 @@ class OpenAIExtractor:
             )
         except APIError as error:
             raise provider_error(error) from None
-        return load_proposal(proposal_bytes(response))
+        return proposal_bytes(response)
 
 
 def provider_error(error: APIError) -> CompilerError:

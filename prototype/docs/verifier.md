@@ -18,7 +18,7 @@ Both outputs must name new files. The command prints the status of each.
 | Model reading | Nothing written contradicts the reading, but the wording cannot prove its grouping | `--model-reading`, written only when it differs from the verified result |
 | Stopped | A check refutes the reading | Exit status 1 with the reason, or a withheld region in both outputs |
 
-A model reading never replaces the verified result. Pair the two with `yuho review-overlay verified.ast.json model.ast.json --reviewer 'Replayed reading' --reviewer-kind model --reviewed-on 2026-12-24 --review-status provisional --output review.json` and open the file in the workbench. **Reading** switches between the withheld result and the attributed model reading.
+A model reading never replaces the verified result. Pair the two with `yuho review-overlay verified.ast.json model.ast.json --reviewer 'Replayed reading' --reviewer-kind model --reviewed-on 2026-12-24 --review-status provisional --output review.json` and open the file in the workbench. **Reading** switches between the withheld result and the attributed model reading. The workbench marks a model's reading *Model reading, not verified* and never shows it as the compiler's own interpreted result.
 
 ## Checks
 
@@ -41,17 +41,57 @@ uv run --project prototype --offline --locked --python 3.12 \
 ```
 
 ```text
-depot.faithful             MODEL READING  grouping not proven, shown with a label
-power.faithful             VERIFIED       proven by the wording
-power.may-read-as-must     STOPPED        The written “may” cannot support the force “require”.
-refund.faithful            VERIFIED       proven by the wording
-refund.qualifier-moved     MODEL READING  grouping not proven, shown with a label
-stall.all-instead-of-any   STOPPED        The written connectives contradict this grouping.
-stall.faithful             VERIFIED       proven by the wording
-stall.rebuttal-dropped     STOPPED        No condition or effect quotes “, until the contrary is shown,” at bytes [159, 189). Quote or withhold these words.
+depot.faithful             MODEL READING  Grouping not proven by the wording.
+power.faithful             VERIFIED       Proven by the wording.
+power.may-read-as-must     STOPPED        EVIDENCE_SCOPE: The written “may” cannot support the force “require”.
+refund.faithful            VERIFIED       Proven by the wording.
+refund.qualifier-moved     MODEL READING  Grouping not proven by the wording.
+stall.all-instead-of-any   STOPPED        The written connectives contradict a group in this reading.
+stall.faithful             VERIFIED       Proven by the wording.
+stall.rebuttal-dropped     STOPPED        EVIDENCE_SCOPE: No condition or effect quotes “, until the contrary is shown,” at bytes [159, 189). Quote or withhold these words.
+
+repair: a refused reading goes back with its reason
+round 1  STOPPED        EVIDENCE_SCOPE: No condition or effect quotes “, until the contrary is shown,” at bytes [159, 189). Quote or withhold these words.
+round 2  VERIFIED       Proven by the wording.
 ```
 
 The script writes one JSON file per admitted reading. Open any of them with **Open analysis or review JSON** in the workbench. `tests/test_verifier_example.py` keeps these outcomes true.
+
+## Repair loop
+
+`yuho.repair.propose_and_verify(source, proposer, rounds=3)` asks a proposer for a reading, checks it, and returns every attempt with its tier and reason.
+
+- A **stopped** reading goes back to the proposer with the checker's reason, up to `rounds` requests.
+- A **model reading** is kept and never sent back. Asking again would reward deleting structure, because a reading with no groups always passes the connective check. `Attempt.groups` records how much structure each attempt shows.
+- A malformed proposal is a refusal with its diagnostic. A provider failure is raised.
+
+`ScriptedProposer` replays saved proposals and makes no request. `OpenAIExtractor.draft` sends the latest refused proposal and its reason as data beside the selection, with the [repair prompt](../src/yuho/repair-prompt-v1.txt) appended to the extraction prompt. No command line option reaches a provider. A caller supplies the SDK client and the approved model.
+
+```python
+from yuho.openai_extractor import OpenAIExtractor
+from yuho.repair import propose_and_verify
+from yuho.source import ingest_source
+
+attempts = propose_and_verify(ingest_source("selection", text), OpenAIExtractor(client, model))
+print([(a.tier, a.reason, a.groups) for a in attempts])
+```
+
+The loop is tested with scripted proposals and the SDK over a mock transport. It has not been run through the OpenAI adapter against a live provider.
+
+### With a model as the proposer
+
+Three Claude Sonnet subagents stood in for the provider. Each received the packaged prompt, the output schema and the request input exactly as `prepare_request` builds them, and was told to run nothing. Their transcripts show only reads and writes in their own folders and a directory listing. The passages were the twelve statutory passages of the second and third rounds below and the four fictional provisions of the worked example.
+
+| Passages | After round 1 | After the loop, at most 3 rounds |
+| :--- | :--- | :--- |
+| 12 statutory | 6 shown (1 verified, 5 model readings), 6 refused | 11 shown (4 verified, 7 model readings), 1 refused |
+| 4 fictional | 4 verified | 4 verified |
+
+- Five of the six refusals were repaired, four in one repair and one in two. No repair removed a node or a group.
+- Four refusals were coverage: the draft left the subject ("Any person who"), a cue ("Whenever") or a modal phrase unquoted, as the extraction prompt's "shortest excerpt" rule invites.
+- The passage still refused after three rounds was stopped each time by the older sentencing check, not by a generic check.
+- A tier is not a finding of legal faithfulness. Nobody reviewed these readings. Two verified fictional readings have no groups at all: one is a single definition, one a single effect.
+- The statutory passages had already been used to measure the checks, so this run measures the loop, not the checks.
 
 ## Measured behaviour
 

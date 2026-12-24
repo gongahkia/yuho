@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 from yuho.diagnostics import CompilerError
@@ -10,6 +11,7 @@ httpx = pytest.importorskip("httpx")
 openai = pytest.importorskip("openai")
 
 from yuho.openai_extractor import MAX_OUTPUT_TOKENS, OpenAIExtractor  # noqa: E402
+from yuho.repair import propose_and_verify  # noqa: E402
 
 
 def _response(*parts, status="completed"):
@@ -156,3 +158,28 @@ def test_input_budget_fails_before_transport():
 
     with pytest.raises(CompilerError, match="RESOURCE_LIMIT"):
         extract(ingest_source("selection", b"a" * 16384), _adapter(unreachable))
+
+
+def test_repair_request_carries_only_the_last_refusal_as_data():
+    example = Path(__file__).resolve().parents[1] / "examples" / "verifier"
+    replies = [
+        (example / f"stall.{name}.json").read_text()
+        for name in ("rebuttal-dropped", "faithful")
+    ]
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=_response(_text(replies[len(bodies) - 1])))
+
+    source = ingest_source("selection", (example / "stall.txt").read_bytes())
+    first, second = propose_and_verify(source, _adapter(handler))
+    assert (first.tier, second.tier) == ("stopped", "verified")
+    opening, repair = bodies
+    assert "refused" not in json.loads(opening["input"])
+    assert "checker's reason" not in opening["instructions"]
+    refused = json.loads(repair["input"])["refused"]
+    assert refused == {"proposal": replies[0], "reason": first.reason}
+    assert repair["instructions"].startswith(opening["instructions"])
+    assert "Never remove a condition" in repair["instructions"]
+    assert repair["store"] is False and "tools" not in repair

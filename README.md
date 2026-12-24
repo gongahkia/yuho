@@ -34,7 +34,7 @@ A language model will turn any provision into a tidy flowchart. A flowchart that
 
 Getting into the specifics, Yuho provides the following four products.
 
-1. [Verifier](./prototype/docs/verifier.md) that admits, labels or refuses a proposed reading using checks on the wording alone
+1. [Verifier](./prototype/docs/verifier.md) that admits, labels or refuses a proposed reading using checks on the wording alone, and sends a refusal back for repair
 2. [Compiler](./prototype/docs/architecture.md) that proposes readings offline and grounds them in exact UTF-8 byte ranges
 3. [Workbench](./prototype/docs/operations.md) that runs locally in the browser and links every diagram element to its source
 4. [CLI tool](./docs/cli-reference.md) for analysis, validation, rendering and import
@@ -60,17 +60,21 @@ The [worked example](./prototype/examples/verifier) replays eight readings of fo
 
 ```console
 $ uv run --project prototype --locked --python 3.12 python prototype/examples/verifier/run.py prototype/out/verifier-demo
-depot.faithful             MODEL READING  grouping not proven, shown with a label
-power.faithful             VERIFIED       proven by the wording
-power.may-read-as-must     STOPPED        The written “may” cannot support the force “require”.
-refund.faithful            VERIFIED       proven by the wording
-refund.qualifier-moved     MODEL READING  grouping not proven, shown with a label
-stall.all-instead-of-any   STOPPED        The written connectives contradict this grouping.
-stall.faithful             VERIFIED       proven by the wording
-stall.rebuttal-dropped     STOPPED        No condition or effect quotes “, until the contrary is shown,” ...
+depot.faithful             MODEL READING  Grouping not proven by the wording.
+power.faithful             VERIFIED       Proven by the wording.
+power.may-read-as-must     STOPPED        EVIDENCE_SCOPE: The written “may” cannot support the force “require”.
+refund.faithful            VERIFIED       Proven by the wording.
+refund.qualifier-moved     MODEL READING  Grouping not proven by the wording.
+stall.all-instead-of-any   STOPPED        The written connectives contradict a group in this reading.
+stall.faithful             VERIFIED       Proven by the wording.
+stall.rebuttal-dropped     STOPPED        EVIDENCE_SCOPE: No condition or effect quotes “, until the contrary is shown,” ...
+
+repair: a refused reading goes back with its reason
+round 1  STOPPED        EVIDENCE_SCOPE: No condition or effect quotes “, until the contrary is shown,” ...
+round 2  VERIFIED       Proven by the wording.
 ```
 
-For `depot.faithful` the verified tier stays withheld, and the model reading is one switch away.
+The last two lines are the [repair loop](./prototype/docs/verifier.md#repair-loop): a refused reading goes back to its author with the reason, and an unproven one is kept and labelled instead. For `depot.faithful` the verified tier stays withheld, and the model reading is one switch away.
 
 <p align="center"><img src="./assets/demo/verified-tier.jpg" width="90%" alt="Yuho workbench showing the verified tier withholding a reading whose grouping the wording cannot prove"></p>
 
@@ -87,6 +91,8 @@ Two rounds of six statutory passages each, written after the code was frozen. A 
 - The other eight altered readings were refused together with their faithful version, so they show nothing either way.
 - Of the four faithful readings stopped, two hit a gap in the coverage check that was fixed between the rounds and two hit older checks.
 - Twelve passages is a small sample. The passages were written from memory of the provisions, and no lawyer reviewed the readings.
+
+With Claude Sonnet subagents drafting the readings from the packaged prompt, 6 of those 12 passages were shown after the first draft and 11 of 12 after the repair loop. Five of six refusals were repaired within three rounds and no repair removed structure. Nobody reviewed those readings for legal faithfulness.
 
 Without a proposed reading, the offline rules alone were faithful on 4 of 38 rule units in their last fresh transfer set. See [the method and its limits](./prototype/docs/verifier.md#measured-behaviour).
 

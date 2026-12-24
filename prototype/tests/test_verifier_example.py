@@ -1,7 +1,10 @@
 import importlib.util
 from pathlib import Path
 
+from yuho.extract import prepare_selection
+from yuho.repair import check
 from yuho.review_overlay import load_review_overlay
+from yuho.source import ingest_source
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "verifier"
 TIERS = {
@@ -25,9 +28,14 @@ def test_example_readings_reach_their_documented_tiers():
     found = {}
     for reading in sorted(EXAMPLE.glob("*.json")):
         text = (EXAMPLE / f"{reading.name.split('.')[0]}.txt").read_bytes()
-        found[reading.stem], _, document = run.check(text, reading.read_bytes())
-        if found[reading.stem] == "model reading":
-            prediction, reviewed, attribution = load_review_overlay(document)
+        selection = prepare_selection(ingest_source("selection", text))
+        attempt = check(selection, reading.read_bytes())
+        found[reading.stem] = attempt.tier
+        assert (run.document(attempt) is None) == (attempt.tier == "stopped")
+        if attempt.tier == "model reading":
+            prediction, reviewed, attribution = load_review_overlay(
+                run.document(attempt)
+            )
             assert prediction.artifact.status == "ambiguous"
             assert reviewed.artifact.status == "interpreted"
             assert attribution["reviewer_kind"] == "model"
