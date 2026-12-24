@@ -24,7 +24,7 @@ from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Source
 
 _MARKER = r"\((?:[a-z]{1,4}|\d{1,3})\)"
-_PUNCTUATION = r"\s|[,;:.—–-]"
+_PUNCTUATION = r"\s|[,;:.()—–-]"  # brackets carry no words
 _FILLER = re.compile(rf"(?:{_PUNCTUATION}|{_MARKER}|\b(?:and|or)\b)*", re.I)
 _RESIDUE = re.compile(
     rf"(?:{_PUNCTUATION}|{_MARKER}|\d{{1,4}}[A-Z]{{0,2}}\.|"
@@ -37,7 +37,8 @@ _SUBORDINATOR = (
     r"and|or|then|if|where|wherever|when|whenever|who|whoever|which|that|unless|"
     r"except|other\s+than|save|but|until|till|while|whilst|once|upon|before|after|only|either|both|"
     r"subject\s+to|provided|despite|notwithstanding|the\s+fact|"
-    r"(?:as|so)\s+(?:soon|long)\s+as|in\s+the\s+event(?:\s+of)?|"
+    r"(?:as|so)\s+(?:soon|long)\s+as|(?:in\s+)?so\s+far\s+as|insofar\s+as|"
+    r"in\s+the\s+event(?:\s+of)?|"
     r"in\s+(?:an?y?\s+|the\s+)?cases?(?:\s+in)?"
 )
 _CUED = re.compile(rf"(?:{_PUNCTUATION}|{_MARKER}|\b(?:{_SUBORDINATOR})\b)*", re.I)
@@ -53,10 +54,10 @@ _ADJUNCT = re.compile(
 _MODAL = re.compile(r"\b(must|shall|may|cannot)(\s+not)?\b", re.I)
 _EMBEDDED = re.compile(r"\b(?:who|whom|which)\s+(?:\w+\s+){0,2}$", re.I)
 _NEGATED = re.compile(r"\b(?:no|nothing|neither|nobody|none)\b", re.I)
-_DENIAL = re.compile(rb"\b(?:not|no|never|neither|nor)\b", re.I)
+_DENIAL = re.compile(rb"\b(?:not|no|never|neither|nor|without)\b", re.I)
 _DENIED = re.compile(  # a written negation and its auxiliary, carried by a not node
-    rf"(?:{_PUNCTUATION}|\b(?:do|does|did|is|are|was|were|has|have|had|shall|will|"
-    r"not|no|never|neither|nor)\b)*",
+    rf"(?:{_PUNCTUATION}|{_MARKER}|\b(?:and|or|do|does|did|is|are|was|were|has|have|had|shall|will|"
+    r"not|no|never|neither|nor|without)\b)*",
     re.I,
 )
 _EXCEPTING = re.compile(rb"\b(?:other\s+than|except|unless|save|excluding)\b", re.I)

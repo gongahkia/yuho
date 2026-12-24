@@ -68,7 +68,7 @@ The script writes one JSON file per admitted reading. Open any of them with **Op
 - A reading can pass every check and still keep a whole sentence in one box. `Attempt.longest` is the word count of the longest box, so a caller can see a coarse reading. It is reported, not judged.
 - A malformed proposal is a refusal with its diagnostic. A provider failure is raised.
 
-`ScriptedProposer` replays saved proposals and makes no request. `OpenAIExtractor.draft` sends the latest refused proposal and its reason as data beside the selection, with the [repair prompt](../src/yuho/repair-prompt-v1.txt) appended to the extraction prompt. Every draft for the loop also carries the [coverage prompt](../src/yuho/coverage-prompt-v1.txt), which tells the model what the checks expect: quote every word, keep the actor and modal with the effect, and give each written alternative its own test. No command line option reaches a provider. A caller supplies the SDK client and the approved model.
+`ScriptedProposer` replays saved proposals and makes no request. `OpenAIExtractor.draft` sends the latest refused proposal and its reason as data beside the selection, with the [repair prompt](../src/yuho/repair-prompt-v1.txt) appended to the extraction prompt. Every draft for the loop also carries the [coverage prompt](../src/yuho/coverage-prompt-v2.txt), which tells the model what the checks expect: quote every word, keep the actor and modal with the effect, and give each written alternative its own test. No command line option reaches a provider. A caller supplies the SDK client and the approved model.
 
 ```python
 from yuho.openai_extractor import OpenAIExtractor
@@ -132,8 +132,42 @@ A separate agent judged every shown reading from both runs against its passage. 
 - **Verified does not mean right.** Three verified readings were judged misleading, all on the passages nothing had seen. The checks prove that the quotes, connectives and force match the wording. They do not prove what an exception or a negation does to the rule.
 - Two of those three quoted "other than" inside the exception's condition, so the exception read as everyone except the excluded class. The coverage check had refused the draft that kept the cue on its link, and the repair moved the cue into the condition. The third showed "except for such temporary absences" as an exception to a definition it does not defeat.
 - The misleading model reading quoted "does not" inside a test that already sat under `not`.
-- The negation and exception cue checks were written after this review. Rescoring the same drafts, they refuse three of the four misleading readings. The fourth still passes as verified. Neither check has been measured on fresh passages.
+- The negation and exception cue checks were written after this review. Rescoring the same drafts, they refuse three of the four misleading readings. The fourth still passes as verified. [The next run](#the-two-later-checks-on-fresh-passages) measures them.
 - A coarse reading keeps a whole definition or power in one box. `Attempt.longest` reports it.
+
+### The two later checks on fresh passages
+
+A third run froze the code and used ten more provisions from Acts outside every earlier round: five that turn on an exception ("unless", "other than", "but does not include", "except", "save") and five on a negative condition. Two Sonnet subagents drafted five each with the coverage prompt.
+
+| Measure | Result |
+| :--- | :--- |
+| Shown after the first draft | 1 of 10 |
+| Shown after at most 3 rounds | 6 of 10 (5 verified, 1 model reading), 25 requests |
+| Drafts the negation or exception cue check refused | 0 of 25 |
+| Shown readings judged misleading by the blind reviewer | 0 of 6 (4 faithful, 2 coarse) |
+| Injected defects stopped by the two checks | 5 of 5 |
+
+- **The checks never fired on a real draft.** Every draft scored the same with the two checks on and off. The reviewer found every exception and negation in the shown readings the right way round. The coverage prompt tells a draft where to quote the cue, so the prompt, not the check, may be what kept the defect out.
+- **Injected defects.** For each accepted reading with an exception or a `not`, a script moved the cue into the condition, which is the defect the review had found. All five (four exception cues, one negation) passed as verified with the two checks off and were stopped with them on. The script and the injection are mine, not an independent party's, and one negation is a single case.
+- **Four of ten passages were never shown.** None was refused by the two checks. The coverage check refused a cue in brackets ("(unless"), "save in so far as" and "without" even on a link, older checks refused two, and the connective check refused one twice.
+- **Eight of ten first drafts were refused for a parent node that quoted no words.** No prompt said every node needs a quotation. That cost a round on almost every passage.
+
+### After the prompt and coverage fixes
+
+Those gaps were then fixed. Version 2 of the coverage prompt says every node and link needs a quotation. The coverage check accepts a cue in brackets, "in so far as", and a "without" carried by a `not` node. A fourth run froze that code and used eight more provisions: two with a bracketed qualifier, two with a multi-word exception cue, two with "without" and two plain.
+
+| Measure | Third run | Fourth run |
+| :--- | :--- | :--- |
+| First drafts refused for a node with no quotation | 8 of 10 | 0 of 8 |
+| Shown after the first draft | 1 of 10 | 3 of 8 |
+| Shown after at most 3 rounds | 6 of 10 | 6 of 8 (4 verified, 2 model readings) |
+| Requests | 25 | 15 |
+| Shown readings judged misleading | 0 of 6 | 0 of 6 (5 faithful, 1 coarse) |
+
+- **The negation check fired on one real draft.** With the check off, that draft was verified. The reviewer was shown it unlabelled among the others and judged it misleading: `not` sat over a box that still read "and no parent".
+- **That draft was the checker's own doing.** The first two drafts quoted "no parent" on the `not` node, which is right, and the coverage check refused them because "and" stood beside "no". The third draft moved the negation into the test. The coverage check now accepts a negation after a connective. That fix came after the run and is confirmed only by rescoring those drafts.
+- The other passage never shown was a plain "Where … if" provision, refused twice by an older check and once by the connective check.
+- The runs used different passages and proposers, so the two columns are not a controlled comparison.
 
 ## Measured behaviour
 
@@ -161,6 +195,7 @@ Each round used six statutory passages from Acts outside every earlier round, wr
 ## Limits
 
 - **A verified reading can be wrong.** See [the review](#are-the-shown-readings-right). The tier is a statement about the wording, not about the law.
+- **The coverage cue list is closed.** Each run has met a cue the check did not know: "other than", a cue in brackets, "save in so far as", "without", a negation after "and". A correct draft is then refused, and the repair can make it worse. Expect more.
 - **Attachment is not detected.** A qualifier moved to govern a different limb contradicts no written connective, so the altered reading reaches the model tier. `refund.qualifier-moved` shows this. The label is the only protection.
 - **Older checks still run first.** Ownership checks that predate these flags refused two of six faithful readings in the third round before any tier applied.
 - **The checks are opt-in.** Forced on for every extraction, coverage, force and connectives failed 189 of 2,639 tests. That count predates the negation and exception cue checks. Most are groups the rules derive and the wording alone cannot prove, about 50 are coverage refusals and 7 are force mismatches.

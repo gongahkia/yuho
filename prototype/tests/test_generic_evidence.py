@@ -270,24 +270,22 @@ def test_negation_quoted_again_inside_its_test_is_refused():
     assert "shown twice" in error.value.diagnostics[0].message
 
 
-EXEMPT = "A vendor must display the permit unless the stall is closed."
-
-
-def _exempt(test):
-    duty = "A vendor must display the permit"
+def _exempt(test, cue="unless", text=None, duty=("A vendor must display the permit",)):
+    text = text or f"{duty[0]} {cue} the stall is closed."
+    excepted = f"{cue} the stall is closed"
     return _replay(
-        EXEMPT,
+        text,
         [
-            ("rule", "qualified", [EXEMPT], None),
-            ("eff", "effect", [duty], "require"),
-            ("exc", "exception", ["unless the stall is closed"], None),
+            ("rule", "qualified", [text], None),
+            ("eff", "effect", list(duty), "require"),
+            ("exc", "exception", [excepted], None),
             ("closed", "atom", [test], None),
         ],
         [
-            ("rule", "eff", "qualifies", [duty]),
-            ("rule", "exc", "modifier", ["unless the stall is closed"]),
-            ("exc", "closed", "exception_when", ["unless the stall is closed"]),
-            ("exc", "eff", "exception_to", ["unless", duty]),
+            ("rule", "eff", "qualifies", list(duty)),
+            ("rule", "exc", "modifier", [excepted]),
+            ("exc", "closed", "exception_when", [excepted]),
+            ("exc", "eff", "exception_to", [cue, *duty]),
         ],
     )
 
@@ -300,6 +298,70 @@ def test_exception_condition_quoting_its_cue_is_refused():
     with pytest.raises(CompilerError) as error:
         _exempt("unless the stall is closed")
     assert "opposite case" in error.value.diagnostics[0].message
+
+
+def test_longer_exception_cue_is_carried_by_its_links():
+    assert _exempt("the stall is closed", "except in so far as").status == "interpreted"
+
+
+def test_bracketed_exception_cue_is_carried_by_its_links():
+    text = "A vendor must (unless the stall is closed) display the permit."
+    duty = ("A vendor must", "display the permit")
+    assert _exempt("the stall is closed", text=text, duty=duty).status == "interpreted"
+
+
+WITHOUT = "An inspector may close a stall if the vendor trades without a permit."
+
+
+def _without(test):
+    return _replay(
+        WITHOUT,
+        [
+            ("rule", "conditional", [WITHOUT], None),
+            ("no", "not", ["without a permit"], None),
+            ("held", "atom", test, None),
+            ("eff", "effect", ["An inspector may close a stall"], "permit"),
+        ],
+        [
+            ("rule", "no", "when", ["if the vendor trades without a permit"]),
+            ("no", "held", "operand", ["without a permit"]),
+            ("rule", "eff", "then", ["An inspector may close a stall"]),
+        ],
+    )
+
+
+def test_not_node_carries_a_written_without():
+    assert _without(["the vendor trades", "a permit"]).status == "interpreted"
+
+
+def test_without_quoted_again_inside_its_test_is_refused():
+    with pytest.raises(CompilerError) as error:
+        _without(["the vendor trades without a permit"])
+    assert "shown twice" in error.value.diagnostics[0].message
+
+
+def test_negation_after_a_connective_is_carried_by_its_not_node():
+    text = "An inspector may close a stall if the vendor holds a licence and no permit."
+    artifact = _replay(
+        text,
+        [
+            ("rule", "conditional", [text], None),
+            ("both", "all", ["the vendor holds", "and no permit"], None),
+            ("licence", "atom", ["the vendor holds", "a licence"], None),
+            ("no", "not", ["no permit"], None),
+            ("permit", "atom", ["the vendor holds", "permit"], None),
+            ("eff", "effect", ["An inspector may close a stall"], "permit"),
+        ],
+        [
+            ("rule", "both", "when", ["if the vendor holds a licence and no permit"]),
+            ("both", "licence", "member", ["a licence"]),
+            ("both", "no", "member", ["and no permit"]),
+            ("no", "permit", "operand", ["no permit"]),
+            ("rule", "eff", "then", ["An inspector may close a stall"]),
+        ],
+        unproven=True,
+    )
+    assert _kinds(artifact).count("not") == 1
 
 
 DEEMED = "Where a receipt is issued, that fee shall be deemed to have been paid."

@@ -1,0 +1,12 @@
+A wording check reads your proposal. Where it differs from the excerpt guidance above, follow this.
+
+- Every node and every link quotes at least one excerpt. A parent node (conditional, qualified, exception, all, any, not) quotes its own cue or connective, such as "if", "unless", "or" or "does not", or the lead-in words its members share.
+- Every word of each sentence you interpret must be quoted by an atom, an effect or a definition. Only punctuation, list markers and the connectives "and" and "or" may stay unquoted.
+- Quote the actor and the modal with the effect, for example the whole of "the holder must return the licence".
+- A word that only introduces a clause (if, where, when, whenever, who, which, that, unless, except, save, other than, in so far as, until, provided that) may be quoted on the link it introduces instead: the when, member, exception_when or exception_to link.
+- Quote a shared lead-in or shared closing words on every test or effect they govern.
+- An any group needs a written "or" before its last member. An all group must not span a written "or". Quote the connective on the member link.
+- Give each written alternative and each cumulative condition its own test. Do not keep a sentence that states several in a single box.
+- Under a not node, quote the written negation ("does not", "no", "without") on the not node or its operand link, and only the positive words on its test.
+- Under an exception, quote the cue (unless, except, other than, save) on the exception_when and exception_to links, and only the excepted case on its test.
+- Withhold with an issue node only what you cannot place.

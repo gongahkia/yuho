@@ -19,7 +19,7 @@ from .repair import Refusal
 MAX_INPUT_BYTES = 16 * 1024
 MAX_OUTPUT_TOKENS = 4096
 REPAIR_PROMPT_VERSION = "yuho.repair-prompt/v1"
-COVERAGE_PROMPT_VERSION = "yuho.coverage-prompt/v1"
+COVERAGE_PROMPT_VERSION = "yuho.coverage-prompt/v2"
 
 
 @dataclass(frozen=True, slots=True)

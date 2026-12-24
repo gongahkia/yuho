@@ -103,7 +103,7 @@ A separate agent then judged all 28 shown readings against their passages withou
 | Verified | 18 | 12 | 3 | 3 |
 | Model reading | 10 | 9 | 0 | 1 |
 
-**Verified does not yet mean right.** It means the quotes, connectives and force match the wording. Three of the four misleading readings showed an exception or a negation as its opposite. Two checks written after the review refuse those three on the same drafts and are not yet measured on fresh passages.
+**Verified does not yet mean right.** It means the quotes, connectives and force match the wording. Three of the four misleading readings showed an exception or a negation as its opposite. Two checks written after the review refuse those three on the same drafts. On 18 further passages in two runs, 12 were shown and the reviewer judged none misleading (9 faithful, 3 coarse). The negation check fired once on a real draft, which the reviewer judged misleading when shown it unlabelled, and the two checks stopped 5 of 5 injected defects. Every run so far has also met a cue the coverage check did not know, which refuses a correct draft.
 
 Without a proposed reading, the offline rules alone were faithful on 4 of 38 rule units in their last fresh transfer set. See [the method and its limits](./prototype/docs/verifier.md#measured-behaviour).
 
