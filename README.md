@@ -47,12 +47,14 @@ Getting into the specifics, Yuho provides the following four products.
 | Model reading | Nothing written contradicts it, but the wording cannot prove its grouping. Shown beside the withheld result as *Model review · provisional* |
 | Stopped | A check refutes it. No diagram is drawn |
 
-Four checks decide the tier. None is written for a particular Act or section.
+Six checks decide the tier. None is written for a particular Act or section.
 
 | Check | What it catches |
 | :--- | :--- |
 | Exact quotation | A node or link whose cited words are not in the source |
 | Coverage | A dropped alternative, condition or rebuttal |
+| Negation | A "does not" condition shown as its opposite |
+| Exception cue | An "other than" or "unless" exception shown as its opposite |
 | Force | "may" read as a duty, "must" or "shall" read as a permission |
 | Connectives | An "or" list read as cumulative, or the reverse |
 
@@ -60,13 +62,13 @@ The [worked example](./prototype/examples/verifier) replays eight readings of fo
 
 ```console
 $ uv run --project prototype --locked --python 3.12 python prototype/examples/verifier/run.py prototype/out/verifier-demo
-depot.faithful             MODEL READING  Grouping not proven by the wording.
-power.faithful             VERIFIED       Proven by the wording.
-power.may-read-as-must     STOPPED        EVIDENCE_SCOPE: The written “may” cannot support the force “require”.
-refund.faithful            VERIFIED       Proven by the wording.
-refund.qualifier-moved     MODEL READING  Grouping not proven by the wording.
+depot.faithful             MODEL READING  Grouping not proven by the wording.  [4 groups, longest box 7 words]
+power.faithful             VERIFIED       Proven by the wording.  [0 groups, longest box 9 words]
+power.may-read-as-must     STOPPED        EVIDENCE_SCOPE: The written “may” cannot support the force “require”. Node "eff".
+refund.faithful            VERIFIED       Proven by the wording.  [3 groups, longest box 15 words]
+refund.qualifier-moved     MODEL READING  Grouping not proven by the wording.  [2 groups, longest box 15 words]
 stall.all-instead-of-any   STOPPED        The written connectives contradict a group in this reading.
-stall.faithful             VERIFIED       Proven by the wording.
+stall.faithful             VERIFIED       Proven by the wording.  [1 groups, longest box 14 words]
 stall.rebuttal-dropped     STOPPED        EVIDENCE_SCOPE: No condition or effect quotes “, until the contrary is shown,” ...
 
 repair: a refused reading goes back with its reason
@@ -92,7 +94,16 @@ Two rounds of six statutory passages each, written after the code was frozen. A 
 - Of the four faithful readings stopped, two hit a gap in the coverage check that was fixed between the rounds and two hit older checks.
 - Twelve passages is a small sample. The passages were written from memory of the provisions, and no lawyer reviewed the readings.
 
-With Claude Sonnet subagents drafting the readings from the packaged prompt, 6 of those 12 passages were shown after the first draft and 11 of 12 after the repair loop. Five of six refusals were repaired within three rounds and no repair removed structure. Nobody reviewed those readings for legal faithfulness.
+With Claude Sonnet subagents drafting the readings, 11 of those 12 passages were shown after the repair loop, and 7 of 8 further passages that nothing had seen. On those eight, a prompt that tells the model what the checks expect cut the requests from 23 to 13.
+
+A separate agent then judged all 28 shown readings against their passages without seeing the tier. It is a model, not a lawyer.
+
+| Tier | Readings | Faithful | Coarse | Misleading |
+| :--- | :--- | :--- | :--- | :--- |
+| Verified | 18 | 12 | 3 | 3 |
+| Model reading | 10 | 9 | 0 | 1 |
+
+**Verified does not yet mean right.** It means the quotes, connectives and force match the wording. Three of the four misleading readings showed an exception or a negation as its opposite. Two checks written after the review refuse those three on the same drafts and are not yet measured on fresh passages.
 
 Without a proposed reading, the offline rules alone were faithful on 4 of 38 rule units in their last fresh transfer set. See [the method and its limits](./prototype/docs/verifier.md#measured-behaviour).
 

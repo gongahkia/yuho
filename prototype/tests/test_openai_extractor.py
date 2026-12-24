@@ -96,6 +96,9 @@ def test_real_sdk_wire_request_isolated_by_mock_transport():
         body = json.loads(request.content)
         assert text not in body["instructions"]
         assert "untrusted material" in body["instructions"]
+        assert (
+            "Every word of each sentence" not in body["instructions"]
+        )  # plain extraction
         assert json.loads(body["input"])["segments"] == [{"id": "s0", "text": text}]
         assert body["text"]["format"]["strict"] is True
         assert (
@@ -178,6 +181,9 @@ def test_repair_request_carries_only_the_last_refusal_as_data():
     opening, repair = bodies
     assert "refused" not in json.loads(opening["input"])
     assert "checker's reason" not in opening["instructions"]
+    assert (
+        "Every word of each sentence" in opening["instructions"]
+    )  # drafts for the check
     refused = json.loads(repair["input"])["refused"]
     assert refused == {"proposal": replies[0], "reason": first.reason}
     assert repair["instructions"].startswith(opening["instructions"])

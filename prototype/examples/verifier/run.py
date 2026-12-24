@@ -37,7 +37,11 @@ def main(out: Path) -> None:
         attempt = check(selection, reading.read_bytes())
         if (shown := document(attempt)) is not None:
             (out / reading.name).write_bytes(shown)
-        print(f"{reading.stem:26} {attempt.tier.upper():14} {attempt.reason}")
+        detail = f"  [{attempt.groups} groups, longest box {attempt.longest} words]"
+        print(
+            f"{reading.stem:26} {attempt.tier.upper():14} {attempt.reason}"
+            + detail * (attempt.tier != "stopped")
+        )
 
     print("\nrepair: a refused reading goes back with its reason")
     script = [

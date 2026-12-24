@@ -240,6 +240,68 @@ def test_content_word_is_not_carried_by_a_link():
     assert "Twice" in error.value.diagnostics[0].message
 
 
+LAPSED = "An inspector may close a stall if the vendor does not hold a permit."
+
+
+def _lapsed(test, denial="does not hold a permit"):
+    return _replay(
+        LAPSED,
+        [
+            ("rule", "conditional", [LAPSED], None),
+            ("no", "not", [denial], None),
+            ("held", "atom", test, None),
+            ("eff", "effect", ["An inspector may close a stall"], "permit"),
+        ],
+        [
+            ("rule", "no", "when", ["if the vendor does not hold a permit"]),
+            ("no", "held", "operand", [denial]),
+            ("rule", "eff", "then", ["An inspector may close a stall"]),
+        ],
+    )
+
+
+def test_not_node_carries_the_written_negation():
+    assert _lapsed(["the vendor", "hold a permit"]).status == "interpreted"
+
+
+def test_negation_quoted_again_inside_its_test_is_refused():
+    with pytest.raises(CompilerError) as error:
+        _lapsed(["the vendor does not hold a permit"])
+    assert "shown twice" in error.value.diagnostics[0].message
+
+
+EXEMPT = "A vendor must display the permit unless the stall is closed."
+
+
+def _exempt(test):
+    duty = "A vendor must display the permit"
+    return _replay(
+        EXEMPT,
+        [
+            ("rule", "qualified", [EXEMPT], None),
+            ("eff", "effect", [duty], "require"),
+            ("exc", "exception", ["unless the stall is closed"], None),
+            ("closed", "atom", [test], None),
+        ],
+        [
+            ("rule", "eff", "qualifies", [duty]),
+            ("rule", "exc", "modifier", ["unless the stall is closed"]),
+            ("exc", "closed", "exception_when", ["unless the stall is closed"]),
+            ("exc", "eff", "exception_to", ["unless", duty]),
+        ],
+    )
+
+
+def test_exception_cue_stays_on_its_links():
+    assert _exempt("the stall is closed").status == "interpreted"
+
+
+def test_exception_condition_quoting_its_cue_is_refused():
+    with pytest.raises(CompilerError) as error:
+        _exempt("unless the stall is closed")
+    assert "opposite case" in error.value.diagnostics[0].message
+
+
 DEEMED = "Where a receipt is issued, that fee shall be deemed to have been paid."
 
 

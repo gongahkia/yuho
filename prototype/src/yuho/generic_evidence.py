@@ -12,8 +12,10 @@ from .ast import (
     Definition,
     Effect,
     EnrichedArtifact,
+    ExceptionModifier,
     Issue,
     Node,
+    Not,
     Reference,
     containment,
     cross_links,
@@ -33,7 +35,7 @@ _RESIDUE = re.compile(
 # quotes one carries it. Words that change content (not, only, knowingly) stay out.
 _SUBORDINATOR = (
     r"and|or|then|if|where|wherever|when|whenever|who|whoever|which|that|unless|"
-    r"except|save|but|until|till|while|whilst|once|upon|before|after|only|either|both|"
+    r"except|other\s+than|save|but|until|till|while|whilst|once|upon|before|after|only|either|both|"
     r"subject\s+to|provided|despite|notwithstanding|the\s+fact|"
     r"(?:as|so)\s+(?:soon|long)\s+as|in\s+the\s+event(?:\s+of)?|"
     r"in\s+(?:an?y?\s+|the\s+)?cases?(?:\s+in)?"
@@ -51,6 +53,13 @@ _ADJUNCT = re.compile(
 _MODAL = re.compile(r"\b(must|shall|may|cannot)(\s+not)?\b", re.I)
 _EMBEDDED = re.compile(r"\b(?:who|whom|which)\s+(?:\w+\s+){0,2}$", re.I)
 _NEGATED = re.compile(r"\b(?:no|nothing|neither|nobody|none)\b", re.I)
+_DENIAL = re.compile(rb"\b(?:not|no|never|neither|nor)\b", re.I)
+_DENIED = re.compile(  # a written negation and its auxiliary, carried by a not node
+    rf"(?:{_PUNCTUATION}|\b(?:do|does|did|is|are|was|were|has|have|had|shall|will|"
+    r"not|no|never|neither|nor)\b)*",
+    re.I,
+)
+_EXCEPTING = re.compile(rb"\b(?:other\s+than|except|unless|save|excluding)\b", re.I)
 _ENTITLED = re.compile(r"\b(?:entitled|at\s+liberty|lawful)\b", re.I)
 _SENTENCE_END = re.compile(rb"[.!?](?=\s|$)")
 _FORCES = {
@@ -226,6 +235,12 @@ def check_coverage(artifact: Artifact | EnrichedArtifact, source: Source) -> Non
         for _, link in (*containment(n), *cross_links(n))
         for a in link.anchors
     ]
+    denials = [
+        a
+        for n in artifact.nodes
+        if isinstance(n, Not)
+        for a in (*n.anchors, *(x for _, link in containment(n) for x in link.anchors))
+    ]
     ends = [m.end() for m in _SENTENCE_END.finditer(raw)]
     for root_id in artifact.roots:
         root = nodes[root_id]
@@ -243,6 +258,9 @@ def check_coverage(artifact: Artifact | EnrichedArtifact, source: Source) -> Non
             uncited = _blank(raw, at, at + len(run[0]), links).decode()
             if _CUED.fullmatch(words) and _RESIDUE.fullmatch(uncited):
                 continue  # a cue quoted on its link is carried by that relationship
+            undenied = _blank(raw, at, at + len(run[0]), denials).decode()
+            if _DENIED.fullmatch(words) and _RESIDUE.fullmatch(undenied):
+                continue  # the written negation is the not node itself
             start = lo + run.start() + len(words) - len(words.lstrip())
             phrase = " ".join(words.split())
             _fail(
@@ -251,6 +269,47 @@ def check_coverage(artifact: Artifact | EnrichedArtifact, source: Source) -> Non
                 f"No condition or effect quotes “{phrase[:100]}” at bytes "
                 f"[{start}, {start + len(words.strip().encode())}). Quote or withhold these words.",
             )
+
+
+def check_negation(artifact: Artifact | EnrichedArtifact, source: Source) -> None:
+    """A written negation is shown once: by the not node, never again inside its test."""
+    raw = source.original_bytes()
+    nodes = {n.id: n for n in artifact.nodes}
+    for node in artifact.nodes:
+        if not isinstance(node, Not):
+            continue
+        links = [link for _, link in containment(node)]
+        cited = (*node.anchors, *(a for link in links for a in link.anchors))
+        tests = [a for link in links for a in _leaf_anchors(nodes, link.to)]
+        for anchor in cited:
+            for word in _DENIAL.finditer(raw, anchor.start, anchor.end):
+                if any(t.start <= word.start() and word.end() <= t.end for t in tests):
+                    _fail(
+                        node,
+                        source,
+                        f"The test under NOT quotes the written “{word[0].decode()}” at bytes "
+                        f"[{word.start()}, {word.end()}), so the negation is shown twice. "
+                        "Quote the negation on the not node and only the positive words on its test.",
+                    )
+
+
+def check_exception_cue(artifact: Artifact | EnrichedArtifact, source: Source) -> None:
+    """An exception's condition states the excepted case, without the cue that excepts it."""
+    raw = source.original_bytes()
+    nodes = {n.id: n for n in artifact.nodes}
+    for node in artifact.nodes:
+        if not isinstance(node, ExceptionModifier):
+            continue
+        for _, link in containment(node):
+            for test in _leaf_anchors(nodes, link.to):
+                if cue := _EXCEPTING.search(raw, test.start, test.end):
+                    _fail(
+                        node,
+                        source,
+                        f"The exception's condition quotes its own cue “{cue[0].decode()}” at bytes "
+                        f"[{cue.start()}, {cue.end()}), so it reads as the opposite case. Quote the "
+                        "cue on the exception's links and only the excepted case on its condition.",
+                    )
 
 
 def check_modal_force(artifact: Artifact | EnrichedArtifact, source: Source) -> None:

@@ -38,7 +38,9 @@ from .diagnostics import CompilerError, Diagnostic
 from .group_derivation import same_derivation
 from .generic_evidence import (
     check_coverage,
+    check_exception_cue,
     check_modal_force,
+    check_negation,
     group_verdicts,
     groups_under,
 )
@@ -610,6 +612,8 @@ def ground_proposal(
     def checked(result: ValidatedArtifact) -> ValidatedArtifact:
         if generic:
             check_coverage(result.artifact, selection.source)
+            check_negation(result.artifact, selection.source)
+            check_exception_cue(result.artifact, selection.source)
             check_modal_force(result.artifact, selection.source)
         return result
 

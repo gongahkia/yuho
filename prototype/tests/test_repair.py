@@ -19,7 +19,9 @@ def test_refused_reading_is_repaired_from_its_reason():
     first, second = _run("stall", "rebuttal-dropped", "faithful")
     assert first.tier == "stopped"
     assert "until the contrary is shown" in first.reason
+    assert first.reason.endswith('Node "rule".')  # the refusal names what to fix
     assert (second.tier, second.groups) == ("verified", 1)
+    assert (first.longest, second.longest) == (0, 14)  # reported, not judged
     assert second.verified.artifact.status == "interpreted"
 
 

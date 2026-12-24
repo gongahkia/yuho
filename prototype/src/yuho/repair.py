@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from .ast import Node
 from .diagnostics import CompilerError
 from .extract import Selection, ground_proposal, load_proposal, prepare_selection
 from .source import Source
@@ -26,11 +27,38 @@ class Attempt:
     verified: ValidatedArtifact | None = None  # the verified tier, possibly withheld
     reading: ValidatedArtifact | None = None  # kept only for a model reading
 
+    def _shown(self) -> tuple[Node, ...]:
+        shown = self.reading or self.verified
+        return shown.artifact.nodes if shown and self.tier != "stopped" else ()
+
     @property
     def groups(self) -> int:  # a repair that flattens the reading shows up here
+        return sum(node.kind in ("all", "any") for node in self._shown())
+
+    @property
+    def longest(self) -> int:
+        """Words quoted by the longest box. A reading can pass and still be one long box."""
         shown = self.reading or self.verified
-        nodes = shown.artifact.nodes if shown and self.tier != "stopped" else ()
-        return sum(node.kind in ("all", "any") for node in nodes)
+        text = (
+            {s.id: s.text.encode("utf-8") for s in shown.artifact.sources}
+            if shown
+            else {}
+        )
+        return max(
+            (
+                sum(
+                    len(text[a.source_id][a.start : a.end].split())
+                    for a in (
+                        *n.anchors,
+                        *getattr(n, "term", ()),
+                        *getattr(n, "meaning", ()),
+                    )
+                )
+                for n in self._shown()
+                if n.kind in ("atom", "effect", "definition")
+            ),
+            default=0,
+        )
 
 
 class Proposer(Protocol):
@@ -56,7 +84,10 @@ def check(selection: Selection, proposal: bytes) -> Attempt:
         reading = ground_proposal(selection, loaded, generic=True, unproven=True)
     except CompilerError as error:
         refusal = error.diagnostics[0]
-        return Attempt(proposal, "stopped", f"{refusal.code}: {refusal.message}")
+        where = (
+            f' Node "{refusal.node_id}".' if refusal.node_id else ""
+        )  # name what to fix
+        return Attempt(proposal, "stopped", f"{refusal.code}: {refusal.message}{where}")
     if reading.artifact == verified.artifact:
         return Attempt(proposal, "stopped", REFUTED, verified)
     return Attempt(

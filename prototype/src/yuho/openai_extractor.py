@@ -19,6 +19,7 @@ from .repair import Refusal
 MAX_INPUT_BYTES = 16 * 1024
 MAX_OUTPUT_TOKENS = 4096
 REPAIR_PROMPT_VERSION = "yuho.repair-prompt/v1"
+COVERAGE_PROMPT_VERSION = "yuho.coverage-prompt/v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,14 +29,20 @@ class PreparedRequest:
     text: ResponseTextConfigParam
 
 
-def repair_prompt() -> str:
-    resource = REPAIR_PROMPT_VERSION.removeprefix("yuho.").replace("/", "-") + ".txt"
+def _prompt(version: str) -> str:
+    resource = version.removeprefix("yuho.").replace("/", "-") + ".txt"
     return files("yuho").joinpath(resource).read_bytes().decode("utf-8")
 
 
 def prepare_request(
-    selection: Selection, refused: tuple[Refusal, ...] = ()
+    selection: Selection, refused: tuple[Refusal, ...] = (), *, checked: bool = False
 ) -> PreparedRequest:
+    """Build a request. `checked` adds what the wording check expects of a draft."""
+    prompts = [extraction_prompt()]
+    if checked:
+        prompts.append(_prompt(COVERAGE_PROMPT_VERSION))
+    if refused:
+        prompts.append(_prompt(REPAIR_PROMPT_VERSION))
     fields: dict[str, object] = {
         "source_sha256": selection.source.sha256,
         "segments": [
@@ -52,8 +59,7 @@ def prepare_request(
     if len(payload.encode("utf-8")) > MAX_INPUT_BYTES:
         raise _error("RESOURCE_LIMIT", "Provider selection and segments exceed 16 KiB.")
     return PreparedRequest(
-        instructions=extraction_prompt()
-        + ("\n\n" + repair_prompt() if refused else ""),
+        instructions="\n\n".join(prompts),
         input=payload,
         text={
             "format": {
@@ -75,11 +81,13 @@ class OpenAIExtractor:
     retry_transient: bool = False
 
     def propose(self, selection: Selection) -> ExtractionProposal:
-        return load_proposal(self.draft(selection, ()))
+        return load_proposal(self._send(prepare_request(selection)))
 
     def draft(self, selection: Selection, refused: tuple[Refusal, ...]) -> bytes:
-        """Return a proposal, or a repair of the last refused one."""
-        request = prepare_request(selection, refused)
+        """Return a proposal for the wording check, or a repair of the last refused one."""
+        return self._send(prepare_request(selection, refused, checked=True))
+
+    def _send(self, request: PreparedRequest) -> bytes:
         try:
             response = self.client.with_options(
                 max_retries=int(self.retry_transient), timeout=15.0
