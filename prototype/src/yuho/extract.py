@@ -36,6 +36,12 @@ from .conduct_ownership import check_conduct_ownership
 from .coordinated import actor_restriction_anchor
 from .diagnostics import CompilerError, Diagnostic
 from .group_derivation import same_derivation
+from .generic_evidence import (
+    check_coverage,
+    check_modal_force,
+    group_verdicts,
+    groups_under,
+)
 from .group_evidence import check_group_evidence
 from .group_recovery import (
     check_complete_guard_atoms,
@@ -533,9 +539,17 @@ class ReplayExtractor:
         return load_proposal(self.data)
 
 
-def extract(source: Source, extractor: Extractor) -> ValidatedArtifact:
+def extract(
+    source: Source,
+    extractor: Extractor,
+    *,
+    generic: bool = False,
+    unproven: bool = False,
+) -> ValidatedArtifact:
     selection = prepare_selection(source)
-    return ground_proposal(selection, extractor.propose(selection))
+    return ground_proposal(
+        selection, extractor.propose(selection), generic=generic, unproven=unproven
+    )
 
 
 # Each role maps to a field in the existing AST. Singleton roles cannot be overwritten.
@@ -576,15 +590,35 @@ def ground_proposal(
     proposal: ExtractionProposal,
     *,
     excluded: tuple[Anchor, ...] = (),
+    generic: bool = False,
+    unproven: bool = False,
 ) -> ValidatedArtifact:
-    """Admit an explicit branch only with a source derivation for its ownership."""
+    """Admit an explicit branch only with a source derivation for its ownership.
+
+    With `unproven`, a group that the wording neither proves nor contradicts is kept.
+    That result is a model reading. Pair it with the verified one in a review overlay.
+    """
+    if unproven and not generic:
+        raise ValueError("An unproven reading needs the generic refutation checks.")
     from .rules import group_derivations
 
     result, verified = _resolve_candidate(selection, proposal, excluded=excluded)
     tried_grammar = False
+    refuted: frozenset[str] = frozenset()
+    admitted: frozenset[str] = frozenset()  # unproven groups kept for a model reading
+
+    def checked(result: ValidatedArtifact) -> ValidatedArtifact:
+        if generic:
+            check_coverage(result.artifact, selection.source)
+            check_modal_force(result.artifact, selection.source)
+        return result
+
     while True:
         try:
             check_unsettled_condition_ownership(result.artifact, selection.source)
+            if generic:  # connectives written between members can vouch for a group
+                witnessed, refuted = group_verdicts(result.artifact, selection.source)
+                verified |= witnessed | admitted
             check_group_evidence(result.artifact, selection.source, verified=verified)
         except CompilerError as error:
             diagnostic = error.diagnostics[0]
@@ -606,8 +640,12 @@ def ground_proposal(
                     except CompilerError:
                         continue  # an inadmissible source derivation cannot vouch for the proposal
                     if same_derivation(result.artifact, expected.artifact):
-                        return result
+                        return checked(result)
                 tried_grammar = True
+            if unproven and not owner_uncertain and not refuted:
+                # Nothing written contradicts this group, and nothing proves it either.
+                admitted |= groups_under(result.artifact, diagnostic.node_id)
+                continue
             repaired = recover_group_scope(
                 selection,
                 proposal,
@@ -638,7 +676,7 @@ def ground_proposal(
             result, verified = recovered
         else:
             break
-    return result
+    return checked(result)
 
 
 def _resolve_candidate(

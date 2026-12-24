@@ -1,0 +1,304 @@
+{
+ "schema_version": "yuho.extraction-proposal/v1",
+ "source_sha256": "2e78ccb12e0d0df78cf310653a8575f35bb83be5e7461f6c4edea256b4261024",
+ "roots": [
+  "rule"
+ ],
+ "nodes": [
+  {
+   "id": "rule",
+   "kind": "conditional",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "Any person who knowingly —\n(a) enters a depot without a pass for the purpose of removing goods;\n(b) tampers with a weighing machine; or\n(c) uses a forged docket for the purpose of claiming a rebate,\ncommits an offence."
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "elements",
+   "kind": "all",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "knowingly —\n(a) enters a depot without a pass for the purpose of removing goods;\n(b) tampers with a weighing machine; or\n(c) uses a forged docket for the purpose of claiming a rebate"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "knowingly",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "knowingly"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "limbs",
+   "kind": "any",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "(a) enters a depot without a pass for the purpose of removing goods;\n(b) tampers with a weighing machine; or\n(c) uses a forged docket for the purpose of claiming a rebate"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "a",
+   "kind": "all",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "enters a depot without a pass for the purpose of removing goods"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "a1",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "enters a depot without a pass"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "a2",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "for the purpose of removing goods"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "b",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s3",
+     "excerpt": "tampers with a weighing machine"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "c",
+   "kind": "all",
+   "evidence": [
+    {
+     "segment": "s4",
+     "excerpt": "uses a forged docket for the purpose of claiming a rebate"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "c1",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s4",
+     "excerpt": "uses a forged docket"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "c2",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s4",
+     "excerpt": "for the purpose of claiming a rebate"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "eff",
+   "kind": "effect",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "Any person"
+    },
+    {
+     "segment": "s5",
+     "excerpt": "commits an offence"
+    }
+   ],
+   "value": "state",
+   "reason": null,
+   "term": [],
+   "meaning": []
+  }
+ ],
+ "links": [
+  {
+   "owner": "rule",
+   "to": "elements",
+   "role": "when",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "Any person who knowingly"
+    }
+   ]
+  },
+  {
+   "owner": "rule",
+   "to": "eff",
+   "role": "then",
+   "evidence": [
+    {
+     "segment": "s5",
+     "excerpt": "commits an offence"
+    }
+   ]
+  },
+  {
+   "owner": "elements",
+   "to": "knowingly",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "knowingly"
+    }
+   ]
+  },
+  {
+   "owner": "elements",
+   "to": "limbs",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "(a) enters a depot"
+    }
+   ]
+  },
+  {
+   "owner": "limbs",
+   "to": "a",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "(a) enters a depot without a pass for the purpose of removing goods;"
+    }
+   ]
+  },
+  {
+   "owner": "a",
+   "to": "a1",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "enters a depot without a pass"
+    }
+   ]
+  },
+  {
+   "owner": "a",
+   "to": "a2",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "for the purpose of removing goods"
+    }
+   ]
+  },
+  {
+   "owner": "limbs",
+   "to": "b",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s3",
+     "excerpt": "(b) tampers with a weighing machine; or"
+    }
+   ]
+  },
+  {
+   "owner": "limbs",
+   "to": "c",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s4",
+     "excerpt": "(c) uses a forged docket"
+    }
+   ]
+  },
+  {
+   "owner": "c",
+   "to": "c1",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s4",
+     "excerpt": "uses a forged docket"
+    }
+   ]
+  },
+  {
+   "owner": "c",
+   "to": "c2",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s4",
+     "excerpt": "for the purpose of claiming a rebate"
+    }
+   ]
+  }
+ ]
+}

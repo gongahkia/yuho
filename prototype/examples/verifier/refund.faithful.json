@@ -1,0 +1,229 @@
+{
+ "schema_version": "yuho.extraction-proposal/v1",
+ "source_sha256": "e25fc71c677ad994519eac9761cd17a484c7c1adb8a366d99a3a8f39ee65e929",
+ "roots": [
+  "rule"
+ ],
+ "nodes": [
+  {
+   "id": "rule",
+   "kind": "conditional",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "Whoever, by misleading any clerk, dishonestly obtains a permit, or knowingly causes the clerk to issue a receipt which the clerk had refused to issue, and which receipt is used to claim a refund, is said to defraud the registry."
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "all",
+   "kind": "all",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "by misleading any clerk, dishonestly obtains a permit, or knowingly causes the clerk to issue a receipt which the clerk had refused to issue, and which receipt is used to claim a refund"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "mislead",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "by misleading any clerk"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "limbs",
+   "kind": "any",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "dishonestly obtains a permit, or knowingly causes the clerk to issue a receipt which the clerk had refused to issue, and which receipt is used to claim a refund"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "obtain",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "dishonestly obtains a permit"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "cause",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "knowingly causes the clerk to issue a receipt which the clerk had refused to issue"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "used",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "which receipt is used to claim a refund"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "eff",
+   "kind": "effect",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "Whoever"
+    },
+    {
+     "segment": "s0",
+     "excerpt": "is said to defraud the registry"
+    }
+   ],
+   "value": "state",
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "second",
+   "kind": "all",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "knowingly causes the clerk to issue a receipt which the clerk had refused to issue, and which receipt is used to claim a refund"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  }
+ ],
+ "links": [
+  {
+   "owner": "rule",
+   "to": "all",
+   "role": "when",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "Whoever, by misleading any clerk"
+    }
+   ]
+  },
+  {
+   "owner": "rule",
+   "to": "eff",
+   "role": "then",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "is said to defraud the registry"
+    }
+   ]
+  },
+  {
+   "owner": "all",
+   "to": "mislead",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "by misleading any clerk"
+    }
+   ]
+  },
+  {
+   "owner": "all",
+   "to": "limbs",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "dishonestly obtains a permit"
+    }
+   ]
+  },
+  {
+   "owner": "limbs",
+   "to": "obtain",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "dishonestly obtains a permit, or"
+    }
+   ]
+  },
+  {
+   "owner": "limbs",
+   "to": "second",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "or knowingly causes"
+    }
+   ]
+  },
+  {
+   "owner": "second",
+   "to": "cause",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "knowingly causes the clerk to issue a receipt which the clerk had refused to issue"
+    }
+   ]
+  },
+  {
+   "owner": "second",
+   "to": "used",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "and which receipt is used"
+    }
+   ]
+  }
+ ]
+}

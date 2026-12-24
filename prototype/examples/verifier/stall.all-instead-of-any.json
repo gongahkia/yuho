@@ -1,0 +1,166 @@
+{
+ "schema_version": "yuho.extraction-proposal/v1",
+ "source_sha256": "80f47a59bd2f13a41e843f6d47dbc0efe5bfbbafacba98ee8ff3ce5c24709124",
+ "roots": [
+  "rule"
+ ],
+ "nodes": [
+  {
+   "id": "rule",
+   "kind": "conditional",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "Any vendor who is found to have kept at the stall —\n(a) an unsealed gas cylinder;\n(b) the keys of a locked store; or\n(c) a ledger of unpaid fees,\nis presumed, until the contrary is shown, to have kept it knowingly."
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "items",
+   "kind": "all",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "(a) an unsealed gas cylinder;\n(b) the keys of a locked store; or\n(c) a ledger of unpaid fees"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "a",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "is found to have kept at the stall"
+    },
+    {
+     "segment": "s2",
+     "excerpt": "an unsealed gas cylinder"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "b",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "is found to have kept at the stall"
+    },
+    {
+     "segment": "s3",
+     "excerpt": "the keys of a locked store"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "c",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "is found to have kept at the stall"
+    },
+    {
+     "segment": "s4",
+     "excerpt": "a ledger of unpaid fees"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "eff",
+   "kind": "effect",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "Any vendor"
+    },
+    {
+     "segment": "s5",
+     "excerpt": "is presumed, until the contrary is shown, to have kept it knowingly"
+    }
+   ],
+   "value": "state",
+   "reason": null,
+   "term": [],
+   "meaning": []
+  }
+ ],
+ "links": [
+  {
+   "owner": "rule",
+   "to": "items",
+   "role": "when",
+   "evidence": [
+    {
+     "segment": "s1",
+     "excerpt": "Any vendor who is found to have kept"
+    }
+   ]
+  },
+  {
+   "owner": "rule",
+   "to": "eff",
+   "role": "then",
+   "evidence": [
+    {
+     "segment": "s5",
+     "excerpt": "is presumed"
+    }
+   ]
+  },
+  {
+   "owner": "items",
+   "to": "a",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s2",
+     "excerpt": "(a) an unsealed gas cylinder;"
+    }
+   ]
+  },
+  {
+   "owner": "items",
+   "to": "b",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s3",
+     "excerpt": "(b) the keys of a locked store; or"
+    }
+   ]
+  },
+  {
+   "owner": "items",
+   "to": "c",
+   "role": "member",
+   "evidence": [
+    {
+     "segment": "s4",
+     "excerpt": "(c) a ledger of unpaid fees"
+    }
+   ]
+  }
+ ]
+}

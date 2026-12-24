@@ -11,6 +11,7 @@ from . import experiment
 from .analysis import analyze, publish_bundle, render_analysis
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import enrich
+from .ast import Artifact, EnrichedArtifact
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
 from .graph import project, source_map
 from .review_compiler import compile_review
@@ -119,24 +120,60 @@ def _extract(args: argparse.Namespace) -> int:
                 "--response is required with replay and only allowed with replay.",
             ),
         )
+    if args.generic_checks and args.extractor != "replay":
+        return _report(
+            2,
+            Diagnostic(
+                "EXTRACT_OPTIONS", "--generic-checks is only allowed with replay."
+            ),
+        )
+    if args.model_reading and not args.generic_checks:
+        return _report(
+            2,
+            Diagnostic("EXTRACT_OPTIONS", "--model-reading requires --generic-checks."),
+        )
     data, metadata = _read_context(args)
     source = ingest_source("selection", data, metadata)
+    response = b""
     if args.extractor == "replay":
         with args.response.open("rb") as stream:
-            result = extract(
-                source, ReplayExtractor(stream.read(MAX_PROPOSAL_BYTES + 1))
-            )
+            response = stream.read(MAX_PROPOSAL_BYTES + 1)
+        result = extract(source, ReplayExtractor(response), generic=args.generic_checks)
     else:
         result = extract(source, RulesExtractor())
     artifact = result.artifact
+    files = [(args.output, _artifact_bytes(artifact))]
+    summary: dict[str, object] = {"output": str(args.output), "status": artifact.status}
+    if args.model_reading:
+        # The same proposal, keeping groups the wording neither proves nor contradicts.
+        try:
+            reading = extract(
+                source, ReplayExtractor(response), generic=True, unproven=True
+            ).artifact
+        except CompilerError as error:
+            refusal = error.diagnostics[0]
+            summary["model_reading"] = {"refused": f"{refusal.code}: {refusal.message}"}
+        else:
+            if reading == artifact:
+                summary["model_reading"] = None  # nothing unproven to show
+            else:
+                files.append((args.model_reading, _artifact_bytes(reading)))
+                summary["model_reading"] = {
+                    "output": str(args.model_reading),
+                    "status": reading.status,
+                }
+    _publish(tuple(files))
+    sys.stdout.write(_json(summary))
+    return 0
+
+
+def _artifact_bytes(artifact: Artifact | EnrichedArtifact) -> bytes:
     payload = (artifact.model_dump_json() + "\n").encode("utf-8")
     if len(payload) > MAX_ARTIFACT_BYTES:
         raise CompilerError(
             Diagnostic("RESOURCE_LIMIT", "Extracted artifact exceeds 1 MiB.")
         )
-    _publish(((args.output, payload),))
-    sys.stdout.write(_json({"output": str(args.output), "status": artifact.status}))
-    return 0
+    return payload
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -183,6 +220,16 @@ def main(argv: list[str] | None = None) -> int:
         "--response", type=Path, help="versioned proposal for replay"
     )
     extraction.add_argument("--output", type=Path, required=True)
+    extraction.add_argument(
+        "--model-reading",
+        type=Path,
+        help="with --generic-checks, also write the reading that keeps unproven groups",
+    )
+    extraction.add_argument(
+        "--generic-checks",
+        action="store_true",
+        help="with replay, verify groups, coverage and force without the rules grammar",
+    )
     _add_source_context(extraction)
     analysis = commands.add_parser(
         "analyze", help="create a complete offline analysis bundle"

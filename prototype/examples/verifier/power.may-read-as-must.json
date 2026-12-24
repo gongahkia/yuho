@@ -1,0 +1,75 @@
+{
+ "schema_version": "yuho.extraction-proposal/v1",
+ "source_sha256": "b8813f7cec1f091ad1aae4506756d21da74b4f137d664e550e5612baee72100d",
+ "roots": [
+  "rule"
+ ],
+ "nodes": [
+  {
+   "id": "rule",
+   "kind": "conditional",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "An inspector may, without a warrant, enter any stall which is open."
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "open",
+   "kind": "atom",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "which is open"
+    }
+   ],
+   "value": null,
+   "reason": null,
+   "term": [],
+   "meaning": []
+  },
+  {
+   "id": "eff",
+   "kind": "effect",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "An inspector may, without a warrant, enter any stall"
+    }
+   ],
+   "value": "require",
+   "reason": null,
+   "term": [],
+   "meaning": []
+  }
+ ],
+ "links": [
+  {
+   "owner": "rule",
+   "to": "open",
+   "role": "when",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "enter any stall which"
+    }
+   ]
+  },
+  {
+   "owner": "rule",
+   "to": "eff",
+   "role": "then",
+   "evidence": [
+    {
+     "segment": "s0",
+     "excerpt": "An inspector may, without a warrant, enter any stall"
+    }
+   ]
+  }
+ ]
+}

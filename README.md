@@ -2,17 +2,21 @@
 
 <p align="center"><img src="./assets/logo/yuho_mascot.png" width="40%" height="40%" alt="Yuho mascot"></p>
 
-<p align="center"><em>A Research Language for modelling & evaluating Singapore Criminal Law </em></p>
+<p align="center"><em>Checks a reading of a Singapore statute against the statute's own words</em></p>
 
 <p align="center">
   <a href="https://github.com/gongahkia/yuho/releases/tag/1.0.0"><img src="https://img.shields.io/badge/yuho_1.0.0-passing-light_green"></a>
   <a href="https://github.com/gongahkia/yuho/actions/workflows/ci.yml"><img src="https://github.com/gongahkia/yuho/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/GHC-9.8.4-5e5086.svg" alt="GHC 9.8.4">
+  <img src="https://img.shields.io/badge/Python-3.12-3776ab.svg" alt="Python 3.12">
 </p>
 
 ## What is Yuho?
 
-`Yuho` is a [domain-specific language](https://en.wikipedia.org/wiki/Domain-specific_language) dedicated to simplifying [legalese](https://www.merriam-webster.com/dictionary/legalese) by providing a programmatic representation of Singapore Law. 
+`Yuho` takes a passage of statutory English and a proposed reading of it, then checks that reading against the exact words it cites. The reading names the conditions, the alternatives, the exceptions and the consequence. It can come from Yuho's own offline rules or from a language model.
+
+A reading the wording proves is drawn as a diagram, and every box and arrow opens the bytes of the statute that support it. A reading the wording contradicts is refused with a reason. A reading the wording can neither prove nor contradict is shown apart from the verified result, labelled as a model reading.
+
+<p align="center"><img src="./assets/demo/model-reading.jpg" width="90%" alt="Yuho workbench showing a labelled model reading, with a clicked diagram node highlighting its words in the source text"></p>
 
 It's current applications are focused on Singapore Criminal Law *(but really can be applied to any jurisdiction that relies on [statutes](https://www.merriam-webster.com/dictionary/statute))*.
 
@@ -24,14 +28,67 @@ The law is innately complex.
 
 Criminal Law is often a [foundational module](https://law.smu.edu.sg/programmes/core-courses-description) most students take in their first year of law school. In particular, Singapore Criminal Law is nearly entirely statute-based, largely focusing on the [Penal Code](https://sso.agc.gov.sg/Act/PC1871).
 
-`Yuho` is a DSL that seeks to *help law students* better understand statutes by providing a flexible syntax which affords a programmatic representation of Singapore Criminal Law. By allowing users to decide how to represent stautory provisions in `.yh` code, the hope is that the statute's key elements and its underlying conditional relationships surface themselves. These representations can be coarse or granular, entirely scoped by their use-cases.  
+A language model will turn any provision into a tidy flowchart. A flowchart that drops "until the contrary is proved", or reads "may" as "must", looks just as tidy as a correct one, and a first-year student cannot tell them apart.
+
+`Yuho` seeks to *help law students* see a statute's key elements and its underlying conditional relationships without having to trust the tool. It refuses to guess, it shows where it stopped, and it keeps what it proved separate from what a model merely proposed.
 
 Getting into the specifics, Yuho provides the following four products.
 
-1. [Yuho](./docs/language-reference.md), a DSL made to be readable and codeable by law students and lawyers
-2. [Formalised semantic](./docs/formal-semantics) for legal reasoning modelled after the syntactical patterns of the law
-3. [CLI tool](./src/Yuho/) for interacting with Yuho's primary functions in the CLI
-4. [Transpiler](./src/Yuho) that transpiles to the below targets
+1. [Verifier](./prototype/docs/verifier.md) that admits, labels or refuses a proposed reading using checks on the wording alone
+2. [Compiler](./prototype/docs/architecture.md) that proposes readings offline and grounds them in exact UTF-8 byte ranges
+3. [Workbench](./prototype/docs/operations.md) that runs locally in the browser and links every diagram element to its source
+4. [CLI tool](./docs/cli-reference.md) for analysis, validation, rendering and import
+
+## How a reading is checked
+
+| Tier | Meaning |
+| :--- | :--- |
+| Verified | Every group, condition and legal force is proven by the wording |
+| Model reading | Nothing written contradicts it, but the wording cannot prove its grouping. Shown beside the withheld result as *Model review · provisional* |
+| Stopped | A check refutes it. No diagram is drawn |
+
+Four checks decide the tier. None is written for a particular Act or section.
+
+| Check | What it catches |
+| :--- | :--- |
+| Exact quotation | A node or link whose cited words are not in the source |
+| Coverage | A dropped alternative, condition or rebuttal |
+| Force | "may" read as a duty, "must" or "shall" read as a permission |
+| Connectives | An "or" list read as cumulative, or the reverse |
+
+The [worked example](./prototype/examples/verifier) replays eight readings of four fictional provisions.
+
+```console
+$ uv run --project prototype --locked --python 3.12 python prototype/examples/verifier/run.py prototype/out/verifier-demo
+depot.faithful             MODEL READING  grouping not proven, shown with a label
+power.faithful             VERIFIED       proven by the wording
+power.may-read-as-must     STOPPED        The written “may” cannot support the force “require”.
+refund.faithful            VERIFIED       proven by the wording
+refund.qualifier-moved     MODEL READING  grouping not proven, shown with a label
+stall.all-instead-of-any   STOPPED        The written connectives contradict this grouping.
+stall.faithful             VERIFIED       proven by the wording
+stall.rebuttal-dropped     STOPPED        No condition or effect quotes “, until the contrary is shown,” ...
+```
+
+For `depot.faithful` the verified tier stays withheld, and the model reading is one switch away.
+
+<p align="center"><img src="./assets/demo/verified-tier.jpg" width="90%" alt="Yuho workbench showing the verified tier withholding a reading whose grouping the wording cannot prove"></p>
+
+## Does it hold on statutes it has not seen?
+
+Two rounds of six statutory passages each, written after the code was frozen. A separate agent with no access to the checker wrote, for each passage, one faithful reading and two readings with a single legal relationship changed.
+
+| Round | Faithful readings shown | Altered readings stopped | Altered readings shown as model readings | Altered readings shown as verified |
+| :--- | :--- | :--- | :--- | :--- |
+| Second, 6 passages | 4 of 6 (2 verified, 2 model readings) | 6 of 12 | 2 of 12 | 0 of 12 |
+| Third, 6 passages | 4 of 6 (1 verified, 3 model readings) | 6 of 12 | 2 of 12 | 0 of 12 |
+
+- The four altered readings shown as model readings all move a qualifier to a different limb. No check detects that, which is why the tier carries a label.
+- The other eight altered readings were refused together with their faithful version, so they show nothing either way.
+- Of the four faithful readings stopped, two hit a gap in the coverage check that was fixed between the rounds and two hit older checks.
+- Twelve passages is a small sample. The passages were written from memory of the provisions, and no lawyer reviewed the readings.
+
+Without a proposed reading, the offline rules alone were faithful on 4 of 38 rule units in their last fresh transfer set. See [the method and its limits](./prototype/docs/verifier.md#measured-behaviour).
 
 ## Output formats
 
@@ -50,9 +107,10 @@ Getting into the specifics, Yuho provides the following four products.
 
 | Surface | Current support |
 |---|---|
-| Input | Paste or highlight statutory English. Optional IF/THEN review notation |
+| Input | Paste or highlight statutory English. Optional IF/THEN review notation. A proposed reading as JSON |
 | Operation | Local browser workbench and CLI for analysis, validation, rendering and import |
 | Semantics | Validated AST with explicit partial interpretations, ambiguity and references outside the selection |
+| Verification | Coverage, force and connective checks on a proposed reading, with a separate labelled tier for unproven grouping |
 | Corpus | 524 selections in the saved Penal Code, including 135 sections with tables and a schedule with 15 entries |
 | Diagrams | Deterministic Mermaid with clickable source ranges |
 
@@ -70,7 +128,7 @@ Under the hood, `Yuho` preserves the UTF-8 bytes of a selection and proposes rul
 
 Importantly, `Yuho` records interpreted, partial, ambiguous and unsupported results. It does not assess evidence, establish legal currency or correctness, or determine guilt, liability, conviction, acquittal, sentence, or a court disposition.
 
-For checking, see the [AST contract](./prototype/docs/ast-schema.md) and the [offline evaluation workflow](./prototype/docs/experiment.md).
+For checking, see the [verifier](./prototype/docs/verifier.md), the [AST contract](./prototype/docs/ast-schema.md) and the [offline evaluation workflow](./prototype/docs/experiment.md).
 
 ## Usage
 
@@ -96,13 +154,20 @@ $ npm install --prefix prototype/out/browser-assets --ignore-scripts --save-exac
 $ uv run --project prototype --offline --locked --python 3.12 yuho serve --mermaid-bundle prototype/out/browser-assets/node_modules/mermaid/dist/mermaid.min.js
 ```
 
-4. Run `uv run --project prototype --locked --python 3.12 yuho --help` for the CLI commands.
+4. Run the [worked example](./prototype/examples/verifier) and open any file it writes with **Open analysis or review JSON**.
+
+```console
+$ uv run --project prototype --locked --python 3.12 python prototype/examples/verifier/run.py prototype/out/verifier-demo
+```
+
+5. Run `uv run --project prototype --locked --python 3.12 yuho --help` for the CLI commands.
 
 ## Other documentaton
 
 * [Getting-started guide](./docs/getting-started.md)
-* [Language reference](./docs/language-reference.md)
+* [Checking a proposed reading](./prototype/docs/verifier.md)
 * [CLI reference](./docs/cli-reference.md)
+* [Language reference](./docs/language-reference.md) for the archived `.yh` research language, kept in the [research edition](https://github.com/gongahkia/yuho/tree/60d1969da909005fa1e0eb64f3a6ce40fc32cbe2)
 
 ## References
 
