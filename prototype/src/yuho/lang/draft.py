@@ -14,7 +14,7 @@ from ..proposers import _run
 from .compile import Checked, check_text
 from .tree import Statute
 
-DRAFT_PROMPT_VERSION = "yuho.draft-prompt/v2"
+DRAFT_PROMPT_VERSION = "yuho.draft-prompt/v3"
 _FENCE = re.compile(r"^```\w*\n(.*?)\n```\s*$", re.S)
 Drafter = Callable[[str, str], str]  # instructions, input -> the model's reply
 

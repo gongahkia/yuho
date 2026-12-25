@@ -1,33 +1,39 @@
-statute 94 "Act to which a person is compelled by threats" {
+general_exception 94 "Act to which a person is compelled by threats" {
     definitions {
         /// Explanation 1: a person who voluntarily joins gang-robbers, or joins them because of a threat of being beaten, cannot claim compulsion.
         voluntary_gang_member := "A person who, of his own accord, or by reason of a threat of being beaten, joins gang-robbers knowing their character";
     }
-    elements {
+    conditions {
         all_of {
-            /// The act is done by a person who would otherwise commit an offence.
-            actus_reus act_done := "which is done by a person";
             /// The person is forced to act by threats.
-            circumstance compelled := "compelled to do it by threats";
+            condition compelled := "compelled to do it by threats";
             /// At the time of the act, the threats reasonably cause fear of instant death to the person or anyone else.
-            circumstance apprehension_of_instant_death := "which, at the time of doing it, reasonably cause the apprehension that instant death to that person or any other person will otherwise be the consequence";
+            condition apprehension_of_instant_death := "which, at the time of doing it, reasonably cause the apprehension that instant death to that person or any other person will otherwise be the consequence";
         }
     }
-    /// The defence does not apply to murder or to offences against the State punishable with death.
-    exception murder_and_state_offences {
-        "Except murder and offences against the State punishable with death"
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "nothing is an offence which is done by a person";
+    }
+    /// Duress is no answer to murder. Decided from section 300 where its facts are stated.
+    exception murder {
+        condition is_murder := "Except murder" refers 300;
+    }
+    /// Nor to an offence against the State punishable with death. None is encoded here.
+    exception state_offences {
+        "offences against the State punishable with death"
     }
     test "act done under reasonably apprehended threat of instant death" {
-        given act_done, compelled, apprehension_of_instant_death;
-        expect made_out;
+        given compelled, apprehension_of_instant_death;
+        expect applies;
     }
     test "no reasonable apprehension of instant death" {
-        given act_done, compelled;
+        given compelled;
         without apprehension_of_instant_death;
-        expect not_made_out;
+        expect does_not_apply;
     }
     test "act is murder or a death-punishable offence against the State" {
-        given act_done, compelled, apprehension_of_instant_death, murder_and_state_offences;
+        given compelled, apprehension_of_instant_death, is_murder;
         expect excepted;
     }
 }

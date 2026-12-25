@@ -44,7 +44,7 @@ def _marks(grounding: Grounding) -> list[dict[str, object]]:
     owners += [(e.name, e) for e in statute.effects]
     for exception in statute.exceptions:
         owners += [(exception.label, exception)] if exception.text is not None else []
-        owners += [(e.name, e) for e in elements_of(exception.members)]
+        owners += [(e.name, e) for e in elements_of(exception.trees)]
     for name, node in owners:
         if (quote := grounding.quotes.get(id(node))) is not None:
             found.append(

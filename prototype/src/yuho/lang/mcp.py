@@ -5,7 +5,8 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from .compile import Checked, check_file, check_text
-from .evaluate import decide
+from .english import english
+from .evaluate import decide, is_offence
 from .export import decision_data, facts_from, findings_data, statute_data
 from .ground import Grounding
 from .ladder import ladder
@@ -71,8 +72,12 @@ def build(library: Path) -> FastMCP:
                 {
                     "section": section,
                     "title": statute.title,
+                    "kind": "offence" if is_offence(statute) else statute.kind,
                     "checked": checked.ok,
                     "tests": len(statute.tests),
+                    "illustrations_run": sum(
+                        i.expect is not None for i in statute.illustrations
+                    ),
                 }
             )
         return listed
@@ -80,8 +85,14 @@ def build(library: Path) -> FastMCP:
     @app.tool()
     def get_section(section: str, act: str | None = None) -> dict[str, object]:
         """Return one section's conditions, effects, penalties, exceptions and tests, each with the words it quotes."""
-        _, grounding = load(act_of(act), section)
-        return {**statute_data(grounding), "statute_text": grounding.source.text}
+        chosen = act_of(act)
+        _, grounding = load(chosen, section)
+        general = any(p.kind == "general_exception" for p in chosen.provisions.values())
+        return {
+            **statute_data(grounding),
+            "in_english": english(grounding.statute, general),
+            "statute_text": grounding.source.text,
+        }
 
     @app.tool()
     def decide_section(

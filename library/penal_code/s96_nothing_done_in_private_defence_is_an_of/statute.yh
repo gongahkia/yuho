@@ -1,20 +1,24 @@
-statute 96 "Nothing done in private defence is an offence" {
+general_exception 96 "Nothing done in private defence is an offence" {
     definitions {
         /// The defence covers acts done in exercising the right of private defence.
         private_defence := "the right of private defence";
     }
-    elements {
+    conditions {
         all_of {
             /// The act in question is done while exercising the right of private defence; if so, it is not an offence.
-            circumstance act_in_exercise_of_right := "done in the exercise of the right of private defence";
+            condition act_in_exercise_of_right := "done in the exercise of the right of private defence" refers 97;
         }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing is an offence";
     }
     test "act done in exercise of the right of private defence" {
         given act_in_exercise_of_right;
-        expect made_out;
+        expect applies;
     }
     test "act not done in exercise of the right" {
         without act_in_exercise_of_right;
-        expect not_made_out;
+        expect does_not_apply;
     }
 }

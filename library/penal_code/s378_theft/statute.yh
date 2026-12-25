@@ -27,36 +27,61 @@ statute 378 "Theft" {
     }
     illustration a {
         "A cuts down a tree on Z’s ground, with the intention of dishonestly taking the tree out of Z’s possession without Z’s consent. Here, as soon as A has severed the tree, in order to such taking, he has committed theft."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration b {
         "A puts a bait for dogs in his pocket, and thus induces Z’s dog to follow it. Here, if A’s intention be dishonestly to take the dog out of Z’s possession without Z’s consent, A has committed theft as soon as Z’s dog has begun to follow A."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration d {
         "A, being Z’s servant and entrusted by Z with the care of Z’s plate, dishonestly runs away with the plate without Z’s consent. A has committed theft."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration e {
         "Z, going on a journey, entrusts his plate to A, the owner or operator of a warehouse, till Z shall return. A carries the plate to a goldsmith and sells it. Here the plate was not in Z’s possession. It could not, therefore, be taken out of Z’s possession, and A has not committed theft, though he may have committed criminal breach of trust."
+        given movable_property, moves_property;
+        without in_possession;
+        expect not_made_out;
     }
     illustration f {
         "A finds a ring belonging to Z on a table in the house which Z occupies. Here the ring is in Z’s possession, and if A dishonestly removes it, A commits theft."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration g {
         "A finds a ring lying on the high road, not in the possession of any person. A by taking it commits no theft, though he may commit criminal misappropriation of property."
+        given movable_property, moves_property;
+        without in_possession;
+        expect not_made_out;
     }
     illustration h {
         "A sees a ring belonging to Z lying on a table in Z’s house. Not venturing to misappropriate the ring immediately for fear of search and detection, A hides the ring in a place where it is highly improbable that it will ever be found by Z, with the intention of taking the ring from the hiding place and selling it when the loss is forgotten. Here A, at the time of first moving the ring, commits theft."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration i {
         "A delivers his watch to Z, a jeweller, to be regulated. Z carries it to his shop. A, not owing to the jeweller any debt for which the jeweller might lawfully detain the watch as a security, enters the shop openly, takes his watch by force out of Z’s hand, and carries it away. Here A, though he may have committed criminal trespass and assault, has not committed theft, inasmuch as what he did was not done dishonestly."
+        given movable_property, in_possession, no_consent, moves_property;
+        without dishonest_intention;
+        expect not_made_out;
     }
     illustration j {
         "If A owes money to Z for repairing the watch, and if Z retains the watch lawfully as a security for the debt, and A takes the watch out of Z’s possession, with the intention of depriving Z of the property as a security for his debt, he commits theft, inasmuch as he takes it dishonestly."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration k {
         "Again, if A having pawned his watch to Z, takes it out of Z’s possession without Z’s consent, not having paid what he borrowed on the watch, he commits theft, though the watch is his own property, inasmuch as he takes it dishonestly."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration l {
         "A takes an article belonging to Z out of Z’s possession, without Z’s consent, with the intention of keeping it until he obtains money from Z as a reward for its restoration. Here A takes dishonestly; A has therefore committed theft."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration m {
         "A, being on friendly terms with Z, goes into Z’s library in Z’s absence and takes away a book, without Z’s express consent, for the purpose merely of reading it, and with the intention of returning it. Here, it is probable that A may have conceived that he had Z’s implied consent to use Z’s book. If this was A’s impression, A has not committed theft."
@@ -66,12 +91,19 @@ statute 378 "Theft" {
     }
     illustration o {
         "A is the paramour of Z’s wife. She gives A valuable property, which A knows to belong to her husband Z, and to be such property as she has no authority from Z to give. If A takes the property dishonestly, he commits theft."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     illustration p {
         "A in good faith, believing property belonging to Z to be A’s own property, takes that property out of B’s possession. Here, as A does not take dishonestly, he does not commit theft."
+        given in_possession, moves_property;
+        without dishonest_intention;
+        expect not_made_out;
     }
     illustration q {
         "A gains access to Z’s bank account and dishonestly transfers money from Z’s account to A’s own account without Z’s knowledge or consent. A commits theft."
+        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        expect made_out;
     }
     test "A cuts down Z's tree intending to take it dishonestly without consent" {
         given dishonest_intention, movable_property, in_possession, no_consent, moves_property;

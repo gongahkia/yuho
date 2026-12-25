@@ -269,6 +269,15 @@ def symbols(
             for e in statute.exceptions
         ]
         children += [
+            leaf(
+                f"illustration {i.label or number}",
+                types.SymbolKind.Method,
+                i.span,
+                f"expects {i.expect}" if i.expect else "quoted, not run",
+            )
+            for number, i in enumerate(statute.illustrations, 1)
+        ]
+        children += [
             leaf(t.name, types.SymbolKind.Method, t.span, "test") for t in statute.tests
         ]
         found.append(
@@ -277,6 +286,7 @@ def symbols(
                 types.SymbolKind.Class,
                 span,
                 span,
+                detail=statute.kind.replace("_", " "),
                 children=children,
             )
         )

@@ -33,6 +33,8 @@ statute NUMBER "Marginal note" {
     }
     illustration a {
         "The full text of illustration (a), without its (a) marker."
+        given short_name, first_way;
+        expect made_out;
     }
     exception label_name {
         "The words of the exception, in the section's words."
@@ -51,7 +53,7 @@ Rules:
 4. Whoever the provision binds is a condition, not part of the effect: for "An organisation must protect personal data", write `condition organisation := "An organisation";` and `obligation protect := "must protect personal data …";`.
 5. Quote every operative phrase that matters. Leave out only joining words such as "Whoever", "and", "or", "where", "is said to". Do not quote the same words twice.
 6. One provision has one set of conditions. When subsections apply in different situations, write one `statute` block per subsection, numbered like `statute 26C(2) "Duty to assess"`, each with a short marginal note of your own. Subsections that add duties under the same conditions go in one block as several effects. Leave out subsections that only give powers to make regulations or procedural detail, unless nothing else is left.
-7. Exceptions. Words such as "unless", "except", "does not apply to/if", "it is a defence" carve out cases: write each case as its own `exception` quoting its words. A proviso that limits an exception is not a second exception: join it to its exception's string with " … ". An "Explanation" is not an exception: if it matters, quote it in `definitions`.
+7. Exceptions. Words such as "unless", "except", "does not apply to/if", "it is a defence" carve out cases: write each case as its own `exception` quoting its words. A proviso that takes an exception away ("but he is guilty if …", "provided that …") is not a second exception. Write the exception with conditions of its own and put the proviso inside it: `exception finder { condition finds := "finds property …"; unless { condition keeps := "appropriates it to his own use"; } }`. Every condition in `unless` must be so for the exception to be lost; use `any_of` inside it for alternatives. An "Explanation" is not an exception: if it matters, quote it in `definitions`.
 8. References. When a condition is decided by another section ("commits theft", "contravenes section 24", "a notifiable data breach"), add `refers` after its string, but only to a section listed in `sections_already_encoded`:
    - `refers 378` : that section applies (its offence is made out).
    - `refers not 299` : that section does not apply.
@@ -66,7 +68,7 @@ Rules:
    - Forms: `imprisonment up to 3 years;` `imprisonment at least 2 years up to 10 years;` `imprisonment for life;` `fine;` (no amount stated) `fine up to $5,000;` `caning;` `caning at least 6 strokes;` `death;`. Anything else is quoted: `other "the section's words";`.
    - When different limbs carry different punishments, write one block per limb tied to the element that names it: `penalty any_of when rash_act { … }`.
    - A financial penalty imposed by a regulator is not a `penalty`: write it as a `permission` or `consequence`.
-10. Include every illustration the section gives, each quoted in full without its leading marker. Do not invent illustrations.
+10. Include every illustration the section gives, each quoted in full without its leading marker. Do not invent illustrations. After the quotation, add the facts the illustration states and the outcome it reaches about this section, in the same form as a test: `given …; without …; expect …;`. Give only facts its words state or its conclusion requires, and never choose facts to make it pass: an illustration your encoding decides differently shows the encoding is wrong. Leave an illustration as a quotation only when it explains a word or concludes about a different section.
 11. Write two to four `test` blocks per provision. `given` lists what is so and `without` what is not; anything left out is unknown. Write `24.name` for something in another section.
     - An offence or a rule with no duty: `expect made_out;` or `expect not_made_out;` (the same as `applies` and `does_not_apply`).
     - A provision with an obligation: name the obligation under `given` when it was done (`expect complied;`) and under `without` when it was not (`expect breached;`).
@@ -74,6 +76,7 @@ Rules:
     - An exception named under `given`, with the conditions met: `expect excepted;`.
     - Something still unknown that matters: `expect undetermined;`.
     - Never name a permission or a consequence in a test: it is what follows, not a fact.
-12. A section that only defines a term (for example "… is said to cause hurt") still has conditions: the things that must be true for the term to apply. Put the naming phrase in `definitions`. A general exception or defence is encoded the same way: its conditions are when the defence applies.
+12. A section that only defines a term (for example "… is said to cause hurt") still has conditions: the things that must be true for the term to apply. Put the naming phrase in `definitions`.
+13. A general exception is a section that excuses any offence in the Act ("Nothing is an offence which is done by …"). Write it as `general_exception NUMBER "Marginal note" { … }` in place of `statute`, with `conditions` (never `elements`) for when it applies and `consequence no_offence := "Nothing is an offence …";` as its effect. Its tests and illustrations expect `applies` or `does_not_apply`. Where it excludes an offence ("Except murder"), write that as an `exception` whose condition `refers` to that offence's section. A defence that belongs to one section only ("it is a defence to a charge under subsection (1)") is an `exception` inside that section, not a general exception.
 
 The user message gives the section number, its marginal note, its text and `sections_already_encoded`. If it also gives a previous draft and the checker's findings, return a corrected whole file that fixes every finding.

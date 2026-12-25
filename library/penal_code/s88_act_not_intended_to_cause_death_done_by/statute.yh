@@ -1,39 +1,45 @@
-statute 88 "Act not intended to cause death done by consent in good faith for the benefit of a person" {
+general_exception 88 "Act not intended to cause death done by consent in good faith for the benefit of a person" {
     definitions {
         /// The defence covers harm the act causes, is intended to cause, or is known likely to cause.
         harm_covered := "any harm which it may cause, or be intended by the doer to cause, or be known by the doer to be likely to cause";
     }
-    elements {
+    conditions {
         all_of {
             /// the act must not be meant to kill
-            mens_rea no_intent_to_cause_death := "which is not intended to cause death";
+            condition no_intent_to_cause_death := "which is not intended to cause death";
             /// it must be done for the benefit of the person harmed
-            circumstance benefit_of_person := "to any person for whose benefit it is done";
-            mens_rea good_faith := "in good faith";
+            condition benefit_of_person := "to any person for whose benefit it is done";
+            condition good_faith := "in good faith";
             /// that person must have consented, in words or by conduct
-            circumstance consent_given := "who has given a consent, whether express or implied";
+            condition consent_given := "who has given a consent, whether express or implied";
             /// the consent may be to the harm itself or only to the risk of it
             any_of {
-                circumstance consent_to_harm := "to suffer that harm";
-                circumstance consent_to_risk := "to take the risk of that harm";
+                condition consent_to_harm := "to suffer that harm";
+                condition consent_to_risk := "to take the risk of that harm";
             }
         }
     }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing … is an offence by reason of any harm";
+    }
     illustration a {
         "A, a surgeon, knowing that a particular operation is likely to cause the death of Z, who suffers under a painful complaint, but not intending to cause Z’s death, and intending, in good faith, Z’s benefit, performs that operation on Z, with Z’s consent. A has committed no offence."
+        given no_intent_to_cause_death, benefit_of_person, good_faith, consent_given, consent_to_risk;
+        expect applies;
     }
     test "a surgeon operates with the patient's consent, not intending death" {
         given no_intent_to_cause_death, benefit_of_person, good_faith, consent_given, consent_to_risk;
-        expect made_out;
+        expect applies;
     }
     test "no consent was given" {
         given no_intent_to_cause_death, benefit_of_person, good_faith;
         without consent_given;
-        expect not_made_out;
+        expect does_not_apply;
     }
     test "the act was intended to cause death" {
         given benefit_of_person, good_faith, consent_given, consent_to_harm;
         without no_intent_to_cause_death;
-        expect not_made_out;
+        expect does_not_apply;
     }
 }

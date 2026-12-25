@@ -23,6 +23,8 @@ statute 107 "Abetment of the doing of a thing" {
     }
     illustration a {
         "A, a public officer, is authorised by a warrant from a court of justice to apprehend Z. B, knowing that fact and also that C is not Z, intentionally represents to A that C is Z, and thereby intentionally causes A to apprehend C. Here B abets by instigation the apprehension of C."
+        given instigation;
+        expect made_out;
     }
     test "B falsely represents C as Z, causing A to arrest C" {
         given instigation;

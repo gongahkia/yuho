@@ -36,6 +36,8 @@ The number may name a subsection: `statute 26C(2) "Duty to assess"`. Use one blo
 
 Every part is optional. Parts may come in any order.
 
+A section that excuses any offence in its Act ("Nothing is an offence which is done by …") is written `general_exception 82 "…" { … }` in place of `statute`. See [General exceptions](#general-exceptions).
+
 ## Conditions
 
 ```
@@ -131,14 +133,11 @@ Groups nest: `one_of { death; all_of { imprisonment for life; optional caning; }
 
 Yuho states the penalty. It does not calculate a sentence.
 
-## Definitions, illustrations and exceptions
+## Definitions and exceptions
 
 ```
 definitions {
     movable_property := "The words “movable property” are intended to include corporeal property of every description";
-}
-illustration a {
-    "A cuts down a tree on Z’s ground, with the intention of dishonestly taking the tree out of Z’s possession without Z’s consent."
 }
 exception private_function {
     "does not apply to a stallholder who sells cooked food only at a private function"
@@ -153,6 +152,80 @@ exception minor_with_guardian {
     condition guardian_consents := "with the consent of the guardian" refers 90;
 }
 ```
+
+A proviso goes in an `unless` block inside its exception. Where every condition in it is so, the exception is lost:
+
+```
+exception finder_in_good_faith {
+    condition finds_property := "finds property not in the possession of any other person";
+    condition takes_to_protect_or_restore := "takes such property for the purpose of protecting it for, or of restoring it to the owner";
+    unless {
+        condition appropriates_to_own_use := "appropriates it to his own use";
+        any_of {
+            condition owner_discoverable := "when he knows or has the means of discovering the owner";
+            condition before_reasonable_steps := "before he has used reasonable means to discover and give notice to the owner …";
+        }
+    }
+}
+```
+
+An exception that is raised while its proviso is unknown leaves the outcome `undetermined`.
+
+## Illustrations
+
+An illustration quotes an example the section gives. Add the facts it states and the outcome it reaches, and the check runs it against the encoding:
+
+```
+illustration e {
+    "Z, going on a journey, entrusts his plate to A … Here the plate was not in Z’s possession … A has not committed theft …"
+    given movable_property, moves_property;
+    without in_possession;
+    expect not_made_out;
+}
+```
+
+- The facts and outcome are written as in a [test](#tests).
+- Give only facts the illustration's words state, or that its conclusion requires. Negate only what its words negate.
+- An illustration the encoding decides differently is an error, `ILLUSTRATION_FAILED`. It usually means the encoding is wrong. Do not pick facts to make it pass.
+- An illustration with no facts is still checked as a quotation. `yuho check` reports how many were run.
+
+An illustration is the Act's own test of the section. A test you write is yours.
+
+## General exceptions
+
+Some sections excuse any offence in the Act. The Penal Code's sections 76 to 106 are the model:
+
+```
+general_exception 82 "Act of a child below 10 years of age" {
+    conditions {
+        condition child_under_ten := "a child below 10 years of age";
+    }
+    effects {
+        consequence no_offence := "Nothing is an offence which is done";
+    }
+    test "a nine-year-old" {
+        given child_under_ten;
+        expect applies;
+    }
+}
+```
+
+- It has `conditions`, never `elements`, and its outcomes are `applies` and `does_not_apply`.
+- It is weighed for every offence of the same Act. An offence is excused once a fact of a general exception is stated and that exception applies: `given moves_property, …, 82.child_under_ten` gives `excepted`.
+- One that no stated fact raises does not block the offence. The answer lists it under "General exceptions not considered".
+- Where it excludes an offence ("Except murder"), write that as its own exception with `refers`:
+
+```
+general_exception 94 "Act to which a person is compelled by threats" {
+    …
+    exception murder {
+        condition is_murder := "Except murder" refers 300;
+    }
+}
+```
+
+- General exceptions are weighed on the provision being decided, not on one reached through `refers`. Duress does not excuse the culpable homicide inside a murder charge.
+- A defence that belongs to one section is an `exception` in that section.
 
 ## Tests
 
@@ -182,7 +255,7 @@ test "data likely to be disclosed and no effort made" {
 1. Each condition is yes, no or unknown. `all_of` is no if any member is no; `any_of` is yes if any member is yes; otherwise unknown wins.
 2. A condition with `refers` takes the other provision's result, unless a fact is stated for it directly.
 3. If a needed condition is no, the outcome is `does_not_apply`.
-4. If an exception applies, the outcome is `excepted`.
+4. If an exception applies, the outcome is `excepted`. An exception with a proviso applies only if the proviso does not. For an offence, a general exception of the Act that a stated fact raises counts too.
 5. If the conditions are met: `applies`, or `complied` or `breached` once it is known whether each duty was kept.
 6. An exception nobody has raised does not block `applies`. The answer lists it as not known.
 7. When the provision applies, its penalty follows. A block with `when` follows only if that element is met.
@@ -208,9 +281,11 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `REF_NOT_ENCODED` | info | The section referred to is not encoded yet |
 | `TEST_NAME` | error | A test names something the provision lacks, or states a permission or consequence as a fact |
 | `TEST_FAILED` | error | A test's expected outcome is not what the facts give |
+| `ILLUSTRATION_FAILED` | error | The section's own illustration reaches one outcome and the encoding another |
+| `ILLUSTRATION_NOT_RUN` | info | Illustrations that are quoted but carry no facts |
 | `NOT_ENCODED` | warning | Operative words of the section that nothing quotes |
 
-**What the check cannot catch.** It proves the quotations, the figures, the references and the tests. It does not prove the structure. A proviso written as a separate exception, or a condition put in the wrong group, quotes the Act perfectly and still passes. A person must read every encoding against its section.
+**What the check cannot catch.** It proves the quotations, the figures, the references and the tests. It does not prove the structure. A proviso written as a separate exception, or a condition put in the wrong group, quotes the Act perfectly and still passes. Running the section's illustrations catches some of these: in the Penal Code they exposed a finder's exception encoded without its proviso. Most sections have no illustrations, so a person must still read every encoding against its section.
 
 ## Commands
 
@@ -222,12 +297,15 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `yuho trace FILE.yh --given a,b --without c` | Decide one fact pattern: trace, outcome, penalty |
 | `yuho ask FILE.yh` | Answer questions about the facts, then get the answer |
 | `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram, its source map and a file the workbench opens |
+| `yuho transpile FILE.yh --to english` | Write the provision in plain English, with the Act's words in quotation marks |
+| `yuho transpile FILE.yh --to json` | Write the provision as data, each quotation with its place in the statute |
+| `yuho transpile FILE.yh --to mermaid` | Write the ladder diagram as Mermaid text |
 | `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |
 | `yuho app --library library` | Local web page: question-led check and an editor |
 | `yuho lsp` | Language server on stdio |
 | `yuho mcp --library library` | MCP server on stdio |
 
-`trace`, `ask` and `ladder` take `--section` to pick one provision of a file that holds several. `trace` and `ask` take `--json`.
+`trace`, `ask`, `ladder` and `transpile` take `--section` to pick one provision of a file that holds several. `trace` and `ask` take `--json`. `transpile` prints unless given `--output`.
 
 ## Editor
 
@@ -240,12 +318,32 @@ The MCP server exposes five tools.
 | Tool | Returns |
 |---|---|
 | `list_acts` | The encoded Acts and where their text came from |
-| `list_sections` | An Act's provisions and whether each passes its check |
-| `get_section` | Conditions, effects, penalties, exceptions and tests, with the quoted words |
+| `list_sections` | An Act's provisions: kind, whether each passes its check, tests and illustrations run |
+| `get_section` | Conditions, effects, penalties, exceptions, illustrations and tests with the quoted words, plus the provision in plain English |
 | `decide_section` | The outcome, liability, penalty, what follows, and `next_question` |
 | `check` | Findings for a drafted `.yh` file against a section's text |
 
 An agent calls `decide_section`, asks the user `next_question` in the statute's words, adds the answer to `given` or `without`, and calls again until `settled` is true.
+
+## Beside L4
+
+Yuho takes its shape from [L4](https://legalese.com/l4), the rules-as-code language from the Centre for Computational Law. The L4 column is from L4's public pages as read in December 2026. It is not a tested comparison, and the row on AI agents rests on a third-party page.
+
+| | L4 | Yuho |
+|---|---|---|
+| Built for | Contracts and legislation in general | Singapore statutes, criminal law first |
+| Rules that define | `DECIDE … IF …`, `MEANS` | `conditions` or `elements`, `definitions` |
+| Rules that bind | `PARTY … MUST / MAY / SHANT` | `obligation`, `prohibition`, `permission`, `consequence` |
+| Criminal vocabulary | None built in | `actus_reus`, `mens_rea`, `circumstance`, `penalty`, `general_exception` |
+| Tie to the source text | Not enforced, as far as its reference shows | Every string must be the section's wording, or the file is refused |
+| Tests in the source | `#EVAL`, `#ASSERT`, `#TRACE` | `test`, and the section's own `illustration` blocks |
+| Unknown facts | Not checked here | Yes, no or unknown throughout |
+| Types, arithmetic, dates, deadlines | Yes | No. A figure in a penalty is checked against the section, not computed |
+| Diagrams | State graphs | Ladder diagrams where each box opens the statute's words |
+| For AI agents | Rules served as tools | MCP server |
+| Drafting with a model | Yes, validated by hand | Yes, validated by the check and then by hand |
+
+What Yuho does not do: compute an amount, a date or a notice period; name the party a duty binds except as a condition; or model what happens over time.
 
 ## Adding an Act
 

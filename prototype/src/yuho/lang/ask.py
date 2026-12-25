@@ -67,6 +67,10 @@ def summary(decision: Decision) -> str:
         lines.append(
             f"  Sections referred to but not encoded: {', '.join(result.unresolved)}"
         )
+    if result.general and result.holds:
+        lines.append(
+            f"  General exceptions not considered: sections {', '.join(result.general)}"
+        )
     if decision.unknown:
         names = ", ".join(
             f"{q.section}.{q.name}" if q.section != result.section else q.name

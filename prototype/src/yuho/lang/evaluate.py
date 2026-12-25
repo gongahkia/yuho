@@ -37,6 +37,14 @@ _WORDING = {  # the same outcomes, said the way each kind of provision is talked
 }
 
 
+def is_offence(statute: Statute) -> bool:
+    """A provision with conduct, a state of mind or a punishment. A general exception is not one."""
+    if statute.kind == "general_exception":
+        return False
+    kinds = {e.kind for e in elements_of(statute.elements)}
+    return bool(kinds & {"actus_reus", "mens_rea"} or statute.penalties)
+
+
 @dataclass(frozen=True, slots=True)
 class Step:
     """One line of an evaluation trace."""
@@ -84,6 +92,9 @@ class Result:
     unresolved: list[str] = field(
         default_factory=list
     )  # sections referred to but not encoded
+    general: list[str] = field(
+        default_factory=list
+    )  # general exceptions of the Act that no stated fact has raised
 
     @property
     def section(self) -> str:
@@ -91,8 +102,7 @@ class Result:
 
     @property
     def criminal(self) -> bool:
-        kinds = {e.kind for e in elements_of(self.statute.elements)}
-        return bool(kinds & {"actus_reus", "mens_rea"} or self.statute.penalties)
+        return is_offence(self.statute)
 
     @property
     def holds(self) -> bool:
@@ -199,6 +209,7 @@ class Evaluator:
         self.provisions, self.facts, self.skipped = provisions, facts, skipped
         self.done: dict[str, Result] = {}
         self.stack: list[str] = []
+        self.charged: dict[str, Result] = {}
 
     def result(self, section: str) -> Result | None:
         """The provision's result, or None if it is not encoded or refers back to itself."""
@@ -352,12 +363,16 @@ class Evaluator:
             "all_of", statute.elements, 0, "condition", result
         )
         result.questions += questions
+        contested = False  # an exception is raised, and whether its proviso defeats it is unknown
         for exception in statute.exceptions:
-            value, open_questions = self._exception(exception, result)
+            value, open_questions, own = self._exception(exception, result)
             if met is not False or not settled:
                 result.questions += open_questions
             if value:
                 result.raised.append(exception.label)
+            elif value is None and own:
+                contested = True
+                result.open_exceptions.append(exception.label)
             elif value is None and open_questions:
                 result.open_exceptions.append(exception.label)
         result.questions = _distinct(result.questions)
@@ -367,7 +382,7 @@ class Evaluator:
                 result.questions = []
         elif result.raised:
             result.outcome, result.questions = "excepted", []  # one exception is enough
-        elif met is None:
+        elif met is None or contested:
             result.outcome = "undetermined"
         else:
             result.outcome = self._duties(statute, result)
@@ -380,9 +395,68 @@ class Evaluator:
                     result.penalties.append((penalty, selected))
         return result
 
+    def charge(self, section: str) -> Result | None:
+        """The provision as the thing being decided: the Act's general exceptions are weighed too.
+
+        A provision reached through `refers` is not weighed this way, or duress would excuse
+        the culpable homicide inside a murder before the murder itself is looked at.
+        """
+        if section in self.charged:
+            return self.charged[section]
+        base = self.result(section)
+        if base is None:
+            return None
+        result = base
+        if base.criminal and base.outcome in {*HOLDS, "undetermined"}:
+            result = replace(
+                base,
+                steps=list(base.steps),
+                raised=list(base.raised),
+                open_exceptions=list(base.open_exceptions),
+                questions=list(base.questions),
+            )
+            self._general(result)
+            if result.raised:  # one exception is enough
+                result.outcome, result.questions, result.penalties = "excepted", [], []
+            result.questions = _distinct(result.questions)
+        self.charged[section] = result
+        return result
+
+    def _general(self, result: Result) -> None:
+        """A general exception of the Act excuses any offence in it. One is weighed once a fact of it is stated."""
+        for section, other in self.provisions.items():
+            if other.kind != "general_exception":
+                continue
+            if not any(key[0] == section for key in self.facts):
+                result.general.append(section)
+                continue
+            found = self.result(section)
+            if found is None:
+                continue
+            label = f"section {section}"
+            value = (
+                True
+                if found.outcome == "applies"
+                else None
+                if found.outcome == "undetermined"
+                else False
+            )
+            result.steps.append(
+                Step(0, f"GENERAL EXCEPTION {label}", value, None, section)
+            )
+            if value:
+                result.raised.append(label)
+            elif value is None:
+                result.open_exceptions.append(label)
+                result.questions += [
+                    Question(q.section, q.name, q.kind, q.text, q.note, "exception")
+                    for q in found.questions
+                ]
+
     def _exception(
         self, exception: Exception_, result: Result
-    ) -> tuple[Truth, list[Question]]:
+    ) -> tuple[Truth, list[Question], Truth]:
+        """The exception's value, what is still to ask, and its value before any proviso."""
         key = (result.section, exception.label)
         stated, at = self.facts.get(key), len(result.steps)
         if exception.members:
@@ -402,11 +476,21 @@ class Evaluator:
             value, questions = None, [] if key in self.skipped else [asked]
         if stated is not None:
             value, questions = stated, []
+        own = value
+        if exception.unless and own is not False:
+            mark = len(result.steps)
+            lost, _, asked_of = self._group(
+                "all_of", exception.unless, 2, "exception", result
+            )
+            result.steps.insert(mark, Step(1, "UNLESS (the proviso)", lost))
+            value = _and([own, _not(lost)])
+            if value is None and own:  # only the proviso can still change it
+                questions = questions + asked_of
         result.values[exception.label] = value
         result.steps.insert(
             at, Step(0, f"EXCEPTION {exception.label}", value, exception.label)
         )
-        return value, questions
+        return value, _distinct(questions), own
 
     def _duties(self, statute: Statute, result: Result) -> str:
         for effect in statute.effects:
@@ -457,7 +541,7 @@ def followers(provisions: Mapping[str, Statute], section: str) -> list[str]:
     while frontier:
         current = frontier.pop(0)
         for other in provisions.values():
-            trees = (*other.elements, *(m for e in other.exceptions for m in e.members))
+            trees = (*other.elements, *(m for e in other.exceptions for m in e.trees))
             builds = any(
                 ref.section == current for e in elements_of(trees) for ref in e.refers
             )
@@ -495,14 +579,14 @@ def decide(
 ) -> Decision:
     """`follow` also asks what the provisions that build on this one still need."""
     evaluator = Evaluator(provisions, facts, skipped)
-    result = evaluator.result(section)
+    result = evaluator.charge(section)
     if result is None:
         raise KeyError(section)
     follow_on: list[Result] = []
     questions = list(result.questions)
     if result.holds:
         for other in followers(provisions, section):
-            found = evaluator.result(other)
+            found = evaluator.charge(other)
             if found is not None and found.outcome != "does_not_apply":
                 follow_on.append(found)
                 asked = [

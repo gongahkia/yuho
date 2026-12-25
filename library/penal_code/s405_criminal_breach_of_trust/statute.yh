@@ -19,21 +19,31 @@ statute 405 "Criminal breach of trust" {
     }
     illustration a {
         "A, being executor to the will of a deceased person, dishonestly disobeys the law which directs him to divide the effects according to the will, and appropriates them to his own use. A has committed criminal breach of trust."
+        given entrusted, misappropriation, use_in_violation;
+        expect made_out;
     }
     illustration b {
         "A is a warehouse owner or warehouse operator. Z, going on a journey, entrusts his furniture to A, under a contract that it shall be returned on payment of a stipulated sum for warehouse room. A dishonestly sells the goods. A has committed breach of trust."
+        given entrusted, use_in_violation;
+        expect made_out;
     }
     illustration c {
         "A, residing in Singapore, is agent for Z, residing in Penang. There is an express or implied contract between A and Z that all sums remitted by Z to A shall be invested by A according to Z’s direction. Z remits $5,000 to A, with directions to A to invest the same in Government securities. A dishonestly disobeys the direction, and employs the money in his own business. A has committed criminal breach of trust."
+        given entrusted, use_in_violation;
+        expect made_out;
     }
     illustration d {
         "But if A, in the last illustration, not dishonestly, but in good faith, believing that it will be more for Z’s advantage to hold shares in the Bank X, disobeys Z’s directions, and buys shares in the Bank X for Z, instead of buying Government securities, here, though Z should suffer loss and should be entitled to bring a civil action against A on account of that loss, yet A, not having acted dishonestly, has not committed criminal breach of trust."
     }
     illustration e {
         "A, a collector of Government money, or a clerk in a Government office, is entrusted with public money, and is either directed by law, or bound by a contract, express or implied, with the Government, to pay into a certain treasury all the public money which he holds. A dishonestly appropriates the money. A has committed criminal breach of trust."
+        given entrusted, misappropriation;
+        expect made_out;
     }
     illustration f {
         "A, a carrier, is entrusted by Z with property to be carried by land or by water. A dishonestly misappropriates the property. A has committed criminal breach of trust."
+        given entrusted, misappropriation;
+        expect made_out;
     }
     test "a carrier entrusted with property dishonestly misappropriates it" {
         given entrusted, misappropriation;

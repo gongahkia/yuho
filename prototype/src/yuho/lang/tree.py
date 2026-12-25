@@ -5,6 +5,7 @@ from dataclasses import dataclass
 ELEMENT_KINDS = ("actus_reus", "mens_rea", "circumstance", "condition")
 FORCES = ("obligation", "prohibition", "permission", "consequence")
 COMBINATORS = ("all_of", "any_of")
+KINDS = ("statute", "general_exception")
 PENALTY_COMBINATORS = ("all_of", "any_of", "one_of")
 PUNISHMENTS = ("imprisonment", "fine", "caning", "death", "other")
 # what a test may expect; the first two pairs are the same outcome in two vocabularies
@@ -131,9 +132,14 @@ class Penalty:
 
 @dataclass(frozen=True, slots=True)
 class Illustration:
+    """An example the section itself gives. With facts and an outcome it is run like a test."""
+
     label: str | None
     text: Text
     span: Span
+    given: "tuple[Fact, ...]" = ()
+    without: "tuple[Fact, ...]" = ()
+    expect: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +151,13 @@ class Exception_:
     members: tuple[Member, ...]
     note: str | None
     span: Span
+    unless: tuple[
+        Member, ...
+    ] = ()  # a proviso: where all of these are so, the exception is lost
+
+    @property
+    def trees(self) -> tuple[Member, ...]:
+        return (*self.members, *self.unless)
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +192,7 @@ class Statute:
     tests: tuple[Test, ...]
     note: str | None
     span: Span
+    kind: str = "statute"  # or "general_exception": when it applies, no offence of the Act is made out
 
 
 def elements_of(members: tuple[Member, ...]) -> list[Element]:
@@ -201,7 +215,7 @@ def groups_of(members: tuple[Member, ...]) -> list[Group]:
 
 def limbs(statute: Statute) -> dict[str, Group]:
     """The named groups of a provision: a reference may name one, a fact may not."""
-    trees = (*statute.elements, *(m for e in statute.exceptions for m in e.members))
+    trees = (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
     return {group.name: group for group in groups_of(trees) if group.name}
 
 
@@ -215,7 +229,7 @@ def named(statute: Statute) -> dict[str, Element | Exception_ | Effect]:
         names[element.name] = element
     for exception in statute.exceptions:
         names[exception.label] = exception
-        for element in elements_of(exception.members):
+        for element in elements_of(exception.trees):
             names[element.name] = element
     for effect in statute.effects:
         if effect.force in {

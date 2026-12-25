@@ -13,6 +13,9 @@ statute 339 "Wrongful restraint" {
     }
     illustration a {
         "A obstructs a path along which Z has a right to pass, A not believing in good faith that he has a right to stop the path. Z is thereby prevented from passing. A wrongfully restrains Z."
+        given obstructs, prevents_proceeding;
+        without private_way_good_faith;
+        expect made_out;
     }
     exception private_way_good_faith {
         "The obstruction of a private way over land or water which a person in good faith believes himself to have a lawful right to obstruct, is not an offence within the meaning of this section."

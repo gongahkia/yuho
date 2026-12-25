@@ -8,6 +8,7 @@ from .tree import (
     COMBINATORS,
     ELEMENT_KINDS,
     FORCES,
+    KINDS,
     OUTCOMES,
     PENALTY_COMBINATORS,
     Amount,
@@ -45,7 +46,7 @@ RESERVED = frozenset(  # words a name may not be; punishment words stay free for
         *ELEMENT_KINDS,
         *FORCES,
         *PENALTY_COMBINATORS,
-        "statute",
+        *KINDS,
         "refers",
         "not",
     )
@@ -232,16 +233,16 @@ class _Parser:
         statutes: list[Statute] = []
         while self.now.kind != "end":
             try:
-                if not self.is_word("statute"):
+                if not self.is_word(*KINDS):
                     raise _Stop(
                         f"A file is a list of statutes: expected “statute” but found {self.found()}."
-                        + _suggest(self.now.value, ("statute",)),
+                        + _suggest(self.now.value, KINDS),
                         self.now.span,
                     )
                 statutes.append(self.statute())
             except _Stop as stop:
                 self.problems.append(stop.problem)
-                self.recover(("statute",))
+                self.recover(KINDS)
         return tuple(statutes)
 
     def recover(self, words: tuple[str, ...], close: int = 0) -> None:
@@ -257,20 +258,20 @@ class _Parser:
 
     def statute(self) -> Statute:
         note, first = self.note(), self.take()
-        section = self.section("a section number after “statute”")
+        section = self.section(f"a section number after “{first.value}”")
         title = self.quotation("the section's marginal note")
         opened = self.expect("{", "to open the statute")
         parts: dict[str, list] = {key: [] for key in MEMBERS}
         while (
             self.now.value != "}"
             and self.now.kind != "end"
-            and not self.is_word("statute")
+            and not self.is_word(*KINDS)
         ):
             try:
                 self.member(parts)
             except _Stop as stop:
                 self.problems.append(stop.problem)
-                self.recover((*MEMBERS, "statute"), first.span.col)
+                self.recover((*MEMBERS, *KINDS), first.span.col)
         last = self.closing(opened)
         return Statute(
             section.value,
@@ -284,6 +285,7 @@ class _Parser:
             tuple(parts["test"]),
             note,
             _join(first.span, last.span),
+            first.value,
         )
 
     def member(self, parts: dict[str, list]) -> None:
@@ -314,7 +316,7 @@ class _Parser:
         opened, entries = self.expect("{", "to open this block"), []
         while self.now.value != "}":
             if self.now.kind == "end" or (
-                self.now.first and self.now.value in (*MEMBERS, "statute")
+                self.now.first and self.now.value in (*MEMBERS, *KINDS)
             ):
                 break
             try:
@@ -536,19 +538,47 @@ class _Parser:
         label = self.take().value if self.now.kind == "word" else None
         opened = self.expect("{", "to open the illustration")
         text = self.quotation("the illustration, as the section gives it")
+        self.accept(";")
+        given, without = self.facts()
+        expect = None
+        if given or without or self.is_word("expect"):  # facts make it runnable
+            expect = self.outcome("An illustration with facts")
         last = self.closing(opened)
-        return Illustration(label, text, _join(first.span, last.span))
+        return Illustration(
+            label, text, _join(first.span, last.span), given, without, expect
+        )
 
     def exception(self) -> Exception_:
         note, first = self.note(), self.take()
         label = self.name("a name for this exception")
         opened = self.expect("{", "to open the exception")
-        text, members = None, []
+        text = None
+        members: list[Member] = []
+        unless: list[Member] = []
         if self.now.kind == "string":
             text = self.quotation("the exception's words")
             self.accept(";")
-        while self.now.value != "}" and self.now.kind != "end" and text is None:
-            members.append(self.item())
+        while self.now.value != "}" and self.now.kind != "end":
+            if self.is_word("unless"):
+                word = self.take()
+                if unless:
+                    raise _Stop(
+                        "An exception has one `unless` block. Put every condition of the proviso in it.",
+                        word.span,
+                    )
+                inner = self.expect("{", "to open the proviso")
+                while self.now.value != "}" and self.now.kind != "end":
+                    unless.append(self.item())
+                self.closing(inner)
+                if not unless:
+                    raise _Stop(
+                        "A proviso needs at least one condition: what takes the exception away.",
+                        word.span,
+                    )
+            elif text is not None:
+                break
+            else:
+                members.append(self.item())
         last = self.closing(opened)
         if text is None and not members:
             raise _Stop(
@@ -556,13 +586,26 @@ class _Parser:
                 first.span,
             )
         return Exception_(
-            label.value, text, tuple(members), note, _join(first.span, last.span)
+            label.value,
+            text,
+            tuple(members),
+            note,
+            _join(first.span, last.span),
+            tuple(unless),
         )
 
     def test(self) -> Test:
         note, first = self.note(), self.take()
         name = self.quotation("a line saying what the facts are")
         opened = self.expect("{", "to open the test")
+        given, without = self.facts()
+        outcome = self.outcome("A test")
+        last = self.closing(opened)
+        return Test(
+            name.value, given, without, outcome, note, _join(first.span, last.span)
+        )
+
+    def facts(self) -> tuple[tuple[Fact, ...], tuple[Fact, ...]]:
         given: list[Fact] = []
         without: list[Fact] = []
         while self.is_word("given", "without"):
@@ -571,25 +614,20 @@ class _Parser:
             while self.accept(","):
                 target.append(self.fact())
             self.accept(";")
+        return tuple(given), tuple(without)
+
+    def outcome(self, what: str) -> str:
         self.expect("expect", "to say what outcome the facts give")
         outcome = self.now
         if outcome.kind != "word" or outcome.value not in OUTCOMES:
             raise _Stop(
-                f"A test expects one of {', '.join(OUTCOMES)}, but found {self.found()}."
+                f"{what} expects one of {', '.join(OUTCOMES)}, but found {self.found()}."
                 + _suggest(outcome.value, OUTCOMES),
                 outcome.span,
             )
         self.take()
         self.accept(";")
-        last = self.closing(opened)
-        return Test(
-            name.value,
-            tuple(given),
-            tuple(without),
-            outcome.value,
-            note,
-            _join(first.span, last.span),
-        )
+        return outcome.value
 
     def fact(self) -> Fact:
         if self.now.kind == "section":

@@ -29,21 +29,34 @@ statute 300 "Murder" {
     }
     illustration a {
         "A shoots Z with the intention of killing him. Z dies in consequence. A commits murder."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill;
+        expect made_out;
     }
     illustration b {
         "A, knowing that Z is labouring under such a disease that a blow is likely to cause his death, strikes him with the intention of causing bodily injury. Z dies in consequence of the blow. A is guilty of murder, although the blow might not have been sufficient in the ordinary course of nature to cause the death of a person in a sound state of health. But if A, not knowing that Z is labouring under any disease, gives him such a blow as would not in the ordinary course of nature kill a person in a sound state of health, here A, although he may intend to cause bodily injury, is not guilty of murder, if he did not intend to cause death, or such bodily injury as in the ordinary course of nature would cause death."
+        given 299.causes_death, 299.intention_injury, act_causing_death, intention_injury_known_fatal;
+        expect made_out;
     }
     illustration c {
         "A intentionally gives Z a knife-cut or club-wound sufficient to cause the death of a man in the ordinary course of nature. Z dies in consequence. Here A is guilty of murder, although he may not have intended to cause Z’s death."
+        given 299.causes_death, 299.intention_injury, act_causing_death, intention_bodily_injury, injury_sufficient_for_death;
+        expect made_out;
     }
     illustration d {
         "A, without any excuse, fires a loaded cannon into a crowd of persons and kills one of them. A is guilty of murder, although he may not have had a premeditated design to kill any particular individual."
+        given 299.causes_death, 299.knowledge_likely_death, act_causing_death, knowledge_imminent_danger, no_excuse_for_risk;
+        expect made_out;
     }
     illustration exc1_a {
         "A, under the influence of passion excited by a provocation given by Z, intentionally kills Y, Z’s child. This is murder, inasmuch as the provocation was not given by the child, and the death of the child was not caused by accident or misfortune in doing an act caused by the provocation."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill;
+        without grave_and_sudden_provocation;
+        expect made_out;
     }
     illustration exc1_b {
         "Y gives grave and sudden provocation to A. A, on this provocation, fires a pistol at Y, neither intending nor knowing himself to be likely to kill Z, who is near him, but out of sight. A kills Z. Here A has not committed murder but merely culpable homicide."
+        given culpable_homicide, act_causing_death, grave_and_sudden_provocation;
+        expect excepted;
     }
     illustration exc1_c {
         "A is lawfully arrested by Z, a police officer. A is excited to sudden and violent passion by the arrest, and kills Z. This is murder, inasmuch as the provocation was given by a thing done by a public servant in the exercise of his powers."
@@ -59,6 +72,8 @@ statute 300 "Murder" {
     }
     illustration exc1_g {
         "A and Z are married to each other. A loses self-control on Z’s provocation and intentionally kills Z soon after the provocation was given. Although the provocation, when viewed in isolation, would not amount to grave and sudden provocation, it was the last of a series of prolonged physical and mental abuse of A by Z. An ordinary person in A’s position would have lost self-control and have done what A did. A has committed only culpable homicide and not murder."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, grave_and_sudden_provocation;
+        expect excepted;
     }
     illustration exc4_a {
         "A and Z, who are rival gang members, are in a coffee shop seated at different tables. They mutually stare at each other fiercely without exchanging any words. Z disengages from A by turning away and starts to leave the coffee shop. A sees a cutlery knife on his table which A had earlier used for A’s meal. A picks up the cutlery knife and stabs Z’s throat in the heat of passion. Z falls and dies almost immediately. Although there was a “sudden quarrel” without any exchange of words, Exception 4 does not apply because there was no “fight”, there being no exchange of blows or assault between A and Z."
@@ -68,6 +83,8 @@ statute 300 "Murder" {
     }
     illustration exc5 {
         "A and Z, both being persons above 18 years of age, decide to commit suicide together by drinking poison. With Z’s consent, A pours a lethal poison down Z’s throat but after watching Z die, A cannot summon the courage to drink the same poison. A has committed culpable homicide and not murder."
+        given culpable_homicide, act_causing_death, consent_above_18;
+        expect excepted;
     }
     /// applies only if every proviso quoted after it is also met
     exception grave_and_sudden_provocation {

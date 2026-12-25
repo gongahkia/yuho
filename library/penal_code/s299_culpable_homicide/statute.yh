@@ -19,9 +19,13 @@ statute 299 "Culpable homicide" {
     }
     illustration a {
         "A lays sticks and turf over a pit, with the intention of thereby causing death, or with the knowledge that death is likely to be thereby caused. Z, believing the ground to be firm, treads on it, falls in and is killed. A has committed the offence of culpable homicide."
+        given causes_death, intention_death;
+        expect made_out;
     }
     illustration b {
         "A knows Z to be behind a bush. B does not know it. A, intending to cause, or knowing it to be likely to cause Z’s death, induces B to fire at the bush. B fires and kills Z. Here B may be guilty of no offence; but A has committed the offence of culpable homicide."
+        given causes_death, intention_death;
+        expect made_out;
     }
     test "A covers a pit intending death and Z falls in and dies" {
         given causes_death, intention_death;

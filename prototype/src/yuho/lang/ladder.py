@@ -88,6 +88,14 @@ def ladder(
             ]
             text = " … ".join(q.text for q in parts) or exception.label
             anchors = tuple(a for q in parts for a in q.anchors)
+        provisos = [
+            grounding.quotes[id(e)]
+            for e in _elements(exception.unless)
+            if id(e) in grounding.quotes
+        ]
+        if provisos:  # the box opens the proviso's words as well as the exception's
+            text += " (BUT NOT WHERE: " + " … ".join(q.text for q in provisos) + ")"
+            anchors = (*anchors, *(a for q in provisos for a in q.anchors))
         target = box(f"n_{exception.label}", "exception", f"UNLESS: {text}", anchors)
         wire(exits, target, "unless")
         exits = [target]

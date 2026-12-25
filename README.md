@@ -62,10 +62,13 @@ From files like these Yuho gives you:
 
 - **A check against the Act.** `yuho check` locates every quotation, reports operative words nobody quoted, refuses a penalty figure the section does not state, refuses `all_of` where the section says "or", and follows every reference.
 - **Tests in the source.** A `test` states facts and the outcome you expect. A fact the test does not mention stays unknown, so the answer can be "undetermined".
+- **The Act's own illustrations, run.** Give an `illustration` the facts it states and the outcome it reaches, and the check runs it against your encoding. An illustration the encoding decides differently is an error.
+- **General exceptions.** A `general_exception` such as infancy or duress is weighed for every offence in its Act. Theft by a child of nine comes out excepted; murder under duress does not, because section 94 excludes murder.
 - **An answer in three values.** Applies, does not apply or undetermined; for a duty, complied or breached; for an offence, liability and the penalty in words.
 - **Questions, not forms.** `yuho ask` and the web page ask only for the facts that can still change the answer, in the Act's words, and stop when it is settled.
 - **Rules that reach each other.** A breach of a duty carries through to the regulator's powers; an offence carries through to the section that punishes it.
 - **A ladder diagram.** `all_of` runs in series and `any_of` in parallel. Every box opens the words of the Act it quotes.
+- **Other forms of the same rule.** `yuho transpile` writes a provision as plain English with the Act's words in quotation marks, as JSON, or as Mermaid.
 - **Editor support.** A language server underlines a paraphrase as you type, shows the Act's words on hover, and jumps from `refers 378` to section 378.
 - **Rules for AI agents.** An MCP server lets an agent read a provision with its quoted words and decide a fact pattern one question at a time.
 - **Model drafting, human validation.** `yuho draft` has a model write a section, checks it, and sends the findings back until it passes. A passing draft is still unreviewed.
@@ -165,6 +168,7 @@ statute.yh:7:31: error NOT_IN_STATUTE: “must protect personal data by taking s
 | `PENALTY_NOT_IN_SECTION`, `PENALTY_FIGURE` | A penalty on a section that states none, or a figure it does not mention |
 | `REF_NAME`, `REF_BREACH`, `REF_CYCLE` | A reference to something the other provision lacks, or one that loops |
 | `TEST_FAILED`, `TEST_NAME` | A test whose expected outcome the facts do not give, or that names nothing in the provision |
+| `ILLUSTRATION_FAILED` | The section's own illustration reaches one outcome and the encoding another |
 | `NOT_ENCODED` (warning) | Operative words of the section that nothing quotes |
 
 **What it cannot catch.** The check proves the quotations, the figures, the references and the tests. It does not prove the structure. A proviso encoded as a separate exception, or a condition in the wrong group, quotes the Act perfectly and still passes. That is why a person has to read every encoding.
@@ -173,15 +177,16 @@ statute.yh:7:31: error NOT_IN_STATUTE: “must protect personal data by taking s
 
 Two Acts of different kinds, to show the language is not tied to one. Both were saved from Singapore Statutes Online on 25 December 2026 and every section passes the check.
 
-| Act | Kind | Sections | Provisions | Tests in source | Operative words quoted |
-|---|---|---|---|---|---|
-| [Penal Code 1871](./library/penal_code) | Offences, exceptions, punishments | 41 | 41 | 148 | 65% |
-| [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 16 | 49 | 134 | 64% |
+| Act | Kind | Sections | Provisions | Tests in source | Illustrations run | Operative words quoted |
+|---|---|---|---|---|---|---|
+| [Penal Code 1871](./library/penal_code) | Offences, general exceptions, punishments | 41 | 41 | 151 | 88 of 105 | 66% |
+| [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 16 | 49 | 134 | The sections have none | 64% |
 
 How they were made, and what that shows:
 
 - **Drafted by a model.** `yuho draft` with Claude Sonnet drafted 56 of the 57 sections; section 415 of the Penal Code was written by hand. Every draft passed the check within three requests, most on the first.
 - **Then read by hand.** Reading each draft against its section found 11 Penal Code and 13 PDPA drafts that passed the check and still needed correcting. Examples: a proviso drafted as an exception, two limbs' punishments merged, "subject to subsection (3)" drafted as an exception, a duty that quoted only the tail of its sentence, a test that stated a power as if it were a fact. The last is now refused by the check.
+- **Then the Act's illustrations were run.** Claude agents gave 88 of the Penal Code's 105 illustrations the facts each states, under a rule never to pick facts to make one pass. All 88 agree with the encodings. Doing it exposed two encodings that passed the check and were wrong: section 403's finder exception had lost its proviso, and section 99 listed its result as a condition. Both are corrected. The other 17 stay as quotations: most reach a conclusion without stating the fact it turns on, such as "kills Z" with no intention given.
 - **References were added by hand.** Drafts rarely link provisions. Murder to culpable homicide, punishment sections to their offences, and the PDPA's enforcement powers to its duties were written in afterwards.
 
 **Limits.** The reader was Claude, not a lawyer. No section has been reviewed by a qualified person. Only part of each Act is encoded, and about a third of the operative words of the encoded sections are quoted by nothing. The text may not be the law in force: check [Singapore Statutes Online](https://sso.agc.gov.sg/). See the notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./library/pdpa/README.md).
@@ -205,6 +210,7 @@ $ alias yuho='uv run --project prototype --locked --extra lsp --extra mcp yuho'
 | `yuho ask FILE.yh` | Answer questions, then get the answer |
 | `yuho app --library library` | Local web page: question-led check and an editor with live checking |
 | `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram, its source map and a file the workbench opens |
+| `yuho transpile FILE.yh --to english` | Write the provision as plain English, JSON (`--to json`) or Mermaid (`--to mermaid`) |
 | `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |
 | `yuho lsp` | Language server on stdio |
 | `yuho mcp --library library` | MCP server on stdio |

@@ -3,9 +3,11 @@
 from collections.abc import Mapping
 
 from .compile import Checked
-from .evaluate import Decision, Question, Result, describe
+from .evaluate import Decision, Question, Result, describe, is_offence
 from .ground import Grounding
-from .tree import Group, Member, Statute
+from .tree import Fact, Group, Member, Statute
+
+TRANSPILE_VERSION = "yuho.provisions/v1"
 
 KEYWORDS = {
     "statute": "One section of an Act: its conditions, what follows from them, and its exceptions.",
@@ -28,8 +30,10 @@ KEYWORDS = {
     "consequence": "A legal result the section declares, such as a status or a deemed fact.",
     "penalty": "The punishment this section itself provides. Its figures must appear in the section.",
     "when": "This penalty applies only where the named element is made out.",
-    "illustration": "An example the Act gives, quoted from the section.",
+    "illustration": "An example the Act gives, quoted from the section. With given and expect it is run against the encoding.",
+    "general_exception": "A provision that, when it applies, means nothing done is an offence under the Act. It is weighed for every offence.",
     "exception": "A case the section carves out: its quoted words, or elements of its own.",
+    "unless": "Inside an exception, its proviso: where every condition in it is so, the exception is lost.",
     "test": "A fact pattern checked against the section: given, without, then expect an outcome.",
     "given": "Facts that are so. Write `300.name` for an element of another section.",
     "without": "Facts that are not so. A fact not mentioned stays unknown.",
@@ -79,11 +83,16 @@ def _tree(grounding: Grounding, member: Member) -> dict[str, object]:
     }
 
 
+def _fact(fact: Fact) -> str:
+    return f"{fact.section}.{fact.name}" if fact.section else fact.name
+
+
 def statute_data(grounding: Grounding) -> dict[str, object]:
     statute = grounding.statute
     return {
         "section": statute.section,
         "title": statute.title,
+        "kind": "offence" if is_offence(statute) else statute.kind,
         "checked_against_statute": grounding.ok,
         "operative_words": grounding.words,
         "quoted_words": grounding.covered,
@@ -106,7 +115,21 @@ def statute_data(grounding: Grounding) -> dict[str, object]:
             }
             for p in statute.penalties
         ],
-        "illustrations": [_span(grounding, i) for i in statute.illustrations],
+        "illustrations": [
+            {
+                **_span(grounding, i),
+                **(
+                    {
+                        "given": [_fact(f) for f in i.given],
+                        "without": [_fact(f) for f in i.without],
+                        "expect": i.expect,
+                    }
+                    if i.expect is not None
+                    else {}
+                ),
+            }
+            for i in statute.illustrations
+        ],
         "exceptions": [
             {
                 "label": e.label,
@@ -115,18 +138,19 @@ def statute_data(grounding: Grounding) -> dict[str, object]:
                     if e.text is not None
                     else {"all_of": [_tree(grounding, m) for m in e.members]}
                 ),
+                **(
+                    {"unless": {"all_of": [_tree(grounding, m) for m in e.unless]}}
+                    if e.unless
+                    else {}
+                ),
             }
             for e in statute.exceptions
         ],
         "tests": [
             {
                 "name": t.name,
-                "given": [
-                    f"{f.section}.{f.name}" if f.section else f.name for f in t.given
-                ],
-                "without": [
-                    f"{f.section}.{f.name}" if f.section else f.name for f in t.without
-                ],
+                "given": [_fact(f) for f in t.given],
+                "without": [_fact(f) for f in t.without],
                 "expect": t.expect,
             }
             for t in statute.tests
@@ -218,6 +242,7 @@ def result_data(result: Result) -> dict[str, object]:
             for p, chosen in result.penalties
         ],
         "sections_not_encoded": result.unresolved,
+        "general_exceptions_not_considered": result.general if result.holds else [],
         "trace": result.text(),
     }
 

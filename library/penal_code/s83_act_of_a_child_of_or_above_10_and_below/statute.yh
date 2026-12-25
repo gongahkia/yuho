@@ -1,30 +1,34 @@
-statute 83 "Act of a child of or above 10 and below 12 years of age, who has not sufficient maturity of understanding" {
+general_exception 83 "Act of a child of or above 10 and below 12 years of age, who has not sufficient maturity of understanding" {
     definitions {
         /// the person whose act may be excused
         child := "a child of or above 10 years and below 12";
     }
-    elements {
+    conditions {
         all_of {
             /// the act must be done by a child of the stated age
-            circumstance child_aged_10_to_under_12 := "a child of or above 10 years and below 12";
+            condition child_aged_10_to_under_12 := "a child of or above 10 years and below 12";
             /// the child lacks sufficient maturity of understanding
-            mens_rea lacks_sufficient_maturity := "who has not attained sufficient maturity of understanding";
+            condition lacks_sufficient_maturity := "who has not attained sufficient maturity of understanding";
             /// the lack of maturity concerns the nature and consequence of the conduct on that occasion
-            circumstance nature_and_consequence_of_conduct := "to judge of the nature and consequence of his conduct on that occasion";
+            condition nature_and_consequence_of_conduct := "to judge of the nature and consequence of his conduct on that occasion";
         }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing is an offence";
     }
     test "child aged 11 lacks maturity to judge nature and consequence" {
         given child_aged_10_to_under_12, lacks_sufficient_maturity, nature_and_consequence_of_conduct;
-        expect made_out;
+        expect applies;
     }
     test "child has sufficient maturity" {
         given child_aged_10_to_under_12, nature_and_consequence_of_conduct;
         without lacks_sufficient_maturity;
-        expect not_made_out;
+        expect does_not_apply;
     }
     test "person is not within the age range" {
         given lacks_sufficient_maturity, nature_and_consequence_of_conduct;
         without child_aged_10_to_under_12;
-        expect not_made_out;
+        expect does_not_apply;
     }
 }

@@ -250,14 +250,14 @@ def ground(statute: Statute, source: Source) -> Grounding:
             quote(
                 exception, "exception", exception.label, exception.text, exception.note
             )
-        members(exception.members)
+        members(exception.trees)
     owners: list[Element | Effect | Exception_] = [
         *elements_of(statute.elements),
         *statute.effects,
         *statute.exceptions,
     ]
     owners += [
-        e for exception in statute.exceptions for e in elements_of(exception.members)
+        e for exception in statute.exceptions for e in elements_of(exception.trees)
     ]
     for owner in owners:
         name = owner.label if isinstance(owner, Exception_) else owner.name

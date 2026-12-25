@@ -21,6 +21,7 @@ class TestResult:
     test: Test
     decision: Decision | None
     passed: bool
+    illustration: bool = False  # the section's own example, not one the author wrote
 
 
 @dataclass(slots=True)
@@ -47,7 +48,7 @@ def find_source(path: Path) -> Path | None:
 def _references(statute: Statute, provisions: Mapping[str, Statute]) -> list[Finding]:
     """Check each `refers` against the provision it names."""
     findings: list[Finding] = []
-    trees = (*statute.elements, *(m for e in statute.exceptions for m in e.members))
+    trees = (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
     for element, ref in ((e, r) for e in elements_of(trees) for r in e.refers):
         target = provisions.get(ref.section)
         if ref.section == statute.section:
@@ -97,7 +98,7 @@ def _cycles(statute: Statute, provisions: Mapping[str, Statute]) -> list[Finding
         target = provisions.get(section)
         if target is None:
             return False
-        trees = (*target.elements, *(m for e in target.exceptions for m in e.members))
+        trees = (*target.elements, *(m for e in target.exceptions for m in e.trees))
         nexts = {ref.section for e in elements_of(trees) for ref in e.refers}
         return statute.section in nexts or any(
             reaches(n, seen | {n}) for n in nexts - seen
@@ -120,7 +121,15 @@ def run_tests(
 ) -> tuple[list[TestResult], list[Finding]]:
     results: list[TestResult] = []
     findings: list[Finding] = []
-    for test in statute.tests:
+    examples = [
+        Test(
+            f"illustration ({i.label or n})", i.given, i.without, i.expect, None, i.span
+        )
+        for n, i in enumerate(statute.illustrations, 1)
+        if i.expect is not None
+    ]
+    for test in (*statute.tests, *examples):
+        own = test in examples
         problems: list[Finding] = []
         for fact in (*test.given, *test.without):
             owner = provisions.get(fact.section) if fact.section else statute
@@ -165,7 +174,7 @@ def run_tests(
                 )
         if problems:
             findings += problems
-            results.append(TestResult(statute, test, None, False))
+            results.append(TestResult(statute, test, None, False, own))
             continue
         decision = decide(
             provisions,
@@ -173,7 +182,18 @@ def run_tests(
             facts_of(statute.section, test.given, test.without),
         )
         passed = decision.result.outcome == CANON.get(test.expect, test.expect)
-        if not passed:
+        if not passed and own:
+            findings.append(
+                Finding(
+                    "error",
+                    "ILLUSTRATION_FAILED",
+                    f"The section's {test.name} is marked {test.expect.replace('_', ' ')}, "
+                    f"but on these facts the encoding gives {decision.result.wording()}. "
+                    "Either the facts chosen for it or the encoding is wrong.",
+                    test.span,
+                )
+            )
+        elif not passed:
             findings.append(
                 Finding(
                     "error",
@@ -183,7 +203,23 @@ def run_tests(
                     test.span,
                 )
             )
-        results.append(TestResult(statute, test, decision, passed))
+        results.append(TestResult(statute, test, decision, passed, own))
+    idle = [
+        i.label or str(n)
+        for n, i in enumerate(statute.illustrations, 1)
+        if i.expect is None
+    ]
+    if idle:
+        findings.append(
+            Finding(
+                "info",
+                "ILLUSTRATION_NOT_RUN",
+                f"{len(idle)} of the {len(statute.illustrations)} illustrations of section {statute.section} "
+                f"carry no facts, so they are quoted but not run: {', '.join(idle)}. "
+                "Add given, without and expect to run one.",
+                statute.span,
+            )
+        )
     return results, findings
 
 

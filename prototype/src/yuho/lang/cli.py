@@ -10,13 +10,26 @@ from ..graph import source_map
 from .ask import interview, summary
 from .compile import Checked, bundle, check_file, stated
 from .draft import claude, command, draft
+from .english import english
 from .evaluate import decide
-from .export import decision_data
+from .export import TRANSPILE_VERSION, decision_data, statute_data
 from .ladder import ladder
 from .library import ACT_FILE, load
 from .tree import named
 
-COMMANDS = ("check", "test", "trace", "ask", "ladder", "lsp", "mcp", "app", "draft")
+COMMANDS = (
+    "check",
+    "test",
+    "trace",
+    "ask",
+    "ladder",
+    "transpile",
+    "lsp",
+    "mcp",
+    "app",
+    "draft",
+)
+TARGETS = ("english", "json", "mermaid")
 
 
 def register(commands) -> None:
@@ -69,6 +82,10 @@ def register(commands) -> None:
             command.add_argument(
                 "--json", action="store_true", help="write the answer as JSON"
             )
+    turning = add("transpile", "write a provision as plain English, JSON or a diagram")
+    turning.add_argument("--to", choices=TARGETS, required=True, help="what to write")
+    turning.add_argument("--section", help="one statute of the file; default: all")
+    turning.add_argument("--output", type=Path, help="new file; default: print it")
     commands.add_parser("lsp", help="start the language server for .yh files on stdio")
     drafting = commands.add_parser(
         "draft",
@@ -152,13 +169,58 @@ def _summary(checked: Checked) -> dict[str, object]:
         ],
         "operative_words": checked.groundings[0].words if checked.groundings else 0,
         "quoted_words": checked.groundings[0].covered if checked.groundings else 0,
-        "tests": {
-            "passed": sum(t.passed for t in checked.tests),
-            "total": len(checked.tests),
-        },
+        "tests": _tally([checked], False),
+        "illustrations": _tally([checked], True),
         "errors": sum(f.severity == "error" for f in checked.findings),
         "warnings": sum(f.severity == "warning" for f in checked.findings),
     }
+
+
+def _transpile(args: argparse.Namespace, checked: Checked) -> int:
+    """One source, several readers: a person, a program, a diagram."""
+    chosen = [
+        g for g in checked.groundings if args.section in (None, g.statute.section)
+    ]
+    if not chosen:
+        sys.stderr.write(f"This file has no statute {args.section}.\n")
+        return 1
+    if args.to == "english":
+        general = any(
+            p.kind == "general_exception" for p in checked.provisions.values()
+        )
+        text = "\n".join(english(g.statute, general) for g in chosen)
+    elif args.to == "mermaid":
+        text = "\n".join(
+            f"%% Section {g.statute.section}: {g.statute.title}\n{ladder(g)[1]}"
+            for g in chosen
+        )
+    else:
+        document = {
+            "schema": TRANSPILE_VERSION,
+            "checked_against_statute": checked.ok,
+            "provisions": [statute_data(g) for g in chosen],
+        }
+        text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    if not checked.ok:
+        sys.stderr.write(
+            "This file has errors against the Act's words: run `yuho check` before relying on it.\n"
+        )
+    if args.output is None:
+        sys.stdout.write(text)
+    else:
+        with args.output.open("x", encoding="utf-8") as handle:
+            handle.write(text)
+    return 0
+
+
+def _tally(results: list[Checked], illustrations: bool) -> dict[str, int]:
+    """Tests the author wrote, or the section's own illustrations that carry facts."""
+    ran = [t for c in results for t in c.tests if t.illustration is illustrations]
+    tally = {"passed": sum(t.passed for t in ran), "total": len(ran)}
+    if illustrations:
+        quoted = sum(len(s.illustrations) for c in results for s in c.statutes)
+        tally = {"passed": tally["passed"], "run": len(ran), "quoted": quoted}
+    return tally
 
 
 def _check_folder(folder: Path) -> int:
@@ -176,10 +238,8 @@ def _check_folder(folder: Path) -> int:
         "files": len(results),
         "ok": sum(c.ok for c in results),
         "failing": [c.path for c in results if not c.ok],
-        "tests": {
-            "passed": sum(t.passed for c in results for t in c.tests),
-            "total": sum(len(c.tests) for c in results),
-        },
+        "tests": _tally(results, False),
+        "illustrations": _tally(results, True),
         "operative_words": sum(c.groundings[0].words for c in results if c.groundings),
         "quoted_words": sum(c.groundings[0].covered for c in results if c.groundings),
     }
@@ -229,6 +289,8 @@ def run(args) -> int:
     if not checked.statutes or any(f.code == "SYNTAX" for f in checked.findings):
         _show(checked)
         return 1
+    if args.command == "transpile":
+        return _transpile(args, checked)
     statute = next(
         (s for s in checked.statutes if s.section == args.section),
         None if args.section else checked.statutes[0],

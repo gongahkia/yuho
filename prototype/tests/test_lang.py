@@ -17,6 +17,7 @@ from yuho.graph import source_map
 from yuho.lang.ask import interview, summary
 from yuho.lang.compile import check_file, check_text
 from yuho.lang.draft import command, draft
+from yuho.lang.english import english
 from yuho.lang.evaluate import decide, describe
 from yuho.lang.export import decision_data, statute_data
 from yuho.lang.ground import locate
@@ -57,6 +58,8 @@ YH = """statute 9 "Unwholesome vending" {
     }
     illustration a {
         "A, the keeper of a stall, knowing that his bread is stale, sells it to Z, who falls ill. A commits unwholesome vending."
+        given keeper, knowingly, bread, illness;
+        expect made_out;
     }
     exception asked {
         "A keeper who sells to a person who asked for stale bread"
@@ -176,7 +179,8 @@ def test_every_quotation_is_located_in_the_section() -> None:
         found = " … ".join(data[a.start : a.end].decode() for a in quote.anchors)
         assert found.casefold() == quote.text.casefold()
     assert grounding.covered < grounding.words  # joining words are left unquoted
-    assert [t.passed for t in checked.tests] == [True] * 4
+    assert [t.passed for t in checked.tests] == [True] * 5
+    assert [t.illustration for t in checked.tests] == [False] * 4 + [True]
 
 
 def test_ellipsis_joins_two_parts_and_quotes_fold() -> None:
@@ -269,7 +273,7 @@ def test_no_statute_text_and_a_repeated_name_are_errors() -> None:
             "Did you mean “circumstance”?",
         ),
         (YH.replace('"knowingly";', '"knowingly;'), "This quotation is never closed"),
-        (YH.replace("expect made_out", "expect guilty"), "A test expects one of"),
+        (YH.replace("expect made_out", "expect guilty"), "expects one of made_out"),
         (
             YH.replace("mens_rea knowingly", "mens_rea given"),
             "is a word of the language",
@@ -320,6 +324,208 @@ def test_a_wrong_test_fails_and_an_unknown_name_is_named() -> None:
     assert "is what follows from the conditions, not a fact" in next(
         f.message for f in _check(power, DUTY_TEXT).findings if f.code == "TEST_NAME"
     )
+
+
+def test_the_sections_own_illustration_is_run_against_the_encoding() -> None:
+    wrong = _check(
+        YH.replace(
+            "illness;\n        expect made_out;\n    }\n    exception",
+            "illness;\n        expect not_made_out;\n    }\n    exception",
+        )
+    )
+    finding = next(f for f in wrong.findings if f.code == "ILLUSTRATION_FAILED")
+    assert "illustration (a) is marked not made out" in finding.message and not wrong.ok
+    assert "the encoding gives made out" in finding.message
+    quoted = _check(
+        YH.replace(
+            "        given keeper, knowingly, bread, illness;\n        expect made_out;\n    }\n    exception",
+            "    }\n    exception",
+        )
+    )
+    idle = next(f for f in quoted.findings if f.code == "ILLUSTRATION_NOT_RUN")
+    assert quoted.ok and idle.severity == "info" and "not run: a" in idle.message
+    half = parse(
+        YH.replace(
+            "illness;\n        expect made_out;\n    }\n    exception",
+            "illness;\n    }\n    exception",
+        )
+    )[1]
+    assert (
+        "to say what outcome the facts give" in half[0].message
+    )  # facts need an outcome
+    unknown = _check(
+        YH.replace(
+            "given keeper, knowingly, bread, illness;\n        expect made_out;\n    }\n    exception",
+            "given keeper, cheese;\n        expect made_out;\n    }\n    exception",
+        )
+    )
+    assert "nothing named “cheese”" in next(
+        f.message for f in unknown.findings if f.code == "TEST_NAME"
+    )
+
+
+GENERAL_TEXT = (
+    "2.  Nothing is an offence which is done by a child below 10 years of age.\n"
+    "3.  Except aggravated vending, nothing is an offence which is done by a person who is compelled to do it by threats.\n"
+    "9.  Whoever sells stale bread commits vending and shall be punished with fine which may extend to $100.\n"
+    "10.  Whoever commits vending at a school commits aggravated vending and shall be punished with fine which may extend to $500.\n"
+)
+GENERAL = """general_exception 2 "Child" {
+    conditions {
+        condition child := "a child below 10 years of age";
+    }
+    effects {
+        consequence no_offence := "Nothing is an offence which is done";
+    }
+    test "a child" {
+        given child;
+        expect applies;
+    }
+}
+general_exception 3 "Duress" {
+    conditions {
+        condition compelled := "compelled to do it by threats";
+    }
+    exception aggravated {
+        condition is_aggravated := "Except aggravated vending" refers 10;
+    }
+}
+statute 9 "Vending" {
+    elements {
+        actus_reus sells := "sells stale bread";
+    }
+    penalty {
+        fine up to $100;
+    }
+    test "a child who sells stale bread commits no offence" {
+        given sells, 2.child;
+        expect excepted;
+    }
+}
+statute 10 "Aggravated vending" {
+    elements {
+        actus_reus vending := "commits vending" refers 9;
+        circumstance school := "at a school";
+    }
+    penalty {
+        fine up to $500;
+    }
+}
+"""
+
+
+def test_a_general_exception_excuses_the_offence_charged() -> None:
+    checked = _check(GENERAL, GENERAL_TEXT)
+    assert checked.ok and [t.passed for t in checked.tests] == [True, True]
+    provisions = checked.provisions
+
+    def outcome(section: str, **stated: bool):
+        return decide(provisions, section, _facts(**stated)).result
+
+    plain = outcome("9", s9_sells=True)
+    assert plain.outcome == "applies" and plain.general == ["2", "3"]  # none raised
+    assert "General exceptions not considered: sections 2, 3" in summary(
+        decide(provisions, "9", _facts(s9_sells=True))
+    )
+    child = outcome("9", s9_sells=True, s2_child=True)
+    assert (child.outcome, child.raised, child.penalties) == (
+        "excepted",
+        ["section 2"],
+        [],
+    )
+    assert outcome("9", s9_sells=True, s2_child=False).outcome == "applies"
+    assert (
+        outcome("9", s9_sells=True, s3_compelled=True).outcome == "excepted"
+    )  # duress excuses the plain offence
+    forced = outcome("10", s9_sells=True, s10_school=True, s3_compelled=True)
+    assert (
+        forced.outcome == "applies" and forced.raised == []
+    )  # but not the one it excludes,
+    assert (
+        forced.values["vending"] is True
+    )  # though that one is built on the plain offence
+    assert (
+        outcome("10", s9_sells=True, s10_school=True, s2_child=True).outcome
+        == "excepted"
+    )
+    defence = outcome("2", s2_child=True)
+    assert (
+        defence.outcome == "applies"
+        and not defence.criminal
+        and defence.wording() == "applies"
+    )
+    typo = parse(GENERAL.replace("general_exception 2", "general_exeption 2"))[1]
+    assert "Did you mean “general_exception”?" in typo[0].message
+
+
+def test_a_proviso_takes_an_exception_away() -> None:
+    text = TEXT.replace(
+        "commits no offence.",
+        "commits no offence, but not where the bread was sold to a child.",
+    )
+    proviso = YH.replace(
+        """"A keeper who sells to a person who asked for stale bread"
+    }""",
+        """"A keeper who sells to a person who asked for stale bread"
+        unless {
+            condition child := "the bread was sold to a child";
+        }
+    }""",
+    )
+    failed = _check(proviso, text)  # the old test now leaves the proviso unknown
+    assert (
+        "expects excepted, but these facts give undetermined"
+        in failed.findings[0].message
+    )
+    proviso = proviso.replace(
+        "illness, asked;", "illness, asked;\n        without child;"
+    )
+    checked = _check(proviso, text)
+    assert checked.ok and all(t.passed for t in checked.tests)
+    provisions = checked.provisions
+    made = dict(s9_keeper=True, s9_knowingly=True, s9_bread=True, s9_illness=True)
+
+    def outcome(**stated: bool):
+        return decide(provisions, "9", _facts(**made, **stated))
+
+    assert outcome(s9_asked=True, s9_child=False).result.outcome == "excepted"
+    lost = outcome(s9_asked=True, s9_child=True).result
+    assert lost.outcome == "applies" and lost.values["asked"] is False
+    assert "UNLESS (the proviso)" in [s.label for s in lost.steps]
+    open_ = outcome(s9_asked=True)  # the excuse is raised; only the proviso is unknown
+    assert open_.result.outcome == "undetermined" and open_.result.open_exceptions == [
+        "asked"
+    ]
+    assert [q.name for q in open_.questions] == ["child"]
+    assert (
+        outcome().result.outcome == "applies"
+    )  # an exception nobody raised does not block
+    assert outcome(s9_asked=False).questions == []  # nor is its proviso asked about
+    assert "But the exception is lost when all of these are so:" in english(
+        checked.statutes[0]
+    )
+    drawn = ladder(checked.groundings[0])[1].replace("<br/>", " ")
+    assert "(BUT NOT WHERE: the bread was sold to a child)" in drawn
+    data = statute_data(checked.groundings[0])["exceptions"][0]
+    assert data["unless"]["all_of"][0]["name"] == "child"
+    wrong = _check(proviso.replace("sold to a child", "sold to an infant"), text)
+    assert "NOT_IN_STATUTE" in _codes(
+        wrong
+    )  # a proviso quotes the Act like everything else
+    for broken, said in (
+        (
+            proviso.replace('condition child := "the bread was sold to a child";', ""),
+            "A proviso needs at least one condition",
+        ),
+        (
+            proviso.replace(
+                '        }\n    }\n    test "the ill',
+                '        }\n        unless { condition c := "x"; }\n    }\n    test "the ill',
+            ),
+            "An exception has one `unless` block",
+        ),
+    ):
+        assert said in parse(broken)[1][0].message
 
 
 def test_outcome_is_three_valued_and_carries_liability_and_penalty() -> None:
@@ -495,6 +701,47 @@ def test_references_take_any_of_several_and_can_be_negated() -> None:
     assert "REF_CYCLE" in codes(yh, {**others, "4": loop})
 
 
+def test_a_provision_reads_as_plain_english_with_the_acts_words_quoted() -> None:
+    offence = english(_check().statutes[0], general=True)
+    assert "This is an offence. It is made out when all of these are so:" in offence
+    assert "  - state of mind: “knowingly”" in offence
+    assert "  - any one of these (sale):\n    - conduct: “sells stale bread”" in offence
+    assert (
+        "Unless one of these exceptions applies:\n  - asked: “A keeper who sells"
+        in offence
+    )
+    assert "A general exception of the Act, if one applies, also excuses it." in offence
+    assert (
+        "Penalty: imprisonment for up to 2 years, or a fine of up to $3,000, or both."
+        in offence
+    )
+    assert (
+        "Read as: keeper, knowingly, bread, illness. So the offence is made out."
+        in offence
+    )
+    duty = english(_check(DUTY, DUTY_TEXT).statutes[0])
+    assert (
+        "This provision applies when all of these are so:" in duty
+        and "also excuses" not in duty
+    )
+    assert (
+        "  - This must be done: “must display the stallholder’s licence at the stall”"
+        in duty
+    )
+    levy = parse(
+        'statute 12 "Levy" { conditions { condition w := "x" refers not 9 or breach 4; } }'
+    )[0][0]
+    assert (
+        "(decided where it is not the case that section 9 applies or section 4 is breached)"
+        in english(levy)
+    )
+    excuse = english(parse(GENERAL)[0][0])
+    assert (
+        "This is a general exception. When it applies, what was done is not an offence under the Act."
+        in excuse
+    )
+
+
 def test_ladder_runs_all_of_in_series_and_any_of_in_parallel() -> None:
     checked = _check()
     grounding = checked.groundings[0]
@@ -626,6 +873,28 @@ def test_cli_checks_tests_traces_asks_and_draws(
     )
     assert cli.main(["test", str(section)]) == 0
     assert "PASS  the buyer asked for it" in capsys.readouterr().out
+    assert cli.main(["transpile", str(section), "--to", "english"]) == 0
+    assert "This is an offence." in capsys.readouterr().out
+    assert cli.main(["transpile", str(section), "--to", "json"]) == 0
+    written = json.loads(capsys.readouterr().out)
+    assert (
+        written["schema"] == "yuho.provisions/v1"
+        and written["provisions"][0]["kind"] == "offence"
+    )
+    target = tmp_path / "s9.mmd"
+    assert (
+        cli.main(
+            ["transpile", str(section), "--to", "mermaid", "--output", str(target)]
+        )
+        == 0
+    )
+    assert target.read_text().startswith(
+        "%% Section 9: Unwholesome vending\nflowchart LR"
+    )
+    assert (
+        cli.main(["transpile", str(section), "--to", "english", "--section", "77"]) == 1
+    )
+    capsys.readouterr()
     assert cli.main(["trace", str(section), "--given", "keeper,bread"]) == 0
     assert "=> undetermined\n" in capsys.readouterr().out
     assert (
@@ -747,11 +1016,18 @@ def test_mcp_serves_checked_sections_and_decides_them(library: Path) -> None:
     assert listed[0] == {
         "section": "4",
         "title": "Display of licence",
+        "kind": "statute",
         "checked": True,
         "tests": 4,
+        "illustrations_run": 0,
     }
+    assert (listed[2]["kind"], listed[2]["illustrations_run"]) == ("offence", 1)
     got = call("get_section", section="9")
     assert got["statute_text"] == TEXT and got["checked_against_statute"]
+    assert got["illustrations"][0]["expect"] == "made_out"
+    assert got["in_english"].startswith(
+        "Section 9: Unwholesome vending\n\nThis is an offence."
+    )
     first = call("decide_section", section="4")
     assert first["outcome"] == "undetermined" and not first["settled"]
     assert first["next_question"] == {

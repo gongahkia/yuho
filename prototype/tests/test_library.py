@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from yuho.lang.ask import liability
 from yuho.lang.compile import check_file
 from yuho.lang.evaluate import decide, describe
 from yuho.lang.library import acts
@@ -62,6 +63,83 @@ def test_a_penal_code_outcome_carries_through_to_its_punishment() -> None:
         ).result.outcome
         == "applies"
     )
+
+
+def test_the_penal_codes_general_exceptions_excuse_the_offence_charged() -> None:
+    provisions = acts(LIBRARY)["penal_code"].provisions
+    assert [n for n, p in provisions.items() if p.kind == "general_exception"] == [
+        *("79", "80", "81", "82", "83", "84", "85", "87", "88", "94", "96")
+    ]
+    theft = {
+        ("378", name): True
+        for name in (
+            "dishonest_intention",
+            "movable_property",
+            "in_possession",
+            "no_consent",
+            "moves_property",
+        )
+    }
+    duress = {("94", "compelled"): True, ("94", "apprehension_of_instant_death"): True}
+    plain = decide(provisions, "378", theft).result
+    assert plain.outcome == "applies" and len(plain.general) == 11  # none was raised
+    child = decide(provisions, "379", {**theft, ("82", "child_under_ten"): True}).result
+    assert (child.outcome, child.raised, liability(child)) == (
+        "excepted",
+        ["section 82"],
+        "not liable",
+    )
+    assert decide(provisions, "378", {**theft, **duress}).result.raised == [
+        "section 94"
+    ]
+    murder = {
+        ("299", "causes_death"): True,
+        ("299", "intention_death"): True,
+        ("300", "act_causing_death"): True,
+        ("300", "intention_to_kill"): True,
+    }
+    forced = decide(provisions, "300", {**murder, **duress}).result
+    assert (
+        forced.outcome == "applies" and forced.raised == []
+    )  # duress is no answer to murder
+    assert (
+        "94" not in forced.general
+    )  # it was weighed, and its own exception took it away
+
+
+def test_the_sections_own_illustrations_are_run_and_a_proviso_takes_an_excuse_away() -> (
+    None
+):
+    run = passed = quoted = 0
+    for path in SECTIONS:
+        checked = check_file(path)
+        quoted += sum(len(s.illustrations) for s in checked.statutes)
+        run += sum(t.illustration for t in checked.tests)
+        passed += sum(t.illustration and t.passed for t in checked.tests)
+    assert quoted >= 105 and run >= 85 and passed == run
+    provisions = acts(LIBRARY)["penal_code"].provisions
+    finder = {
+        ("403", name): True
+        for name in (
+            "dishonestly",
+            "misappropriates",
+            "movable_property",
+            "finds_property",
+            "takes_to_protect_or_restore",
+        )
+    }
+    held = decide(provisions, "403", finder)
+    assert (
+        held.result.outcome == "undetermined"
+    )  # what the finder did next is not known
+    assert [q.name for q in held.questions][0] == "appropriates_to_own_use"
+    kept = {
+        ("403", "appropriates_to_own_use"): True,
+        ("403", "owner_discoverable"): True,
+    }
+    assert decide(provisions, "403", {**finder, **kept}).result.outcome == "applies"
+    returned = {**finder, ("403", "appropriates_to_own_use"): False}
+    assert decide(provisions, "403", returned).result.raised == ["finder_in_good_faith"]
 
 
 def test_a_pdpa_breach_carries_through_to_the_regulator_and_an_offence_to_its_fine() -> (

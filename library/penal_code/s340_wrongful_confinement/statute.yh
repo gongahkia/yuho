@@ -13,9 +13,13 @@ statute 340 "Wrongful confinement" {
     }
     illustration a {
         "A causes Z to go within a walled space, and locks Z in. Z is thus prevented from proceeding in any direction beyond the circumscribing line of wall. A wrongfully confines Z."
+        given wrongful_restraint, prevents_proceeding;
+        expect made_out;
     }
     illustration b {
         "A places men with firearms at the outlets of a building and tells Z that they will fire at Z if Z attempts to leave the building. A wrongfully confines Z."
+        given wrongful_restraint, prevents_proceeding;
+        expect made_out;
     }
     test "A locks Z inside a walled space" {
         given wrongful_restraint, prevents_proceeding;

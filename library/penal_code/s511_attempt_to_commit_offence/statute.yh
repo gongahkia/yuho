@@ -23,15 +23,23 @@ statute 511 "Attempt to commit offence" {
     }
     illustration a {
         "A makes an attempt to steal some jewels by breaking open a box, and finds after so opening the box that there is no jewel in it. He has taken a substantial step towards the commission of theft, and therefore is guilty of attempted theft."
+        given punishable_offence, intention_to_commit, substantial_step_taken;
+        expect made_out;
     }
     illustration b {
         "A makes an attempt to pick the pocket of Z by thrusting his hand into Z’s pocket. A fails in the attempt in consequence of Z’s having nothing in his pocket. A is guilty of attempted theft even though it was not possible for A to steal any thing from Z’s empty pocket."
+        given punishable_offence, intention_to_commit, substantial_step_taken;
+        expect made_out;
     }
     illustration c {
         "When Z is not looking, A opens Z’s bag and takes away an electronic device with the intention of stealing it from Z. A genuinely believes that the electronic device belongs to Z but it in fact belongs to A, who had previously lent it to Z. A is guilty of attempted theft even though it was not possible for A to have committed theft of A’s own device."
+        given punishable_offence, intention_to_commit, substantial_step_taken;
+        expect made_out;
     }
     illustration d {
         "A and Z are friends who share a room in which Z keeps a personal safe with a combination lock. A peeps at Z opening the safe in order to memorise the combination code to the safe. When Z is out of the room, A attempts to remember the code to unlock Z’s safe with the intention of stealing the cash in the safe. A tries several times but is unable to remember the code correctly before Z returns. A is guilty of an offence of attempted theft even though he could not have opened the safe because of his inept memory of the code."
+        given punishable_offence, intention_to_commit, substantial_step_taken;
+        expect made_out;
     }
     test "A breaks open a box to steal jewels but it is empty (illustration a)" {
         given punishable_offence, intention_to_commit, substantial_step_taken;

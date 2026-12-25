@@ -1,45 +1,49 @@
-statute 85 "Intoxication when a defence" {
+general_exception 85 "Intoxication when a defence" {
     definitions {
         /// The general rule: intoxication is not a defence, save as this section and section 86 provide.
         general_rule := "intoxication shall not constitute a defence to any criminal charge";
     }
-    elements {
+    conditions {
         any_of {
             /// subsection (2): intoxication he did not choose, which took away his knowledge
             all_of {
-                circumstance intoxication := "by reason of the intoxication";
+                condition intoxication := "by reason of the intoxication";
                 any_of {
-                    mens_rea did_not_know_what_doing := "did not know what he was doing";
+                    condition did_not_know_what_doing := "did not know what he was doing";
                     all_of {
-                        mens_rea did_not_know_wrong := "did not know that such act or omission was wrong";
+                        condition did_not_know_wrong := "did not know that such act or omission was wrong";
                         /// subsection (2A): he must not have known it was wrong in either sense
-                        mens_rea not_wrong_ordinary_standards := "was wrong by the ordinary standards of reasonable and honest persons";
-                        mens_rea not_wrong_in_law := "was wrong as contrary to law";
+                        condition not_wrong_ordinary_standards := "was wrong by the ordinary standards of reasonable and honest persons";
+                        condition not_wrong_in_law := "was wrong as contrary to law";
                     }
                 }
                 /// read here as governing both limb (a) and limb (b); the saved text does not show the layout
-                circumstance involuntary_intoxication := "the state of intoxication was caused without the knowledge or against the will of the person charged with the offence";
+                condition involuntary_intoxication := "the state of intoxication was caused without the knowledge or against the will of the person charged with the offence";
             }
             /// subsection (3): intoxication that made him of unsound mind
-            circumstance unsound_mind := "by reason of the intoxication the person charged was of unsound mind as determined in accordance with section 84";
+            condition unsound_mind := "by reason of the intoxication the person charged was of unsound mind as determined in accordance with section 84";
         }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Intoxication is a defence to any criminal charge";
     }
     test "his drink was spiked and he did not know what he was doing" {
         given intoxication, did_not_know_what_doing, involuntary_intoxication;
-        expect made_out;
+        expect applies;
     }
     test "he chose to get drunk and did not know what he was doing" {
         given intoxication, did_not_know_what_doing;
         without involuntary_intoxication, unsound_mind;
-        expect not_made_out;
+        expect does_not_apply;
     }
     test "intoxication made him of unsound mind" {
         given unsound_mind;
-        expect made_out;
+        expect applies;
     }
     test "spiked, but he still knew the act was wrong by ordinary standards" {
         given intoxication, involuntary_intoxication, did_not_know_wrong, not_wrong_in_law;
         without not_wrong_ordinary_standards, did_not_know_what_doing, unsound_mind;
-        expect not_made_out;
+        expect does_not_apply;
     }
 }

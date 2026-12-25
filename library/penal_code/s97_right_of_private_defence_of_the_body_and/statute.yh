@@ -3,25 +3,25 @@ statute 97 "Right of private defence of the body and of property" {
         /// The right is limited by sections 98 and 106A.
         restrictions := "subject to the restrictions contained in sections 98 and 106A";
     }
-    elements {
+    conditions {
         all_of {
             /// The person claiming the right is any person.
-            circumstance any_person := "Every person has a right";
+            condition any_person := "Every person has a right";
             any_of {
                 all_of {
                     /// Defence of one's own body or another person's body.
-                    actus_reus defend_body := "to defend — (a) his own body, and the body of any other person";
+                    condition defend_body := "to defend — (a) his own body, and the body of any other person";
                     /// The threat must be an offence affecting the human body.
-                    circumstance offence_against_body := "against any offence affecting the human body";
+                    condition offence_against_body := "against any offence affecting the human body";
                 }
                 all_of {
                     /// Defence of one's own or another's property, movable or immovable.
-                    actus_reus defend_property := "the property, whether movable or immovable, of himself or of any other person";
+                    condition defend_property := "the property, whether movable or immovable, of himself or of any other person";
                     any_of {
                         /// The act is an offence within the definition of theft, robbery, mischief or criminal trespass.
-                        circumstance property_offence := "against any act which is an offence falling under the definition of theft, robbery, mischief or criminal trespass";
+                        condition property_offence := "against any act which is an offence falling under the definition of theft, robbery, mischief or criminal trespass";
                         /// The act is an attempt to commit one of those offences.
-                        circumstance property_attempt := "which is an attempt to commit theft, robbery, mischief or criminal trespass";
+                        condition property_attempt := "which is an attempt to commit theft, robbery, mischief or criminal trespass";
                     }
                 }
             }
@@ -29,19 +29,19 @@ statute 97 "Right of private defence of the body and of property" {
     }
     test "defending another person's body against an offence affecting the body" {
         given any_person, defend_body, offence_against_body;
-        expect made_out;
+        expect applies;
     }
     test "defending own property against theft" {
         given any_person, defend_property, property_offence;
-        expect made_out;
+        expect applies;
     }
     test "defending property against an attempted robbery" {
         given any_person, defend_property, property_attempt;
-        expect made_out;
+        expect applies;
     }
     test "neither the body nor property is being defended" {
         given any_person;
         without defend_body, defend_property;
-        expect not_made_out;
+        expect does_not_apply;
     }
 }
