@@ -229,7 +229,19 @@ def _opened(lead, cue):
     )
 
 
-@pytest.mark.parametrize("lead", ["Whenever", "As soon as", "Once", "Until"])
+@pytest.mark.parametrize(
+    "lead",
+    [
+        "Whenever",
+        "As soon as",
+        "Once",
+        "Until",
+        "To the extent that",  # no cue list names these: they are all function words
+        "For so long as",
+        "In the event that",
+        "Save in so far as",
+    ],
+)
 def test_subordinator_is_carried_by_the_link_that_quotes_it(lead):
     assert _opened(lead, f"{lead} the stall is open").status == "interpreted"
 
@@ -238,6 +250,12 @@ def test_content_word_is_not_carried_by_a_link():
     with pytest.raises(CompilerError) as error:
         _opened("Twice whenever", "Twice whenever the stall is open")
     assert "Twice" in error.value.diagnostics[0].message
+
+
+def test_negation_is_not_carried_by_a_link():
+    with pytest.raises(CompilerError) as error:
+        _opened("Not when", "Not when the stall is open")
+    assert "Not when" in error.value.diagnostics[0].message
 
 
 LAPSED = "An inspector may close a stall if the vendor does not hold a permit."
@@ -338,6 +356,54 @@ def test_without_quoted_again_inside_its_test_is_refused():
     with pytest.raises(CompilerError) as error:
         _without(["the vendor trades without a permit"])
     assert "shown twice" in error.value.diagnostics[0].message
+
+
+BEING = "An inspector may seize a cart if the vendor, not being a licensed hawker, blocks a stall."
+
+
+def _being(test):
+    return _replay(
+        BEING,
+        [
+            ("rule", "conditional", [BEING], None),
+            ("both", "all", ["the vendor, not being a licensed hawker, blocks"], None),
+            ("no", "not", ["not being"], None),
+            ("held", "atom", test, None),
+            ("blocks", "atom", ["the vendor", "blocks a stall"], None),
+            ("eff", "effect", ["An inspector may seize a cart"], "permit"),
+        ],
+        [
+            ("rule", "both", "when", ["if the vendor"]),
+            ("both", "no", "member", ["not being"]),
+            ("both", "blocks", "member", ["blocks a stall"]),
+            ("no", "held", "operand", ["not being"]),
+            ("rule", "eff", "then", ["An inspector may seize a cart"]),
+        ],
+    )
+
+
+def test_not_node_carries_the_function_words_beside_its_negation():
+    assert _being(["the vendor", "a licensed hawker"]).status == "interpreted"
+    with pytest.raises(CompilerError) as error:
+        _being(["the vendor, not being a licensed hawker"])
+    assert "shown twice" in error.value.diagnostics[0].message
+
+
+def test_quotation_marks_need_no_quotation():
+    text = "An inspector may mark a stall “closed” if the vendor is absent."
+    artifact = _replay(
+        text,
+        [
+            ("rule", "conditional", [text], None),
+            ("absent", "atom", ["the vendor is absent"], None),
+            ("eff", "effect", ["An inspector may mark a stall", "closed"], "permit"),
+        ],
+        [
+            ("rule", "absent", "when", ["if the vendor is absent"]),
+            ("rule", "eff", "then", ["An inspector may mark a stall"]),
+        ],
+    )
+    assert artifact.status == "interpreted"
 
 
 def test_negation_after_a_connective_is_carried_by_its_not_node():

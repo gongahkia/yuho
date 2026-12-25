@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,77 @@ def test_unproven_grouping_is_kept_and_not_sent_back():
     assert (only.tier, only.groups) == ("model reading", 4)
     assert only.verified.artifact.status == "ambiguous"
     assert only.reading.artifact.status == "interpreted"
+
+
+SHUT = "Except where the stall is closed or the market is shut, a vendor must display the permit."
+
+
+def _shut(group="any", limbs=("the stall is closed", "the market is shut")):
+    """A reading the verified tier has no rule for. Only the wording-only checks judge it."""
+    source = ingest_source("selection", SHUT.encode())
+    cue = [{"segment": "s0", "excerpt": "Except where"}]
+    grouped = len(limbs) > 1
+    quote = lambda text: [{"segment": "s0", "excerpt": text}]  # noqa: E731
+    node = lambda i, kind, text, value=None: {  # noqa: E731
+        "id": i,
+        "kind": kind,
+        "evidence": quote(text),
+        "value": value,
+        "reason": None,
+        "term": [],
+        "meaning": [],
+    }
+    link = lambda owner, to, role, evidence: {  # noqa: E731
+        "owner": owner,
+        "to": to,
+        "role": role,
+        "evidence": evidence,
+    }
+    proposal = {
+        "schema_version": "yuho.extraction-proposal/v1",
+        "source_sha256": source.sha256,
+        "roots": ["rule"],
+        "nodes": [
+            node("rule", "qualified", SHUT),
+            node("ex", "exception", "Except where"),
+            *([node("g", group, "closed or the market")] if grouped else []),
+            *(node(f"m{n}", "atom", text) for n, text in enumerate(limbs)),
+            node("duty", "effect", "a vendor must display the permit", "require"),
+        ],
+        "links": [
+            link("rule", "duty", "qualifies", quote("a vendor must display")),
+            link("rule", "ex", "modifier", cue),
+            link("ex", "g" if grouped else "m0", "exception_when", cue),
+            link("ex", "duty", "exception_to", cue),
+            *(
+                link("g", f"m{n}", "member", quote(t))
+                for n, t in enumerate(limbs)
+                if grouped
+            ),
+        ],
+    }
+    (only,) = propose_and_verify(
+        source, ScriptedProposer([json.dumps(proposal).encode()]), rounds=1
+    )
+    return only
+
+
+def test_reading_the_verified_tier_refuses_is_kept_unverified():
+    only = _shut()
+    assert (only.tier, only.groups) == ("model reading", 1)
+    assert only.reason.startswith("Not proven by the wording.")
+    assert (
+        only.verified.artifact.status == "unsupported"
+    )  # nothing is shown as verified
+    assert only.reading.artifact.status == "interpreted"
+
+
+def test_unverified_reading_is_still_refused_by_the_wording():
+    wrong = _shut("all")
+    assert wrong.tier == "stopped" and wrong.reason.startswith("GROUP_REFUTED")
+    assert wrong.reason.endswith('Node "g".')
+    dropped = _shut(limbs=("the stall is closed",))
+    assert dropped.tier == "stopped" and "the market is shut" in dropped.reason
 
 
 def test_rounds_bound_the_requests():

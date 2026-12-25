@@ -594,17 +594,24 @@ def ground_proposal(
     excluded: tuple[Anchor, ...] = (),
     generic: bool = False,
     unproven: bool = False,
+    lenient: bool = False,
 ) -> ValidatedArtifact:
     """Admit an explicit branch only with a source derivation for its ownership.
 
     With `unproven`, a group that the wording neither proves nor contradicts is kept.
     That result is a model reading. Pair it with the verified one in a review overlay.
+    With `lenient`, only the checks that read the wording alone run, so a reading
+    the recognisers cannot account for is still kept unless the wording refutes it.
     """
     if unproven and not generic:
         raise ValueError("An unproven reading needs the generic refutation checks.")
+    if lenient and not unproven:
+        raise ValueError("A lenient reading is never a verified one.")
     from .rules import group_derivations
 
-    result, verified = _resolve_candidate(selection, proposal, excluded=excluded)
+    result, verified = _resolve_candidate(
+        selection, proposal, excluded=excluded, lenient=lenient
+    )
     tried_grammar = False
     refuted: frozenset[str] = frozenset()
     admitted: frozenset[str] = frozenset()  # unproven groups kept for a model reading
@@ -617,6 +624,16 @@ def ground_proposal(
             check_modal_force(result.artifact, selection.source)
         return result
 
+    if lenient:
+        _, refuted = group_verdicts(result.artifact, selection.source)
+        if refuted:
+            raise _failure(
+                "GROUP_REFUTED",
+                "The written connectives contradict this group. Check whether its members are joined by “and” or “or”.",
+                min(refuted),
+                selection.source.id,
+            )
+        return checked(result)
     while True:
         try:
             check_unsettled_condition_ownership(result.artifact, selection.source)
@@ -688,6 +705,7 @@ def _resolve_candidate(
     proposal: ExtractionProposal,
     *,
     excluded: tuple[Anchor, ...] = (),
+    lenient: bool = False,
 ) -> tuple[ValidatedArtifact, frozenset[str]]:
     source = selection.source
     if proposal.source_sha256 != source.sha256:
@@ -907,6 +925,8 @@ def _resolve_candidate(
             "The rule proposal cites an illustration.",
             source_id=source.id,
         )
+    if lenient:  # skip every check that needs a recogniser for this drafting pattern
+        return result, frozenset()
     if not excluded and bind_provisions(artifact, diagnose=True):
         return result, frozenset()
     if (

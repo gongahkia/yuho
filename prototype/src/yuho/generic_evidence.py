@@ -24,24 +24,39 @@ from .diagnostics import CompilerError, Diagnostic
 from .source import Anchor, Source
 
 _MARKER = r"\((?:[a-z]{1,4}|\d{1,3})\)"
-_PUNCTUATION = r"\s|[,;:.()—–-]"  # brackets carry no words
+_PUNCTUATION = r"\s|[,;:.()—–\"“”‘’'-]"  # brackets and quotation marks carry no words
 _FILLER = re.compile(rf"(?:{_PUNCTUATION}|{_MARKER}|\b(?:and|or)\b)*", re.I)
 _RESIDUE = re.compile(
     rf"(?:{_PUNCTUATION}|{_MARKER}|\d{{1,4}}[A-Z]{{0,2}}\.|"
     r"\b(?:and|or|then|if|where|when|who|whoever|which|that)\b)*",
     re.I,
 )
-# Subordinators that only introduce a condition, time or exception. A link that
-# quotes one carries it. Words that change content (not, only, knowingly) stay out.
-_SUBORDINATOR = (
-    r"and|or|then|if|where|wherever|when|whenever|who|whoever|which|that|unless|"
-    r"except|other\s+than|save|but|until|till|while|whilst|once|upon|before|after|only|either|both|"
-    r"subject\s+to|provided|despite|notwithstanding|the\s+fact|"
-    r"(?:as|so)\s+(?:soon|long)\s+as|(?:in\s+)?so\s+far\s+as|insofar\s+as|"
-    r"in\s+the\s+event(?:\s+of)?|"
-    r"in\s+(?:an?y?\s+|the\s+)?cases?(?:\s+in)?"
+# Closed-class words: they join, point or subordinate, and none names a condition.
+# A link that quotes only these carries them, whatever cue they spell together.
+# Negations and modals stay out: a not node or an effect has to own those.
+_FUNCTION = frozenset(
+    """
+    a an the this that these those such any each every either both all some other another same
+    he she it they him her them his its their who whom whose which what whoever whichever whatever there
+    of in to for with on at by from under over into upon within as about against between through
+    during before after above below since until till towards toward per than out off up down
+    along across behind beyond among amongst throughout onto via
+    and or but if unless whether while whilst although though because where wherever when
+    whenever once so lest then else provided except excepting save despite notwithstanding
+    is are was were be been being has have had having do does did
+    only also even
+    case cases event extent fact far long soon respect regard relation accordance pursuant
+    subject following namely insofar
+    """.split()
 )
-_CUED = re.compile(rf"(?:{_PUNCTUATION}|{_MARKER}|\b(?:{_SUBORDINATOR})\b)*", re.I)
+_WORD = re.compile(r"[^\W\d_]+|\d+")
+_MARKED = re.compile(_MARKER, re.I)
+
+
+def _carried(words: str) -> bool:
+    return all(w in _FUNCTION for w in _WORD.findall(_MARKED.sub(" ", words).lower()))
+
+
 _CONNECTIVE = re.compile(r"\b(?:and|or)\b", re.I)
 _EDGE = re.compile(r"\b(?:and|or)\W*$", re.I)
 _LEAD = re.compile(r"^\W*(?:and|or)\b", re.I)
@@ -54,12 +69,19 @@ _ADJUNCT = re.compile(
 _MODAL = re.compile(r"\b(must|shall|may|cannot)(\s+not)?\b", re.I)
 _EMBEDDED = re.compile(r"\b(?:who|whom|which)\s+(?:\w+\s+){0,2}$", re.I)
 _NEGATED = re.compile(r"\b(?:no|nothing|neither|nobody|none)\b", re.I)
-_DENIAL = re.compile(rb"\b(?:not|no|never|neither|nor|without)\b", re.I)
-_DENIED = re.compile(  # a written negation and its auxiliary, carried by a not node
-    rf"(?:{_PUNCTUATION}|{_MARKER}|\b(?:and|or|do|does|did|is|are|was|were|has|have|had|shall|will|"
-    r"not|no|never|neither|nor|without)\b)*",
-    re.I,
+_DENIAL = re.compile(
+    rb"\b(?:not|no|never|neither|nor|without|otherwise\s+than)\b", re.I
 )
+_DENYING = _FUNCTION | frozenset(
+    "not no never neither nor without otherwise shall will".split()
+)
+
+
+def _denied(words: str) -> bool:
+    """A written negation with its auxiliary and joining words, carried by a not node."""
+    return all(w in _DENYING for w in _WORD.findall(_MARKED.sub(" ", words).lower()))
+
+
 _EXCEPTING = re.compile(rb"\b(?:other\s+than|except|unless|save|excluding)\b", re.I)
 _ENTITLED = re.compile(r"\b(?:entitled|at\s+liberty|lawful)\b", re.I)
 _SENTENCE_END = re.compile(rb"[.!?](?=\s|$)")
@@ -257,10 +279,10 @@ def check_coverage(artifact: Artifact | EnrichedArtifact, source: Source) -> Non
                 continue
             at = lo + run.start()
             uncited = _blank(raw, at, at + len(run[0]), links).decode()
-            if _CUED.fullmatch(words) and _RESIDUE.fullmatch(uncited):
+            if _carried(words) and _RESIDUE.fullmatch(uncited):
                 continue  # a cue quoted on its link is carried by that relationship
             undenied = _blank(raw, at, at + len(run[0]), denials).decode()
-            if _DENIED.fullmatch(words) and _RESIDUE.fullmatch(undenied):
+            if _denied(words) and _RESIDUE.fullmatch(undenied):
                 continue  # the written negation is the not node itself
             start = lo + run.start() + len(words) - len(words.lstrip())
             phrase = " ".join(words.split())

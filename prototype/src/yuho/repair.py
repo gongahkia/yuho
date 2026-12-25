@@ -3,11 +3,11 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from .ast import Node
+from .ast import SCHEMA_VERSION, Anchor, Artifact, Issue, Node
 from .diagnostics import CompilerError
 from .extract import Selection, ground_proposal, load_proposal, prepare_selection
 from .source import Source
-from .validate import ValidatedArtifact
+from .validate import ValidatedArtifact, validate_artifact
 
 Tier = Literal["verified", "model reading", "stopped"]
 REFUTED = "The written connectives contradict a group in this reading."
@@ -75,10 +75,47 @@ class ScriptedProposer:
         return self.proposals[len(refused)]
 
 
+def _withheld(source: Source, reason: str) -> ValidatedArtifact:
+    issue = Issue(
+        id="unverified",
+        kind="issue",
+        status="unsupported",
+        reason=reason,
+        anchors=(
+            Anchor(source_id=source.id, start=0, end=len(source.original_bytes())),
+        ),
+    )
+    return validate_artifact(
+        Artifact(
+            schema_version=SCHEMA_VERSION,
+            sources=(source,),
+            status="unsupported",
+            roots=(issue.id,),
+            nodes=(issue,),
+        )
+    )
+
+
 def check(selection: Selection, proposal: bytes) -> Attempt:
     try:
         loaded = load_proposal(proposal)
-        verified = ground_proposal(selection, loaded, generic=True)
+        try:
+            verified = ground_proposal(selection, loaded, generic=True)
+        except CompilerError as error:
+            # The verified tier refused it. Keep it as a model reading only if the
+            # checks that read the wording alone find nothing against it.
+            reading = ground_proposal(
+                selection, loaded, generic=True, unproven=True, lenient=True
+            )
+            why = error.diagnostics[0]
+            reason = f"Not proven by the wording. {why.code}: {why.message}"
+            return Attempt(
+                proposal,
+                "model reading",
+                reason,
+                _withheld(selection.source, reason),
+                reading,
+            )
         if verified.artifact.status == "interpreted":
             return Attempt(proposal, "verified", "Proven by the wording.", verified)
         reading = ground_proposal(selection, loaded, generic=True, unproven=True)

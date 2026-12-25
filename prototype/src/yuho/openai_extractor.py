@@ -1,25 +1,18 @@
-import json
 from dataclasses import dataclass
-from importlib.resources import files
 
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 from openai.types.responses import Response, ResponseTextConfigParam
 
 from .diagnostics import CompilerError, Diagnostic
 from .extract import PROMPT_VERSION as PROMPT_VERSION
-from .extract import (
-    CompactExtractionProposal,
-    ExtractionProposal,
-    Selection,
-    extraction_prompt,
-    load_proposal,
-)
+from .extract import ExtractionProposal, Selection, load_proposal
+from .proposers import COVERAGE_PROMPT_VERSION as COVERAGE_PROMPT_VERSION
+from .proposers import MAX_INPUT_BYTES as MAX_INPUT_BYTES
+from .proposers import REPAIR_PROMPT_VERSION as REPAIR_PROMPT_VERSION
+from .proposers import build_request
 from .repair import Refusal
 
-MAX_INPUT_BYTES = 16 * 1024
 MAX_OUTPUT_TOKENS = 4096
-REPAIR_PROMPT_VERSION = "yuho.repair-prompt/v1"
-COVERAGE_PROMPT_VERSION = "yuho.coverage-prompt/v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,44 +22,20 @@ class PreparedRequest:
     text: ResponseTextConfigParam
 
 
-def _prompt(version: str) -> str:
-    resource = version.removeprefix("yuho.").replace("/", "-") + ".txt"
-    return files("yuho").joinpath(resource).read_bytes().decode("utf-8")
-
-
 def prepare_request(
     selection: Selection, refused: tuple[Refusal, ...] = (), *, checked: bool = False
 ) -> PreparedRequest:
     """Build a request. `checked` adds what the wording check expects of a draft."""
-    prompts = [extraction_prompt()]
-    if checked:
-        prompts.append(_prompt(COVERAGE_PROMPT_VERSION))
-    if refused:
-        prompts.append(_prompt(REPAIR_PROMPT_VERSION))
-    fields: dict[str, object] = {
-        "source_sha256": selection.source.sha256,
-        "segments": [
-            {"id": segment.id, "text": segment.text} for segment in selection.segments
-        ],
-    }
-    if refused:  # the latest refusal is enough to repair and keeps the input bounded
-        last = refused[-1]
-        fields["refused"] = {
-            "proposal": last.proposal.decode("utf-8", "replace"),
-            "reason": last.reason,
-        }
-    payload = json.dumps(fields, ensure_ascii=False)
-    if len(payload.encode("utf-8")) > MAX_INPUT_BYTES:
-        raise _error("RESOURCE_LIMIT", "Provider selection and segments exceed 16 KiB.")
+    request = build_request(selection, refused, checked=checked)
     return PreparedRequest(
-        instructions="\n\n".join(prompts),
-        input=payload,
+        instructions=request.instructions,
+        input=request.input,
         text={
             "format": {
                 "type": "json_schema",
                 "name": "yuho_extraction_proposal_v2",
                 "strict": True,
-                "schema": CompactExtractionProposal.model_json_schema(),
+                "schema": request.schema,
             }
         },
     )

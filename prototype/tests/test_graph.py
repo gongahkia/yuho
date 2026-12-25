@@ -1057,3 +1057,62 @@ def test_reading_view_keeps_the_opening_qualifier_when_showing_trailing_evidence
     assert displayed.label.endswith("under the control of the operator")
     assert displayed.label.startswith(opening.label.removesuffix("…"))
     assert displayed.anchors == opening.anchors
+
+
+STALL = (
+    "“stall” means a pitch, table, cart or kiosk in a market from which goods are "
+    "offered for sale to the public on any day on which the market is open, but only "
+    "while the vendor who holds the permit for it is present"
+)
+AWNING = (
+    ", and any awning, shelf, crate, barrow or rack that the vendor has fixed to it or "
+    "placed beside it for the purpose of displaying, storing or weighing those goods, "
+    "whether or not the market is open at the time and whether or not the vendor is present"
+)
+
+
+def _defined(text: str):
+    data = text.encode()
+    start = data.index(b" means ") + len(b" means ")
+
+    def span(first: int, last: int) -> dict[str, object]:
+        return {"source_id": "selection", "start": first, "end": last}
+
+    node = {
+        "id": "d",
+        "kind": "definition",
+        "anchors": [span(0, len(data))],
+        "mode": "means",
+        "term": [span(0, start - len(b" means "))],
+        "meaning": [span(start, len(data))],
+    }
+    source = {
+        "id": "selection",
+        "text": text,
+        "sha256": sha256(data).hexdigest(),
+        "metadata": {},
+    }
+    document = {
+        "schema_version": "yuho.semantic-ast/v1",
+        "sources": [source],
+        "status": "interpreted",
+        "roots": ["d"],
+        "nodes": [node],
+    }
+    return project_for_rendering(load_artifact(json.dumps(document).encode()))
+
+
+def test_long_definition_is_wrapped_not_cut():
+    (node,) = _defined(STALL).nodes
+    assert node.label == STALL and node.wrap and "<br/>" in to_mermaid(_defined(STALL))
+
+
+def test_very_long_definition_shows_its_whole_meaning_below():
+    graph = _defined(STALL + AWNING)
+    head, *cards = graph.nodes
+    assert head.label == "“stall” means: Full wording shown below"
+    assert {card.kind for card in cards} == {"wording"}
+    assert (
+        " ".join(card.label for card in cards) == (STALL + AWNING).split(" means ")[1]
+    )
+    assert not any(node.label.endswith("…") for node in graph.nodes)

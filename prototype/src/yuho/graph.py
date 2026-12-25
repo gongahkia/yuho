@@ -2519,6 +2519,8 @@ def _show_complete_wording(
                 _label(original, sources),
                 _label(original, sources, _CASE_LABEL_LIMIT),
             }
+        elif node.kind == "definition" and isinstance(original, Definition):
+            mode, candidate = "", node.label == _label(original, sources)
         elif node.kind in {
             "power_approval",
             "power_instrument",
@@ -2560,6 +2562,14 @@ def _show_complete_wording(
                     )
                 )
             complete = mode + "".join(parts)
+        if isinstance(original, Definition) and node.kind == "definition":
+            # a cut meaning can drop the condition that limits the definition
+            evidence = original.meaning
+            meaning = " … ".join(
+                sources[a.source_id][a.start : a.end].decode() for a in evidence
+            )
+            complete = _label(original, sources, 1 << 30)
+            mode = complete.removesuffix(meaning).rstrip() + ": "
         if len(complete) <= _CASE_LABEL_LIMIT:
             nodes.append(
                 replace(node, label=complete, wrap=len(complete) > _LABEL_LIMIT)

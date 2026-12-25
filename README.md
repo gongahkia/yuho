@@ -34,17 +34,27 @@ A language model will turn any provision into a tidy flowchart. A flowchart that
 
 Getting into the specifics, Yuho provides the following four products.
 
-1. [Verifier](./prototype/docs/verifier.md) that admits, labels or refuses a proposed reading using checks on the wording alone, and sends a refusal back for repair
+1. [Verifier](./prototype/docs/verifier.md) that admits, labels or refuses a proposed reading using checks on the wording alone, and sends a refusal back for repair. `yuho read` runs it against a model in one command
 2. [Compiler](./prototype/docs/architecture.md) that proposes readings offline and grounds them in exact UTF-8 byte ranges
 3. [Workbench](./prototype/docs/operations.md) that runs locally in the browser and links every diagram element to its source
 4. [CLI tool](./docs/cli-reference.md) for analysis, validation, rendering and import
+
+## One command
+
+```console
+$ uv run --project prototype --locked --python 3.12 yuho read passage.txt --proposer claude --output reading
+```
+
+<p align="center"><img src="./assets/demo/read.gif" width="90%" alt="Terminal recording: yuho read sends a fictional provision to a model, verifies the draft and writes its diagram, then refuses a careless stand-in model's first draft for dropping the rebuttal and verifies its second"></p>
+
+`yuho read` sends the passage to the model you name, checks the draft, returns a refusal to the model with the reason, and writes the reading, its Mermaid diagram and every draft. `--proposer claude` uses the local [Claude Code](https://claude.com/claude-code) CLI. `--proposer command --run PROGRAM` uses any program that reads a request on stdin and writes a proposal on stdout, so [any model can sit behind it](./prototype/docs/verifier.md#one-command). The first run in the recording is a real model call and its waits are shortened. The second uses a [stand-in](./prototype/examples/verifier/careless_model.py) that drops the rebuttal on purpose.
 
 ## How a reading is checked
 
 | Tier | Meaning |
 | :--- | :--- |
 | Verified | Every group, condition and legal force is proven by the wording |
-| Model reading | Nothing written contradicts it, but the wording cannot prove its grouping. Shown beside the withheld result as *Model review · provisional* |
+| Model reading | Nothing written contradicts it, but the wording cannot prove it. Shown beside the withheld result, marked *Model reading, not verified* |
 | Stopped | A check refutes it. No diagram is drawn |
 
 Six checks decide the tier. None is written for a particular Act or section.
@@ -103,7 +113,11 @@ A separate agent then judged all 28 shown readings against their passages withou
 | Verified | 18 | 12 | 3 | 3 |
 | Model reading | 10 | 9 | 0 | 1 |
 
-**Verified does not yet mean right.** It means the quotes, connectives and force match the wording. Three of the four misleading readings showed an exception or a negation as its opposite. Two checks written after the review refuse those three on the same drafts. On 18 further passages in two runs, 12 were shown and the reviewer judged none misleading (9 faithful, 3 coarse). The negation check fired once on a real draft, which the reviewer judged misleading when shown it unlabelled, and the two checks stopped 5 of 5 injected defects. Every run so far has also met a cue the coverage check did not know, which refuses a correct draft.
+**Verified does not yet mean right.** It means the quotes, connectives and force match the wording. Three of the four misleading readings showed an exception or a negation as its opposite. Two checks written after the review refuse those three on the same drafts. On 18 further passages in two runs, 12 were shown and the reviewer judged none misleading (9 faithful, 3 coarse). The negation check fired once on a real draft, which the reviewer judged misleading when shown it unlabelled, and the two checks stopped 5 of 5 injected defects.
+
+**Against the real provisions.** Two Claude Fable 5.2 agents then re-judged 26 of those readings after reading each provision on Singapore Statutes Online. They agreed with the earlier reviewer on 24 of 26. Of 15 verified readings, 7 were faithful, 4 coarse and 4 misleading; of 10 model readings, 9 were faithful. The sample included every reading already called misleading. Three of the five misleading readings are now refused. The other two are definition boxes that were cut short with "…", losing operative words; definitions are now shown whole. Seven of the 26 passages, recalled from memory, differed materially from the law in force.
+
+**With the real command.** `yuho read` then ran once on ten provisions copied from the Acts, not recalled: 9 of 10 were shown in 18 requests (7 verified, 2 model readings). A reviewer judged 6 faithful, 2 coarse and 1 misleading, the last again a cut-off definition, since fixed. The passage never shown was refused by a gap in the coverage check, fixed after the run and not measured since. Every run so far has met one.
 
 Without a proposed reading, the offline rules alone were faithful on 4 of 38 rule units in their last fresh transfer set. See [the method and its limits](./prototype/docs/verifier.md#measured-behaviour).
 
@@ -171,13 +185,19 @@ $ npm install --prefix prototype/out/browser-assets --ignore-scripts --save-exac
 $ uv run --project prototype --offline --locked --python 3.12 yuho serve --mermaid-bundle prototype/out/browser-assets/node_modules/mermaid/dist/mermaid.min.js
 ```
 
-4. Run the [worked example](./prototype/examples/verifier) and open any file it writes with **Open analysis or review JSON**.
+4. Have a model read a provision, then open `reading/reading.json` in the workbench with **Open analysis or review JSON**. This sends the passage to the model.
+
+```console
+$ uv run --project prototype --locked --python 3.12 yuho read passage.txt --proposer claude --output reading
+```
+
+5. Or run the [worked example](./prototype/examples/verifier), which calls no model, and open any file it writes the same way.
 
 ```console
 $ uv run --project prototype --locked --python 3.12 python prototype/examples/verifier/run.py prototype/out/verifier-demo
 ```
 
-5. Run `uv run --project prototype --locked --python 3.12 yuho --help` for the CLI commands.
+6. Run `uv run --project prototype --locked --python 3.12 yuho --help` for the CLI commands.
 
 ## Other documentaton
 
@@ -185,6 +205,10 @@ $ uv run --project prototype --locked --python 3.12 python prototype/examples/ve
 * [Checking a proposed reading](./prototype/docs/verifier.md)
 * [CLI reference](./docs/cli-reference.md)
 * [Language reference](./docs/language-reference.md) for the archived `.yh` research language, kept in the [research edition](https://github.com/gongahkia/yuho/tree/60d1969da909005fa1e0eb64f3a6ce40fc32cbe2)
+
+## Licence
+
+Yuho's code and original documentation are under the [Apache License 2.0](./LICENSE). Singapore statutory text is not covered by that grant: see [NOTICE](./NOTICE).
 
 ## References
 

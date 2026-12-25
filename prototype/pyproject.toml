@@ -7,6 +7,7 @@ name = "yuho-prototype"
 version = "0.1.0"
 description = "Source grounded semantic AST validation and Mermaid generation"
 requires-python = ">=3.12"
+license = "Apache-2.0"
 dependencies = ["pydantic>=2.11,<3"]
 
 [project.optional-dependencies]

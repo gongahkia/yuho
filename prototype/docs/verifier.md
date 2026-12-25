@@ -1,5 +1,30 @@
 # Checking a proposed reading
 
+## One command
+
+```sh
+uv run --project prototype --locked --python 3.12 yuho read passage.txt --proposer claude --output reading
+```
+
+`yuho read` sends the passage to the model you name, checks the draft against the wording, sends a refusal back with its reason for up to `--rounds` drafts (default 3), and writes a new directory.
+
+| File | Contents |
+|---|---|
+| `reading.json` | The shown reading. Open it in the workbench with **Open analysis or review JSON**. A model reading is a review overlay marked *Model reading, not verified* |
+| `reading.mmd` | The Mermaid diagram. A model reading starts with a `%% Model reading, not verified` comment |
+| `roundN.proposal.json` | Each draft as the model returned it |
+
+Progress goes to stderr, a JSON summary to stdout, and the exit status is 1 when no reading could be shown. Only the passage, the prompts and any refused draft are sent.
+
+| `--proposer` | What drafts the reading |
+|---|---|
+| `claude` | The local [Claude Code](https://claude.com/claude-code) CLI in print mode, with no tools and no saved session. `--model` takes a name or alias (default `sonnet`). It uses whatever account that CLI is signed in to |
+| `command` | Any program named by `--run`. It reads one JSON object on stdin with `instructions`, `input` and `schema`, and writes a proposal that fits `schema` on stdout. [careless_model.py](../examples/verifier/careless_model.py) is a 10-line stand-in that shows the protocol |
+
+There is no built-in OpenAI command. `OpenAIExtractor` stays a library call with a client you construct, described under [Repair loop](#repair-loop).
+
+## Replaying a saved reading
+
 `yuho extract --extractor replay` grounds a proposed reading in the exact bytes it cites. By default a Boolean group is kept only when the offline rules can derive the same structure. `--generic-checks` replaces that dependence with checks on the wording itself, so a reading of a provision the rules have never seen can still be admitted or refused.
 
 ```sh
@@ -15,8 +40,10 @@ Both outputs must name new files. The command prints the status of each.
 | Tier | Meaning | Output |
 |---|---|---|
 | Verified | Every group, condition and legal force is proven by the wording | `--output`, status `interpreted` |
-| Model reading | Nothing written contradicts the reading, but the wording cannot prove its grouping | `--model-reading`, written only when it differs from the verified result |
+| Model reading | Nothing written contradicts the reading, but the wording cannot prove it | `--model-reading`, written only when it differs from the verified result |
 | Stopped | A check refutes the reading | Exit status 1 with the reason, or a withheld region in both outputs |
+
+`yuho read` and `yuho.repair.check` go one step further than the replay command. When the verified tier refuses a reading outright, because an older ownership check has no rule for its drafting pattern, the reading is checked again with only the wording checks below. If none refutes it, it is kept as a model reading and the verified side shows the whole passage as withheld. [The measurement](#when-the-verified-tier-has-no-rule) is below.
 
 A model reading never replaces the verified result. Pair the two with `yuho review-overlay verified.ast.json model.ast.json --reviewer 'Replayed reading' --reviewer-kind model --reviewed-on 2026-12-24 --review-status provisional --output review.json` and open the file in the workbench. **Reading** switches between the withheld result and the attributed model reading. The workbench marks a model's reading *Model reading, not verified* and never shows it as the compiler's own interpreted result.
 
@@ -25,7 +52,7 @@ A model reading never replaces the verified result. Pair the two with `yuho revi
 Each check reads the source bytes and the proposal. None consults a rule for a particular Act, section or drafting family.
 
 - **Exact quotation.** Every node and link cites an excerpt that occurs once in its segment.
-- **Coverage.** Every word of the sentence is quoted by a condition or an effect. Punctuation, list markers and connectives are exempt. A subordinator such as "unless", "whenever" or "until" is exempt only when a link quotes it. A reading that drops an alternative, a condition or a rebuttal fails here.
+- **Coverage.** Every word of the sentence is quoted by a condition or an effect. Punctuation, list markers and connectives are exempt. Words that only join, point or subordinate ("unless", "to the extent that", "save in so far as") are exempt only when a link quotes them. The test is a closed class of function words, not a list of cues: prepositions, conjunctions, determiners, pronouns, auxiliaries and a few drafting nouns such as "case" and "extent". Negations and modals are not in it, so a `not` node or an effect has to own those. A reading that drops an alternative, a condition or a rebuttal fails here.
 - **Negation.** A written negation is shown once. A `not` node carries the "does not", and its test quotes only the positive words. A test that quotes the negation again would show the condition as its opposite.
 - **Exception cue.** An exception's condition states the excepted case. The cue ("unless", "except", "other than") is quoted on the exception's links. A condition that quotes its own cue reads as the opposite case.
 - **Force.** The governing modal limits the effect. "may" cannot support a duty, "must" cannot support a permission, and "shall" cannot support a permission.
@@ -79,19 +106,18 @@ attempts = propose_and_verify(ingest_source("selection", text), OpenAIExtractor(
 print([(a.tier, a.reason, a.groups) for a in attempts])
 ```
 
-Any model can propose. A proposer is one method, and `prepare_request` builds the instructions, input and output schema for it. This import needs the `openai` extra.
+Any model can propose. A proposer is one method, and `build_request` builds the instructions, input and output schema for it. It needs no extra. `CommandProposer` and `ClaudeProposer` in the same module are the two that `yuho read` uses.
 
 ```python
-from yuho.openai_extractor import prepare_request
+from yuho.proposers import build_request
 
 class MyProposer:
     def draft(self, selection, refused):
-        request = prepare_request(selection, refused, checked=True)
-        schema = request.text["format"]["schema"]
-        return my_model(request.instructions, request.input, schema).encode()
+        request = build_request(selection, refused, checked=True)
+        return my_model(request.instructions, request.input, request.schema).encode()
 ```
 
-The loop is tested with scripted proposals and the SDK over a mock transport. It has not been run through the OpenAI adapter against a live provider.
+The loop is tested with scripted proposals, stand-in programs and the OpenAI SDK over a mock transport. It has been run live through the Claude Code CLI. It has not been run through the OpenAI adapter against a live provider.
 
 ### With a model as the proposer
 
@@ -169,6 +195,75 @@ Those gaps were then fixed. Version 2 of the coverage prompt says every node and
 - The other passage never shown was a plain "Where … if" provision, refused twice by an older check and once by the connective check.
 - The runs used different passages and proposers, so the two columns are not a controlled comparison.
 
+### When the verified tier has no rule
+
+Until this change a reading the verified tier refused outright was never tried as a model reading, so an older ownership check with no rule for a drafting pattern stopped a correct reading in both tiers. Now such a reading is checked again with the wording checks alone and kept as a model reading unless one of them refutes it. The coverage check's hand-built cue list was replaced at the same time by the function-word test described under [Checks](#checks).
+
+Rescoring every saved reading from the three hand-written rounds (18 passages, each with one faithful and two altered readings):
+
+| Measure | Before | After |
+| :--- | :--- | :--- |
+| Faithful readings shown | 13 of 18 | 17 of 18 (4 verified, 13 model readings) |
+| Altered readings stopped, faithful version shown | 19 of 36 | 26 of 36 |
+| Altered readings stopped, faithful version stopped too | 10 of 36 | 2 of 36 |
+| Altered readings shown as model readings | 7 of 36 | 8 of 36 |
+| Altered readings shown as verified | 0 of 36 | 0 of 36 |
+
+- Every omission (9 of 9) and every wrong force (9 of 9) is now stopped while its faithful version is shown. Connectives are 8 of 9.
+- **Attachment is still not detected.** All eight altered readings shown as model readings move a qualifier to another limb. The one that newly gets through had been stopped only because its faithful version was.
+- Twelve altered readings used to be stopped by an older check. Eleven are still stopped, now by a wording check whose reason names the words or the group at fault.
+- The one faithful reading still stopped states a negation twice, which is a defect in that hand-written reading.
+- On the 100 saved model drafts, 8 more are shown as model readings and none changes otherwise. Nobody has reviewed those eight.
+- These passages had all been seen before. [The fresh run](#yuho-read-on-fresh-passages) is the unseen measurement.
+
+### Checked against the real provisions
+
+Every earlier review judged a diagram against a passage recalled from memory. For this one, two Claude Fable 5.2 agents at extra-high effort each took 13 of 26 shown readings. They saw the passage, the diagram and a citation, not the tier or how the reading was made, and each read the provision's actual text on Singapore Statutes Online before judging. They are models, not lawyers. The 26 were chosen to include every reading an earlier review had called misleading, so the misleading share is higher than in the runs they came from.
+
+| How it was shown | Readings | Faithful | Coarse | Misleading |
+| :--- | :--- | :--- | :--- | :--- |
+| Verified | 15 | 7 | 4 | 4 |
+| Model reading | 10 | 9 | 0 | 1 |
+| Refused, reviewed as a control | 1 | 0 | 0 | 1 |
+
+- **The earlier model reviewer held up.** The two reviews agree on 24 of 26. One reading moved from faithful to coarse and one from coarse to misleading.
+- **Three of the five misleading readings that were shown are now refused** by the negation and exception cue checks, which postdate these drafts. The control is the draft the negation check had refused; the reviewers, shown it unlabelled, called it misleading.
+- **Two misleading readings would still be shown as verified.** One is a definition whose two exclusion boxes are cut short with "…", losing operative words. The other also has cut boxes, and draws a tolerance inside a condition ("except for such temporary absences") as an exception to the whole definition.
+- **Seven of the 26 passages differ materially from the law in force.** Three reproduce superseded wording, two omit an opening "Subject to section …", one misstates a limb and one leaves out limbs added later. A diagram faithful to such a passage misleads about the real provision. Passages for a measurement should be fetched, not recalled.
+
+### `yuho read` on fresh passages
+
+A fifth run froze the code and used ten more provisions, one per drafting pattern, from ten Acts outside every earlier round. Unlike the earlier sets, these passages were copied from a published copy of each Act and compared word for word with a second copy, not recalled. Each went once through the real command, `yuho read --proposer claude`, which resolved to Claude Sonnet.
+
+| Measure | Result |
+| :--- | :--- |
+| Shown after the first draft | 4 of 10 (all verified) |
+| Shown after at most 3 rounds | 9 of 10 (7 verified, 2 model readings) |
+| Requests | 18 |
+| Readings shown only because of the fallback | 1 |
+| Drafts whose outcome the function-word rule changed | 0 of 18 |
+
+- **The fallback mattered once.** A duty with four lettered limbs and a trailing "unless" was refused by an older check on its third draft and kept as a model reading. Whether that "unless" governs the last limb or the whole duty is open on the wording, so the unverified tier is where it belongs.
+- **The function-word rule is still unmeasured.** No draft quoted a cue the old list lacked, so every draft scores the same under both.
+- **The one passage never shown was the checker's doing again.** It has a bracketed "(not being …)". The first draft put "not being" on its `not` node, which is right, and the coverage check refused it because "being" was not among the auxiliaries a `not` node could carry. The second draft moved the negation into the test and the negation check refused that, correctly.
+- **One round was lost to a quotation mark.** A definition opening with a term in curly quotes was refused because the opening mark was not counted as punctuation.
+- Both gaps were fixed after the run: a `not` node now carries any function words beside its negation, and quotation marks are punctuation. Rescoring the same drafts, all ten are shown and six after the first draft. That is a rescore of seen drafts, not a measurement.
+- The other refusals were two links of a kind the format does not allow, one ambiguous excerpt, one unquoted lead-in ("If it is proved that") and one group the connectives contradict.
+
+A Claude Fable 5.2 agent at extra-high effort then judged the nine shown readings, and the first draft of the tenth passage as the post-run fix shows it, without seeing the tier. It compared each passage with a published copy of the Act first. Singapore Statutes Online refuses automated requests, so it used two agency-hosted PDFs and, for eight passages, a third-party mirror. Every passage matched.
+
+| How it was shown | Readings | Faithful | Coarse | Misleading |
+| :--- | :--- | :--- | :--- | :--- |
+| Verified | 7 | 4 | 2 | 1 |
+| Model reading | 2 | 2 | 0 | 0 |
+| Shown only after the post-run fix | 1 | 1 | 0 | 0 |
+
+- **The misleading verified reading is a cut-off box.** A definition's exclusion ends in "…" and loses the condition that the goods are not landed or transhipped. Nothing in the reading itself is wrong.
+- **Both coarse readings are verified ones** that keep a whole prohibition or permission in one box.
+- **One faithful reading misleads about the Act.** A box paraphrases "negotiates to pay … any ransom" without "to pay". The passage allows that; the neighbouring subsection, which the passage does not include, punishes negotiating to obtain ransom separately.
+
+A second agent judged, against the passage alone and with no web access, the 11 saved readings that are shown only because of the fallback or the post-run fix: 7 faithful, 2 coarse, 2 misleading. One misleading reading is the deliberately altered one that moves a qualifier, which no check detects. The other is again cut-off boxes.
+
 ## Measured behaviour
 
 Each round used six statutory passages from Acts outside every earlier round, written after the three changed source files were hashed. A separate agent that could not read the checker wrote one faithful reading and two altered readings per passage, each altered reading changing one relationship: a connective, an attachment, an omission or a force. An altered reading earns credit only when its faithful version is shown.
@@ -195,8 +290,9 @@ Each round used six statutory passages from Acts outside every earlier round, wr
 ## Limits
 
 - **A verified reading can be wrong.** See [the review](#are-the-shown-readings-right). The tier is a statement about the wording, not about the law.
-- **The coverage cue list is closed.** Each run has met a cue the check did not know: "other than", a cue in brackets, "save in so far as", "without", a negation after "and". A correct draft is then refused, and the repair can make it worse. Expect more.
+- **A link can carry only function words.** The coverage check no longer keeps a list of cues, but a cue built on a content word it does not know, or a negation it does not know, is still refused. "otherwise than" was added that way.
+- **Some boxes can still be shortened.** Definitions used to be cut at 160 characters with "…", which reviewers judged misleading in two of 26 readings in [the review against the real provisions](#checked-against-the-real-provisions) and one of nine in [the fresh run](#yuho-read-on-fresh-passages). A long definition is now wrapped, or shown whole in wording boxes below it, as conditions and effects already were. Rendering all 95 saved readings that are shown, no box ends in "…". Context notes, unresolved alternatives and some multi-part captions can still be shortened; none occurred in those readings. The reviews have not been repeated on the new diagrams.
 - **Attachment is not detected.** A qualifier moved to govern a different limb contradicts no written connective, so the altered reading reaches the model tier. `refund.qualifier-moved` shows this. The label is the only protection.
-- **Older checks still run first.** Ownership checks that predate these flags refused two of six faithful readings in the third round before any tier applied.
+- **Older checks still decide the verified tier.** A reading they have no rule for can only be a model reading, however plain the wording.
 - **The checks are opt-in.** Forced on for every extraction, coverage, force and connectives failed 189 of 2,639 tests. That count predates the negation and exception cue checks. Most are groups the rules derive and the wording alone cannot prove, about 50 are coverage refusals and 7 are force mismatches.
 - **English connectives only.** The witness reads "and" and "or". It does not parse syntax.

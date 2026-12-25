@@ -1,8 +1,10 @@
 import argparse
 import json
 import logging
+import shlex
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
+from datetime import date
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -12,8 +14,10 @@ from .analysis import analyze, publish_bundle, render_analysis
 from .diagnostics import CompilerError, Diagnostic
 from .enrich import enrich
 from .ast import Artifact, EnrichedArtifact
-from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, extract
+from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, Selection, extract
 from .graph import project, source_map
+from .proposers import ClaudeProposer, CommandProposer
+from .repair import Attempt, Proposer, Refusal, propose_and_verify
 from .review_compiler import compile_review
 from .review_overlay import ReviewAttribution, build_review_overlay
 from .review_parser import parse_review
@@ -167,6 +171,94 @@ def _extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def _attempt_line(number: int, tier: str, reason: str) -> str:
+    return f"round {number}  {tier.upper():14} {reason}\n"
+
+
+@dataclass(slots=True)
+class _Narrated:
+    """Say what each round did as it happens. A draft can take a minute."""
+
+    proposer: Proposer
+    name: str
+
+    def draft(self, selection: Selection, refused: tuple[Refusal, ...]) -> bytes:
+        if refused:
+            sys.stderr.write(_attempt_line(len(refused), "stopped", refused[-1].reason))
+        sys.stderr.write(f"round {len(refused) + 1}  asking {self.name} ...\n")
+        sys.stderr.flush()
+        return self.proposer.draft(selection, refused)
+
+
+def _read(args: argparse.Namespace) -> int:
+    if (args.proposer == "command") != (args.run is not None):
+        return _report(
+            2,
+            Diagnostic(
+                "READ_OPTIONS",
+                "--run is required with --proposer command and only allowed with it.",
+            ),
+        )
+    data, metadata = _read_context(args)
+    source = ingest_source("selection", data, metadata)
+    proposer: ClaudeProposer | CommandProposer
+    if args.proposer == "claude":
+        proposer, name = ClaudeProposer(args.model), f"Claude Code ({args.model})"
+    else:
+        argv = tuple(shlex.split(args.run))
+        proposer, name = CommandProposer(argv), Path(argv[0]).name
+    args.output.mkdir(parents=True)  # fail fast instead of overwriting an earlier run
+    attempts = propose_and_verify(source, _Narrated(proposer, name), rounds=args.rounds)
+    last = attempts[-1]
+    sys.stderr.write(_attempt_line(len(attempts), last.tier, last.reason))
+    if isinstance(proposer, ClaudeProposer) and proposer.models:
+        name = f"Claude Code ({', '.join(sorted(proposer.models))})"
+    files = [
+        (args.output / f"round{number}.proposal.json", attempt.proposal)
+        for number, attempt in enumerate(attempts, 1)
+    ]
+    summary: dict[str, object] = {
+        "output": str(args.output),
+        "proposer": name,
+        "tier": last.tier,
+        "reason": last.reason,
+        "rounds": [_round(attempt) for attempt in attempts],
+    }
+    shown = last.reading or last.verified
+    if last.tier != "stopped" and shown is not None and last.verified is not None:
+        analysis = render_analysis(shown)
+        label = "" if last.tier == "verified" else "%% Model reading, not verified\n"
+        document = _artifact_bytes(shown.artifact)
+        if last.tier == "model reading":  # paired with what the verified tier withheld
+            document = build_review_overlay(
+                last.verified,
+                shown,
+                ReviewAttribution(
+                    reviewer=name,
+                    reviewer_kind="model",
+                    reviewed_on=date.today().isoformat(),
+                    review_status="provisional",
+                ),
+            )
+        files += [
+            (args.output / "reading.json", document),
+            (args.output / "reading.mmd", (label + analysis.diagram).encode("utf-8")),
+        ]
+        summary |= {
+            "reading": str(args.output / "reading.json"),
+            "diagram": str(args.output / "reading.mmd"),
+            "groups": last.groups,
+            "longest_box_words": last.longest,
+        }
+    _publish(tuple(files))
+    sys.stdout.write(_json(summary))
+    return int(last.tier == "stopped")
+
+
+def _round(attempt: Attempt) -> dict[str, object]:
+    return {"tier": attempt.tier, "reason": attempt.reason}
+
+
 def _artifact_bytes(artifact: Artifact | EnrichedArtifact) -> bytes:
     payload = (artifact.model_dump_json() + "\n").encode("utf-8")
     if len(payload) > MAX_ARTIFACT_BYTES:
@@ -231,6 +323,33 @@ def main(argv: list[str] | None = None) -> int:
         help="with replay, verify groups, coverage and force without the rules grammar",
     )
     _add_source_context(extraction)
+    reading = commands.add_parser(
+        "read",
+        help="have a model draft a reading, check it against the wording, and repair refusals",
+        description="Sends the passage to the model you name. Nothing else leaves this machine.",
+    )
+    reading.add_argument("input", help="raw UTF-8, - for stdin, or an SSO capture ZIP")
+    reading.add_argument(
+        "--proposer",
+        choices=("claude", "command"),
+        required=True,
+        help="claude: the local Claude Code CLI. command: any program named by --run",
+    )
+    reading.add_argument(
+        "--model", default="sonnet", help="model name or alias for --proposer claude"
+    )
+    reading.add_argument(
+        "--run",
+        help="with --proposer command: a program that reads one JSON request "
+        "(instructions, input, schema) on stdin and writes a proposal on stdout",
+    )
+    reading.add_argument(
+        "--rounds", type=int, default=3, help="most drafts to ask for (default 3)"
+    )
+    reading.add_argument(
+        "--output", type=Path, required=True, help="new directory for the results"
+    )
+    _add_source_context(reading)
     analysis = commands.add_parser(
         "analyze", help="create a complete offline analysis bundle"
     )
@@ -296,6 +415,8 @@ def main(argv: list[str] | None = None) -> int:
             return experiment.command(args)
         if args.command == "extract":
             return _extract(args)
+        if args.command == "read":
+            return _read(args)
         if args.command == "review-overlay":
             try:
                 attribution = ReviewAttribution(
