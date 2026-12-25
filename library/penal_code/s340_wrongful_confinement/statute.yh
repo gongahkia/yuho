@@ -1,0 +1,38 @@
+statute 340 "Wrongful confinement" {
+    definitions {
+        /// The term this section defines: the act of wrongfully restraining so as to confine.
+        wrongfully_to_confine := "wrongfully to confine";
+    }
+    elements {
+        all_of {
+            /// The accused restrains a person, and the restraint is wrongful.
+            actus_reus wrongful_restraint := "wrongfully restrains any person";
+            /// The restraint must have the effect of stopping the person from going beyond fixed limits.
+            actus_reus prevents_proceeding := "in such a manner as to prevent that person from proceeding beyond certain circumscribing limits";
+        }
+    }
+    illustration a {
+        "A causes Z to go within a walled space, and locks Z in. Z is thus prevented from proceeding in any direction beyond the circumscribing line of wall. A wrongfully confines Z."
+    }
+    illustration b {
+        "A places men with firearms at the outlets of a building and tells Z that they will fire at Z if Z attempts to leave the building. A wrongfully confines Z."
+    }
+    test "A locks Z inside a walled space" {
+        given wrongful_restraint, prevents_proceeding;
+        expect made_out;
+    }
+    test "men with firearms at the outlets stop Z leaving the building" {
+        given wrongful_restraint, prevents_proceeding;
+        expect made_out;
+    }
+    test "no restraint of the person" {
+        given prevents_proceeding;
+        without wrongful_restraint;
+        expect not_made_out;
+    }
+    test "restraint does not prevent proceeding beyond limits" {
+        given wrongful_restraint;
+        without prevents_proceeding;
+        expect not_made_out;
+    }
+}

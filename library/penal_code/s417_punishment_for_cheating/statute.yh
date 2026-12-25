@@ -1,0 +1,24 @@
+statute 417 "Punishment for cheating" {
+    definitions {
+        /// The section names the offence by the single word "cheats"; the meaning of cheating is defined elsewhere.
+        cheating := "cheats";
+    }
+    elements {
+        all_of {
+            /// The accused must have committed the act of cheating.
+            actus_reus cheating_conduct := "cheats" refers 415;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "the accused cheats" {
+        given cheating_conduct;
+        expect made_out;
+    }
+    test "no cheating took place" {
+        without cheating_conduct;
+        expect not_made_out;
+    }
+}

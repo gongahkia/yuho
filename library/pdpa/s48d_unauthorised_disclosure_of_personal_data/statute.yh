@@ -1,0 +1,59 @@
+statute 48D(1) "Unauthorised disclosure of personal data" {
+    definitions {
+        /// Lists the contraventions that matter for the "publicly available" defence in section 48D(2)(a): the defence is lost if the data became public only through one of these and the accused knew or was reckless about that.
+        applicable_contravention := "“applicable contravention” means a contravention of any of the following";
+    }
+    elements {
+        /// The individual discloses personal data, or causes it to be disclosed, to another person.
+        actus_reus discloses_data := "an individual discloses, or the individual’s conduct causes disclosure of, personal data in the possession or under the control of an organisation or a public agency to another person";
+        /// The organisation or public agency did not authorise the disclosure.
+        circumstance not_authorised := "the disclosure is not authorised by the organisation or public agency, as the case may be";
+        any_of {
+            /// The individual knew the disclosure was not authorised.
+            mens_rea knowing := "knowing that the disclosure is not authorised by the organisation or public agency, as the case may be";
+            /// The individual did not care whether the disclosure was authorised.
+            mens_rea reckless := "reckless as to whether the disclosure is or is not authorised by the organisation or public agency, as the case may be";
+        }
+    }
+    penalty any_of {
+        fine up to $5,000;
+        imprisonment up to 2 years;
+    }
+    /// Defence under section 48D(2)(a): the data was already publicly available. If it became public only because of an applicable contravention, the accused must not have known or been reckless about that.
+    exception publicly_available {
+        "the personal data in the possession or under the control of the organisation or public agency (as the case may be) that was disclosed was, at the time of the disclosure, publicly available … where the personal data was publicly available solely because of an applicable contravention, the accused did not know, and was not reckless as to whether, that was the case";
+    }
+    /// Defence under section 48D(2)(b)(i): disclosure permitted or required by another law.
+    exception permitted_by_law {
+        "as permitted or required by or under an Act or other law (apart from this Act)";
+    }
+    /// Defence under section 48D(2)(b)(ii): disclosure authorised or required by a court order.
+    exception court_order {
+        "as authorised or required by an order of court";
+    }
+    /// Defence under section 48D(2)(b)(iii): the accused reasonably believed they had the legal right to disclose and was not reckless about it.
+    exception reasonable_belief_legal_right {
+        "in the reasonable belief that, and was not reckless as to whether, the accused had the legal right to do so";
+    }
+    /// Defence under section 48D(2)(b)(iv): other prescribed circumstances or purposes.
+    exception prescribed_circumstances {
+        "in any other circumstances, or for any other purpose, prescribed";
+    }
+    test "individual knowingly discloses data without authorisation" {
+        given discloses_data, not_authorised, knowing;
+        expect made_out;
+    }
+    test "individual recklessly discloses data without authorisation" {
+        given discloses_data, not_authorised, reckless;
+        expect made_out;
+    }
+    test "disclosure is authorised by the organisation" {
+        given discloses_data, knowing;
+        without not_authorised;
+        expect not_made_out;
+    }
+    test "data was publicly available at the time of disclosure" {
+        given discloses_data, not_authorised, knowing, publicly_available;
+        expect excepted;
+    }
+}

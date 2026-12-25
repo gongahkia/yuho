@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yuho</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<aside id="side">
+  <h1>Yuho</h1>
+  <p class="tag">Singapore statutes as rules that quote the Act.</p>
+  <label for="act">Act</label>
+  <select id="act"></select>
+  <p id="version" class="small"></p>
+  <label for="filter">Section</label>
+  <input id="filter" type="search" placeholder="Number or title" autocomplete="off">
+  <ul id="sections"></ul>
+</aside>
+<main>
+  <header>
+    <div>
+      <p id="where" class="small"></p>
+      <h2 id="title">Choose a section</h2>
+    </div>
+    <nav role="tablist">
+      <button id="tab-ask" role="tab" aria-selected="true">Ask</button>
+      <button id="tab-edit" role="tab" aria-selected="false">Edit</button>
+    </nav>
+  </header>
+  <div id="columns">
+    <section id="ask" class="pane">
+      <div id="question" class="card" hidden></div>
+      <div id="answer" class="card" hidden></div>
+      <div id="facts" class="card" hidden></div>
+      <details id="why" hidden><summary>How this was worked out</summary><pre id="trace"></pre></details>
+      <p class="small note">This applies the encoded text to the facts you give. It is not legal advice, and the saved text may not be the law in force.</p>
+    </section>
+    <section id="edit" class="pane" hidden>
+      <textarea id="yh" spellcheck="false" aria-label="The .yh file"></textarea>
+      <div id="check" class="card"></div>
+      <p class="small note">Edits here are checked against the section's words but never saved. Copy the text into the file to keep it.</p>
+    </section>
+    <section id="statute" class="pane">
+      <h3 id="statute-title"></h3>
+      <div id="text"></div>
+      <p id="legend" class="small"><span class="key asking">being asked</span><span class="key yes">so</span><span class="key no">not so</span><span class="key unknown">not yet known</span></p>
+    </section>
+  </div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

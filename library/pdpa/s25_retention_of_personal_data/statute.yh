@@ -1,0 +1,31 @@
+statute 25 "Retention of personal data" {
+    conditions {
+        /// The duty binds any organisation that retains such documents.
+        condition organisation := "An organisation";
+        /// The duty arises as soon as it is reasonable to assume both (a) and (b).
+        all_of {
+            /// The reason the data was collected no longer justifies keeping it.
+            condition purpose_no_longer_served := "the purpose for which that personal data was collected is no longer being served by retention of the personal data";
+            /// There is no legal or business need to keep it.
+            condition retention_not_necessary := "retention is no longer necessary for legal or business purposes";
+        }
+    }
+    effects {
+        /// The organisation must either stop retaining the documents or de-identify the data.
+        obligation cease_or_remove := "must cease to retain its documents containing personal data, or remove the means by which the personal data can be associated with particular individuals";
+    }
+    test "purpose served no more and no need to retain: organisation stops retaining" {
+        given organisation, purpose_no_longer_served, retention_not_necessary, cease_or_remove;
+        expect complied;
+    }
+    test "purpose served no more and no need to retain: organisation keeps the data" {
+        given organisation, purpose_no_longer_served, retention_not_necessary;
+        without cease_or_remove;
+        expect breached;
+    }
+    test "data still necessary for legal purposes: duty does not arise" {
+        given organisation, purpose_no_longer_served;
+        without retention_not_necessary;
+        expect does_not_apply;
+    }
+}

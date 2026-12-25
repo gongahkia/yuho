@@ -1,0 +1,64 @@
+statute 350 "Criminal force" {
+    definitions {
+        /// The naming phrase: the defined term is "criminal force".
+        criminal_force := "is said to use criminal force to that other";
+    }
+    elements {
+        all_of {
+            /// The accused deliberately applies force to another person.
+            actus_reus force_used := "intentionally uses force to any person";
+            /// The victim did not consent.
+            circumstance no_consent := "without that person’s consent";
+            any_of {
+                /// Purpose of causing an offence to be committed.
+                mens_rea offence_purpose := "in order to cause the committing of any offence";
+                /// Intending the force to illegally cause injury, fear or annoyance.
+                mens_rea intends_harm := "intending by the use of such force illegally to cause";
+                /// Knowing it is likely the force will illegally cause injury, fear or annoyance.
+                mens_rea knows_likely_harm := "knowing it to be likely that by the use of such force he will illegally cause injury, fear or annoyance to the person to whom the force is used";
+            }
+        }
+    }
+    illustration a {
+        "Z is sitting in a moored boat on a river. A unfastens the moorings, and thus intentionally causes the boat to drift down the stream. Here A intentionally causes motion to Z, and he does this by disposing substances in such a manner that the motion is produced without any other act on any person’s part. A has therefore intentionally used force to Z; and if he has done so without Z’s consent, in order to cause the committing of any offence, or intending or knowing it to be likely that this use of force will cause injury, fear or annoyance to Z, A has used criminal force to Z."
+    }
+    illustration b {
+        "Z is riding a horse. A lashes Z’s horse, and thereby causes it to quicken its pace. Here A has caused change of motion to Z by inducing the horse to change its motion. A has therefore used force to Z; and if A has done this without Z’s consent, intending or knowing it to be likely that he may thereby injure, frighten or annoy Z, A has used criminal force to Z."
+    }
+    illustration c {
+        "Z is riding a horse. A, intending to cause hurt to Z, seizes the horse and stops it. Here A has caused cessation of motion to Z, and he has done this by his own bodily power. A has therefore used force to Z; and as A has acted thus intentionally without Z’s consent, in order to cause the commission of an offence, A has used criminal force to Z."
+    }
+    illustration d {
+        "A intentionally pushes against Z in the street. Here A has by his own bodily power moved his own person so as to bring it into contact with Z. He has therefore intentionally used force to Z, and if he has done so without Z’s consent, intending or knowing it to be likely that he may thereby injure, frighten or annoy Z, he has used criminal force to Z."
+    }
+    illustration e {
+        "A throws a stone, intending or knowing it to be likely that the stone will be thus brought into contact with Z, or with Z’s clothes, or with something carried by Z, or that it will strike water and dash up the water against Z’s clothes, or something carried by Z. Here if the throwing of the stone produces the effect of causing any substance to come into contact with Z, or Z’s clothes, A has used force to Z; and if he has done so without Z’s consent, intending thereby to injure, frighten or annoy Z, he has used criminal force to Z."
+    }
+    illustration f {
+        "A intentionally pulls up a woman’s veil. Here A intentionally uses force to her; and if he does so without her consent, intending or knowing it to be likely that he may thereby injure, frighten or annoy her, he has used criminal force to her."
+    }
+    illustration g {
+        "Z is bathing. A pours into the bath water which he knows to be boiling. Here A intentionally by his own bodily power causes such motion in the boiling water as brings that water into contact with Z, or with other water so situated that such contact must affect Z’s sense of feeling; A has therefore intentionally used force to Z; and if he has done this without Z’s consent, intending or knowing it to be likely that he may thereby cause injury, fear or annoyance to Z, A has used criminal force to Z."
+    }
+    illustration h {
+        "A incites a dog to spring upon Z, without Z’s consent. Here, if A intends to cause injury, fear or annoyance to Z, he uses criminal force to Z."
+    }
+    test "A pushes Z in the street without consent, intending to annoy Z" {
+        given force_used, no_consent, intends_harm;
+        expect made_out;
+    }
+    test "A lashes Z's horse with Z's consent" {
+        given force_used, intends_harm;
+        without no_consent;
+        expect not_made_out;
+    }
+    test "force is used without consent but no required mental state exists" {
+        given force_used, no_consent;
+        without offence_purpose, intends_harm, knows_likely_harm;
+        expect not_made_out;
+    }
+    test "A seizes Z's horse to commit an offence, without consent" {
+        given force_used, no_consent, offence_purpose;
+        expect made_out;
+    }
+}

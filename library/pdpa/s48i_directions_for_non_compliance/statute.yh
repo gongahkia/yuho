@@ -1,0 +1,64 @@
+statute 48I(1) "Directions for non-compliance" {
+    conditions {
+        /// The Commission must itself be satisfied that there is non-compliance.
+        condition satisfied := "if it is satisfied that";
+        any_of {
+            /// An organisation has broken, or is breaking, a provision of the listed Parts. Where the facts of an encoded duty in those Parts are stated, this is decided from that duty.
+            condition organisation_non_compliance := "an organisation has not complied or is not complying with any provision of Part 3, 4, 5, 6, 6A or 6B"
+                refers breach 11(1) or breach 11(3) or breach 11(5) or breach 12 or breach 13 or breach 14(2) or breach 18 or breach 23 or breach 24 or breach 25 or breach 26(1) or breach 26C(2) or breach 26C(3)(a) or breach 26C(3)(b) or breach 26C(4) or breach 26D(1) or breach 26D(2) or breach 26D(3) or breach 26D(4) or breach 26D(6);
+            /// A person has broken, or is breaking, Part 9 or section 48B(1). Neither is encoded here.
+            condition person_non_compliance := "a person has not complied or is not complying with any provision of Part 9 or section 48B(1)";
+        }
+    }
+    effects {
+        /// The Commission may give whatever direction it thinks fit to secure compliance.
+        permission give_direction := "may … give the organisation or person (as the case may be) any direction that the Commission thinks fit in the circumstances to ensure compliance with that provision";
+    }
+    test "organisation is not complying with Part 3 and the Commission is satisfied" {
+        given satisfied, organisation_non_compliance;
+        expect applies;
+    }
+    test "person is not complying with Part 9 and the Commission is satisfied" {
+        given satisfied, person_non_compliance;
+        expect applies;
+    }
+    test "nobody has failed to comply" {
+        without organisation_non_compliance, person_non_compliance;
+        expect does_not_apply;
+    }
+    test "a breach of the protection obligation in section 24 opens the power" {
+        given satisfied, 24.organisation, 24.has_data, 24.protect_against_unauthorised_actions;
+        without 24.prevent_loss_of_storage;
+        expect applies;
+    }
+    test "an organisation that kept the protection obligation: still unknown for other duties" {
+        given satisfied, 24.organisation, 24.has_data, 24.protect_against_unauthorised_actions, 24.prevent_loss_of_storage;
+        without person_non_compliance;
+        expect undetermined;
+    }
+}
+
+statute 48I(2) "Specific directions to organisations" {
+    conditions {
+        /// The Commission must think the direction fit to secure compliance with the listed Parts.
+        condition thinks_fit := "if it thinks fit in the circumstances to ensure compliance with any provision of Part 3, 4, 5, 6, 6A or 6B";
+    }
+    effects {
+        /// Without limiting subsection (1), the Commission may give an organisation any or all of the listed directions.
+        permission give_listed_directions := "may … give an organisation all or any of the following directions";
+        /// A direction to stop collecting, using or disclosing personal data unlawfully.
+        permission direct_stop := "to stop collecting, using or disclosing personal data in contravention of this Act";
+        /// A direction to destroy personal data collected unlawfully.
+        permission direct_destroy := "to destroy personal data collected in contravention of this Act";
+        /// A direction to comply with a direction made under section 48H(2).
+        permission direct_comply := "to comply with any direction of the Commission under section 48H(2)";
+    }
+    test "Commission thinks directions fit to ensure compliance with Part 4" {
+        given thinks_fit;
+        expect applies;
+    }
+    test "Commission does not think directions fit" {
+        without thinks_fit;
+        expect does_not_apply;
+    }
+}

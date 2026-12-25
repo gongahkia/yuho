@@ -1,0 +1,30 @@
+statute 24 "Protection of personal data" {
+    conditions {
+        all_of {
+            /// The duty binds an organisation.
+            condition organisation := "An organisation";
+            /// The organisation has possession or control of personal data.
+            condition has_data := "personal data in its possession or under its control";
+        }
+    }
+    effects {
+        /// The organisation must make reasonable security arrangements against unauthorised access, collection, use, disclosure, copying, modification, disposal or similar risks.
+        obligation protect_against_unauthorised_actions := "must protect personal data in its possession or under its control by making reasonable security arrangements to prevent … unauthorised access, collection, use, disclosure, copying, modification or disposal, or similar risks";
+        /// The arrangements must also prevent loss of any storage medium or device holding personal data.
+        obligation prevent_loss_of_storage := "making reasonable security arrangements to prevent … the loss of any storage medium or device on which personal data is stored";
+    }
+    test "organisation makes reasonable security arrangements" {
+        given organisation, has_data, protect_against_unauthorised_actions, prevent_loss_of_storage;
+        expect complied;
+    }
+    test "organisation takes no security arrangements" {
+        given organisation, has_data;
+        without protect_against_unauthorised_actions, prevent_loss_of_storage;
+        expect breached;
+    }
+    test "organisation guards against unauthorised access but not loss of devices" {
+        given organisation, has_data, protect_against_unauthorised_actions;
+        without prevent_loss_of_storage;
+        expect breached;
+    }
+}

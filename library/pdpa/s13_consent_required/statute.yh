@@ -1,0 +1,35 @@
+statute 13 "Consent required" {
+    conditions {
+        /// The prohibition binds an organisation.
+        condition organisation := "An organisation";
+    }
+    effects {
+        /// An organisation may not collect, use or disclose personal data about an individual on or after 2 July 2014, unless consent was given or the act is authorised by law (see the exceptions).
+        prohibition collects_uses_or_discloses := "must not, on or after 2 July 2014, collect, use or disclose personal data about an individual";
+    }
+    /// First way out: the individual gave consent, or is deemed to have given it.
+    exception consent_given {
+        "the individual gives, or is deemed to have given, his or her consent under this Act to the collection, use or disclosure, as the case may be";
+    }
+    /// Second way out: the Act or another written law requires or authorises the act without consent.
+    exception authorised_by_law {
+        "the collection, use or disclosure (as the case may be) without the individual’s consent is required or authorised under this Act or any other written law";
+    }
+    test "organisation collects personal data without consent or legal authority" {
+        given organisation, collects_uses_or_discloses;
+        expect breached;
+    }
+    test "organisation does not collect, use or disclose personal data" {
+        given organisation;
+        without collects_uses_or_discloses;
+        expect complied;
+    }
+    test "individual has consented" {
+        given organisation, consent_given;
+        expect excepted;
+    }
+    test "written law authorises collection without consent" {
+        given organisation, authorised_by_law;
+        expect excepted;
+    }
+}

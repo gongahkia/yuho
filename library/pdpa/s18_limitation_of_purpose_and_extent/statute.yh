@@ -1,0 +1,32 @@
+statute 18 "Limitation of purpose and extent" {
+    conditions {
+        all_of {
+            /// The rule binds any organisation that handles personal data.
+            condition organisation := "An organisation";
+            /// The organisation is collecting, using or disclosing personal data about an individual.
+            condition handles_data := "collect, use or disclose personal data about an individual";
+        }
+    }
+    effects {
+        /// The organisation may handle the data only for purposes meeting both (a) and (b) below.
+        permission limited_purposes := "may collect, use or disclose personal data about an individual only for purposes";
+        /// Purpose must be one a reasonable person would consider appropriate in the circumstances.
+        obligation reasonable_purpose := "only for purposes … that a reasonable person would consider appropriate in the circumstances";
+        /// Purpose must be one the individual has been informed of under section 20, where section 20 applies.
+        obligation informed_purpose := "only for purposes … that the individual has been informed of under section 20, if applicable";
+    }
+    test "purposes are reasonable and the individual was informed" {
+        given organisation, handles_data, reasonable_purpose, informed_purpose;
+        expect complied;
+    }
+    test "purpose a reasonable person would not consider appropriate" {
+        given organisation, handles_data, informed_purpose;
+        without reasonable_purpose;
+        expect breached;
+    }
+    test "individual was not informed of the purpose where section 20 applies" {
+        given organisation, handles_data, reasonable_purpose;
+        without informed_purpose;
+        expect breached;
+    }
+}

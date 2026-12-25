@@ -1,0 +1,42 @@
+statute 319 "Hurt" {
+    definitions {
+        /// The term this section names: causing bodily pain, disease or infirmity is "hurt".
+        hurt := "is said to cause hurt";
+        /// The Explanation extends the term: causing another person to be unconscious also counts as hurt.
+        unconsciousness_explanation := "A person is said to cause hurt if he causes another person to be unconscious";
+    }
+    elements {
+        all_of {
+            /// The accused must cause the result to a person.
+            actus_reus causes_harm := "causes";
+            any_of {
+                /// Any one of the three kinds of harm is enough.
+                circumstance bodily_pain := "bodily pain";
+                circumstance disease := "disease";
+                circumstance infirmity := "infirmity";
+                /// Per the Explanation, causing unconsciousness in another person is also enough.
+                circumstance unconscious := "causes another person to be unconscious";
+            }
+            /// The harm must be suffered by a person.
+            circumstance any_person := "to any person";
+        }
+    }
+    test "pain caused to another person" {
+        given causes_harm, bodily_pain, any_person;
+        expect made_out;
+    }
+    test "causing unconsciousness" {
+        given causes_harm, unconscious, any_person;
+        expect made_out;
+    }
+    test "no harm of any listed kind" {
+        given causes_harm, any_person;
+        without bodily_pain, disease, infirmity, unconscious;
+        expect not_made_out;
+    }
+    test "no causing of harm" {
+        given bodily_pain, any_person;
+        without causes_harm;
+        expect not_made_out;
+    }
+}

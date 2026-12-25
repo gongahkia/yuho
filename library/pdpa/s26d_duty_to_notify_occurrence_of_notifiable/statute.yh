@@ -1,0 +1,203 @@
+statute 26D(1) "Duty to notify the Commission" {
+    conditions {
+        all_of {
+            /// The duty binds the organisation that made the assessment.
+            condition organisation := "an organisation";
+            /// The organisation has assessed that the breach is notifiable.
+            condition assessed_notifiable := "assesses, in accordance with section 26C, that a data breach is a notifiable data breach";
+        }
+    }
+    effects {
+        /// The Commission must be told promptly, and in any case within 3 calendar days after the assessment day.
+        obligation notify_commission := "must notify the Commission as soon as is practicable, but in any case no later than 3 calendar days after the day the organisation makes that assessment";
+    }
+    test "organisation assessed a notifiable breach and notified within time" {
+        given organisation, assessed_notifiable, notify_commission;
+        expect complied;
+    }
+    test "organisation assessed a notifiable breach and did not notify in time" {
+        given organisation, assessed_notifiable;
+        without notify_commission;
+        expect breached;
+    }
+    test "no assessment that the breach is notifiable" {
+        given organisation;
+        without assessed_notifiable;
+        expect does_not_apply;
+    }
+}
+
+statute 26D(2) "Duty to notify affected individuals" {
+    conditions {
+        all_of {
+            /// The duty binds the organisation.
+            condition organisation := "the organisation";
+            /// The breach is a notifiable data breach of the kind in section 26B(1)(a).
+            condition breach_in_26b := "a notifiable data breach mentioned in section 26B(1)(a)";
+            /// The duty comes with the duty to notify the Commission: it arises where subsection (1) applies.
+            condition commission_duty_arose := "on or after notifying the Commission under subsection (1)" refers 26D(1);
+        }
+    }
+    effects {
+        /// Each affected individual must be notified in any reasonable manner.
+        obligation notify_individuals := "must also notify each affected individual affected by a notifiable data breach mentioned in section 26B(1)(a) in any manner that is reasonable in the circumstances";
+    }
+    exception action_after_assessment {
+        "takes any action, in accordance with any prescribed requirements, that renders it unlikely that the notifiable data breach will result in significant harm to the affected individual";
+    }
+    exception prior_technological_measure {
+        "had implemented, prior to the occurrence of the notifiable data breach, any technological measure that renders it unlikely that the notifiable data breach will result in significant harm to the affected individual";
+    }
+    exception law_enforcement_instruction {
+        "a prescribed law enforcement agency so instructs";
+    }
+    exception commission_direction {
+        "the Commission so directs";
+    }
+    exception commission_waiver {
+        "waive the requirement to notify an affected individual under subsection (2) subject to any conditions that the Commission thinks fit";
+    }
+    test "organisation notified the individual after notifying the Commission" {
+        given organisation, breach_in_26b, commission_duty_arose, notify_individuals;
+        expect complied;
+    }
+    test "organisation did not notify the individual" {
+        given organisation, breach_in_26b, commission_duty_arose;
+        without notify_individuals;
+        expect breached;
+    }
+    test "duty reached from the notification to the Commission" {
+        given organisation, breach_in_26b, 26D(1).organisation, 26D(1).assessed_notifiable;
+        without notify_individuals;
+        expect breached;
+    }
+    test "organisation had a technological measure making significant harm unlikely" {
+        given organisation, breach_in_26b, commission_duty_arose, prior_technological_measure;
+        expect excepted;
+    }
+}
+
+statute 26D(3) "Content of notification" {
+    conditions {
+        all_of {
+            /// Applies to both the notification to the Commission and to affected individuals.
+            condition notification := "The notification under subsection (1) or (2)";
+        }
+    }
+    effects {
+        /// The notice must carry the prescribed information, as far as the organisation then knows and believes.
+        obligation contain_prescribed_information := "must contain, to the best of the knowledge and belief of the organisation at the time it notifies the Commission or affected individual (as the case may be), all the information that is prescribed for this purpose";
+    }
+    test "notification contains the prescribed information" {
+        given notification, contain_prescribed_information;
+        expect complied;
+    }
+    test "notification lacks the prescribed information" {
+        given notification;
+        without contain_prescribed_information;
+        expect breached;
+    }
+}
+
+statute 26D(4) "Form and manner of notifying the Commission" {
+    conditions {
+        all_of {
+            /// Applies only to the notification to the Commission.
+            condition commission_notification := "The notification under subsection (1)";
+        }
+    }
+    effects {
+        /// The notice must follow the Commission's required form and manner of submission.
+        obligation form_and_manner := "must be made in the form and submitted in the manner required by the Commission";
+    }
+    test "notice made in the required form and manner" {
+        given commission_notification, form_and_manner;
+        expect complied;
+    }
+    test "notice not made in the required form and manner" {
+        given commission_notification;
+        without form_and_manner;
+        expect breached;
+    }
+}
+
+statute 26D(6) "Bar on notifying individuals" {
+    conditions {
+        all_of {
+            /// The bar binds the organisation.
+            condition organisation := "An organisation";
+            any_of {
+                /// A prescribed law enforcement agency has told the organisation not to notify.
+                condition agency_instructs := "a prescribed law enforcement agency so instructs";
+                /// The Commission has directed the organisation not to notify.
+                condition commission_directs := "the Commission so directs";
+            }
+        }
+    }
+    effects {
+        /// While an instruction or direction applies, the organisation must not notify affected individuals under subsection (2).
+        prohibition notifies_individual := "must not notify any affected individual in accordance with subsection (2)";
+    }
+    test "agency instructs and organisation notifies anyway" {
+        given organisation, agency_instructs, notifies_individual;
+        expect breached;
+    }
+    test "Commission directs and organisation refrains" {
+        given organisation, commission_directs;
+        without notifies_individual;
+        expect complied;
+    }
+}
+
+statute 26D(7) "Waiver of individual notification" {
+    conditions {
+        /// The organisation must have applied in writing.
+        condition written_application := "on the written application of an organisation";
+    }
+    effects {
+        /// The Commission may waive the duty to notify individuals, on conditions it thinks fit.
+        permission waive_requirement := "waive the requirement to notify an affected individual under subsection (2) subject to any conditions that the Commission thinks fit";
+    }
+    test "organisation applied in writing" {
+        given written_application;
+        expect applies;
+    }
+    test "no written application" {
+        without written_application;
+        expect does_not_apply;
+    }
+}
+
+statute 26D(8) "No breach of secrecy or professional rules" {
+    conditions {
+        all_of {
+            /// The protection is for the organisation that gives notice.
+            condition organisation := "An organisation";
+            /// The only reason in question is that it notified the Commission or an affected individual.
+            condition notified := "by reason only of notifying the Commission under subsection (1) or an affected individual under subsection (2)";
+            any_of {
+                /// Secrecy or disclosure restrictions under law or contract.
+                condition secrecy_duty := "any duty or obligation under any written law or rule of law, or any contract, as to secrecy or other restriction on the disclosure of information";
+                /// Professional conduct rules.
+                condition professional_rule := "any rule of professional conduct applicable to the organisation";
+            }
+        }
+    }
+    effects {
+        /// Giving the required notice is not treated as breaching those duties or rules.
+        consequence not_in_breach := "is not, by reason only of notifying the Commission under subsection (1) or an affected individual under subsection (2), to be regarded as being in breach of";
+    }
+    test "notice given and a contractual secrecy clause is in play" {
+        given organisation, notified, secrecy_duty;
+        expect applies;
+    }
+    test "notice given and a professional conduct rule is in play" {
+        given organisation, notified, professional_rule;
+        expect applies;
+    }
+    test "organisation did not give notice" {
+        given organisation, secrecy_duty;
+        without notified;
+        expect does_not_apply;
+    }
+}

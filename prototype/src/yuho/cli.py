@@ -16,6 +16,7 @@ from .enrich import enrich
 from .ast import Artifact, EnrichedArtifact
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, Selection, extract
 from .graph import project, source_map
+from .lang import cli as lang_cli
 from .proposers import ClaudeProposer, CommandProposer
 from .repair import Attempt, Proposer, Refusal, propose_and_verify
 from .review_compiler import compile_review
@@ -274,6 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     experiment.add_command(commands)
+    lang_cli.register(commands)
     review = commands.add_parser("parse", help="parse indented IF/THEN review notation")
     review.add_argument("input", help="review notation in a UTF-8 file or - for stdin")
     compiler = commands.add_parser(
@@ -392,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command in lang_cli.COMMANDS:
+            return lang_cli.run(args)
         if args.command == "import-sso":
             with args.input.open("rb") as stream:
                 statutory_capture = parse_capture(stream.read(MAX_HTML_BYTES + 1))

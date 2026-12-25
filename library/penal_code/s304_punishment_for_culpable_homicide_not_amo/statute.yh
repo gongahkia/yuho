@@ -1,0 +1,65 @@
+statute 304 "Punishment for culpable homicide not amounting to murder" {
+    definitions {
+        /// the offence this section punishes
+        culpable_homicide_not_murder := "culpable homicide not amounting to murder";
+    }
+    elements {
+        all_of {
+            /// the accused commits culpable homicide, as section 299 defines it
+            actus_reus culpable_homicide := "commits culpable homicide" refers 299;
+            /// and it is not murder: section 300 is not made out, or one of its exceptions applies
+            circumstance not_murder := "not amounting to murder" refers not 300;
+            any_of {
+                /// limb (a): the act causing death is done with intention to kill or to cause likely-fatal injury
+                mens_rea intention_to_cause_death := "the act by which death is caused is done with the intention of causing death, or of causing such bodily injury as is likely to cause death";
+                /// limb (b): knowledge that death is likely, without any intention to cause death or likely-fatal injury
+                mens_rea knowledge_death_likely := "the act is done with the knowledge that it is likely to cause death, but without any intention to cause death, or to cause such bodily injury as is likely to cause death";
+            }
+        }
+    }
+    /// limb (a), intention: life imprisonment with possible caning, or up to 20 years with possible fine or caning
+    penalty one_of when intention_to_cause_death {
+        all_of {
+            imprisonment for life;
+            optional caning;
+        }
+        all_of {
+            imprisonment up to 20 years;
+            optional one_of {
+                fine;
+                caning;
+            }
+        }
+    }
+    /// limb (b), knowledge only: up to 15 years, fine, caning, or any combination
+    penalty any_of when knowledge_death_likely {
+        imprisonment up to 15 years;
+        fine;
+        caning;
+    }
+    test "death caused intending to kill" {
+        given culpable_homicide, not_murder, intention_to_cause_death;
+        expect made_out;
+    }
+    test "death caused knowing it is likely, no intention to kill" {
+        given culpable_homicide, not_murder, knowledge_death_likely;
+        expect made_out;
+    }
+    test "no culpable homicide" {
+        given intention_to_cause_death;
+        without culpable_homicide;
+        expect not_made_out;
+    }
+    test "culpable homicide but mental state unknown" {
+        given culpable_homicide, not_murder;
+        expect undetermined;
+    }
+    test "killing on grave and sudden provocation is culpable homicide not amounting to murder" {
+        given 299.causes_death, 299.intention_death, 300.act_causing_death, 300.intention_to_kill, 300.grave_and_sudden_provocation, intention_to_cause_death;
+        expect made_out;
+    }
+    test "murder is not punished under this section" {
+        given 299.causes_death, 299.intention_death, 300.act_causing_death, 300.intention_to_kill, intention_to_cause_death;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,15 @@
+511.—(1)  A person attempts to commit an offence punishable by this Code or by any other written law who, with the intention of committing that offence takes a substantial step towards the commission of that offence.
+(2)  For the purposes of subsection (1), an act is a substantial step towards the commission of an offence if it is strongly corroborative of an intention to commit the offence and the following are examples of acts which in the circumstances of each case may constitute taking a substantial step:
+  (a) lying in wait, searching for or following the contemplated victim of the offence;
+  (b) enticing or seeking to entice the contemplated victim of the offence to go to the place contemplated for its commission;
+  (c) reconnoitring the place contemplated for the commission of the offence;
+  (d) unlawful entry of a place in which it is contemplated that the offence will be committed;
+  (e) possession of materials to be employed in the commission of the offence, that are specially designed for such unlawful use or that can serve no lawful purpose of the person in such possession under the circumstances;
+  (f) possession, collection or fabrication of materials to be employed in the commission of the offence, at or near the place contemplated for its commission, if such possession, collection or fabrication serves no lawful purpose of the person mentioned in subsection (1) under the circumstances;
+  (g) soliciting an innocent agent to engage in conduct constituting a physical element of the offence.
+(3)  A person may attempt the doing of a thing despite the existence of facts of which he is unaware which make the doing of the thing impossible.
+Illustrations
+     (a)  A makes an attempt to steal some jewels by breaking open a box, and finds after so opening the box that there is no jewel in it. He has taken a substantial step towards the commission of theft, and therefore is guilty of attempted theft.
+     (b)  A makes an attempt to pick the pocket of Z by thrusting his hand into Z’s pocket. A fails in the attempt in consequence of Z’s having nothing in his pocket. A is guilty of attempted theft even though it was not possible for A to steal any thing from Z’s empty pocket.
+     (c)  When Z is not looking, A opens Z’s bag and takes away an electronic device with the intention of stealing it from Z. A genuinely believes that the electronic device belongs to Z but it in fact belongs to A, who had previously lent it to Z. A is guilty of attempted theft even though it was not possible for A to have committed theft of A’s own device.
+     (d)  A and Z are friends who share a room in which Z keeps a personal safe with a combination lock. A peeps at Z opening the safe in order to memorise the combination code to the safe. When Z is out of the room, A attempts to remember the code to unlock Z’s safe with the intention of stealing the cash in the safe. A tries several times but is unable to remember the code correctly before Z returns. A is guilty of an offence of attempted theft even though he could not have opened the safe because of his inept memory of the code.

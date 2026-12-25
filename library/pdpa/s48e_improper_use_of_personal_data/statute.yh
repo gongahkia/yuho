@@ -1,0 +1,92 @@
+statute 48E(1) "Improper use of personal data" {
+    definitions {
+        /// Defines the contraventions that matter for the publicly-available defence in subsection (2)(a).
+        applicable_contravention := "“applicable contravention” means a contravention of any of the following";
+        /// Contraventions of these provisions count as applicable contraventions.
+        applicable_provisions := "section 48D(1) or 48F(1)";
+    }
+    elements {
+        all_of {
+            /// The individual must actually use the data held by an organisation or public agency.
+            actus_reus makes_use := "an individual makes use of personal data in the possession or under the control of an organisation or a public agency";
+            /// The organisation or public agency must not have authorised the use.
+            circumstance not_authorised := "the use is not authorised by the organisation or public agency, as the case may be";
+            /// The individual must know the use is unauthorised, or be reckless about it.
+            any_of {
+                mens_rea knowing := "knowing that the use is not authorised by the organisation or public agency, as the case may be";
+                mens_rea reckless := "reckless as to whether the use is or is not authorised by the organisation or public agency, as the case may be";
+            }
+            /// The use must result in a gain, harm or loss.
+            any_of {
+                actus_reus gain := "obtains a gain for the individual or another person";
+                actus_reus harm := "causes harm to another individual";
+                actus_reus loss := "causes a loss to another person";
+            }
+        }
+    }
+    penalty any_of {
+        fine up to $5,000;
+        imprisonment up to 2 years;
+    }
+    /// Defence under subsection (2)(a): the data was publicly available. If it was public only because of an applicable contravention, the accused must not have known or been reckless about that. The accused must prove this on a balance of probabilities.
+    exception publicly_available {
+        "the personal data in the possession or under the control of the organisation or public agency (as the case may be) that was used was, at the time of the use, publicly available … where the personal data was publicly available solely because of an applicable contravention, the accused did not know, and was not reckless as to whether, that was the case";
+    }
+    /// Defence under subsection (2)(b)(i): the use was permitted or required by law other than this Act.
+    exception permitted_by_law {
+        "the accused used the personal data in the possession or under the control of the organisation or public agency, as the case may be … as permitted or required by or under an Act or other law (apart from this Act)";
+    }
+    /// Defence under subsection (2)(b)(ii): the use was authorised or required by a court order.
+    exception court_order {
+        "the accused used the personal data in the possession or under the control of the organisation or public agency, as the case may be … as authorised or required by an order of court";
+    }
+    /// Defence under subsection (2)(b)(iii): the accused reasonably believed they had the legal right to use the data and was not reckless about it.
+    exception reasonable_belief {
+        "the accused used the personal data in the possession or under the control of the organisation or public agency, as the case may be … in the reasonable belief that, and was not reckless as to whether, the accused had the legal right to do so";
+    }
+    /// Defence under subsection (2)(b)(iv): the use falls within prescribed circumstances or purposes.
+    exception prescribed_circumstances {
+        "the accused used the personal data in the possession or under the control of the organisation or public agency, as the case may be … in any other circumstances, or for any other purpose, prescribed";
+    }
+    test "individual knowingly uses data without authority and gains from it" {
+        given makes_use, not_authorised, knowing, gain;
+        expect made_out;
+    }
+    test "individual recklessly uses data without authority and causes loss" {
+        given makes_use, not_authorised, reckless, loss;
+        expect made_out;
+    }
+    test "use was authorised, so the offence is not made out" {
+        given makes_use, knowing, gain;
+        without not_authorised;
+        expect not_made_out;
+    }
+    test "all elements met but the data was publicly available" {
+        given makes_use, not_authorised, knowing, harm, publicly_available;
+        expect excepted;
+    }
+}
+
+statute 48E(3) "Defences do not displace other law" {
+    conditions {
+        all_of {
+            /// The rule concerns the use of data held by an organisation or public agency.
+            condition data_use := "the use of personal data in the possession or under the control of an organisation or a public agency (as the case may be)";
+            /// Any other written law or other law may impose obligations, limits or prohibitions.
+            condition other_law := "any obligation or limitation imposed on, or prohibition of, the use of personal data";
+        }
+    }
+    effects {
+        /// The defences in subsection (2) leave other obligations, limits and prohibitions intact.
+        consequence not_affected := "subsection (2) does not affect any obligation or limitation imposed on, or prohibition of, the use of personal data in the possession or under the control of an organisation or a public agency (as the case may be) by or under any other written law or other law";
+    }
+    test "other law imposes a limit on use" {
+        given data_use, other_law;
+        expect applies;
+    }
+    test "no other law limits the use" {
+        given data_use;
+        without other_law;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,50 @@
+statute 84 "Act of person of unsound mind" {
+    definitions {
+        /// The section's own description of the defence: the act is not an offence if the person was of unsound mind in one of three ways.
+        unsoundness_of_mind := "by reason of unsoundness of mind";
+    }
+    elements {
+        all_of {
+            /// There must be an act which would otherwise be an offence, done by the person.
+            actus_reus act_done := "Nothing is an offence which is done by a person";
+            /// The incapacity must exist when the act is done.
+            circumstance time_of_act := "at the time of doing it";
+            /// The incapacity must be caused by unsoundness of mind.
+            circumstance unsound_mind := "by reason of unsoundness of mind";
+            any_of {
+                /// First alternative: the person could not know what the act was.
+                mens_rea incapable_of_knowing_nature := "incapable of knowing the nature of the act";
+                /// Second alternative: the person could not know the act was wrong, in both senses given in subsection (2).
+                all_of {
+                    mens_rea incapable_of_knowing_wrong := "incapable of knowing that what he is doing is wrong";
+                    /// Under subsection (2), the person must be unable to know the act is wrong by ordinary standards and also unable to know it is contrary to law.
+                    mens_rea incapable_wrong_by_ordinary_standards := "is wrong by the ordinary standards of reasonable and honest persons";
+                    mens_rea incapable_wrong_contrary_to_law := "is wrong as contrary to law";
+                }
+                /// Third alternative: the person had no power of self-control.
+                mens_rea deprived_of_control := "completely deprived of any power to control his actions";
+            }
+        }
+    }
+    illustration a {
+        "A, while labouring under a delusion, believes that he has received divine instructions to kill Z and that it is morally right for him to do so. A however knows that it is contrary to law to kill Z. A kills Z. Here, the defence of unsoundness of mind is not available to A as he is capable of knowing that it is contrary to law to kill Z."
+    }
+    test "unsound person cannot know the nature of the act" {
+        given act_done, time_of_act, unsound_mind, incapable_of_knowing_nature;
+        expect made_out;
+    }
+    test "person completely deprived of control" {
+        given act_done, time_of_act, unsound_mind, deprived_of_control;
+        expect made_out;
+    }
+    test "illustration: A knows the act is contrary to law, so the wrong limb fails" {
+        given act_done, time_of_act, unsound_mind, incapable_wrong_by_ordinary_standards;
+        without incapable_wrong_contrary_to_law, incapable_of_knowing_nature, deprived_of_control;
+        expect not_made_out;
+    }
+    test "no unsoundness of mind" {
+        given act_done, time_of_act, incapable_of_knowing_nature;
+        without unsound_mind;
+        expect not_made_out;
+    }
+}

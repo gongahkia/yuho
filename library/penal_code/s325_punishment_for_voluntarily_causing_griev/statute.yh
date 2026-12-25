@@ -1,0 +1,31 @@
+statute 325 "Punishment for voluntarily causing grievous hurt" {
+    elements {
+        all_of {
+            /// defined in section 322
+            actus_reus voluntarily_causes_grievous_hurt := "voluntarily causes grievous hurt" refers 322;
+        }
+    }
+    /// imprisonment, and in addition either a fine or caning
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    exception special_provisions {
+        "except in the case provided for by section 323A, 334A or 335"
+    }
+    test "grievous hurt is voluntarily caused and no special section applies" {
+        given voluntarily_causes_grievous_hurt;
+        expect made_out;
+    }
+    test "another section gives its own punishment for that case" {
+        given voluntarily_causes_grievous_hurt, special_provisions;
+        expect excepted;
+    }
+    test "no grievous hurt was voluntarily caused" {
+        without voluntarily_causes_grievous_hurt;
+        expect not_made_out;
+    }
+}

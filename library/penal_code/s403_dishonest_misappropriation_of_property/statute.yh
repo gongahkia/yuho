@@ -1,0 +1,77 @@
+statute 403 "Dishonest misappropriation of property" {
+    definitions {
+        /// A misappropriation lasting only for a time still counts.
+        temporary_misappropriation := "A dishonest misappropriation for a time only is a misappropriation within the meaning of this section.";
+    }
+    elements {
+        all_of {
+            /// The mental state of dishonesty must accompany the conduct.
+            mens_rea dishonestly := "dishonestly";
+            any_of {
+                /// Either way of dealing with the property suffices.
+                actus_reus misappropriates := "misappropriates";
+                actus_reus converts_to_own_use := "converts to his own use";
+            }
+            /// The property must be movable.
+            circumstance movable_property := "movable property";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    illustration a {
+        "A takes property belonging to Z out of Z’s possession in good faith believing, at the time when he takes it, that the property belongs to himself. A is not guilty of theft; but if A, after discovering his mistake, dishonestly appropriates the property to his own use, he is guilty of an offence under this section."
+    }
+    illustration b {
+        "A, being on friendly terms with Z, goes into Z’s house in Z’s absence and takes away a book without Z’s express consent. Here, if A was under the impression that he had Z’s implied consent to take the book for the purpose of reading it, A has not committed theft. But if A afterwards sells the book for his own benefit, he is guilty of an offence under this section."
+    }
+    illustration c {
+        "A and B being joint owners of a horse, A takes the horse out of B’s possession, intending to use it. Here, as A has a right to use the horse, he does not dishonestly misappropriate it. But if A sells the horse and appropriates the whole proceeds to his own use, he is guilty of an offence under this section."
+    }
+    illustration d {
+        "A finds a Government promissory note belonging to Z, bearing a blank endorsement. A, knowing that the note belongs to Z, pledges it with a banker as a security for a loan, intending at a future time to restore it to Z. A has committed an offence under this section."
+    }
+    illustration e {
+        "A finds a dollar on the high road, not knowing to whom the dollar belongs. A picks up the dollar. Here A has not committed the offence defined in this section."
+    }
+    illustration f {
+        "A finds a letter on the high road, containing a bank note. From the direction and contents of the letter he learns to whom the note belongs. He appropriates the note. He is guilty of an offence under this section."
+    }
+    illustration g {
+        "A finds a cheque payable to bearer. He can form no conjecture as to the person who has lost the cheque. But the name of the person who has drawn the cheque appears. A knows that this person can direct him to the person in whose favour the cheque was drawn. A appropriates the cheque without attempting to discover the owner. He is guilty of an offence under this section."
+    }
+    illustration h {
+        "A sees Z drop his purse with money in it. A picks up the purse with the intention of restoring it to Z, but afterwards appropriates it to his own use. A has committed an offence under this section."
+    }
+    illustration i {
+        "A finds a purse with money, not knowing to whom it belongs; he afterwards discovers that it belongs to Z, and appropriates it to his own use. A is guilty of an offence under this section."
+    }
+    illustration j {
+        "A finds a valuable ring, not knowing to whom it belongs. A sells it immediately without attempting to discover the owner. A is guilty of an offence under this section."
+    }
+    illustration k {
+        "A receives money transferred to his bank account from Z’s bank account. A discovers that Z did not intend to transfer the money to him. A retains the money and appropriates it to his own use. A is guilty of an offence under this section."
+    }
+    exception finder_in_good_faith {
+        "A person who finds property not in the possession of any other person, and takes such property for the purpose of protecting it for, or of restoring it to the owner, does not take or misappropriate it dishonestly, and is not guilty of an offence"
+    }
+    test "A sells a book he earlier took believing he had consent" {
+        given dishonestly, misappropriates, movable_property;
+        expect made_out;
+    }
+    test "A converts a found purse to his own use after learning the owner" {
+        given dishonestly, converts_to_own_use, movable_property;
+        expect made_out;
+    }
+    test "no dishonesty, as with joint owner using the horse" {
+        given misappropriates, movable_property;
+        without dishonestly;
+        expect not_made_out;
+    }
+    test "no misappropriation or conversion, as with A merely picking up a dollar" {
+        given dishonestly, movable_property;
+        without misappropriates, converts_to_own_use;
+        expect not_made_out;
+    }
+}

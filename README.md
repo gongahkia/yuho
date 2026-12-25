@@ -2,23 +2,103 @@
 
 <p align="center"><img src="./assets/logo/yuho_mascot.png" width="40%" height="40%" alt="Yuho mascot"></p>
 
-<p align="center"><em>Checks a reading of a Singapore statute against the statute's own words</em></p>
+<p align="center"><em>A language for Singapore statutes, where every rule quotes the Act</em></p>
 
 <p align="center">
-  <a href="https://github.com/gongahkia/yuho/releases/tag/1.0.0"><img src="https://img.shields.io/badge/yuho_1.0.0-passing-light_green"></a>
   <a href="https://github.com/gongahkia/yuho/actions/workflows/ci.yml"><img src="https://github.com/gongahkia/yuho/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.12-3776ab.svg" alt="Python 3.12">
 </p>
 
 ## What is Yuho?
 
-`Yuho` takes a passage of statutory English and a proposed reading of it, then checks that reading against the exact words it cites. The reading names the conditions, the alternatives, the exceptions and the consequence. It can come from Yuho's own offline rules or from a language model.
+`Yuho` is a small language for writing a Singapore statute as rules: **when these conditions are met, this follows.** What follows can be a duty, a ban, a power, a legal result or a punishment.
 
-A reading the wording proves is drawn as a diagram, and every box and arrow opens the bytes of the statute that support it. A reading the wording contradicts is refused with a reason. A reading the wording can neither prove nor contradict is shown apart from the verified result, labelled as a model reading.
+It aims to do for Singapore statutes what [L4](https://legalese.com/l4) does for contracts and regulation, with one rule of its own. **Every rule must quote the Act.** The compiler finds each quotation in the section's text and refuses a file that paraphrases, so an encoding cannot drift from the law it encodes. Your own explanation goes in a comment beside it.
 
-<p align="center"><img src="./assets/demo/model-reading.jpg" width="90%" alt="Yuho workbench showing a labelled model reading, with a clicked diagram node highlighting its words in the source text"></p>
+A duty from the Personal Data Protection Act 2012:
 
-It's current applications are focused on Singapore Criminal Law *(but really can be applied to any jurisdiction that relies on [statutes](https://www.merriam-webster.com/dictionary/statute))*.
+```
+statute 23 "Accuracy of personal data" {
+    conditions {
+        /// The duty binds an organisation.
+        condition organisation := "An organisation";
+        condition data_collected := "personal data collected by or on behalf of the organisation";
+        any_of {
+            condition likely_used_for_decision := "is likely to be used by the organisation to make a decision that affects the individual to whom the personal data relates";
+            condition likely_disclosed := "is likely to be disclosed by the organisation to another organisation";
+        }
+    }
+    effects {
+        obligation make_reasonable_effort := "must make a reasonable effort to ensure that personal data collected by or on behalf of the organisation is accurate and complete";
+    }
+    test "data likely to be disclosed and no effort made" {
+        given organisation, data_collected, likely_disclosed;
+        without make_reasonable_effort;
+        expect breached;
+    }
+}
+```
+
+An offence from the Penal Code 1871, in the vocabulary a criminal-law student already uses:
+
+```
+statute 379 "Punishment for theft" {
+    elements {
+        /// decided by section 378
+        actus_reus commits_theft := "commits theft" refers 378;
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "theft made out under section 378" {
+        given 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect made_out;
+    }
+}
+```
+
+From files like these Yuho gives you:
+
+- **A check against the Act.** `yuho check` locates every quotation, reports operative words nobody quoted, refuses a penalty figure the section does not state, refuses `all_of` where the section says "or", and follows every reference.
+- **Tests in the source.** A `test` states facts and the outcome you expect. A fact the test does not mention stays unknown, so the answer can be "undetermined".
+- **An answer in three values.** Applies, does not apply or undetermined; for a duty, complied or breached; for an offence, liability and the penalty in words.
+- **Questions, not forms.** `yuho ask` and the web page ask only for the facts that can still change the answer, in the Act's words, and stop when it is settled.
+- **Rules that reach each other.** A breach of a duty carries through to the regulator's powers; an offence carries through to the section that punishes it.
+- **A ladder diagram.** `all_of` runs in series and `any_of` in parallel. Every box opens the words of the Act it quotes.
+- **Editor support.** A language server underlines a paraphrase as you type, shows the Act's words on hover, and jumps from `refers 378` to section 378.
+- **Rules for AI agents.** An MCP server lets an agent read a provision with its quoted words and decide a fact pattern one question at a time.
+- **Model drafting, human validation.** `yuho draft` has a model write a section, checks it, and sends the findings back until it passes. A passing draft is still unreviewed.
+
+```mermaid
+flowchart LR
+    n_start["Section 23: Accuracy of personal data"]
+    n_organisation["IF: An organisation"]
+    n_data_collected["IF: personal data collected by or on<br/>behalf of the organisation"]
+    n_likely_used_for_decision["IF: is likely to be used by the<br/>organisation to make a decision that<br/>affects the individual to whom the<br/>personal data relates"]
+    n_likely_disclosed["IF: is likely to be disclosed by the<br/>organisation to another organisation"]
+    n_make_reasonable_effort["MUST: must make a reasonable effort to<br/>ensure that personal data collected by or<br/>on behalf of the organisation is accurate<br/>and complete"]
+    n_start --> n_organisation
+    n_organisation --> n_data_collected
+    n_data_collected --> n_likely_used_for_decision
+    n_data_collected --> n_likely_disclosed
+    n_likely_used_for_decision -->|"then"| n_make_reasonable_effort
+    n_likely_disclosed -->|"then"| n_make_reasonable_effort
+    classDef yes fill:#dcf5e3,stroke:#2f7d4f,stroke-width:2px
+    classDef no fill:#fde2e1,stroke:#b3403a,stroke-width:2px
+    classDef unknown fill:#f3f1ea,stroke:#8a8676,stroke-dasharray:4 3
+    class n_organisation,n_data_collected,n_likely_disclosed yes
+    class n_make_reasonable_effort no
+    class n_likely_used_for_decision unknown
+```
+
+Green is established by the stated facts, red is not so, dashed is unknown. This is `yuho ladder` on the test above.
+
+## Who it is for
+
+- **Law students.** Break a section into its conditions, exceptions and consequence, then test your reading against fact patterns. The check stops you writing what the section does not say.
+- **People who must apply an Act.** Answer a few questions and see which duty applies, whether it was kept, and what follows, with the words of the Act beside each step.
+- **Developers and AI agents.** Use the encoded rules through the command line, JSON or MCP, instead of asking a model to read legislation unaided.
 
 ## Rationale
 
@@ -28,183 +108,135 @@ The law is innately complex.
 
 Criminal Law is often a [foundational module](https://law.smu.edu.sg/programmes/core-courses-description) most students take in their first year of law school. In particular, Singapore Criminal Law is nearly entirely statute-based, largely focusing on the [Penal Code](https://sso.agc.gov.sg/Act/PC1871).
 
-A language model will turn any provision into a tidy flowchart. A flowchart that drops "until the contrary is proved", or reads "may" as "must", looks just as tidy as a correct one, and a first-year student cannot tell them apart.
+Students are taught to break a provision into its conditions, its exceptions and what follows: for an offence, actus reus, mens rea, exceptions and punishment. `Yuho` makes that breakdown something you can write, check, run and draw. Because every rule is the Act's own words, a student reading an encoding is still reading the Act, and an encoding that says something the section does not say will not compile.
 
-`Yuho` seeks to *help law students* see a statute's key elements and its underlying conditional relationships without having to trust the tool. It refuses to guess, it shows where it stopped, and it keeps what it proved separate from what a model merely proposed.
+The Penal Code is where `Yuho` started. The same language now encodes any Act, and the Personal Data Protection Act is here to show it.
 
-Getting into the specifics, Yuho provides the following four products.
+## Decide a fact pattern
 
-1. [Verifier](./prototype/docs/verifier.md) that admits, labels or refuses a proposed reading using checks on the wording alone, and sends a refusal back for repair. `yuho read` runs it against a model in one command
-2. [Compiler](./prototype/docs/architecture.md) that proposes readings offline and grounds them in exact UTF-8 byte ranges
-3. [Workbench](./prototype/docs/operations.md) that runs locally in the browser and links every diagram element to its source
-4. [CLI tool](./docs/cli-reference.md) for analysis, validation, rendering and import
-
-## One command
+An offence, and the section that punishes it:
 
 ```console
-$ uv run --project prototype --locked --python 3.12 yuho read passage.txt --proposer claude --output reading
+$ yuho trace library/penal_code/s378_theft/statute.yh --given dishonest_intention,movable_property,in_possession,no_consent,moves_property
+yes     ALL OF (each is needed)
+  yes     MENS REA dishonest_intention
+  yes     CIRCUMSTANCE movable_property
+  yes     CIRCUMSTANCE in_possession
+  yes     CIRCUMSTANCE no_consent
+  yes     ACTUS REUS moves_property
+=> made out
+
+Section 378 (Theft): made out
+  Liability: liable
+  Section 379 (Punishment for theft): made out
+    Liability: liable
+    Penalty: imprisonment for up to 3 years, or a fine, or both
 ```
 
-<p align="center"><img src="./assets/demo/read.gif" width="90%" alt="Terminal recording: yuho read sends a fictional provision to a model, verifies the draft and writes its diagram, then refuses a careless stand-in model's first draft for dropping the rebuttal and verifies its second"></p>
-
-`yuho read` sends the passage to the model you name, checks the draft, returns a refusal to the model with the reason, and writes the reading, its Mermaid diagram and every draft. `--proposer claude` uses the local [Claude Code](https://claude.com/claude-code) CLI. `--proposer command --run PROGRAM` uses any program that reads a request on stdin and writes a proposal on stdout, so [any model can sit behind it](./prototype/docs/verifier.md#one-command). The first run in the recording is a real model call and its waits are shortened. The second uses a [stand-in](./prototype/examples/verifier/careless_model.py) that drops the rebuttal on purpose.
-
-## How a reading is checked
-
-| Tier | Meaning |
-| :--- | :--- |
-| Verified | Every group, condition and legal force is proven by the wording |
-| Model reading | Nothing written contradicts it, but the wording cannot prove it. Shown beside the withheld result, marked *Model reading, not verified* |
-| Stopped | A check refutes it. No diagram is drawn |
-
-Six checks decide the tier. None is written for a particular Act or section.
-
-| Check | What it catches |
-| :--- | :--- |
-| Exact quotation | A node or link whose cited words are not in the source |
-| Coverage | A dropped alternative, condition or rebuttal |
-| Negation | A "does not" condition shown as its opposite |
-| Exception cue | An "other than" or "unless" exception shown as its opposite |
-| Force | "may" read as a duty, "must" or "shall" read as a permission |
-| Connectives | An "or" list read as cumulative, or the reverse |
-
-The [worked example](./prototype/examples/verifier) replays eight readings of four fictional provisions.
+A duty, and what its breach opens:
 
 ```console
-$ uv run --project prototype --locked --python 3.12 python prototype/examples/verifier/run.py prototype/out/verifier-demo
-depot.faithful             MODEL READING  Grouping not proven by the wording.  [4 groups, longest box 7 words]
-power.faithful             VERIFIED       Proven by the wording.  [0 groups, longest box 9 words]
-power.may-read-as-must     STOPPED        EVIDENCE_SCOPE: The written “may” cannot support the force “require”. Node "eff".
-refund.faithful            VERIFIED       Proven by the wording.  [3 groups, longest box 15 words]
-refund.qualifier-moved     MODEL READING  Grouping not proven by the wording.  [2 groups, longest box 15 words]
-stall.all-instead-of-any   STOPPED        The written connectives contradict a group in this reading.
-stall.faithful             VERIFIED       Proven by the wording.  [1 groups, longest box 14 words]
-stall.rebuttal-dropped     STOPPED        EVIDENCE_SCOPE: No condition or effect quotes “, until the contrary is shown,” ...
-
-repair: a refused reading goes back with its reason
-round 1  STOPPED        EVIDENCE_SCOPE: No condition or effect quotes “, until the contrary is shown,” ...
-round 2  VERIFIED       Proven by the wording.
+$ yuho trace library/pdpa/s24_protection_of_personal_data/statute.yh --given organisation,has_data,protect_against_unauthorised_actions --without prevent_loss_of_storage
+...
+Section 24 (Protection of personal data): breached
+  ...
+  Section 48I(1) (Directions for non-compliance): undetermined
+  Section 48J(1) (Commission may require a financial penalty): undetermined
+  Still unknown: 48I(1).satisfied, 48J(1).satisfied, 48J(1).intentionally, ...
 ```
 
-The last two lines are the [repair loop](./prototype/docs/verifier.md#repair-loop): a refused reading goes back to its author with the reason, and an unproven one is kept and labelled instead. For `depot.faithful` the verified tier stays withheld, and the model reading is one switch away.
+`yuho ask FILE.yh` asks for those facts one at a time. `yuho app --library library` does the same in a local web page, with the section's text beside the questions and the quoted words highlighted.
 
-<p align="center"><img src="./assets/demo/verified-tier.jpg" width="90%" alt="Yuho workbench showing the verified tier withholding a reading whose grouping the wording cannot prove"></p>
+"Liable" means the elements are met on the facts you state, with no exception raised. Yuho does not assess evidence, does not work out an amount, date or sentence, and is not legal advice.
 
-## Does it hold on statutes it has not seen?
+## What the check catches
 
-Two rounds of six statutory passages each, written after the code was frozen. A separate agent with no access to the checker wrote, for each passage, one faithful reading and two readings with a single legal relationship changed.
+A paraphrase is refused, with the nearest wording the section does have:
 
-| Round | Faithful readings shown | Altered readings stopped | Altered readings shown as model readings | Altered readings shown as verified |
-| :--- | :--- | :--- | :--- | :--- |
-| Second, 6 passages | 4 of 6 (2 verified, 2 model readings) | 6 of 12 | 2 of 12 | 0 of 12 |
-| Third, 6 passages | 4 of 6 (1 verified, 3 model readings) | 6 of 12 | 2 of 12 | 0 of 12 |
+```console
+$ yuho check statute.yh
+statute.yh:7:31: error NOT_IN_STATUTE: “must protect personal data by taking sensible steps” is not the wording of section 24. The statute has “must protect personal data”. Quote the section, and put your own explanation in a /// comment above the line.
+```
 
-- The four altered readings shown as model readings all move a qualifier to a different limb. No check detects that, which is why the tier carries a label.
-- The other eight altered readings were refused together with their faithful version, so they show nothing either way.
-- Of the four faithful readings stopped, two hit a gap in the coverage check that was fixed between the rounds and two hit older checks.
-- Twelve passages is a small sample. The passages were written from memory of the provisions, and no lawyer reviewed the readings.
-
-With Claude Sonnet subagents drafting the readings, 11 of those 12 passages were shown after the repair loop, and 7 of 8 further passages that nothing had seen. On those eight, a prompt that tells the model what the checks expect cut the requests from 23 to 13.
-
-A separate agent then judged all 28 shown readings against their passages without seeing the tier. It is a model, not a lawyer.
-
-| Tier | Readings | Faithful | Coarse | Misleading |
-| :--- | :--- | :--- | :--- | :--- |
-| Verified | 18 | 12 | 3 | 3 |
-| Model reading | 10 | 9 | 0 | 1 |
-
-**Verified does not yet mean right.** It means the quotes, connectives and force match the wording. Three of the four misleading readings showed an exception or a negation as its opposite. Two checks written after the review refuse those three on the same drafts. On 18 further passages in two runs, 12 were shown and the reviewer judged none misleading (9 faithful, 3 coarse). The negation check fired once on a real draft, which the reviewer judged misleading when shown it unlabelled, and the two checks stopped 5 of 5 injected defects.
-
-**Against the real provisions.** Two Claude Fable 5.2 agents then re-judged 26 of those readings after reading each provision on Singapore Statutes Online. They agreed with the earlier reviewer on 24 of 26. Of 15 verified readings, 7 were faithful, 4 coarse and 4 misleading; of 10 model readings, 9 were faithful. The sample included every reading already called misleading. Three of the five misleading readings are now refused. The other two are definition boxes that were cut short with "…", losing operative words; definitions are now shown whole. Seven of the 26 passages, recalled from memory, differed materially from the law in force.
-
-**With the real command.** `yuho read` then ran once on ten provisions copied from the Acts, not recalled: 9 of 10 were shown in 18 requests (7 verified, 2 model readings). A reviewer judged 6 faithful, 2 coarse and 1 misleading, the last again a cut-off definition, since fixed. The passage never shown was refused by a gap in the coverage check, fixed after the run and not measured since. Every run so far has met one.
-
-Without a proposed reading, the offline rules alone were faithful on 4 of 38 rule units in their last fresh transfer set. See [the method and its limits](./prototype/docs/verifier.md#measured-behaviour).
-
-## Output formats
-
-> [!TIP]  
-> More transpilation outputs [might be added](https://github.com/gongahkia/yuho/issues) in the future!
-
-| Output | Usage |
-| :--- | :--- |  
-| Mermaid flowchart | Operative rules and their relationships |
-| Mermaid mind map | Explicitly labelled illustrations, when present |
-| Semantic AST JSON | Grounded rules, dependencies and interpretation status |
-| Source map JSON | Exact UTF-8 byte ranges for diagram nodes and links |
-| Analysis ZIP | The source, AST, diagrams, maps and a manifest with digests |
-
-## Features
-
-| Surface | Current support |
+| Finding | Meaning |
 |---|---|
-| Input | Paste or highlight statutory English. Optional IF/THEN review notation. A proposed reading as JSON |
-| Operation | Local browser workbench and CLI for analysis, validation, rendering and import |
-| Semantics | Validated AST with explicit partial interpretations, ambiguity and references outside the selection |
-| Verification | Coverage, force and connective checks on a proposed reading, with a separate labelled tier for unproven grouping |
-| Corpus | 524 selections in the saved Penal Code, including 135 sections with tables and a schedule with 15 entries |
-| Diagrams | Deterministic Mermaid with clickable source ranges |
+| `NOT_IN_STATUTE` | A quoted string is not the section's wording |
+| `JOINED_OTHERWISE` | `all_of` over members the section joins with "or", or the reverse |
+| `PENALTY_NOT_IN_SECTION`, `PENALTY_FIGURE` | A penalty on a section that states none, or a figure it does not mention |
+| `REF_NAME`, `REF_BREACH`, `REF_CYCLE` | A reference to something the other provision lacks, or one that loops |
+| `TEST_FAILED`, `TEST_NAME` | A test whose expected outcome the facts do not give, or that names nothing in the provision |
+| `NOT_ENCODED` (warning) | Operative words of the section that nothing quotes |
 
-## Encoded statutes
+**What it cannot catch.** The check proves the quotations, the figures, the references and the tests. It does not prove the structure. A proviso encoded as a separate exception, or a condition in the wrong group, quotes the Act perfectly and still passes. That is why a person has to read every encoding.
 
-One of my gripes with most legal DSLs is their lack of examples of the language actually in use.
+## Encoded Acts
 
-With this specific trauma in mind, Yuho can import the complete saved Singapore Penal Code and index 523 numbered section bodies and one schedule. Structural presence does not establish legal review or the currency of the saved text.
+Two Acts of different kinds, to show the language is not tied to one. Both were saved from Singapore Statutes Online on 25 December 2026 and every section passes the check.
 
-See the [saved capture workflow](./prototype/docs/operations.md#import-a-saved-penal-code-capture).
+| Act | Kind | Sections | Provisions | Tests in source | Operative words quoted |
+|---|---|---|---|---|---|
+| [Penal Code 1871](./library/penal_code) | Offences, exceptions, punishments | 41 | 41 | 148 | 65% |
+| [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 16 | 49 | 134 | 64% |
 
-## For Language Nerds
+How they were made, and what that shows:
 
-Under the hood, `Yuho` preserves the UTF-8 bytes of a selection and proposes rules from its wording and layout. It grounds the rules in exact byte ranges, validates the semantic AST and renders Mermaid and its source map deterministically.
+- **Drafted by a model.** `yuho draft` with Claude Sonnet drafted 56 of the 57 sections; section 415 of the Penal Code was written by hand. Every draft passed the check within three requests, most on the first.
+- **Then read by hand.** Reading each draft against its section found 11 Penal Code and 13 PDPA drafts that passed the check and still needed correcting. Examples: a proviso drafted as an exception, two limbs' punishments merged, "subject to subsection (3)" drafted as an exception, a duty that quoted only the tail of its sentence, a test that stated a power as if it were a fact. The last is now refused by the check.
+- **References were added by hand.** Drafts rarely link provisions. Murder to culpable homicide, punishment sections to their offences, and the PDPA's enforcement powers to its duties were written in afterwards.
 
-Importantly, `Yuho` records interpreted, partial, ambiguous and unsupported results. It does not assess evidence, establish legal currency or correctness, or determine guilt, liability, conviction, acquittal, sentence, or a court disposition.
+**Limits.** The reader was Claude, not a lawyer. No section has been reviewed by a qualified person. Only part of each Act is encoded, and about a third of the operative words of the encoded sections are quoted by nothing. The text may not be the law in force: check [Singapore Statutes Online](https://sso.agc.gov.sg/). See the notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./library/pdpa/README.md).
 
-For checking, see the [verifier](./prototype/docs/verifier.md), the [AST contract](./prototype/docs/ast-schema.md) and the [offline evaluation workflow](./prototype/docs/experiment.md).
-
-## Usage
+## Use it
 
 > [!NOTE]  
-> `Yuho` uses Python 3.12 and uv. The browser workbench uses a local Mermaid bundle.
-
-1. First get `Yuho` on your local machine.
+> `Yuho` uses Python 3.12 and uv.
 
 ```console
 $ git clone https://github.com/gongahkia/yuho && cd yuho
+$ uv sync --project prototype --locked --python 3.12 --extra lsp --extra mcp
+$ alias yuho='uv run --project prototype --locked --extra lsp --extra mcp yuho'
 ```
 
-2. Install the locked dependencies.
+| Command | What it does |
+|---|---|
+| `yuho check FILE.yh` or `yuho check ACT_FOLDER` | Check against the Act's text and run the tests |
+| `yuho test FILE.yh` | Run the tests and print each trace |
+| `yuho trace FILE.yh --given a,b --without c` | Decide one fact pattern |
+| `yuho ask FILE.yh` | Answer questions, then get the answer |
+| `yuho app --library library` | Local web page: question-led check and an editor with live checking |
+| `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram, its source map and a file the workbench opens |
+| `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |
+| `yuho lsp` | Language server on stdio |
+| `yuho mcp --library library` | MCP server on stdio |
 
-```console
-$ uv sync --project prototype --locked --python 3.12
+Neovim 0.11 or later:
+
+```lua
+vim.filetype.add({ extension = { yh = "yuho" } })
+vim.lsp.config("yuho", { cmd = { "uv", "run", "--project", "/path/to/yuho/prototype", "--locked", "--extra", "lsp", "yuho", "lsp" }, filetypes = { "yuho" }, root_markers = { "act.toml", "source.txt" } })
+vim.lsp.enable("yuho")
 ```
 
-3. Prepare Mermaid and start the local workbench. Open the printed address to paste or highlight a provision.
+An MCP client such as Claude Code:
 
-```console
-$ npm install --prefix prototype/out/browser-assets --ignore-scripts --save-exact mermaid@11.12.2
-$ uv run --project prototype --offline --locked --python 3.12 yuho serve --mermaid-bundle prototype/out/browser-assets/node_modules/mermaid/dist/mermaid.min.js
+```json
+{ "mcpServers": { "yuho": { "command": "uv", "args": ["run", "--project", "/path/to/yuho/prototype", "--locked", "--extra", "mcp", "yuho", "mcp", "--library", "/path/to/yuho/library"] } } }
 ```
 
-4. Have a model read a provision, then open `reading/reading.json` in the workbench with **Open analysis or review JSON**. This sends the passage to the model.
+An agent calls `decide_section`, asks the user the `next_question` it returns, and calls again with the answer until `settled` is true.
 
-```console
-$ uv run --project prototype --locked --python 3.12 yuho read passage.txt --proposer claude --output reading
-```
+To encode another Act, see [adding an Act](./prototype/docs/language.md#adding-an-act).
 
-5. Or run the [worked example](./prototype/examples/verifier), which calls no model, and open any file it writes the same way.
+## Reading English directly
 
-```console
-$ uv run --project prototype --locked --python 3.12 python prototype/examples/verifier/run.py prototype/out/verifier-demo
-```
+Yuho also has an older compiler that reads statutory English without a `.yh` file, and a verifier that checks a model's reading of a passage against its words and labels what it cannot prove. The language's quotation check grew out of that work. See the [verifier](./prototype/docs/verifier.md) and the [architecture](./prototype/docs/architecture.md).
 
-6. Run `uv run --project prototype --locked --python 3.12 yuho --help` for the CLI commands.
+## Documentation
 
-## Other documentaton
-
-* [Getting-started guide](./docs/getting-started.md)
-* [Checking a proposed reading](./prototype/docs/verifier.md)
-* [CLI reference](./docs/cli-reference.md)
-* [Language reference](./docs/language-reference.md) for the archived `.yh` research language, kept in the [research edition](https://github.com/gongahkia/yuho/tree/60d1969da909005fa1e0eb64f3a6ce40fc32cbe2)
+* [Language reference](./prototype/docs/language.md)
+* Library notes: [Penal Code](./library/penal_code/README.md), [PDPA](./library/pdpa/README.md)
+* [Checking a model's reading of English](./prototype/docs/verifier.md)
+* [Workbench and operations](./prototype/docs/operations.md)
 
 ## Licence
 

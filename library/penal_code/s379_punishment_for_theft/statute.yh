@@ -1,0 +1,28 @@
+statute 379 "Punishment for theft" {
+    definitions {
+        /// The offence is defined by reference to theft, which is defined elsewhere.
+        theft_term := "theft";
+    }
+    elements {
+        all_of {
+            /// The accused must commit theft.
+            actus_reus commits_theft := "commits theft" refers 378;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "the accused commits theft" {
+        given commits_theft;
+        expect made_out;
+    }
+    test "no theft is committed" {
+        without commits_theft;
+        expect not_made_out;
+    }
+    test "theft made out under section 378 is punishable here" {
+        given 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect made_out;
+    }
+}

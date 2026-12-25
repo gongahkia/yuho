@@ -1,0 +1,33 @@
+statute 94 "Act to which a person is compelled by threats" {
+    definitions {
+        /// Explanation 1: a person who voluntarily joins gang-robbers, or joins them because of a threat of being beaten, cannot claim compulsion.
+        voluntary_gang_member := "A person who, of his own accord, or by reason of a threat of being beaten, joins gang-robbers knowing their character";
+    }
+    elements {
+        all_of {
+            /// The act is done by a person who would otherwise commit an offence.
+            actus_reus act_done := "which is done by a person";
+            /// The person is forced to act by threats.
+            circumstance compelled := "compelled to do it by threats";
+            /// At the time of the act, the threats reasonably cause fear of instant death to the person or anyone else.
+            circumstance apprehension_of_instant_death := "which, at the time of doing it, reasonably cause the apprehension that instant death to that person or any other person will otherwise be the consequence";
+        }
+    }
+    /// The defence does not apply to murder or to offences against the State punishable with death.
+    exception murder_and_state_offences {
+        "Except murder and offences against the State punishable with death"
+    }
+    test "act done under reasonably apprehended threat of instant death" {
+        given act_done, compelled, apprehension_of_instant_death;
+        expect made_out;
+    }
+    test "no reasonable apprehension of instant death" {
+        given act_done, compelled;
+        without apprehension_of_instant_death;
+        expect not_made_out;
+    }
+    test "act is murder or a death-punishable offence against the State" {
+        given act_done, compelled, apprehension_of_instant_death, murder_and_state_offences;
+        expect excepted;
+    }
+}

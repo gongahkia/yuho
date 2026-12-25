@@ -1,0 +1,84 @@
+/// @jurisdiction singapore
+/// @meta act=Penal Code 1871
+statute 415 "Cheating" {
+    definitions {
+        /// the name the section gives to conduct that meets the elements
+        cheat := "is said to “cheat”";
+        /// the deception need not be the only reason the victim acted
+        sole_inducement := "whether or not such deception was the sole or main inducement";
+    }
+
+    elements {
+        all_of {
+            /// someone must actually be deceived
+            actus_reus deception := "by deceiving any person";
+            any_of {
+                /// first way: the victim is led to part with property
+                all_of {
+                    any_of {
+                        mens_rea fraudulently := "fraudulently";
+                        mens_rea dishonestly := "dishonestly";
+                    }
+                    any_of {
+                        actus_reus delivery := "induces the person so deceived to deliver or cause the delivery of any property to any person";
+                        actus_reus retention := "to consent that any person shall retain any property";
+                    }
+                }
+                /// second way: the victim is led to do or not do something harmful
+                all_of {
+                    mens_rea intentionally := "intentionally";
+                    actus_reus act_or_omission := "induces the person so deceived to do or omit to do anything which he would not do or omit to do if he were not so deceived";
+                    circumstance harm := "which act or omission causes or is likely to cause damage or harm to any person in body, mind, reputation or property";
+                }
+            }
+        }
+    }
+
+    illustration a {
+        "A, by falsely pretending to be in the Government service, intentionally deceives Z, and thus dishonestly induces Z to let him have on credit goods for which he does not mean to pay. A cheats."
+    }
+    illustration b {
+        "A, by putting a counterfeit mark on an article, intentionally deceives Z into a belief that this article was made by a certain celebrated manufacturer, and thus dishonestly induces Z to buy and pay for the article. A cheats."
+    }
+    illustration c {
+        "A, by exhibiting to Z a false sample of an article, intentionally deceives Z into believing that the article corresponds with the sample, and thereby dishonestly induces Z to buy and pay for the article. A cheats."
+    }
+    illustration d {
+        "A, by tendering in payment for an article a bill on a house with which A keeps no money, and by which A expects that the bill will be dishonoured, intentionally deceives Z, and thereby dishonestly induces Z to deliver the article, intending not to pay for it. A cheats."
+    }
+    illustration e {
+        "A, by pledging as diamonds articles which he knows are not diamonds, intentionally deceives Z, and thereby dishonestly induces Z to lend money. A cheats."
+    }
+    illustration f {
+        "A intentionally deceives Z into a belief that A means to repay any money that Z may lend to him, and thereby dishonestly induces Z to lend him money, A not intending to repay it. A cheats."
+    }
+    illustration g {
+        "A intentionally deceives Z into a belief that A means to deliver to Z a certain quantity of pepper which he does not intend to deliver, and thereby dishonestly induces Z to advance money upon the faith of such delivery. A cheats; but if A, at the time of obtaining the money, intends to deliver the pepper, and afterwards breaks his contract and does not deliver it, he does not cheat, but is liable only to a civil action for breach of contract."
+    }
+    illustration h {
+        "A intentionally deceives Z into a belief that A has performed A’s part of a contract made with Z, which he has not performed, and thereby dishonestly induces Z to pay money. A cheats."
+    }
+    illustration i {
+        "A sells and conveys an estate to B. A, knowing that in consequence of such sale he has no right to the property, sells or mortgages the same to Z without disclosing the fact of the previous sale and conveyance to B, and receives the purchase or mortgage money from Z. A cheats."
+    }
+    illustration j {
+        "A, playing with false dice, or marked cards, wins money from B. A cheats."
+    }
+    illustration k {
+        "A places an order for concert tickets in the automated concert ticketing system of a company, Z, using stolen credit card details, and thereby causes Z’s ticketing system to electronically deliver the electronic concert tickets to A. Z has been deceived and induced into delivering the tickets to A even though no human officer, employee or agent of Z has been personally deceived or induced."
+    }
+    /// illustration (a): A pretends to be in Government service to get goods on credit
+    test "goods obtained on credit by a false pretence" {
+        given deception, dishonestly, delivery;
+        expect made_out;
+    }
+    test "nobody was deceived" {
+        given dishonestly, delivery;
+        without deception;
+        expect not_made_out;
+    }
+    test "deceived, but the facts are silent on what was induced" {
+        given deception, fraudulently;
+        expect undetermined;
+    }
+}

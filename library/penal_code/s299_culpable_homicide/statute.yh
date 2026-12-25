@@ -1,0 +1,44 @@
+statute 299 "Culpable homicide" {
+    definitions {
+        /// The name given to the offence.
+        culpable_homicide := "culpable homicide";
+    }
+    elements {
+        all_of {
+            /// The accused's act must cause the death of a person.
+            actus_reus causes_death := "causes death by doing an act";
+            any_of {
+                /// Intention that death result.
+                mens_rea intention_death := "with the intention of causing death";
+                /// Intention to cause bodily injury that is likely to cause death.
+                mens_rea intention_injury := "with the intention of causing such bodily injury as is likely to cause death";
+                /// Knowledge that the act is likely to cause death.
+                mens_rea knowledge_likely_death := "with the knowledge that he is likely by such act to cause death";
+            }
+        }
+    }
+    illustration a {
+        "A lays sticks and turf over a pit, with the intention of thereby causing death, or with the knowledge that death is likely to be thereby caused. Z, believing the ground to be firm, treads on it, falls in and is killed. A has committed the offence of culpable homicide."
+    }
+    illustration b {
+        "A knows Z to be behind a bush. B does not know it. A, intending to cause, or knowing it to be likely to cause Z’s death, induces B to fire at the bush. B fires and kills Z. Here B may be guilty of no offence; but A has committed the offence of culpable homicide."
+    }
+    test "A covers a pit intending death and Z falls in and dies" {
+        given causes_death, intention_death;
+        expect made_out;
+    }
+    test "A induces B to fire at a bush knowing Z is likely to be killed" {
+        given causes_death, knowledge_likely_death;
+        expect made_out;
+    }
+    test "death is caused but no intention or knowledge is present" {
+        given causes_death;
+        without intention_death, intention_injury, knowledge_likely_death;
+        expect not_made_out;
+    }
+    test "mental state is present but no death is caused" {
+        given intention_injury;
+        without causes_death;
+        expect not_made_out;
+    }
+}

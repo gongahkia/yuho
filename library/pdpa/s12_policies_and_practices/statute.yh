@@ -1,0 +1,37 @@
+statute 12 "Policies and practices" {
+    conditions {
+        /// The duties bind any organisation.
+        condition organisation := "An organisation";
+    }
+    effects {
+        /// Paragraph (a): policies and practices needed to meet the Act's obligations.
+        obligation develop_policies := "develop and implement policies and practices that are necessary for the organisation to meet the obligations of the organisation under this Act";
+        /// Paragraph (b): a complaints process.
+        obligation complaint_process := "develop a process to receive and respond to complaints that may arise with respect to the application of this Act";
+        /// Paragraph (c): tell staff about the policies and practices.
+        obligation tell_staff := "communicate to its staff information about the organisation’s policies and practices mentioned in paragraph (a)";
+        /// Paragraph (d)(i): give information on the policies and practices on request.
+        obligation info_on_policies := "make information available on request about … the policies and practices mentioned in paragraph (a)";
+        /// Paragraph (d)(ii): give information on the complaint process on request.
+        obligation info_on_complaints := "make information available on request about … the complaint process mentioned in paragraph (b)";
+    }
+    test "organisation does everything required" {
+        given organisation, develop_policies, complaint_process, tell_staff, info_on_policies, info_on_complaints;
+        expect complied;
+    }
+    test "organisation has no complaint process" {
+        given organisation, develop_policies, tell_staff;
+        without complaint_process;
+        expect breached;
+    }
+    test "organisation does not tell its staff about its policies" {
+        given organisation, develop_policies, complaint_process;
+        without tell_staff;
+        expect breached;
+    }
+    test "organisation refuses information on request" {
+        given organisation, develop_policies, complaint_process, tell_staff;
+        without info_on_policies;
+        expect breached;
+    }
+}

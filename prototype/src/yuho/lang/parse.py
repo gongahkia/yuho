@@ -1,0 +1,608 @@
+"""Read a `.yh` file into its syntax tree, with errors a law student can act on."""
+
+import re
+from dataclasses import dataclass, replace
+from difflib import get_close_matches
+
+from .tree import (
+    COMBINATORS,
+    ELEMENT_KINDS,
+    FORCES,
+    OUTCOMES,
+    PENALTY_COMBINATORS,
+    Amount,
+    Definition,
+    Effect,
+    Element,
+    Exception_,
+    Fact,
+    Group,
+    Illustration,
+    Member,
+    Penalty,
+    Punishment,
+    PunishmentGroup,
+    Ref,
+    Span,
+    Statute,
+    Test,
+    Text,
+)
+
+MEMBERS = (
+    "definitions",
+    "elements",
+    "conditions",
+    "effects",
+    "penalty",
+    "illustration",
+    "exception",
+    "test",
+)
+RESERVED = frozenset(  # words a name may not be; punishment words stay free for names
+    (
+        *MEMBERS,
+        *ELEMENT_KINDS,
+        *FORCES,
+        *PENALTY_COMBINATORS,
+        "statute",
+        "refers",
+        "not",
+    )
+    + ("breach", "when", "given", "without", "expect", "optional", "or")
+)
+_DURATIONS = {"year": "years", "month": "months", "week": "weeks", "day": "days"}
+_TOKEN = re.compile(
+    r"""(?P<space>\s+)
+      | (?P<doc>///[^\n]*)
+      | (?P<comment>//[^\n]*|/\*.*?\*/)
+      | (?P<string>"(?:[^"\\\n]|\\.)*")
+      | (?P<open_string>"[^\n]*)
+      | (?P<money>\$\d[\d,]*(?:\.\d+)?)
+      | (?P<section>\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)
+      | (?P<word>[A-Za-z_][A-Za-z0-9_]*)
+      | (?P<punct>:=|[{};,.])
+      | (?P<bad>.)""",
+    re.S | re.X,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Token:
+    kind: str
+    value: str
+    span: Span
+    first: bool  # the first token on its line
+
+
+@dataclass(frozen=True, slots=True)
+class SyntaxProblem:
+    message: str
+    span: Span
+
+
+class _Stop(Exception):
+    def __init__(self, message: str, span: Span) -> None:
+        self.problem = SyntaxProblem(message, span)
+
+
+def tokens(text: str) -> tuple[list[Token], list[SyntaxProblem]]:
+    found: list[Token] = []
+    problems: list[SyntaxProblem] = []
+    line, line_start, last_line = 1, 0, 0
+    for match in _TOKEN.finditer(text):
+        kind, value = match.lastgroup or "bad", match.group()
+        start, end = match.span()
+        end_line = line + value.count("\n")
+        end_start = start + value.rfind("\n") + 1 if "\n" in value else line_start
+        span = Span(
+            start, end, line, start - line_start + 1, end_line, end - end_start + 1
+        )
+        if kind == "open_string":
+            problems.append(
+                SyntaxProblem(
+                    'This quotation is never closed. Add a " at its end.', span
+                )
+            )
+        elif kind == "bad":
+            problems.append(
+                SyntaxProblem(f"“{value}” does not belong in a .yh file.", span)
+            )
+        elif kind not in {"space", "comment"}:
+            found.append(Token(kind, value, span, line != last_line))
+            last_line = end_line
+        line, line_start = end_line, end_start
+    closing = Span(
+        len(text),
+        len(text),
+        line,
+        len(text) - line_start + 1,
+        line,
+        len(text) - line_start + 1,
+    )
+    found.append(Token("end", "", closing, True))
+    return found, problems
+
+
+def _unquote(raw: str) -> str:
+    return re.sub(r"\\(.)", r"\1", raw[1:-1])
+
+
+def _suggest(word: str, choices: tuple[str, ...]) -> str:
+    near = get_close_matches(word, choices, n=1, cutoff=0.6)
+    return f" Did you mean “{near[0]}”?" if near else ""
+
+
+def _join(first: Span, last: Span) -> Span:
+    return Span(
+        first.start, last.end, first.line, first.col, last.end_line, last.end_col
+    )
+
+
+class _Parser:
+    def __init__(self, text: str) -> None:
+        self.tokens, self.problems = tokens(text)
+        self.at = 0
+        self.notes: list[str] = []
+
+    # --- reading tokens
+
+    @property
+    def now(self) -> Token:
+        while self.tokens[self.at].kind == "doc":  # a /// line explains what follows it
+            self.notes.append(self.tokens[self.at].value[3:].strip())
+            self.at += 1
+        return self.tokens[self.at]
+
+    def note(self) -> str | None:
+        _ = self.now
+        text, self.notes = " ".join(self.notes) or None, []
+        return text
+
+    def take(self) -> Token:
+        token = self.now
+        self.at += token.kind != "end"
+        return token
+
+    def is_word(self, *values: str) -> bool:
+        return self.now.kind == "word" and self.now.value in values
+
+    def accept(self, value: str) -> bool:
+        if self.now.value == value and self.now.kind in {"word", "punct"}:
+            self.at += 1
+            return True
+        return False
+
+    def expect(self, value: str, why: str) -> Token:
+        if self.now.value == value and self.now.kind in {"word", "punct"}:
+            return self.take()
+        raise _Stop(
+            f"Expected “{value}” {why}, but found {self.found()}.", self.now.span
+        )
+
+    def found(self) -> str:
+        return (
+            "the end of the file" if self.now.kind == "end" else f"“{self.now.value}”"
+        )
+
+    def name(self, what: str) -> Token:
+        token = self.now
+        if token.kind != "word":
+            raise _Stop(
+                f"Expected {what}: a name in lowercase_with_underscores, but found {self.found()}.",
+                token.span,
+            )
+        if token.value in RESERVED:
+            raise _Stop(
+                f"“{token.value}” is a word of the language, so it cannot be {what}.",
+                token.span,
+            )
+        return self.take()
+
+    def quotation(self, what: str) -> Text:
+        token = self.now
+        if token.kind != "string":
+            raise _Stop(
+                f'Expected {what} in "quotation marks", but found {self.found()}.',
+                token.span,
+            )
+        self.at += 1
+        return Text(_unquote(token.value), token.span)
+
+    def section(self, what: str) -> Token:
+        if self.now.kind != "section":
+            raise _Stop(
+                f"Expected {what}, such as 300 or 304A, but found {self.found()}.",
+                self.now.span,
+            )
+        return self.take()
+
+    def closing(self, opened: Token) -> Token:
+        if self.now.value == "}":
+            self.notes = []
+            return self.take()
+        raise _Stop(
+            f"The {{ on line {opened.span.line} is never closed: expected “}}” but found {self.found()}.",
+            self.now.span,
+        )
+
+    # --- the grammar
+
+    def file(self) -> tuple[Statute, ...]:
+        statutes: list[Statute] = []
+        while self.now.kind != "end":
+            try:
+                if not self.is_word("statute"):
+                    raise _Stop(
+                        f"A file is a list of statutes: expected “statute” but found {self.found()}."
+                        + _suggest(self.now.value, ("statute",)),
+                        self.now.span,
+                    )
+                statutes.append(self.statute())
+            except _Stop as stop:
+                self.problems.append(stop.problem)
+                self.recover(("statute",))
+        return tuple(statutes)
+
+    def recover(self, words: tuple[str, ...], close: int = 0) -> None:
+        """Skip to the next line that starts something we can read again."""
+        self.at += self.tokens[self.at].kind != "end"
+        while True:
+            token = self.tokens[self.at]
+            ends = token.value == "}" and token.span.col <= close  # the statute's own }
+            if token.kind == "end" or (token.first and (token.value in words or ends)):
+                break
+            self.at += 1
+        self.notes = []
+
+    def statute(self) -> Statute:
+        note, first = self.note(), self.take()
+        section = self.section("a section number after “statute”")
+        title = self.quotation("the section's marginal note")
+        opened = self.expect("{", "to open the statute")
+        parts: dict[str, list] = {key: [] for key in MEMBERS}
+        while (
+            self.now.value != "}"
+            and self.now.kind != "end"
+            and not self.is_word("statute")
+        ):
+            try:
+                self.member(parts)
+            except _Stop as stop:
+                self.problems.append(stop.problem)
+                self.recover((*MEMBERS, "statute"), first.span.col)
+        last = self.closing(opened)
+        return Statute(
+            section.value,
+            title.value,
+            tuple(parts["definitions"]),
+            tuple(parts["elements"]),
+            tuple(parts["effects"]),
+            tuple(parts["penalty"]),
+            tuple(parts["illustration"]),
+            tuple(parts["exception"]),
+            tuple(parts["test"]),
+            note,
+            _join(first.span, last.span),
+        )
+
+    def member(self, parts: dict[str, list]) -> None:
+        word = self.now
+        if word.kind != "word" or word.value not in MEMBERS:
+            raise _Stop(
+                f"A statute contains {', '.join(MEMBERS[:-1])} or {MEMBERS[-1]}, but found {self.found()}."
+                + _suggest(word.value, MEMBERS),
+                word.span,
+            )
+        if word.value == "definitions":
+            parts["definitions"] += self.block(self.definition)
+        elif word.value in {"elements", "conditions"}:
+            parts["elements"] += self.block(self.item)
+        elif word.value == "effects":
+            parts["effects"] += self.block(self.effect)
+        elif word.value == "penalty":
+            parts["penalty"].append(self.penalty())
+        elif word.value == "illustration":
+            parts["illustration"].append(self.illustration())
+        elif word.value == "exception":
+            parts["exception"].append(self.exception())
+        else:
+            parts["test"].append(self.test())
+
+    def block(self, entry) -> list:
+        self.take()
+        opened, entries = self.expect("{", "to open this block"), []
+        while self.now.value != "}":
+            if self.now.kind == "end" or (
+                self.now.first and self.now.value in (*MEMBERS, "statute")
+            ):
+                break
+            try:
+                entries.append(entry())
+            except _Stop as stop:  # keep the block's other lines
+                self.problems.append(stop.problem)
+                self.at += self.now.kind != "end"
+                while self.now.kind != "end" and not self.now.first:
+                    self.at += 1
+                self.notes = []
+        self.closing(opened)
+        return entries
+
+    def definition(self) -> Definition:
+        note, term = self.note(), self.name("the term being defined")
+        self.expect(":=", "after the term")
+        text = self.quotation("the section's words for this term")
+        self.accept(";")
+        return Definition(term.value, text, note, _join(term.span, text.span))
+
+    def item(self) -> Member:
+        note, word = self.note(), self.now
+        if word.kind == "word" and word.value in COMBINATORS:
+            self.take()
+            named = (
+                self.now.kind == "word" and not self.now.first
+            )  # a name sits on the same line
+            name = self.name("a name for this group").value if named else None
+            opened, members = self.expect("{", f"after {word.value}"), []
+            while self.now.value != "}" and self.now.kind != "end":
+                members.append(self.item())
+            last = self.closing(opened)
+            return Group(
+                word.value, tuple(members), note, _join(word.span, last.span), name
+            )
+        if word.kind != "word" or word.value not in ELEMENT_KINDS:
+            choices = (*ELEMENT_KINDS, *COMBINATORS)
+            raise _Stop(
+                f"Expected an element ({', '.join(ELEMENT_KINDS)}) or a group (all_of, any_of), "
+                f"but found {self.found()}." + _suggest(word.value, choices),
+                word.span,
+            )
+        self.take()
+        called = self.name("the element's name")
+        self.expect(":=", "after the element's name")
+        text, refers = self.quotation("the section's words for this element"), []
+        if self.is_word("refers"):
+            refers.append(self.refers())
+            while self.is_word("or"):
+                refers.append(self.refers())
+        self.accept(";")
+        ending = refers[-1].span if refers else text.span
+        return Element(
+            word.value,
+            called.value,
+            text,
+            tuple(refers),
+            note,
+            _join(word.span, ending),
+        )
+
+    def refers(self) -> Ref:
+        first = self.take()  # "refers", or the "or" before another
+        negated, breach = self.accept("not"), self.accept("breach")
+        section = self.section("the section this refers to")
+        last, name = section.span, None
+        if self.accept("."):
+            token = self.name("an element of that section")
+            name, last = token.value, token.span
+        return Ref(section.value, name, negated, breach, _join(first.span, last))
+
+    def effect(self) -> Effect:
+        note, force = self.note(), self.now
+        if force.kind != "word" or force.value not in FORCES:
+            raise _Stop(
+                f"An effect is one of {', '.join(FORCES)}, but found {self.found()}."
+                + _suggest(force.value, FORCES),
+                force.span,
+            )
+        self.take()
+        name = self.name("the effect's name")
+        self.expect(":=", "after the effect's name")
+        text = self.quotation("the section's words for this effect")
+        self.accept(";")
+        return Effect(force.value, name.value, text, note, _join(force.span, text.span))
+
+    def penalty(self) -> Penalty:
+        note, first = self.note(), self.take()
+        combinator = (
+            self.take().value if self.is_word(*PENALTY_COMBINATORS) else "all_of"
+        )
+        when = (
+            self.name("the element this penalty depends on").value
+            if self.accept("when")
+            else None
+        )
+        opened = self.expect("{", "to open the penalty")
+        members = self.punishments()
+        last = self.closing(opened)
+        return Penalty(
+            combinator, when, tuple(members), note, _join(first.span, last.span)
+        )
+
+    def punishments(self) -> list[Punishment | PunishmentGroup]:
+        members: list[Punishment | PunishmentGroup] = []
+        while self.now.value != "}" and self.now.kind != "end":
+            optional = self.accept("optional")
+            word = self.now
+            if self.is_word(*PENALTY_COMBINATORS):
+                self.take()
+                opened = self.expect("{", f"after {word.value}")
+                inner = self.punishments()
+                last = self.closing(opened)
+                members.append(
+                    PunishmentGroup(
+                        word.value, tuple(inner), _join(word.span, last.span), optional
+                    )
+                )
+            else:
+                members.append(replace(self.punishment(), optional=optional))
+                self.accept(";")
+        return members
+
+    def punishment(self) -> Punishment:
+        word, kinds = self.now, ("imprisonment", "fine", "caning", "death", "other")
+        if word.kind != "word" or word.value not in kinds:
+            raise _Stop(
+                f"A penalty lists {', '.join(kinds)}, or a group (all_of, any_of, one_of), each optionally after “optional”, "
+                f"but found {self.found()}." + _suggest(word.value, kinds),
+                word.span,
+            )
+        self.take()
+        low = high = text = None
+        life = False
+        if word.value == "imprisonment":
+            if self.accept("for"):
+                self.expect("life", "after “imprisonment for”")
+                life = True
+            else:
+                low, high = self.amounts(
+                    "duration", "such as “up to 3 years” or “for life”", required=True
+                )
+        elif word.value == "fine":
+            low, high = self.amounts("money", "such as “up to $5,000”")
+        elif word.value == "caning":
+            low, high = self.amounts("strokes", "such as “at least 6 strokes”")
+        elif word.value == "other":
+            text = self.quotation("the section's words for this punishment")
+        return Punishment(
+            word.value,
+            low,
+            high,
+            life,
+            text,
+            _join(word.span, self.tokens[self.at - 1].span),
+        )
+
+    def amounts(
+        self, unit: str, example: str, required: bool = False
+    ) -> tuple[Amount | None, Amount | None]:
+        low = high = None
+        if self.accept("at"):
+            self.expect("least", "after “at”")
+            low = self.amount(unit, example)
+            if self.accept("up"):
+                self.expect("to", "after “up”")
+                high = self.amount(unit, example)
+        elif self.accept("up"):
+            self.expect("to", "after “up”")
+            high = self.amount(unit, example)
+        elif self.now.kind in {"section", "money"}:
+            low = self.amount(unit, example)
+            if self.accept("to"):
+                high = self.amount(unit, example)
+            else:
+                high = low
+        elif required:
+            raise _Stop(
+                f"Expected a length of time, {example}, but found {self.found()}.",
+                self.now.span,
+            )
+        return low, high
+
+    def amount(self, unit: str, example: str) -> Amount:
+        token = self.now
+        if unit == "money":
+            if token.kind != "money":
+                raise _Stop(
+                    f"Expected an amount, {example}, but found {self.found()}.",
+                    token.span,
+                )
+            self.take()
+            return Amount(int(float(token.value[1:].replace(",", ""))), "dollars")
+        if token.kind != "section" or not token.value.isdigit():
+            raise _Stop(
+                f"Expected a number, {example}, but found {self.found()}.", token.span
+            )
+        self.take()
+        word = self.now
+        if unit == "strokes":
+            if word.value not in {"stroke", "strokes"}:
+                raise _Stop(
+                    f"Expected “strokes” after {token.value}, but found {self.found()}.",
+                    word.span,
+                )
+            self.take()
+            return Amount(int(token.value), "strokes")
+        if word.value.removesuffix("s") not in _DURATIONS:
+            raise _Stop(
+                f"Expected years, months, weeks or days after {token.value}, but found {self.found()}.",
+                word.span,
+            )
+        self.take()
+        return Amount(int(token.value), _DURATIONS[word.value.removesuffix("s")])
+
+    def illustration(self) -> Illustration:
+        self.note()
+        first = self.take()
+        label = self.take().value if self.now.kind == "word" else None
+        opened = self.expect("{", "to open the illustration")
+        text = self.quotation("the illustration, as the section gives it")
+        last = self.closing(opened)
+        return Illustration(label, text, _join(first.span, last.span))
+
+    def exception(self) -> Exception_:
+        note, first = self.note(), self.take()
+        label = self.name("a name for this exception")
+        opened = self.expect("{", "to open the exception")
+        text, members = None, []
+        if self.now.kind == "string":
+            text = self.quotation("the exception's words")
+            self.accept(";")
+        while self.now.value != "}" and self.now.kind != "end" and text is None:
+            members.append(self.item())
+        last = self.closing(opened)
+        if text is None and not members:
+            raise _Stop(
+                "An exception needs the section's words, or elements of its own.",
+                first.span,
+            )
+        return Exception_(
+            label.value, text, tuple(members), note, _join(first.span, last.span)
+        )
+
+    def test(self) -> Test:
+        note, first = self.note(), self.take()
+        name = self.quotation("a line saying what the facts are")
+        opened = self.expect("{", "to open the test")
+        given: list[Fact] = []
+        without: list[Fact] = []
+        while self.is_word("given", "without"):
+            target = given if self.take().value == "given" else without
+            target.append(self.fact())
+            while self.accept(","):
+                target.append(self.fact())
+            self.accept(";")
+        self.expect("expect", "to say what outcome the facts give")
+        outcome = self.now
+        if outcome.kind != "word" or outcome.value not in OUTCOMES:
+            raise _Stop(
+                f"A test expects one of {', '.join(OUTCOMES)}, but found {self.found()}."
+                + _suggest(outcome.value, OUTCOMES),
+                outcome.span,
+            )
+        self.take()
+        self.accept(";")
+        last = self.closing(opened)
+        return Test(
+            name.value,
+            tuple(given),
+            tuple(without),
+            outcome.value,
+            note,
+            _join(first.span, last.span),
+        )
+
+    def fact(self) -> Fact:
+        if self.now.kind == "section":
+            section = self.take()
+            self.expect(".", "between a section number and an element's name")
+            name = self.name("an element of that section")
+            return Fact(section.value, name.value, _join(section.span, name.span))
+        name = self.name("the name of an element or exception")
+        return Fact(None, name.value, name.span)
+
+
+def parse(text: str) -> tuple[tuple[Statute, ...], list[SyntaxProblem]]:
+    """Every statute that could be read, and every problem met on the way."""
+    parser = _Parser(text)
+    statutes = parser.file()
+    return statutes, sorted(parser.problems, key=lambda problem: problem.span.start)

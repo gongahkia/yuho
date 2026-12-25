@@ -1,0 +1,33 @@
+statute 339 "Wrongful restraint" {
+    definitions {
+        /// The term this section defines.
+        wrongfully_restrain := "wrongfully to restrain that person";
+    }
+    elements {
+        all_of {
+            /// The accused deliberately obstructs the victim.
+            actus_reus obstructs := "voluntarily obstructs any person";
+            /// The obstruction stops the victim from going where he may lawfully go.
+            actus_reus prevents_proceeding := "so as to prevent that person from proceeding in any direction in which that person has a right to proceed";
+        }
+    }
+    illustration a {
+        "A obstructs a path along which Z has a right to pass, A not believing in good faith that he has a right to stop the path. Z is thereby prevented from passing. A wrongfully restrains Z."
+    }
+    exception private_way_good_faith {
+        "The obstruction of a private way over land or water which a person in good faith believes himself to have a lawful right to obstruct, is not an offence within the meaning of this section."
+    }
+    test "A obstructs a path Z may use and Z cannot pass" {
+        given obstructs, prevents_proceeding;
+        expect made_out;
+    }
+    test "no obstruction occurs" {
+        given prevents_proceeding;
+        without obstructs;
+        expect not_made_out;
+    }
+    test "obstructing a private way in good faith belief of a right" {
+        given obstructs, prevents_proceeding, private_way_good_faith;
+        expect excepted;
+    }
+}

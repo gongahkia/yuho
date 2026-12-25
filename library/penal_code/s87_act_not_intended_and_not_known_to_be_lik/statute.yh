@@ -1,0 +1,49 @@
+statute 87 "Act not intended and not known to be likely to cause death or grievous hurt, done by consent" {
+    definitions {
+        /// The consent may be given in words or inferred from conduct.
+        consent_form := "whether express or implied";
+    }
+    elements {
+        all_of {
+            /// The doer must not have intended death or grievous hurt.
+            mens_rea not_intended_grievous := "not intended to cause death or grievous hurt";
+            /// The doer must not have known death or grievous hurt to be likely.
+            mens_rea not_known_likely_grievous := "not known by the doer to be likely to cause death or grievous hurt";
+            /// The person who may be harmed must be an adult.
+            circumstance person_above_18 := "any person above 18 years of age";
+            any_of {
+                all_of {
+                    /// First way: harm that the act may cause or that the doer intends, where the adult consented to suffer it.
+                    actus_reus harm_caused_or_intended := "any harm which it may cause, or be intended by the doer to cause";
+                    circumstance consent_to_suffer := "who has given consent";
+                }
+                all_of {
+                    /// Second way: harm the doer knows is likely, where the adult consented to take the risk.
+                    actus_reus harm_known_likely := "any harm which it may be known by the doer to be likely to cause";
+                    circumstance consent_to_risk := "who has consented to take the risk of that harm";
+                }
+            }
+        }
+    }
+    illustration a {
+        "A and Z agree to fence with each other for amusement. This agreement implies the consent of each to suffer any harm which, in the course of such fencing, may be caused without foul play; and if A, while playing fairly, hurts Z, A commits no offence."
+    }
+    test "adult consents to fencing and is hurt in fair play, with no intent or knowledge of grievous hurt" {
+        given not_intended_grievous, not_known_likely_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
+        expect made_out;
+    }
+    test "the person harmed is not above 18" {
+        given not_intended_grievous, not_known_likely_grievous, harm_caused_or_intended, consent_to_suffer;
+        without person_above_18;
+        expect not_made_out;
+    }
+    test "the doer knew grievous hurt was likely" {
+        given not_intended_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
+        without not_known_likely_grievous;
+        expect not_made_out;
+    }
+    test "adult consented to take the risk of harm the doer knew was likely" {
+        given not_intended_grievous, not_known_likely_grievous, person_above_18, harm_known_likely, consent_to_risk;
+        expect made_out;
+    }
+}

@@ -1,0 +1,27 @@
+statute 323 "Punishment for voluntarily causing hurt" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine up to $5,000;
+    }
+    exception special_provisions {
+        "except in the case provided for by section 323A or 334"
+    }
+    test "hurt is voluntarily caused and no special section applies" {
+        given voluntarily_causes_hurt;
+        expect made_out;
+    }
+    test "section 334 covers hurt caused on grave and sudden provocation" {
+        given voluntarily_causes_hurt, special_provisions;
+        expect excepted;
+    }
+    test "no hurt was voluntarily caused" {
+        without voluntarily_causes_hurt;
+        expect not_made_out;
+    }
+}

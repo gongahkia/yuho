@@ -1,0 +1,40 @@
+statute 80 "Accident in the doing of a lawful act" {
+    definitions {
+        /// The Explanation says what counts as a lawful act in this section.
+        lawful_act_def := "A lawful act in this section is any act which is not an offence under this Code or any written law and which is not otherwise prohibited by law.";
+    }
+    elements {
+        all_of {
+            /// The act must have happened by accident or misfortune.
+            actus_reus accident_or_misfortune := "done by accident or misfortune";
+            /// The accident must occur while doing a lawful act.
+            circumstance lawful_act := "in the doing of a lawful act";
+            /// The lawful act must be done in a lawful manner.
+            circumstance lawful_manner := "in a lawful manner";
+            /// The lawful act must be done by lawful means.
+            circumstance lawful_means := "by lawful means";
+            /// The act must be done with proper care and caution.
+            circumstance proper_care := "with proper care and caution";
+        }
+    }
+    illustration a {
+        "A is at work with a hatchet; the head flies off and kills a man who is standing by. Here, if there was no want of proper caution on the part of A, his act is excusable and not an offence."
+    }
+    illustration b {
+        "A operates a construction crane and activates a control that causes a heavy load to fall onto B, killing B. A did not act negligently, but his activation of the control caused this result because the construction crane was malfunctioning. A has not committed an offence of causing death by doing a negligent act under section 304A as he did not possess the requisite fault element of negligence."
+    }
+    test "hatchet head flies off, no want of caution" {
+        given accident_or_misfortune, lawful_act, lawful_manner, lawful_means, proper_care;
+        expect made_out;
+    }
+    test "no proper care and caution" {
+        given accident_or_misfortune, lawful_act, lawful_manner, lawful_means;
+        without proper_care;
+        expect not_made_out;
+    }
+    test "act was not by accident or misfortune" {
+        given lawful_act, lawful_manner, lawful_means, proper_care;
+        without accident_or_misfortune;
+        expect not_made_out;
+    }
+}

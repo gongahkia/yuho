@@ -1,0 +1,34 @@
+statute 23 "Accuracy of personal data" {
+    conditions {
+        all_of {
+            /// The duty binds an organisation.
+            condition organisation := "An organisation";
+            /// The data must have been collected by the organisation or on its behalf.
+            condition data_collected := "personal data collected by or on behalf of the organisation";
+            any_of {
+                /// The data will probably be used to make a decision affecting the individual it relates to.
+                condition likely_used_for_decision := "is likely to be used by the organisation to make a decision that affects the individual to whom the personal data relates";
+                /// The data will probably be disclosed to another organisation.
+                condition likely_disclosed := "is likely to be disclosed by the organisation to another organisation";
+            }
+        }
+    }
+    effects {
+        /// The organisation must make a reasonable effort to ensure the data is accurate and complete.
+        obligation make_reasonable_effort := "must make a reasonable effort to ensure that personal data collected by or on behalf of the organisation is accurate and complete";
+    }
+    test "data likely used for a decision and effort made" {
+        given organisation, data_collected, likely_used_for_decision, make_reasonable_effort;
+        expect complied;
+    }
+    test "data likely to be disclosed and no effort made" {
+        given organisation, data_collected, likely_disclosed;
+        without make_reasonable_effort;
+        expect breached;
+    }
+    test "data neither likely used for a decision nor disclosed" {
+        given organisation, data_collected;
+        without likely_used_for_decision, likely_disclosed;
+        expect does_not_apply;
+    }
+}

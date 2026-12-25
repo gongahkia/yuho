@@ -1,0 +1,87 @@
+statute 26(1) "Transfer of personal data outside Singapore" {
+    conditions {
+        /// The rule binds any organisation.
+        condition organisation := "An organisation";
+    }
+    effects {
+        /// An organisation may not send personal data out of Singapore unless the prescribed requirements are followed.
+        prohibition transfers_abroad := "must not transfer any personal data to a country or territory outside Singapore";
+    }
+    exception prescribed_requirements {
+        "except in accordance with requirements prescribed under this Act to ensure that organisations provide a standard of protection to personal data so transferred that is comparable to the protection under this Act";
+    }
+    test "organisation transfers data abroad without following the prescribed requirements" {
+        given organisation, transfers_abroad;
+        expect breached;
+    }
+    test "organisation keeps the data in Singapore" {
+        given organisation;
+        without transfers_abroad;
+        expect complied;
+    }
+    test "organisation transfers data abroad in accordance with the prescribed requirements" {
+        given organisation, prescribed_requirements;
+        expect excepted;
+    }
+}
+
+statute 26(2) "Commission may exempt an organisation" {
+    conditions {
+        /// The organisation must have applied for the exemption.
+        condition application := "on the application of any organisation";
+    }
+    effects {
+        /// By written notice, the Commission may excuse the organisation from the prescribed transfer requirements for a transfer.
+        permission exempt := "may … by written notice exempt the organisation from any requirement prescribed pursuant to subsection (1) in respect of any transfer of personal data by that organisation";
+    }
+    test "organisation applies and the Commission exempts it by written notice" {
+        given application;
+        expect applies;
+    }
+    test "no application has been made by the organisation" {
+        without application;
+        expect does_not_apply;
+    }
+}
+
+statute 26(3) "Terms of an exemption" {
+    conditions {
+        /// This applies to an exemption granted under subsection (2).
+        condition exemption := "An exemption under subsection (2)";
+    }
+    effects {
+        /// The Commission may attach written conditions to the exemption.
+        permission grant_with_conditions := "may be granted subject to such conditions as the Commission may specify in writing";
+        /// The exemption does not have to be published in the Gazette.
+        permission no_gazette := "need not be published in the Gazette";
+        /// The Commission may withdraw the exemption whenever it chooses.
+        permission revoke := "may be revoked at any time by the Commission";
+    }
+    test "exemption under subsection (2) is granted with written conditions" {
+        given exemption;
+        expect applies;
+    }
+    test "no exemption has been granted" {
+        without exemption;
+        expect does_not_apply;
+    }
+}
+
+statute 26(4) "Changing conditions" {
+    conditions {
+        /// There must be a condition imposed under section 26.
+        condition imposed_condition := "any condition imposed under this section";
+    }
+    effects {
+        /// The Commission may change or remove such a condition at any time.
+        permission change_condition := "may at any time add to, vary or revoke";
+    }
+    test "Commission varies a condition it imposed" {
+        given imposed_condition;
+        expect applies;
+    }
+    test "no condition has been imposed under the section" {
+        without imposed_condition;
+        expect does_not_apply;
+    }
+}

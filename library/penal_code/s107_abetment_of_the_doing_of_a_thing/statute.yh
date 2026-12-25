@@ -1,0 +1,45 @@
+statute 107 "Abetment of the doing of a thing" {
+    definitions {
+        /// Explanation 1: how a person is said to instigate.
+        instigate := "A person who, by intentional misrepresentation, or by intentional concealment of a material fact which he is bound to disclose, voluntarily causes or procures, or attempts to cause or procure, a thing to be done, is said to instigate the doing of that thing.";
+        /// Explanation 2: how a person is said to aid.
+        aid := "Whoever, either prior to or at the time of the commission of an act, does anything in order to facilitate the commission of that act, and thereby facilitates the commission thereof, is said to aid the doing of that act.";
+    }
+    elements {
+        any_of {
+            /// First way: instigating another person to do the thing.
+            actus_reus instigation := "instigates any person to do that thing";
+            all_of {
+                /// Second way: conspiracy, which needs an act or illegal omission in pursuance of it.
+                actus_reus conspiracy := "engages with one or more other person or persons in any conspiracy for the doing of that thing";
+                circumstance act_in_pursuance := "if an act or illegal omission takes place in pursuance of that conspiracy, and in order to the doing of that thing";
+            }
+            all_of {
+                /// Third way: intentionally aiding by an act or illegal omission.
+                mens_rea intentional_aid := "intentionally";
+                actus_reus aiding := "aids, by any act or illegal omission, the doing of that thing";
+            }
+        }
+    }
+    illustration a {
+        "A, a public officer, is authorised by a warrant from a court of justice to apprehend Z. B, knowing that fact and also that C is not Z, intentionally represents to A that C is Z, and thereby intentionally causes A to apprehend C. Here B abets by instigation the apprehension of C."
+    }
+    test "B falsely represents C as Z, causing A to arrest C" {
+        given instigation;
+        expect made_out;
+    }
+    test "conspiracy with an act done in pursuance" {
+        given conspiracy, act_in_pursuance;
+        expect made_out;
+    }
+    test "conspiracy but no act or illegal omission follows, and no other way applies" {
+        given conspiracy;
+        without act_in_pursuance, instigation, aiding;
+        expect not_made_out;
+    }
+    test "aid without intention, and no other way applies" {
+        given aiding;
+        without intentional_aid, instigation, conspiracy;
+        expect not_made_out;
+    }
+}

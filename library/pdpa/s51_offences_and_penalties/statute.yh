@@ -1,0 +1,234 @@
+statute 51(1) "Unauthorised requests about another individual's data" {
+    elements {
+        any_of {
+            /// Requesting access to someone else's personal data without their authority.
+            actus_reus access_request := "makes a request under section 21(1) to obtain access to personal data about another individual without the authority of that other individual";
+            /// Requesting a change to someone else's personal data without their authority.
+            actus_reus correction_request := "makes a request under section 22(1) to change personal data about another individual without the authority of that other individual";
+            /// Giving a data porting request to transmit someone else's personal data without their authority.
+            all_of porting {
+                actus_reus porting_request := "gives a porting organisation a data porting request under section 26H(1) to transmit personal data about another individual to a receiving organisation without the authority of that other individual";
+                /// Subsection (1A) takes personal or domestic porting of one's own data outside this limb.
+                circumstance not_personal_porting := "subject to subsection (1A)" refers not 51(1A);
+            }
+        }
+    }
+    penalty any_of {
+        fine up to $5,000;
+        imprisonment up to 12 months;
+    }
+    test "access request for another person's data without authority" {
+        given access_request;
+        expect made_out;
+    }
+    test "porting request for another person's data without authority" {
+        given porting_request;
+        without 51(1A).personal_capacity;
+        expect made_out;
+    }
+    test "individual porting their own activity data in a personal capacity" {
+        given porting_request, 51(1A).individual_giver, 51(1A).personal_capacity, 51(1A).own_activity_data;
+        without access_request, correction_request;
+        expect not_made_out;
+    }
+    test "no unauthorised request of any kind" {
+        without access_request, correction_request, porting_request;
+        expect not_made_out;
+    }
+}
+
+statute 51(1A) "Personal or domestic porting of own data" {
+    conditions {
+        all_of {
+            /// The person giving the request is an individual acting in a personal or domestic capacity.
+            condition individual_giver := "an individual who gives a data porting request under section 26H(1)";
+            condition personal_capacity := "in the individual’s personal or domestic capacity";
+            /// The data is the individual's own activity or provided data, even if it includes others' personal data.
+            condition own_activity_data := "to transmit any user activity data or user‑provided data about the individual";
+        }
+    }
+    effects {
+        consequence not_offence := "Subsection (1)(c) does not apply";
+    }
+    test "individual ports own data in personal capacity" {
+        given individual_giver, personal_capacity, own_activity_data;
+        expect applies;
+    }
+    test "request not made in a personal or domestic capacity" {
+        given individual_giver, own_activity_data;
+        without personal_capacity;
+        expect does_not_apply;
+    }
+}
+
+statute 51(3)(a) "Evading an access or correction request" {
+    elements {
+        /// The offender may be an organisation or a person.
+        circumstance offender := "An organisation or person";
+        mens_rea intent_to_evade := "with an intent to evade a request under section 21 or 22";
+        actus_reus destroy_record := "disposes of, alters, falsifies, conceals or destroys, or directs another person to dispose of, alter, falsify, conceal or destroy, a record containing";
+        any_of {
+            circumstance personal_data_record := "personal data";
+            circumstance collection_info_record := "information about the collection, use or disclosure of personal data";
+        }
+        any_of {
+            /// Penalty of subsection (4)(a) applies.
+            circumstance individual_case := "in the case of an individual";
+            /// Penalty of subsection (4)(b) applies.
+            circumstance other_case := "in any other case";
+        }
+    }
+    penalty any_of when individual_case {
+        fine up to $5,000;
+        imprisonment up to 12 months;
+    }
+    penalty any_of when other_case {
+        fine up to $50,000;
+    }
+    test "individual destroys record to evade a request" {
+        given offender, intent_to_evade, destroy_record, personal_data_record, individual_case;
+        expect made_out;
+    }
+    test "destroys record without intent to evade" {
+        given offender, destroy_record, personal_data_record;
+        without intent_to_evade;
+        expect not_made_out;
+    }
+}
+
+statute 51(3)(b) "Obstructing the Commission" {
+    elements {
+        circumstance offender := "An organisation or person";
+        /// Obstructing or hindering the Commission, an inspector or an authorised officer.
+        actus_reus obstruct := "obstructs or hinders the Commission, an inspector or an authorised officer in the performance of any function or duty, or the exercise of any power, under this Act";
+        any_of {
+            /// Penalty of subsection (5)(a) applies.
+            circumstance individual_case := "in the case of an individual";
+            /// Penalty of subsection (5)(b) applies.
+            circumstance other_case := "in any other case";
+        }
+    }
+    penalty any_of when individual_case {
+        fine up to $10,000;
+        imprisonment up to 12 months;
+    }
+    penalty any_of when other_case {
+        fine up to $100,000;
+    }
+    test "individual obstructs an inspector" {
+        given offender, obstruct, individual_case;
+        expect made_out;
+    }
+    test "organisation obstructs an authorised officer" {
+        given offender, obstruct, other_case;
+        expect made_out;
+    }
+    test "no obstruction" {
+        given offender;
+        without obstruct;
+        expect not_made_out;
+    }
+}
+
+statute 51(3)(c) "False or misleading statements to the Commission" {
+    elements {
+        circumstance offender := "An organisation or person";
+        actus_reus false_statement := "makes a statement, or provides any information or document, to the Commission, an inspector or an authorised officer under this Act";
+        /// The offender knows, or ought reasonably to know, that it is false or misleading.
+        mens_rea knows_false := "which the organisation or person knows, or ought reasonably to know, to be false or misleading in any material particular";
+        any_of {
+            /// Penalty of subsection (5)(a) applies.
+            circumstance individual_case := "in the case of an individual";
+            /// Penalty of subsection (5)(b) applies.
+            circumstance other_case := "in any other case";
+        }
+    }
+    penalty any_of when individual_case {
+        fine up to $10,000;
+        imprisonment up to 12 months;
+    }
+    penalty any_of when other_case {
+        fine up to $100,000;
+    }
+    test "organisation gives information it ought to know is false" {
+        given offender, false_statement, knows_false, other_case;
+        expect made_out;
+    }
+    test "individual knowingly makes a false statement" {
+        given offender, false_statement, knows_false, individual_case;
+        expect made_out;
+    }
+    test "statement made but not known to be false" {
+        given offender, false_statement;
+        without knows_false;
+        expect not_made_out;
+    }
+}
+
+statute 51(3)(ba) "Failing to provide information or documents" {
+    elements {
+        circumstance offender := "An organisation or a person";
+        /// Neglecting or refusing, without reasonable excuse, to provide required information or documents.
+        actus_reus refuse_information := "without reasonable excuse, neglects or refuses to provide any information or produce any document which the organisation or person is required by or under this Act to provide or produce to the Commission or an inspector";
+        any_of {
+            /// Penalty of subsection (6)(a) applies.
+            circumstance individual_case := "in the case of an individual";
+            /// Penalty of subsection (6)(b) applies.
+            circumstance other_case := "in any other case";
+        }
+    }
+    penalty any_of when individual_case {
+        fine up to $5,000;
+        imprisonment up to 6 months;
+    }
+    penalty any_of when other_case {
+        fine up to $10,000;
+    }
+    test "individual refuses to produce required document" {
+        given offender, refuse_information, individual_case;
+        expect made_out;
+    }
+    test "organisation fails to provide required information" {
+        given offender, refuse_information, other_case;
+        expect made_out;
+    }
+    test "no refusal or neglect" {
+        given offender;
+        without refuse_information;
+        expect not_made_out;
+    }
+}
+
+statute 51(3)(bb) "Failing to attend before the Commission" {
+    elements {
+        circumstance offender := "An organisation or a person";
+        /// Neglecting or refusing, without reasonable excuse, to attend as required.
+        actus_reus refuse_attendance := "without reasonable excuse, neglects or refuses to attend before the Commission or an inspector as required by or under this Act";
+        any_of {
+            /// Penalty of subsection (6)(a) applies.
+            circumstance individual_case := "in the case of an individual";
+            /// Penalty of subsection (6)(b) applies.
+            circumstance other_case := "in any other case";
+        }
+    }
+    penalty any_of when individual_case {
+        fine up to $5,000;
+        imprisonment up to 6 months;
+    }
+    penalty any_of when other_case {
+        fine up to $10,000;
+    }
+    test "organisation fails to attend as required" {
+        given offender, refuse_attendance, other_case;
+        expect made_out;
+    }
+    test "individual fails to attend as required" {
+        given offender, refuse_attendance, individual_case;
+        expect made_out;
+    }
+    test "attends as required" {
+        given offender;
+        without refuse_attendance;
+        expect not_made_out;
+    }
+}

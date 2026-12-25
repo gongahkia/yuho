@@ -1,0 +1,163 @@
+"""Draw a provision as a ladder diagram: every box quotes the statute and opens its words."""
+
+from textwrap import wrap
+
+from ..graph import DiagramGraph, GraphEdge, GraphNode
+from ..mermaid import escape_label
+from .evaluate import Result, describe
+from .ground import Grounding
+from .tree import Element, Member
+
+_ROLE = {
+    "actus_reus": "ACTUS REUS",
+    "mens_rea": "MENS REA",
+    "circumstance": "CIRCUMSTANCE",
+    "condition": "IF",
+}
+_FORCE = {
+    "obligation": "MUST",
+    "prohibition": "MUST NOT",
+    "permission": "MAY",
+    "consequence": "THEN",
+}
+_SHOWN = {True: "yes", False: "no", None: "unknown"}
+
+
+def ladder(
+    grounding: Grounding, result: Result | None = None
+) -> tuple[DiagramGraph, str]:
+    """ALL OF runs in series and ANY OF in parallel, so any path across is enough.
+
+    Conditions lead to what follows from them: a duty, a power, a legal result or a penalty.
+    With a result, boxes are coloured by what the facts establish.
+    """
+    statute = grounding.statute
+    nodes: list[GraphNode] = []
+    edges: list[GraphEdge] = []
+    classes: dict[str, str] = {}
+
+    def box(node_id: str, kind: str, label: str, anchors=()) -> str:
+        nodes.append(
+            GraphNode(node_id, node_id, kind, label, tuple(anchors), wrap=True)
+        )
+        return node_id
+
+    def wire(sources: list[str], target: str, label: str = "") -> None:
+        for source in sources:
+            edge_id = f"e_{len(edges) + 1}"
+            edges.append(GraphEdge(edge_id, source, target, edge_id, "then", label, ()))
+
+    def words(node: object, fallback: str) -> tuple[str, tuple]:
+        quote = grounding.quotes.get(id(node))
+        return (
+            (quote.text, quote.anchors)
+            if quote
+            else (f"{fallback} (not in the statute)", ())
+        )
+
+    def rung(member: Member, entries: list[str]) -> list[str]:
+        if isinstance(member, Element):
+            text, anchors = words(member, member.name)
+            sections = " or ".join(dict.fromkeys(r.section for r in member.refers))
+            see = f" (see section {sections})" if sections else ""
+            target = box(
+                f"n_{member.name}",
+                member.kind,
+                f"{_ROLE[member.kind]}: {text}{see}",
+                anchors,
+            )
+            wire(entries, target)
+            return [target]
+        if member.combinator == "any_of":
+            return [e for inner in member.members for e in rung(inner, entries)]
+        for inner in member.members:  # in series: each needs the one before it
+            entries = rung(inner, entries)
+        return entries
+
+    exits = [box("n_start", "statute", f"Section {statute.section}: {statute.title}")]
+    for member in statute.elements:
+        exits = rung(member, exits)
+    for exception in statute.exceptions:
+        if exception.text is not None:
+            text, anchors = words(exception, exception.label)
+        else:
+            parts = [
+                grounding.quotes[id(e)]
+                for e in _elements(exception.members)
+                if id(e) in grounding.quotes
+            ]
+            text = " … ".join(q.text for q in parts) or exception.label
+            anchors = tuple(a for q in parts for a in q.anchors)
+        target = box(f"n_{exception.label}", "exception", f"UNLESS: {text}", anchors)
+        wire(exits, target, "unless")
+        exits = [target]
+    for effect in statute.effects:
+        text, anchors = words(effect, effect.name)
+        target = box(
+            f"n_{effect.name}", effect.force, f"{_FORCE[effect.force]}: {text}", anchors
+        )
+        wire(exits, target, "then")
+        exits = [target]
+    for number, penalty in enumerate(statute.penalties, 1):
+        target = box(
+            f"n_penalty_{number}",
+            "penalty",
+            f"PENALTY: {describe(penalty)}",
+            grounding.punishment,
+        )
+        wire(exits, target, f"when {penalty.when}" if penalty.when else "then")
+        if result is not None:
+            chosen = {p is penalty: v for p, v in result.penalties}.get(True, False)
+            classes[target] = (
+                _SHOWN[chosen]
+                if result.holds
+                else _SHOWN[None if result.outcome == "undetermined" else False]
+            )
+    if not statute.effects and not statute.penalties:
+        wire(
+            exits, box("n_end", "outcome", f"Section {statute.section} applies"), "then"
+        )
+
+    graph = DiagramGraph(
+        "interpreted", ("n_start",), tuple(nodes), tuple(edges), (grounding.source,)
+    )
+    lines = ["flowchart LR"]
+    for node in nodes:
+        caption = "<br/>".join(
+            map(escape_label, wrap(node.label, 42, break_long_words=False))
+        )
+        lines.append(f'    {node.id}["{caption}"]')
+    for edge in edges:
+        arrow = f'-->|"{escape_label(edge.label)}"|' if edge.label else "-->"
+        lines.append(f"    {edge.source} {edge.id}@{arrow} {edge.target}")
+    if result is not None:
+        lines += [
+            "    classDef yes fill:#dcf5e3,stroke:#2f7d4f,stroke-width:2px",
+            "    classDef no fill:#fde2e1,stroke:#b3403a,stroke-width:2px",
+            "    classDef unknown fill:#f3f1ea,stroke:#8a8676,stroke-dasharray:4 3",
+        ]
+        ids = {node.id for node in nodes}
+        for name, value in result.values.items():
+            if f"n_{name}" in ids:
+                classes.setdefault(f"n_{name}", _SHOWN[value])
+        for (
+            duty
+        ) in result.duties:  # a duty is green when complied with, whatever was done
+            status = {"complied": "yes", "breached": "no"}.get(duty.status, "unknown")
+            classes[f"n_{duty.effect.name}"] = status
+        if "n_end" in ids:
+            classes["n_end"] = _SHOWN[
+                None if result.outcome == "undetermined" else result.holds
+            ]
+        for shown in ("yes", "no", "unknown"):
+            if chosen_ids := [
+                node_id for node_id, value in classes.items() if value == shown
+            ]:
+                lines.append(f"    class {','.join(chosen_ids)} {shown}")
+    return graph, "\n".join(lines) + "\n"
+
+
+def _elements(members: tuple[Member, ...]) -> list[Element]:
+    from .tree import elements_of
+
+    return elements_of(members)

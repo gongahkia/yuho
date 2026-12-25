@@ -1,0 +1,296 @@
+"""Commands for `.yh` files: check, test, trace, ask, ladder, draft and the servers."""
+
+import argparse
+import json
+import shlex
+import sys
+from pathlib import Path
+
+from ..graph import source_map
+from .ask import interview, summary
+from .compile import Checked, bundle, check_file, stated
+from .draft import claude, command, draft
+from .evaluate import decide
+from .export import decision_data
+from .ladder import ladder
+from .library import ACT_FILE, load
+from .tree import named
+
+COMMANDS = ("check", "test", "trace", "ask", "ladder", "lsp", "mcp", "app", "draft")
+
+
+def register(commands) -> None:
+    def add(
+        name: str, help_text: str, what: str = "a .yh file"
+    ) -> argparse.ArgumentParser:
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("file", type=Path, help=what)
+        command.add_argument(
+            "--source",
+            type=Path,
+            help="the section's text; default: source.txt beside the file",
+        )
+        return command
+
+    add(
+        "check",
+        "check .yh provisions against the Act's words and run their tests",
+        "a .yh file, or an Act folder",
+    )
+    add("test", "run the tests written in a .yh provision and show each trace")
+    for name, help_text in (
+        (
+            "trace",
+            "decide a provision on stated facts: outcome, penalty and the reasoning",
+        ),
+        (
+            "ask",
+            "answer questions about the facts; get the outcome, penalty and what follows",
+        ),
+        ("ladder", "draw a provision as a ladder diagram with a source map"),
+    ):
+        command = add(name, help_text)
+        command.add_argument(
+            "--section", help="which statute of the file; default: the first"
+        )
+        command.add_argument(
+            "--given",
+            default="",
+            help="comma-separated facts that are so: name or section.name",
+        )
+        command.add_argument(
+            "--without", default="", help="comma-separated facts that are not so"
+        )
+        if name == "ladder":
+            command.add_argument(
+                "--output", type=Path, required=True, help="new Mermaid file"
+            )
+        else:
+            command.add_argument(
+                "--json", action="store_true", help="write the answer as JSON"
+            )
+    commands.add_parser("lsp", help="start the language server for .yh files on stdio")
+    drafting = commands.add_parser(
+        "draft",
+        help="have a model draft a .yh file for a section, checked against its words",
+    )
+    drafting.add_argument("source", type=Path, help="the section's text")
+    drafting.add_argument("--section", required=True, help="section number")
+    drafting.add_argument("--title", required=True, help="the section's marginal note")
+    drafting.add_argument("--output", type=Path, required=True, help="new .yh file")
+    drafting.add_argument(
+        "--act",
+        type=Path,
+        help="the Act folder, so the draft can refer to sections already encoded",
+    )
+    drafting.add_argument("--proposer", choices=("claude", "command"), required=True)
+    drafting.add_argument("--model", default="sonnet", help="for --proposer claude")
+    drafting.add_argument("--run", help="program to run for --proposer command")
+    drafting.add_argument("--rounds", type=int, default=3)
+    for name, help_text in (
+        ("mcp", "serve checked provisions to AI agents over MCP on stdio"),
+        ("app", "open a web page that asks about the facts and edits .yh files"),
+    ):
+        served = commands.add_parser(name, help=help_text)
+        served.add_argument(
+            "--library",
+            type=Path,
+            required=True,
+            help="an Act folder, or a folder of Act folders",
+        )
+        if name == "app":
+            served.add_argument("--port", type=int, default=8787)
+
+
+def _show(checked: Checked) -> None:
+    for finding in checked.findings:
+        at = f"{finding.span.line}:{finding.span.col}: " if finding.span else ""
+        sys.stderr.write(
+            f"{checked.path}:{at}{finding.severity} {finding.code}: {finding.message}\n"
+        )
+
+
+def _draft(args) -> int:
+    if args.proposer == "command" and not args.run:
+        sys.stderr.write("--proposer command needs --run PROGRAM\n")
+        return 2
+    drafter = (
+        claude(args.model)
+        if args.proposer == "claude"
+        else command(tuple(shlex.split(args.run)))
+    )
+    statute_text = args.source.read_text(encoding="utf-8")
+    others = load(args.act).provisions if args.act else None
+    attempts = draft(
+        args.section, args.title, statute_text, drafter, args.rounds, others
+    )
+    last = attempts[-1]
+    with args.output.open(
+        "x", encoding="utf-8"
+    ) as handle:  # kept even when refused, to edit by hand
+        handle.write(last.text)
+    _show(last.checked)
+    summary_ = {
+        "output": str(args.output),
+        "requests": len(attempts),
+        "passes_check": last.checked.ok,
+        "reviewed": False,
+        "next": "Read it against the section before relying on it: the check proves the "
+        "quotations and tests, not the structure.",
+    }
+    sys.stdout.write(json.dumps(summary_, indent=2) + "\n")
+    return 0 if last.checked.ok else 1
+
+
+def _summary(checked: Checked) -> dict[str, object]:
+    return {
+        "file": checked.path,
+        "ok": checked.ok,
+        "statutes": [
+            {"section": g.statute.section, "quotes": len(g.quotes)}
+            for g in checked.groundings
+        ],
+        "operative_words": checked.groundings[0].words if checked.groundings else 0,
+        "quoted_words": checked.groundings[0].covered if checked.groundings else 0,
+        "tests": {
+            "passed": sum(t.passed for t in checked.tests),
+            "total": len(checked.tests),
+        },
+        "errors": sum(f.severity == "error" for f in checked.findings),
+        "warnings": sum(f.severity == "warning" for f in checked.findings),
+    }
+
+
+def _check_folder(folder: Path) -> int:
+    files = (
+        sorted(folder.glob("*/*.yh"))
+        if (folder / ACT_FILE).exists()
+        else sorted(folder.rglob("*.yh"))
+    )
+    results = [check_file(path) for path in files]
+    for checked in results:
+        if not checked.ok:
+            _show(checked)
+    total = {
+        "folder": str(folder),
+        "files": len(results),
+        "ok": sum(c.ok for c in results),
+        "failing": [c.path for c in results if not c.ok],
+        "tests": {
+            "passed": sum(t.passed for c in results for t in c.tests),
+            "total": sum(len(c.tests) for c in results),
+        },
+        "operative_words": sum(c.groundings[0].words for c in results if c.groundings),
+        "quoted_words": sum(c.groundings[0].covered for c in results if c.groundings),
+    }
+    sys.stdout.write(json.dumps(total, indent=2) + "\n")
+    return 0 if results and all(c.ok for c in results) else 1
+
+
+def _serve(args) -> int:
+    try:
+        if args.command == "lsp":
+            from .lsp import main as serve_lsp
+
+            serve_lsp()
+        elif args.command == "mcp":
+            from .mcp import main as serve_mcp
+
+            serve_mcp(args.library)
+        else:
+            from .app import main as serve_app
+
+            serve_app(args.library, args.port)
+    except ImportError:
+        sys.stderr.write(
+            f"Install the extra first: pip install 'yuho-prototype[{args.command}]'\n"
+        )
+        return 2
+    return 0
+
+
+def run(args) -> int:
+    if args.command == "draft":
+        return _draft(args)
+    if args.command in {"lsp", "mcp", "app"}:
+        return _serve(args)
+    if args.command == "check" and args.file.is_dir():
+        return _check_folder(args.file)
+    checked = check_file(args.file, args.source)
+    if args.command in {"check", "test"}:
+        _show(checked)
+        for result in checked.tests if args.command == "test" else ():
+            trace = result.decision.result.text() if result.decision else "(not run)"
+            sys.stdout.write(
+                f"{'PASS' if result.passed else 'FAIL'}  {result.test.name}\n{trace}\n\n"
+            )
+        sys.stdout.write(json.dumps(_summary(checked), indent=2) + "\n")
+        return 0 if checked.ok else 1
+    if not checked.statutes or any(f.code == "SYNTAX" for f in checked.findings):
+        _show(checked)
+        return 1
+    statute = next(
+        (s for s in checked.statutes if s.section == args.section),
+        None if args.section else checked.statutes[0],
+    )
+    if statute is None:
+        sys.stderr.write(f"{checked.path}: no statute {args.section} in this file\n")
+        return 2
+    given = [name for name in args.given.split(",") if name]
+    without = [name for name in args.without.split(",") if name]
+    facts = stated(statute, given, without)
+    for section, name in facts:
+        if section not in checked.provisions or name not in named(
+            checked.provisions[section]
+        ):
+            sys.stderr.write(
+                f"{checked.path}: error TEST_NAME: section {section} has nothing named “{name}”\n"
+            )
+            return 2
+    if args.command == "trace":
+        decision = decide(checked.provisions, statute.section, facts)
+        text = (
+            json.dumps(decision_data(decision), indent=2, ensure_ascii=False)
+            if args.json
+            else f"{decision.result.text()}\n\n{summary(decision)}"
+        )
+        sys.stdout.write(text + "\n")
+        return 0
+    if args.command == "ask":
+
+        def answer(prompt: str) -> str | None:
+            sys.stderr.write(prompt)
+            sys.stderr.flush()
+            return sys.stdin.readline() or None
+
+        decision = interview(checked.provisions, statute.section, answer, facts)
+        text = (
+            json.dumps(decision_data(decision), indent=2, ensure_ascii=False)
+            if args.json
+            else summary(decision)
+        )
+        sys.stdout.write("\n" + text + "\n")
+        if not checked.ok:
+            sys.stderr.write(
+                "This file has errors against the Act's words: run `yuho check` before relying on it.\n"
+            )
+        return 0
+    if not checked.ok or not checked.groundings:
+        _show(checked)
+        return 1
+    grounding = next(g for g in checked.groundings if g.statute is statute)
+    decided = decide(checked.provisions, statute.section, facts) if facts else None
+    graph, diagram = ladder(grounding, decided.result if decided else None)
+    map_path = Path(f"{args.output}.map.json")
+    view_path = Path(f"{args.output}.workbench.json")  # open this in `yuho serve`
+    view = bundle(args.file, args.source, given, without)
+    for path, text in (
+        (args.output, diagram),
+        (map_path, json.dumps(source_map(graph), indent=2) + "\n"),
+        (view_path, json.dumps(view, indent=2, ensure_ascii=False) + "\n"),
+    ):
+        with path.open("x", encoding="utf-8") as handle:
+            handle.write(text)
+    written = {"output": args.output, "source_map": map_path, "workbench": view_path}
+    sys.stdout.write(json.dumps({k: str(v) for k, v in written.items()}) + "\n")
+    return 0

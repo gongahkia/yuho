@@ -1,0 +1,137 @@
+statute 48J(1) "Commission may require a financial penalty" {
+    conditions {
+        /// The Commission must itself be satisfied of the contravention.
+        condition satisfied := "if it is satisfied that";
+        any_of {
+            /// Paragraph (a): an organisation, and a provision of Parts 3 to 6B.
+            all_of organisation_limb {
+                /// Where the facts of an encoded duty in those Parts are stated, this is decided from that duty.
+                condition organisation_contravened := "an organisation has … contravened any provision of Part 3, 4, 5, 6, 6A or 6B"
+                    refers breach 11(1) or breach 11(3) or breach 11(5) or breach 12 or breach 13 or breach 14(2) or breach 18 or breach 23 or breach 24 or breach 25 or breach 26(1) or breach 26C(2) or breach 26C(3)(a) or breach 26C(3)(b) or breach 26C(4) or breach 26D(1) or breach 26D(2) or breach 26D(3) or breach 26D(4) or breach 26D(6);
+                /// A contravention that was neither intended nor negligent is not enough.
+                any_of {
+                    condition intentionally := "intentionally";
+                    condition negligently := "negligently";
+                }
+            }
+            /// Paragraph (b): a person, and Part 9 or section 48B(1). Neither is encoded here.
+            all_of person_limb {
+                condition person_contravened := "a person has intentionally or negligently contravened";
+                any_of {
+                    condition part_9 := "any provision of Part 9";
+                    condition section_48b_1 := "section 48B(1)";
+                }
+            }
+        }
+    }
+    effects {
+        /// The Commission may issue a written notice requiring payment.
+        permission require_payment := "may … require, by written notice, the organisation or person (as the case may be) to pay a financial penalty";
+    }
+    /// Subsection (2): a contravention that is itself an offence is dealt with as an offence, not by financial penalty.
+    exception offence_contraventions {
+        "Subsection (1) does not apply in relation to any contravention of a provision of this Act, the breach of which is an offence under this Act."
+    }
+    test "organisation negligently breaches Part 3 and the Commission is satisfied" {
+        given satisfied, organisation_contravened, negligently;
+        expect applies;
+    }
+    test "contravention that was neither intended nor negligent" {
+        given satisfied, organisation_contravened;
+        without intentionally, negligently, person_contravened;
+        expect does_not_apply;
+    }
+    test "person intentionally contravenes Part 9" {
+        given satisfied, person_contravened, part_9;
+        expect applies;
+    }
+    test "contravention is of a provision whose breach is an offence" {
+        given satisfied, organisation_contravened, negligently, offence_contraventions;
+        expect excepted;
+    }
+    test "negligent failure to notify the Commission of a notifiable data breach" {
+        given satisfied, negligently, 26D(1).organisation, 26D(1).assessed_notifiable;
+        without 26D(1).notify_commission;
+        expect applies;
+    }
+}
+
+statute 48J(3) "Financial penalty on an organisation is capped" {
+    conditions {
+        /// The penalty is one imposed on an organisation under subsection (1)(a).
+        condition organisation_penalty := "A financial penalty imposed on an organisation under subsection (1)(a)";
+    }
+    effects {
+        /// A penalty above the prescribed maximum is not allowed. The ceilings on that maximum are in the next two provisions.
+        prohibition exceeds_prescribed_maximum := "must not exceed the maximum amount to be prescribed";
+    }
+    test "penalty above the prescribed maximum" {
+        given organisation_penalty, exceeds_prescribed_maximum;
+        expect breached;
+    }
+    test "penalty within the prescribed maximum" {
+        given organisation_penalty;
+        without exceeds_prescribed_maximum;
+        expect complied;
+    }
+}
+
+statute 48J(3)(a) "Ceiling for an organisation with large turnover" {
+    conditions {
+        condition organisation_penalty := "A financial penalty imposed on an organisation under subsection (1)(a)";
+        /// The contravention is on or after the 2020 amendment came into force, and annual turnover in Singapore is over $10 million.
+        condition large_turnover := "in the case of a contravention on or after the date of commencement of section 24 of the Personal Data Protection (Amendment) Act 2020 by an organisation whose annual turnover in Singapore exceeds $10 million";
+    }
+    effects {
+        /// Yuho states the ceiling. It does not work out the amount.
+        consequence ceiling := "which in no case may be more than … 10% of the annual turnover in Singapore of the organisation";
+    }
+    test "organisation with turnover over $10 million" {
+        given organisation_penalty, large_turnover;
+        expect applies;
+    }
+    test "smaller organisation" {
+        given organisation_penalty;
+        without large_turnover;
+        expect does_not_apply;
+    }
+}
+
+statute 48J(3)(b) "Ceiling for any other organisation" {
+    conditions {
+        condition organisation_penalty := "A financial penalty imposed on an organisation under subsection (1)(a)";
+        /// Every case that paragraph (a) does not cover.
+        condition any_other_case := "in any other case";
+    }
+    effects {
+        consequence ceiling := "which in no case may be more than … $1 million";
+    }
+    test "organisation outside paragraph (a)" {
+        given organisation_penalty, any_other_case;
+        expect applies;
+    }
+    test "no penalty was imposed on an organisation" {
+        without organisation_penalty;
+        expect does_not_apply;
+    }
+}
+
+statute 48J(6) "Matters the Commission must weigh" {
+    conditions {
+        /// The duty arises when the Commission fixes the amount of a penalty under subsection (1).
+        condition determining_amount := "in determining the amount of a financial penalty imposed under subsection (1)";
+    }
+    effects {
+        /// The Commission must consider the listed matters, giving each the weight it thinks fit. The matters themselves, paragraphs (a) to (j), are not encoded.
+        obligation have_regard := "must, in determining the amount of a financial penalty imposed under subsection (1), have regard to, and give such weight as the Commission considers appropriate to, all of the following matters";
+    }
+    test "Commission weighs the listed matters when setting the amount" {
+        given determining_amount, have_regard;
+        expect complied;
+    }
+    test "Commission sets the amount without weighing the listed matters" {
+        given determining_amount;
+        without have_regard;
+        expect breached;
+    }
+}

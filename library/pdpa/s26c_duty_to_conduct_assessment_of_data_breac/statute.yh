@@ -1,0 +1,97 @@
+/// Section 26C(1) limits the whole section to breaches on or after 1 February 2021.
+statute 26C(2) "Duty to assess a suspected data breach" {
+    conditions {
+        /// The duty only covers breaches on or after the start date.
+        condition breach_on_or_after := "applies to a data breach that occurs on or after 1 February 2021";
+        /// The organisation must have reason to believe a breach of data it holds or controls has happened. Where a data intermediary is processing the data, subsection (3) says who does what.
+        condition reason_to_believe := "an organisation has reason to believe that a data breach affecting personal data in its possession or under its control has occurred";
+    }
+    effects {
+        /// The assessment must be reasonable and prompt.
+        obligation assess := "the organisation must conduct, in a reasonable and expeditious manner, an assessment of whether the data breach is a notifiable data breach";
+    }
+    test "organisation suspects a breach and assesses it" {
+        given breach_on_or_after, reason_to_believe, assess;
+        expect complied;
+    }
+    test "organisation suspects a breach and does not assess it" {
+        given breach_on_or_after, reason_to_believe;
+        without assess;
+        expect breached;
+    }
+    test "organisation has no reason to believe a breach occurred" {
+        given breach_on_or_after;
+        without reason_to_believe;
+        expect does_not_apply;
+    }
+}
+
+statute 26C(3)(a) "Data intermediary must tell the organisation" {
+    conditions {
+        /// The intermediary must not be one covered by section 26E.
+        condition data_intermediary := "a data intermediary (other than a data intermediary mentioned in section 26E)";
+        /// The breach concerns data processed for another organisation.
+        condition reason_to_believe := "has reason to believe that a data breach has occurred in relation to personal data that the data intermediary is processing on behalf of and for the purposes of another organisation";
+    }
+    effects {
+        /// The intermediary must tell the other organisation promptly.
+        obligation notify_other := "the data intermediary must, without undue delay, notify that other organisation of the occurrence of the data breach";
+    }
+    test "intermediary notifies the organisation" {
+        given data_intermediary, reason_to_believe, notify_other;
+        expect complied;
+    }
+    test "intermediary does not notify" {
+        given data_intermediary, reason_to_believe;
+        without notify_other;
+        expect breached;
+    }
+    test "no reason to believe a breach occurred" {
+        given data_intermediary;
+        without reason_to_believe;
+        expect does_not_apply;
+    }
+}
+
+statute 26C(3)(b) "Organisation must assess once told" {
+    conditions {
+        /// The duty arises when the intermediary gives its notification.
+        condition notified := "upon notification by the data intermediary";
+    }
+    effects {
+        /// Once notified, the other organisation must assess whether the breach is notifiable.
+        obligation assess := "that other organisation must, upon notification by the data intermediary, conduct an assessment of whether the data breach is a notifiable data breach";
+    }
+    test "organisation is notified and assesses" {
+        given notified, assess;
+        expect complied;
+    }
+    test "organisation is notified and does not assess" {
+        given notified;
+        without assess;
+        expect breached;
+    }
+    test "organisation was never notified" {
+        without notified;
+        expect does_not_apply;
+    }
+}
+
+statute 26C(4) "Assessment to follow prescribed requirements" {
+    conditions {
+        /// The duty binds the organisation that must carry out the assessment.
+        condition organisation := "The organisation";
+    }
+    effects {
+        obligation carry_out := "must carry out the assessment mentioned in subsection (2) or (3)(b) in accordance with any prescribed requirements";
+    }
+    test "assessment follows the prescribed requirements" {
+        given organisation, carry_out;
+        expect complied;
+    }
+    test "assessment ignores the prescribed requirements" {
+        given organisation;
+        without carry_out;
+        expect breached;
+    }
+}

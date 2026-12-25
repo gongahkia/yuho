@@ -1,0 +1,47 @@
+statute 320 "Grievous hurt" {
+    definitions {
+        /// The name given to the listed kinds of hurt.
+        grievous := "grievous";
+    }
+    elements {
+        /// Only the kinds of hurt listed below are grievous; any one is enough.
+        any_of {
+            /// Clause (a).
+            actus_reus emasculation := "emasculation";
+            /// Clause (aa).
+            actus_reus death := "death";
+            /// Clause (b).
+            actus_reus loss_of_sight := "permanent privation of the sight of either eye";
+            /// Clause (c).
+            actus_reus loss_of_hearing := "permanent privation of the hearing of either ear";
+            /// Clause (d).
+            actus_reus privation_of_member := "privation of any member or joint";
+            /// Clause (e).
+            actus_reus member_destroyed_or_impaired := "destruction or permanent impairing of the powers of any member or joint";
+            /// Clause (f).
+            actus_reus permanent_disfiguration := "permanent disfiguration of the head or face";
+            /// Clause (g).
+            actus_reus bone_fracture := "fracture or dislocation of a bone";
+            /// Clause (h): hurt that endangers life, or causes 20 days of severe pain or inability to follow ordinary pursuits.
+            any_of {
+                actus_reus endangers_life := "any hurt which endangers life";
+                actus_reus severe_pain_twenty_days := "which causes the sufferer to be, during the space of 20 days, in severe bodily pain";
+                actus_reus unable_ordinary_pursuits := "unable to follow his ordinary pursuits";
+            }
+            /// Clause (i): non-consensual penetration causing severe bodily pain.
+            actus_reus non_consensual_penetration := "penetration of the vagina or anus, as the case may be, of a person without that person’s consent, which causes severe bodily pain";
+        }
+    }
+    test "a bone is fractured" {
+        given bone_fracture;
+        expect made_out;
+    }
+    test "severe bodily pain lasting twenty days" {
+        given severe_pain_twenty_days;
+        expect made_out;
+    }
+    test "hurt of none of the listed kinds" {
+        without emasculation, death, loss_of_sight, loss_of_hearing, privation_of_member, member_destroyed_or_impaired, permanent_disfiguration, bone_fracture, endangers_life, severe_pain_twenty_days, unable_ordinary_pursuits, non_consensual_penetration;
+        expect not_made_out;
+    }
+}

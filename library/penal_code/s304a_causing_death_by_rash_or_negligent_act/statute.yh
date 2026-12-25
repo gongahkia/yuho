@@ -1,0 +1,41 @@
+statute 304A "Causing death by rash or negligent act" {
+    definitions {
+        /// The offence is committed by causing death through a rash or negligent act that is not culpable homicide.
+        rash_or_negligent_act := "any rash or negligent act";
+    }
+    elements {
+        all_of {
+            /// The accused's act brings about the death of a person.
+            actus_reus causes_death := "causes the death of any person";
+            any_of {
+                /// Rashness: the act is done rashly.
+                mens_rea rash_act := "rash";
+                /// Negligence: the act is done negligently.
+                mens_rea negligent_act := "negligent";
+            }
+            /// The act must fall short of culpable homicide.
+            circumstance not_culpable_homicide := "not amounting to culpable homicide" refers not 299;
+        }
+    }
+    penalty any_of when rash_act {
+        imprisonment up to 5 years;
+        fine;
+    }
+    penalty any_of when negligent_act {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "rash act causes death and is not culpable homicide" {
+        given causes_death, rash_act, not_culpable_homicide;
+        expect made_out;
+    }
+    test "negligent act causes death and is not culpable homicide" {
+        given causes_death, negligent_act, not_culpable_homicide;
+        expect made_out;
+    }
+    test "no death is caused" {
+        given rash_act, not_culpable_homicide;
+        without causes_death;
+        expect not_made_out;
+    }
+}

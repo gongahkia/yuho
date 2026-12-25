@@ -1,5 +1,7 @@
 # Yuho development handoff
 
+> **Direction changed on 25 December 2026.** The product is now the `.yh` language: a generic way to encode any Singapore Act as conditions and what follows, in the manner of L4, with the Penal Code and the Personal Data Protection Act as the two proofs (`prototype/src/yuho/lang`, `library/`). See the README and the [language reference](prototype/docs/language.md). The compiler for statutory English described below stays as a second way in and as the origin of the quotation check. The pilot plan below was written for that compiler; its requirement that a student need not learn the language no longer holds. Still open for the language: review of the encodings by a lawyer, linking the Penal Code's general exceptions to its offences, typed amounts and dates, and more of each Act.
+
 **Goal — qualify one unchanged compiler revision for a supervised pilot with Singapore criminal-law students.** As of 13 December 2026 the project is still in development. **Neither of the two confirmation panels has been run.** The largest gap is recovering the governing relationships from unfamiliar statutory English. Passing compiler tests alone cannot establish this.
 
 **First task when development resumes.** Finish the independent source readings for the paused neighbouring-statements study. Then use the already exposed nested evidentiary list to test whether an inner list stays under its own outer member. Keep the fresh passages hidden from implementation. See [next work](#next-work-in-order) and the [acceptance criteria](#definition-of-done).

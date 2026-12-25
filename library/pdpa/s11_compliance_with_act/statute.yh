@@ -1,0 +1,156 @@
+statute 11(1) "Reasonable person standard" {
+    conditions {
+        /// The duty binds any organisation.
+        condition organisation := "an organisation";
+        /// The duty applies while the organisation is carrying out its duties under the Act.
+        condition meeting_responsibilities := "In meeting its responsibilities under this Act";
+    }
+    effects {
+        /// The organisation must judge its actions by what a reasonable person would think appropriate.
+        obligation consider_reasonable_person := "must consider what a reasonable person would consider appropriate in the circumstances";
+    }
+    test "organisation considers the reasonable person standard" {
+        given organisation, meeting_responsibilities, consider_reasonable_person;
+        expect complied;
+    }
+    test "organisation ignores the reasonable person standard" {
+        given organisation, meeting_responsibilities;
+        without consider_reasonable_person;
+        expect breached;
+    }
+}
+
+statute 11(2) "Responsibility for personal data" {
+    conditions {
+        /// The rule concerns any organisation.
+        condition organisation := "An organisation";
+        all_of {
+            condition personal_data := "personal data";
+            /// Either possession or control is enough.
+            any_of {
+                condition in_possession := "in its possession";
+                condition under_control := "under its control";
+            }
+        }
+    }
+    effects {
+        /// The organisation carries responsibility for such data.
+        consequence responsible := "is responsible for";
+    }
+    test "data in the organisation's possession" {
+        given organisation, personal_data, in_possession;
+        expect applies;
+    }
+    test "data under the organisation's control only" {
+        given organisation, personal_data, under_control;
+        without in_possession;
+        expect applies;
+    }
+    test "data neither in possession nor under control" {
+        given organisation, personal_data;
+        without in_possession, under_control;
+        expect does_not_apply;
+    }
+}
+
+statute 11(3) "Designation of responsible individuals" {
+    conditions {
+        /// The duty binds any organisation.
+        condition organisation := "An organisation";
+    }
+    effects {
+        /// At least one person must be appointed to ensure compliance with the Act.
+        obligation designate := "must designate one or more individuals to be responsible for ensuring that the organisation complies with this Act";
+    }
+    test "organisation designates an individual" {
+        given organisation, designate;
+        expect complied;
+    }
+    test "organisation designates no one" {
+        given organisation;
+        without designate;
+        expect breached;
+    }
+}
+
+statute 11(4) "Delegation by designated individual" {
+    conditions {
+        /// The individual must have been designated under subsection (3).
+        condition designated_individual := "An individual designated under subsection (3)";
+    }
+    effects {
+        /// The designated individual is allowed to pass on the responsibility.
+        permission delegate := "may delegate to another individual the responsibility conferred by that designation";
+    }
+    test "designated individual may delegate" {
+        given designated_individual;
+        expect applies;
+    }
+    test "person not designated" {
+        without designated_individual;
+        expect does_not_apply;
+    }
+}
+
+statute 11(5) "Public business contact information" {
+    conditions {
+        /// The duty binds any organisation.
+        condition organisation := "An organisation";
+    }
+    effects {
+        /// The public must be able to reach at least one designated or delegated individual.
+        obligation make_contact_available := "must make available to the public the business contact information of at least one of the individuals designated under subsection (3) or delegated under subsection (4)";
+    }
+    test "organisation publishes contact information" {
+        given organisation, make_contact_available;
+        expect complied;
+    }
+    test "organisation does not publish contact information" {
+        given organisation;
+        without make_contact_available;
+        expect breached;
+    }
+}
+
+statute 11(5A) "Deemed compliance with subsection (5)" {
+    conditions {
+        /// The rule concerns any organisation.
+        condition organisation := "an organisation";
+        /// The organisation publishes the contact information of a designated individual.
+        condition makes_available := "makes available the business contact information of any individual mentioned in subsection (3)";
+        /// The publication is done in a manner set by regulations.
+        condition prescribed_manner := "in any prescribed manner";
+    }
+    effects {
+        /// Publishing in the prescribed manner counts as meeting subsection (5).
+        consequence deemed_satisfied := "is deemed to have satisfied that subsection";
+    }
+    test "contact information published in prescribed manner" {
+        given organisation, makes_available, prescribed_manner;
+        expect applies;
+    }
+    test "not published in prescribed manner" {
+        given organisation, makes_available;
+        without prescribed_manner;
+        expect does_not_apply;
+    }
+}
+
+statute 11(6) "Designation does not relieve organisation" {
+    conditions {
+        /// The organisation has designated an individual under subsection (3).
+        condition designation := "The designation of an individual by an organisation under subsection (3)";
+    }
+    effects {
+        /// The organisation stays bound by all its obligations.
+        consequence not_relieved := "does not relieve the organisation of any of its obligations under this Act";
+    }
+    test "organisation has designated an individual" {
+        given designation;
+        expect applies;
+    }
+    test "no designation made" {
+        without designation;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,41 @@
+statute 99 "Right of private defence against act of person of unsound mind, etc." {
+    definitions {
+        /// The section applies to an act that would otherwise be an offence but is not, for the listed reasons.
+        excused_act := "an act, which would otherwise be a certain offence, is not that offence";
+    }
+    elements {
+        all_of {
+            /// There must be an act that would be an offence but for an excusing reason.
+            actus_reus act_otherwise_offence := "an act, which would otherwise be a certain offence";
+            any_of {
+                /// The act is not an offence because of one of these personal conditions of the actor.
+                circumstance youth := "the youth";
+                circumstance want_of_maturity := "the want of maturity of understanding";
+                circumstance unsoundness_of_mind := "the unsoundness of mind";
+                circumstance intoxication := "the intoxication of the person doing that act";
+                circumstance misconception := "any misconception on the part of that person";
+            }
+            /// The consequence: others have the same right of private defence as if the act were an offence.
+            circumstance same_right := "every person has the same right of private defence against that act which he would have if the act were that offence";
+        }
+    }
+    illustration a {
+        "Z, under the influence of madness, attempts to kill A. Z is guilty of no offence. But A has the same right of private defence which he would have if Z were sane."
+    }
+    illustration b {
+        "A enters, by night, a house which he is legally entitled to enter. Z, in good faith, taking A for a housebreaker, attacks A. Here Z, by attacking A under this misconception, commits no offence. But A has the same right of private defence against Z, which he would have if Z were not acting under that misconception."
+    }
+    test "madman attempts to kill A, so A keeps the right of private defence" {
+        given act_otherwise_offence, unsoundness_of_mind, same_right;
+        expect made_out;
+    }
+    test "Z attacks A under a misconception" {
+        given act_otherwise_offence, misconception, same_right;
+        expect made_out;
+    }
+    test "no excusing reason is present" {
+        given act_otherwise_offence;
+        without youth, want_of_maturity, unsoundness_of_mind, intoxication, misconception;
+        expect not_made_out;
+    }
+}

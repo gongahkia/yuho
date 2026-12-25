@@ -1,0 +1,258 @@
+# The Yuho language
+
+A `.yh` file encodes provisions of a Singapore Act. A provision says: **when these conditions are met, this follows.** What follows may be a duty, a ban, a power, a legal result or a punishment.
+
+Every quoted string must be the Act's own wording. `yuho check` looks each one up in the section's text and refuses a file that paraphrases. Your explanation goes in a `///` comment on the line above.
+
+## Layout on disk
+
+```
+library/
+  pdpa/
+    act.toml                      title, source, version, date saved
+    s24_protection_of_personal_data/
+      statute.yh                  the encoding
+      source.txt                  the section's words, as saved
+```
+
+A folder with `act.toml` is one Act. Provisions in the same Act can refer to each other. A `.yh` file outside such a folder is checked on its own against `source.txt` beside it, or the file given with `--source`.
+
+## A provision
+
+```
+/// what this provision is for
+statute 24 "Protection of personal data" {
+    definitions { … }
+    conditions { … }        // or: elements { … }
+    effects { … }
+    penalty … { … }
+    illustration a { "…" }
+    exception label { "…" }
+    test "…" { … }
+}
+```
+
+The number may name a subsection: `statute 26C(2) "Duty to assess"`. Use one block per subsection when subsections apply in different situations. One file may hold several blocks; they share the file's `source.txt`.
+
+Every part is optional. Parts may come in any order.
+
+## Conditions
+
+```
+conditions {
+    condition organisation := "An organisation";
+    any_of {
+        condition likely_used := "is likely to be used by the organisation to make a decision";
+        condition likely_disclosed := "is likely to be disclosed by the organisation to another organisation";
+    }
+}
+```
+
+| Word | Meaning |
+|---|---|
+| `condition` | A fact that must be so |
+| `actus_reus` | For an offence: conduct, or its result |
+| `mens_rea` | For an offence: a state of mind |
+| `circumstance` | For an offence: any other fact that must exist |
+| `all_of { … }` | Every member is needed |
+| `any_of { … }` | Any one member is enough |
+
+- `elements` is another word for `conditions`. Use it for offences.
+- Members written directly in the block are all needed.
+- Names are `lowercase_with_underscores` and unique within a provision.
+- A group may be named so another provision can refer to it: `all_of limb_c { … }`.
+- A string may skip words with ` … `: `"knowingly sells … to any person"`.
+
+## References between provisions
+
+A condition can be decided by another provision of the same Act. Write `refers` after its string:
+
+```
+actus_reus commits_theft := "commits theft" refers 378;
+```
+
+| Form | The condition is met when |
+|---|---|
+| `refers 378` | Section 378 applies (for an offence: is made out) |
+| `refers not 299` | Section 299 does not apply, or an exception to it does |
+| `refers breach 24` | Section 24's obligation or prohibition was broken |
+| `refers 300.intention_to_kill` | Section 300 applies and that element, or named group, of it is met |
+| `refers breach 24 or breach 25` | Any one of them |
+
+- A fact stated directly for the condition wins over the reference.
+- A section that is not encoded yet is reported as `REF_NOT_ENCODED` (information, not an error). The condition is then asked as a plain fact.
+- The check refuses a reference to a name the other provision lacks, to a provision with no duty to breach, or back to itself.
+
+## Effects
+
+```
+effects {
+    obligation notify_commission := "must notify the Commission as soon as is practicable";
+    prohibition transfers_abroad := "must not transfer any personal data to a country or territory outside Singapore";
+    permission delegate := "may delegate to another individual the responsibility";
+    consequence deemed_satisfied := "is deemed to have satisfied that subsection";
+}
+```
+
+| Word | Meaning | In a test |
+|---|---|---|
+| `obligation` | Must be done | `given` when done, `without` when not |
+| `prohibition` | Must not be done | `given` when the forbidden thing was done |
+| `permission` | Is allowed | Not a fact: leave it out |
+| `consequence` | A legal result the section declares | Not a fact: leave it out |
+
+Name an obligation or prohibition after the act itself, because a test states whether that act was done.
+
+## Penalty
+
+Only for a section that itself states a punishment. Each figure must appear in the section.
+
+```
+penalty any_of when rash_act {
+    imprisonment up to 5 years;
+    fine;
+}
+```
+
+| Form | Meaning |
+|---|---|
+| `penalty { … }` or `all_of` | Every punishment listed is imposed |
+| `any_of` | Any of them, or several together ("or with both") |
+| `one_of` | Exactly one |
+| `optional fine;` | The court may add it ("shall also be liable to fine") |
+| `when limb` | This block applies only where that element is met |
+| `imprisonment up to 3 years;` | A maximum |
+| `imprisonment at least 2 years up to 10 years;` | A minimum and a maximum |
+| `imprisonment for life;` `death;` `caning;` `fine;` | No figure |
+| `fine up to $5,000;` `caning at least 6 strokes;` | With a figure |
+| `other "the section's words";` | Anything else, quoted |
+
+Groups nest: `one_of { death; all_of { imprisonment for life; optional caning; } }`.
+
+Yuho states the penalty. It does not calculate a sentence.
+
+## Definitions, illustrations and exceptions
+
+```
+definitions {
+    movable_property := "The words “movable property” are intended to include corporeal property of every description";
+}
+illustration a {
+    "A cuts down a tree on Z’s ground, with the intention of dishonestly taking the tree out of Z’s possession without Z’s consent."
+}
+exception private_function {
+    "does not apply to a stallholder who sells cooked food only at a private function"
+}
+```
+
+An exception may instead have conditions of its own, all of which are needed:
+
+```
+exception minor_with_guardian {
+    condition minor := "a person below 18 years of age";
+    condition guardian_consents := "with the consent of the guardian" refers 90;
+}
+```
+
+## Tests
+
+```
+test "data likely to be disclosed and no effort made" {
+    given organisation, data_collected, likely_disclosed;
+    without make_reasonable_effort;
+    expect breached;
+}
+```
+
+- `given` lists what is so and `without` what is not. Anything left out is **unknown**.
+- Write `378.moves_property` for something in another section.
+- A test runs every time the file is checked. A wrong expectation is an error.
+
+| `expect` | Meaning |
+|---|---|
+| `applies` or `made_out` | The conditions are met and no exception was raised |
+| `does_not_apply` or `not_made_out` | A needed condition is not met |
+| `excepted` | An exception named under `given` applies |
+| `undetermined` | Something that matters is unknown |
+| `complied` | The provision applies and every duty in it was kept |
+| `breached` | The provision applies and a duty in it was broken |
+
+## How a provision is decided
+
+1. Each condition is yes, no or unknown. `all_of` is no if any member is no; `any_of` is yes if any member is yes; otherwise unknown wins.
+2. A condition with `refers` takes the other provision's result, unless a fact is stated for it directly.
+3. If a needed condition is no, the outcome is `does_not_apply`.
+4. If an exception applies, the outcome is `excepted`.
+5. If the conditions are met: `applies`, or `complied` or `breached` once it is known whether each duty was kept.
+6. An exception nobody has raised does not block `applies`. The answer lists it as not known.
+7. When the provision applies, its penalty follows. A block with `when` follows only if that element is met.
+8. Provisions that refer to this one are then decided too. This is how a breach reaches the offence that punishes it, and an offence reaches the section that states its punishment.
+
+For an offence, `applies` is reported as "made out" with liability "liable". Liability here means the elements are met on the facts stated, with no exception raised. It is not a finding of guilt.
+
+`yuho ask` and the web page ask only for facts that can still change the answer. Once one member of an `any_of` is yes, the others are not asked. Once a needed condition is no, nothing else is asked.
+
+## Findings
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `SYNTAX` | error | The file does not parse. The message says what was expected |
+| `NO_SOURCE` | error | No statute text to check against |
+| `NOT_IN_STATUTE` | error | A quoted string is not the section's wording |
+| `JOINED_OTHERWISE` | error | `all_of` over members the section joins with "or", or the reverse |
+| `DUPLICATE_NAME` | error | Two things in one provision share a name |
+| `PENALTY_NOT_IN_SECTION` | error | A penalty on a section that states no punishment |
+| `PENALTY_FIGURE` | error | A figure the section does not mention |
+| `PENALTY_WHEN` | error | `when` names no element |
+| `REF_NAME`, `REF_BREACH`, `REF_SELF`, `REF_CYCLE` | error | A reference that cannot be followed |
+| `REF_NOT_ENCODED` | info | The section referred to is not encoded yet |
+| `TEST_NAME` | error | A test names something the provision lacks, or states a permission or consequence as a fact |
+| `TEST_FAILED` | error | A test's expected outcome is not what the facts give |
+| `NOT_ENCODED` | warning | Operative words of the section that nothing quotes |
+
+**What the check cannot catch.** It proves the quotations, the figures, the references and the tests. It does not prove the structure. A proviso written as a separate exception, or a condition put in the wrong group, quotes the Act perfectly and still passes. A person must read every encoding against its section.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `yuho check FILE.yh` | Check one file and run its tests |
+| `yuho check ACT_FOLDER` | Check every provision of an Act |
+| `yuho test FILE.yh` | Run the tests and print each trace |
+| `yuho trace FILE.yh --given a,b --without c` | Decide one fact pattern: trace, outcome, penalty |
+| `yuho ask FILE.yh` | Answer questions about the facts, then get the answer |
+| `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram, its source map and a file the workbench opens |
+| `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |
+| `yuho app --library library` | Local web page: question-led check and an editor |
+| `yuho lsp` | Language server on stdio |
+| `yuho mcp --library library` | MCP server on stdio |
+
+`trace`, `ask` and `ladder` take `--section` to pick one provision of a file that holds several. `trace` and `ask` take `--json`.
+
+## Editor
+
+The language server gives diagnostics as you type, the statute's words on hover, completion of names and section numbers, an outline, and go-to-definition from `refers 300` to the file that encodes section 300.
+
+## For AI agents
+
+The MCP server exposes five tools.
+
+| Tool | Returns |
+|---|---|
+| `list_acts` | The encoded Acts and where their text came from |
+| `list_sections` | An Act's provisions and whether each passes its check |
+| `get_section` | Conditions, effects, penalties, exceptions and tests, with the quoted words |
+| `decide_section` | The outcome, liability, penalty, what follows, and `next_question` |
+| `check` | Findings for a drafted `.yh` file against a section's text |
+
+An agent calls `decide_section`, asks the user `next_question` in the statute's words, adds the answer to `given` or `without`, and calls again until `settled` is true.
+
+## Adding an Act
+
+1. Save the whole Act from Singapore Statutes Online and index it: `yuho import-sso act.html --output act.zip`.
+2. Make a folder with `act.toml` giving `title`, `source`, `url`, `version` and `saved_on`.
+3. For each section, make a folder with `source.txt` holding that section's text from the archive.
+4. Draft `statute.yh` by hand or with `yuho draft --act FOLDER`, then read it against the section.
+5. Run `yuho check FOLDER`.
+
+The text is Singapore Government copyright and its reproduction carries conditions: see [the legislation notice](./legislation-notice.md).

@@ -1,0 +1,38 @@
+statute 321 "Voluntarily causing hurt" {
+    definitions {
+        /// the name given to the conduct described in this section
+        voluntarily_to_cause_hurt := "voluntarily to cause hurt";
+    }
+    elements {
+        all_of {
+            /// the accused does an act
+            actus_reus does_act := "does any act";
+            any_of {
+                /// the accused aims to cause hurt by the act
+                mens_rea intention_to_hurt := "with the intention of thereby causing hurt to any person";
+                /// the accused knows hurt is a likely result of the act
+                mens_rea knowledge_likely_hurt := "with the knowledge that he is likely thereby to cause hurt to any person";
+            }
+            /// hurt is in fact caused by the act
+            actus_reus causes_hurt := "does thereby cause hurt to any person";
+        }
+    }
+    test "act done intending hurt and hurt results" {
+        given does_act, intention_to_hurt, causes_hurt;
+        expect made_out;
+    }
+    test "act done knowing hurt is likely and hurt results" {
+        given does_act, knowledge_likely_hurt, causes_hurt;
+        expect made_out;
+    }
+    test "intention present but no hurt results" {
+        given does_act, intention_to_hurt;
+        without causes_hurt;
+        expect not_made_out;
+    }
+    test "hurt results but neither intention nor knowledge" {
+        given does_act, causes_hurt;
+        without intention_to_hurt, knowledge_likely_hurt;
+        expect not_made_out;
+    }
+}

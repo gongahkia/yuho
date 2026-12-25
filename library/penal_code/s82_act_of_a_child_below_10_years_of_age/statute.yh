@@ -1,0 +1,23 @@
+statute 82 "Act of a child below 10 years of age" {
+    elements {
+        all_of {
+            /// The act must be one that would otherwise be an offence.
+            actus_reus act_done := "Nothing is an offence which is done";
+            /// The person who did the act must be under 10 years old.
+            circumstance child_under_ten := "a child below 10 years of age";
+        }
+    }
+    test "act done by a child aged 8" {
+        given act_done, child_under_ten;
+        expect made_out;
+    }
+    test "the doer is not a child below 10" {
+        given act_done;
+        without child_under_ten;
+        expect not_made_out;
+    }
+    test "age is not known" {
+        given act_done;
+        expect undetermined;
+    }
+}

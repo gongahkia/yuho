@@ -1,0 +1,33 @@
+statute 100 "Right of private defence against deadly assault when there is risk of harm to innocent person" {
+    definitions {
+        /// the right of private defence is extended to running the risk of harm to an innocent person
+        extended_right := "his right of private defence extends to the running of that risk";
+    }
+    elements {
+        all_of {
+            /// the defender is exercising the right of private defence against an assault
+            circumstance exercise_of_right := "in the exercise of the right of private defence against an assault";
+            /// the assault must cause the defender to reasonably believe death would be caused to anyone
+            mens_rea reasonable_belief_of_death := "which causes the defender to reasonably believe that death would be caused to him or to any other person";
+            /// the defender's situation prevents effective defence without risking an innocent person
+            circumstance cannot_defend_without_risk := "the defender is so situated that he cannot effectually exercise that right without risk of harm to an innocent person";
+        }
+    }
+    illustration a {
+        "A is attacked by a mob who attempt to murder him. A cannot effectually exercise his right of private defence without firing on the mob, and he cannot fire without risk of harming young children who are mingled with the mob. A commits no offence if by so firing he harms any of the children."
+    }
+    test "mob attack on A, firing risks harm to children" {
+        given exercise_of_right, reasonable_belief_of_death, cannot_defend_without_risk;
+        expect made_out;
+    }
+    test "defender can effectually defend without risk to innocent person" {
+        given exercise_of_right, reasonable_belief_of_death;
+        without cannot_defend_without_risk;
+        expect not_made_out;
+    }
+    test "no reasonable belief that death would be caused" {
+        given exercise_of_right, cannot_defend_without_risk;
+        without reasonable_belief_of_death;
+        expect not_made_out;
+    }
+}

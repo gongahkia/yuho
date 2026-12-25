@@ -1,0 +1,104 @@
+statute 14(1) "Consent not given unless requirements met" {
+    conditions {
+        all_of {
+            /// The person whose consent is in question.
+            condition individual := "An individual";
+            /// The consent concerns an organisation handling the individual's personal data for a purpose.
+            condition data_handled := "the collection, use or disclosure of personal data about the individual by an organisation for a purpose";
+        }
+    }
+    effects {
+        consequence no_consent := "has not given consent under this Act";
+    }
+    /// Consent exists only if both requirements are met.
+    exception consent_requirements_met {
+        /// Paragraph (a): the individual was told what section 20 requires.
+        condition informed := "the individual has been provided with the information required under section 20";
+        /// Paragraph (b): the individual consented for that purpose in accordance with the Act.
+        condition consented := "the individual provided his or her consent for that purpose in accordance with this Act";
+    }
+    test "individual was never given the section 20 information" {
+        given individual, data_handled, consented;
+        without informed;
+        expect applies;
+    }
+    test "both requirements met, so consent is given" {
+        given individual, data_handled, informed, consented;
+        expect excepted;
+    }
+    test "no data handling by an organisation" {
+        given individual;
+        without data_handled;
+        expect does_not_apply;
+    }
+}
+
+statute 14(2) "Limits on how consent is obtained" {
+    conditions {
+        /// The rule binds organisations.
+        condition organisation := "An organisation";
+    }
+    effects {
+        /// Making consent a condition of a product or service, beyond what is reasonable for that product or service, is forbidden.
+        prohibition require_excess_consent := "must not … as a condition of providing a product or service, require an individual to consent to the collection, use or disclosure of personal data about the individual beyond what is reasonable to provide the product or service to that individual";
+        /// Obtaining or trying to obtain consent by false or misleading information or deceptive practices is forbidden.
+        prohibition obtain_by_deception := "obtain or attempt to obtain consent for collecting, using or disclosing personal data by providing false or misleading information with respect to the collection, use or disclosure of the personal data, or using deceptive or misleading practices";
+    }
+    test "organisation requires consent beyond what is reasonable" {
+        given organisation, require_excess_consent;
+        expect breached;
+    }
+    test "organisation obtains consent by misleading information" {
+        given organisation, obtain_by_deception;
+        expect breached;
+    }
+    test "organisation does neither" {
+        given organisation;
+        without require_excess_consent, obtain_by_deception;
+        expect complied;
+    }
+}
+
+statute 14(3) "Consent given improperly is invalid" {
+    conditions {
+        /// The consent was given in a situation described in subsection (2).
+        condition consent_in_s14_2_circumstances := "Any consent given in any of the circumstances in subsection (2)" refers breach 14(2);
+    }
+    effects {
+        consequence not_valid := "is not validly given for the purposes of this Act";
+    }
+    test "consent given where it was required beyond what is reasonable or obtained by deception" {
+        given consent_in_s14_2_circumstances;
+        expect applies;
+    }
+    test "consent obtained by deception, decided from subsection (2)" {
+        given 14(2).organisation, 14(2).obtain_by_deception;
+        expect applies;
+    }
+    test "consent not given in subsection (2) circumstances" {
+        without consent_in_s14_2_circumstances;
+        expect does_not_apply;
+    }
+}
+
+statute 14(4) "Consent through a person acting for the individual" {
+    definitions {
+        /// Consent given by an authorised representative counts as the individual's own consent.
+        consent_reference := "references to consent given, or deemed to have been given, by an individual for the collection, use or disclosure of personal data about the individual";
+    }
+    conditions {
+        /// The consent was given by someone validly acting on the individual's behalf.
+        condition person_validly_acting := "by any person validly acting on that individual’s behalf for the collection, use or disclosure of such personal data";
+    }
+    effects {
+        consequence includes_representative_consent := "include consent given, or deemed to have been given, by any person validly acting on that individual’s behalf for the collection, use or disclosure of such personal data";
+    }
+    test "consent given by a person validly acting for the individual" {
+        given person_validly_acting;
+        expect applies;
+    }
+    test "person not validly acting for the individual" {
+        without person_validly_acting;
+        expect does_not_apply;
+    }
+}

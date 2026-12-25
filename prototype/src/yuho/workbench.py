@@ -11,6 +11,7 @@ from socket import socket
 from .analysis import Analysis, analyze, render_analysis
 from .ast import Issue, Reference
 from .diagnostics import CompilerError, Diagnostic
+from .lang.compile import BUNDLE_VERSION, open_bundle
 from .review_overlay import REVIEW_OVERLAY_VERSION, load_review_overlay
 from .source import MAX_SOURCE_BYTES
 from .validate import MAX_ARTIFACT_BYTES, decode_document_json, load_artifact
@@ -42,6 +43,8 @@ def _reading(analysis: Analysis, *, inspect: bool) -> dict[str, object]:
 
 def _inspect_reading(data: bytes) -> dict[str, object]:
     document = decode_document_json(data)
+    if isinstance(document, dict) and document.get("schema_version") == BUNDLE_VERSION:
+        return open_bundle(document)
     if (
         not isinstance(document, dict)
         or document.get("schema_version") != REVIEW_OVERLAY_VERSION

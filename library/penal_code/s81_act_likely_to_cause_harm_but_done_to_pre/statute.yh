@@ -1,0 +1,41 @@
+statute 81 "Act likely to cause harm but done to prevent other harm" {
+    definitions {
+        /// The Explanation: whether the harm was serious and imminent enough is a question of fact.
+        justifying_harm := "It is a question of fact in such a case whether the harm to be prevented or avoided was of such a nature and so imminent as to justify or excuse the risk of doing the act with the knowledge that it was likely to cause harm.";
+    }
+    elements {
+        all_of {
+            /// The act is done knowing it is likely to cause harm.
+            mens_rea knowledge_of_likely_harm := "done with the knowledge that it is likely to cause harm";
+            /// The act is done in good faith.
+            mens_rea good_faith := "in good faith";
+            /// The purpose is to prevent or avoid other harm to person or property.
+            mens_rea preventive_purpose := "for the purpose of preventing or avoiding other harm to person or property";
+            /// The harm to be avoided must be of such a nature and so imminent as to excuse the risk.
+            circumstance harm_justifies_risk := "of such a nature and so imminent as to justify or excuse the risk of doing the act";
+        }
+    }
+    illustration a {
+        "A, the captain of a steam vessel, suddenly and without any fault or negligence on his part, finds himself in such a position that, before he can stop his vessel, he must inevitably run down a boat B, with 20 or 30 passengers on board, unless he changes the course of his vessel, and that, by changing his course he must incur risk of running down a boat C, with only 2 passengers on board, which he may possibly clear. Here, if A alters his course without any intention to run down the boat C, and in good faith for the purposes of avoiding the danger to the passengers in the boat B, he is not guilty of an offence, though he may run down the boat C, by doing an act which he knew was likely to cause that effect, if it be found as a matter of fact that the danger which he intended to avoid was such as to excuse him in incurring the risk of running down the boat C."
+    }
+    illustration b {
+        "A in a great fire pulls down houses in order to prevent the conflagration from spreading. He does this with the intention, in good faith, of saving human life or property. Here, if it be found that the harm to be prevented was of such a nature and so imminent as to excuse A’s act, A is not guilty of the offence."
+    }
+    illustration c {
+        "X, the commander of a naval vessel, is deployed in response to a threat of a terrorist attack against a ferry terminal in Singapore. X receives information that vessel A, with a crew of 6, has been hijacked by terrorists and is approaching the ferry terminal at great speed and is likely to collide into the terminal. There is insufficient time to evacuate the persons at the terminal, which is estimated to be about 100. X orders vessel A to stop her manoeuvre immediately and fires a warning signal. However, vessel A continues her advance towards the terminal. Here, if X gives an order to fire at vessel A to disable it, without any intention to cause harm to the crew members of vessel A, and in good faith for the purpose of avoiding the danger to the persons at the terminal, he is not guilty of an offence. This is so even though he knows that he is likely to cause harm to the crew members of vessel A, if it be found as a matter of fact that the danger which X intends to avoid is such as to excuse him in incurring the risk of firing at vessel A."
+    }
+    test "fire fighter pulls down houses to stop the fire spreading" {
+        given knowledge_of_likely_harm, good_faith, preventive_purpose, harm_justifies_risk;
+        expect made_out;
+    }
+    test "harm to be avoided was not serious or imminent enough" {
+        given knowledge_of_likely_harm, good_faith, preventive_purpose;
+        without harm_justifies_risk;
+        expect not_made_out;
+    }
+    test "act not done in good faith" {
+        given knowledge_of_likely_harm, preventive_purpose, harm_justifies_risk;
+        without good_faith;
+        expect not_made_out;
+    }
+}
