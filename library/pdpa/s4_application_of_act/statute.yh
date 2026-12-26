@@ -1,0 +1,38 @@
+statute 4(1) "Parties on whom the data protection Parts impose no obligation" {
+    conditions {
+        any_of {
+            condition personal_or_domestic := "any individual acting in a personal or domestic capacity";
+            condition employee := "any employee acting in the course of his or her employment with an organisation";
+            condition public_agency := "any public agency";
+            condition prescribed := "any other organisations or personal data, or classes of organisations or personal data, prescribed for the purposes of this provision";
+        }
+    }
+    effects {
+        consequence no_obligation := "Parts 3, 4, 5, 6, 6A and 6B do not impose any obligation on";
+    }
+    test "an employee acting in the course of employment" {
+        given employee;
+        expect applies;
+    }
+}
+
+statute 4(2) "Data intermediary processing under a written contract" {
+    conditions {
+        condition data_intermediary := "a data intermediary";
+        condition processing_for_another := "in respect of its processing of personal data on behalf of and for the purposes of another organisation";
+        condition written_contract := "pursuant to a contract which is evidenced or made in writing";
+    }
+    effects {
+        /// Only sections 24, 25, 26C(3)(a) and 26E still bind the intermediary.
+        consequence no_obligation := "Parts 3, 4, 5, 6 (except sections 24 and 25), 6A (except sections 26C(3)(a) and 26E) and 6B do not impose any obligation on a data intermediary";
+    }
+    test "intermediary with a written contract" {
+        given data_intermediary, processing_for_another, written_contract;
+        expect applies;
+    }
+    test "no written contract" {
+        given data_intermediary, processing_for_another;
+        without written_contract;
+        expect does_not_apply;
+    }
+}

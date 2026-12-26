@@ -7,7 +7,7 @@ statute 48J(1) "Commission may require a financial penalty" {
             all_of organisation_limb {
                 /// Where the facts of an encoded duty in those Parts are stated, this is decided from that duty.
                 condition organisation_contravened := "an organisation has … contravened any provision of Part 3, 4, 5, 6, 6A or 6B"
-                    refers breach 11(1) or breach 11(3) or breach 11(5) or breach 12 or breach 13 or breach 14(2) or breach 18 or breach 23 or breach 24 or breach 25 or breach 26(1) or breach 26C(2) or breach 26C(3)(a) or breach 26C(3)(b) or breach 26C(4) or breach 26D(1) or breach 26D(2) or breach 26D(3) or breach 26D(4) or breach 26D(6);
+                    refers breach 11(3) or breach 11(5) or breach 12 or breach 13 or breach 14(2) or breach 18(a) or breach 18(b) or breach 23 or breach 24 or breach 25 or breach 26(1) or breach 26C(2) or breach 26C(3)(a) or breach 26C(3)(b) or breach 26C(4) or breach 26D(1) or breach 26D(2) or breach 26D(3) or breach 26D(4) or breach 26D(6);
                 /// A contravention that was neither intended nor negligent is not enough.
                 any_of {
                     condition intentionally := "intentionally";
@@ -80,14 +80,15 @@ statute 48J(3)(a) "Ceiling for an organisation with large turnover" {
     conditions {
         condition organisation_penalty := "A financial penalty imposed on an organisation under subsection (1)(a)";
         /// The contravention is on or after the 2020 amendment came into force, and annual turnover in Singapore is over $10 million.
-        condition large_turnover := "in the case of a contravention on or after the date of commencement of section 24 of the Personal Data Protection (Amendment) Act 2020 by an organisation whose annual turnover in Singapore exceeds $10 million";
+        condition on_or_after_commencement := "in the case of a contravention on or after the date of commencement of section 24 of the Personal Data Protection (Amendment) Act 2020";
+        condition large_turnover := "by an organisation whose annual turnover in Singapore exceeds $10 million";
     }
     effects {
         /// Yuho states the ceiling. It does not work out the amount.
         consequence ceiling := "which in no case may be more than … 10% of the annual turnover in Singapore of the organisation";
     }
     test "organisation with turnover over $10 million" {
-        given organisation_penalty, large_turnover;
+        given organisation_penalty, on_or_after_commencement, large_turnover;
         expect applies;
     }
     test "smaller organisation" {
@@ -101,13 +102,14 @@ statute 48J(3)(b) "Ceiling for any other organisation" {
     conditions {
         condition organisation_penalty := "A financial penalty imposed on an organisation under subsection (1)(a)";
         /// Every case that paragraph (a) does not cover.
-        condition any_other_case := "in any other case";
+        condition any_other_case := "in any other case" refers not 48J(3)(a);
     }
     effects {
         consequence ceiling := "which in no case may be more than … $1 million";
     }
     test "organisation outside paragraph (a)" {
-        given organisation_penalty, any_other_case;
+        given organisation_penalty;
+        without 48J(3)(a).large_turnover;
         expect applies;
     }
     test "no penalty was imposed on an organisation" {

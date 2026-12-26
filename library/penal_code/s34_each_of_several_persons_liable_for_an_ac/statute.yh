@@ -1,28 +1,30 @@
 statute 34 "Each of several persons liable for an act done by all, in like manner as if done by him alone" {
-    definitions {
-        /// the act must be criminal and done by more than one person
-        criminal_act_by_several := "When a criminal act is done by several persons";
-    }
-    elements {
+    conditions {
         all_of {
-            /// a criminal act is done by several persons
-            actus_reus criminal_act := "a criminal act is done by several persons";
+            /// a criminal act is done: the whole unified act, which may be made up of several persons' acts
+            condition criminal_act := "a criminal act is done";
+            /// the person took part in it with others; the courts read these words as requiring participation
+            condition participation := "by several persons";
             /// the act is done in furtherance of a common intention shared by all of them
-            mens_rea common_intention := "in furtherance of the common intention of all";
+            condition common_intention := "in furtherance of the common intention of all";
         }
     }
+    effects {
+        /// a rule of liability, not an offence: each participant answers for the whole act
+        consequence liable_as_if_alone := "each of such persons is liable for that act in the same manner as if the act were done by him alone";
+    }
     test "several persons do a criminal act in furtherance of common intention" {
-        given criminal_act, common_intention;
-        expect made_out;
+        given criminal_act, participation, common_intention;
+        expect applies;
     }
     test "no common intention among the persons" {
-        given criminal_act;
+        given criminal_act, participation;
         without common_intention;
-        expect not_made_out;
+        expect does_not_apply;
     }
-    test "no criminal act is done by several persons" {
-        given common_intention;
-        without criminal_act;
-        expect not_made_out;
+    test "a person who took no part in the criminal act" {
+        given criminal_act, common_intention;
+        without participation;
+        expect does_not_apply;
     }
 }

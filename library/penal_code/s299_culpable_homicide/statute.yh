@@ -2,6 +2,12 @@ statute 299 "Culpable homicide" {
     definitions {
         /// The name given to the offence.
         culpable_homicide := "culpable homicide";
+        /// Explanation 1: hastening the death of a person already ill or infirm counts as causing it.
+        accelerating_death := "A person who causes bodily injury to another who is labouring under a disorder, disease or bodily infirmity, and thereby accelerates the death of that other, shall be deemed to have caused his death";
+        /// Explanation 2: it is no answer that proper treatment might have saved the victim.
+        treatment_might_have_saved := "the person who causes such bodily injury shall be deemed to have caused the death, although by resorting to proper remedies and skilful treatment the death might have been prevented";
+        /// Explanation 3, second sentence: a child any part of whom has been brought forth can be a victim.
+        partly_born_child := "it may amount to culpable homicide to cause the death of a living child, if any part of that child has been brought forth, though the child may not have breathed or been completely born";
     }
     elements {
         all_of {
@@ -16,6 +22,10 @@ statute 299 "Culpable homicide" {
                 mens_rea knowledge_likely_death := "with the knowledge that he is likely by such act to cause death";
             }
         }
+    }
+    /// Explanation 3: killing an unborn child is not homicide; a child partly born counts as a living child
+    exception child_in_womb {
+        "The causing of the death of a child in the mother’s womb is not homicide"
     }
     illustration a {
         "A lays sticks and turf over a pit, with the intention of thereby causing death, or with the knowledge that death is likely to be thereby caused. Z, believing the ground to be firm, treads on it, falls in and is killed. A has committed the offence of culpable homicide."

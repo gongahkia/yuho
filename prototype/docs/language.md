@@ -212,7 +212,9 @@ general_exception 82 "Act of a child below 10 years of age" {
 
 - It has `conditions`, never `elements`, and its outcomes are `applies` and `does_not_apply`.
 - It is weighed for every offence of the same Act. An offence is excused once a fact of a general exception is stated and that exception applies: `given moves_property, …, 82.child_under_ten` gives `excepted`.
-- One that no stated fact raises does not block the offence. The answer lists it under "General exceptions not considered".
+- One that nobody raises does not block the offence. The answer lists it under "General exceptions not considered".
+- Raise one by stating a fact of it, or by name: `yuho trace … --raise 82`, the web page's list of defences, or `raise_general_exceptions` over MCP. Once raised it is asked about, and until it is decided the offence is `undetermined`.
+- The ladder gives an offence one box for the Act's general exceptions. It names their sections; their words are in their own sections.
 - Where it excludes an offence ("Except murder"), write that as its own exception with `refers`:
 
 ```
@@ -257,7 +259,7 @@ test "data likely to be disclosed and no effort made" {
 3. If a needed condition is no, the outcome is `does_not_apply`.
 4. If an exception applies, the outcome is `excepted`. An exception with a proviso applies only if the proviso does not. For an offence, a general exception of the Act that a stated fact raises counts too.
 5. If the conditions are met: `applies`, or `complied` or `breached` once it is known whether each duty was kept.
-6. An exception nobody has raised does not block `applies`. The answer lists it as not known.
+6. An exception nobody has raised does not block `applies`. The answer lists it as not known. An exception is raised when a fact of it is stated. One that is raised and cannot yet be decided makes the outcome `undetermined`.
 7. When the provision applies, its penalty follows. A block with `when` follows only if that element is met.
 8. Provisions that refer to this one are then decided too. This is how a breach reaches the offence that punishes it, and an offence reaches the section that states its punishment.
 
@@ -305,7 +307,19 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `yuho lsp` | Language server on stdio |
 | `yuho mcp --library library` | MCP server on stdio |
 
-`trace`, `ask`, `ladder` and `transpile` take `--section` to pick one provision of a file that holds several. `trace` and `ask` take `--json`. `transpile` prints unless given `--output`.
+`trace`, `ask`, `ladder` and `transpile` take `--section` to pick one provision of a file that holds several. `trace`, `ask` and `ladder` take `--raise 82,94` to raise general exceptions by section. `trace` and `ask` take `--json`. `transpile` prints unless given `--output`.
+
+## The web page
+
+`yuho app --library library` serves a page on this computer only. It never writes to the library.
+
+| Tab | What it shows |
+|---|---|
+| Read | The provision in plain English with the Act's words marked, then the section's illustrations and the tests, each with whether the encoding agrees. "Try these facts" loads one into Ask |
+| Ask | One question at a time in the Act's words, the answer so far, and the general exceptions nobody has raised. Raising one asks its questions |
+| Edit | The `.yh` file with findings as you type. Nothing is saved |
+
+The section's text stays beside all three, with the words behind the current question highlighted.
 
 ## Editor
 
@@ -320,30 +334,33 @@ The MCP server exposes five tools.
 | `list_acts` | The encoded Acts and where their text came from |
 | `list_sections` | An Act's provisions: kind, whether each passes its check, tests and illustrations run |
 | `get_section` | Conditions, effects, penalties, exceptions, illustrations and tests with the quoted words, plus the provision in plain English |
-| `decide_section` | The outcome, liability, penalty, what follows, and `next_question` |
+| `decide_section` | The outcome, liability, penalty, what follows, `next_question`, and the general exceptions not yet raised |
 | `check` | Findings for a drafted `.yh` file against a section's text |
 
 An agent calls `decide_section`, asks the user `next_question` in the statute's words, adds the answer to `given` or `without`, and calls again until `settled` is true.
 
 ## Beside L4
 
-Yuho takes its shape from [L4](https://legalese.com/l4), the rules-as-code language from the Centre for Computational Law. The L4 column is from L4's public pages as read in December 2026. It is not a tested comparison, and the row on AI agents rests on a third-party page.
+Yuho takes its shape from [L4](https://legalese.com/l4), the rules-as-code language from Legalese and the Centre for Computational Law. The L4 column is from L4's reference pages and the `l4-ide` README as read on 25 December 2026. Neither tool was run against the other.
 
 | | L4 | Yuho |
 |---|---|---|
 | Built for | Contracts and legislation in general | Singapore statutes, criminal law first |
-| Rules that define | `DECIDE … IF …`, `MEANS` | `conditions` or `elements`, `definitions` |
-| Rules that bind | `PARTY … MUST / MAY / SHANT` | `obligation`, `prohibition`, `permission`, `consequence` |
-| Criminal vocabulary | None built in | `actus_reus`, `mens_rea`, `circumstance`, `penalty`, `general_exception` |
-| Tie to the source text | Not enforced, as far as its reference shows | Every string must be the section's wording, or the file is refused |
-| Tests in the source | `#EVAL`, `#ASSERT`, `#TRACE` | `test`, and the section's own `illustration` blocks |
-| Unknown facts | Not checked here | Yes, no or unknown throughout |
-| Types, arithmetic, dates, deadlines | Yes | No. A figure in a penalty is checked against the section, not computed |
-| Diagrams | State graphs | Ladder diagrams where each box opens the statute's words |
-| For AI agents | Rules served as tools | MCP server |
-| Drafting with a model | Yes, validated by hand | Yes, validated by the check and then by hand |
+| Rules that define | `DECLARE`, `GIVEN`, `DECIDE`, `MEANS` | `conditions` or `elements`, `definitions` |
+| Rules that bind | `PARTY … MUST / MAY / SHANT`, with `WITHIN` deadlines and `HENCE` / `LEST` | `obligation`, `prohibition`, `permission`, `consequence`. No party, deadline or what-happens-next |
+| Criminal vocabulary | None found in its reference | `actus_reus`, `mens_rea`, `circumstance`, `penalty`, `general_exception` |
+| Tie to the source text | `@ref` cites a source. Nothing checks the wording against it | Every string must be the section's wording, or the file is refused |
+| Tests in the source | `#EVAL`, `#ASSERT`, `#CHECK`, `#TRACE` | `test`, and the section's own `illustration` blocks |
+| Unknown facts | No null. A `MAYBE` type, and `REFUSE` to decline a case | Yes, no or unknown throughout, and the outcome can be undetermined |
+| Types, arithmetic, dates | Numbers with exact arithmetic, dates and times | None. A figure in a penalty is checked against the section, not computed |
+| Proof | `l4 prove` checks assertions for every input with an SMT solver | None. Only the fact patterns written as tests and illustrations are run |
+| Diagrams | Ladder diagrams and evaluation traces | Ladder diagrams where each box opens the statute's words, and traces |
+| Asking for facts | An interview view in its editor | `yuho ask`, the web page, and `next_question` for agents |
+| For AI agents | MCP server and a REST decision service | MCP server |
+| Editor | Language server and a VS Code extension | Language server |
+| Drafting with a model | Yes. Type-checked, tested with `#EVAL`, then reviewed by a person | Yes. Checked against the Act's words, tested, then reviewed by a person |
 
-What Yuho does not do: compute an amount, a date or a notice period; name the party a duty binds except as a condition; or model what happens over time.
+L4 is the larger language: it computes, models time and can prove a property for all inputs. Yuho's own ground is narrower: it will not accept a rule that does not quote the Act, it speaks criminal law, and it runs the Act's own illustrations.
 
 ## Adding an Act
 

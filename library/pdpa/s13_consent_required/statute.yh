@@ -9,11 +9,23 @@ statute 13 "Consent required" {
     }
     /// First way out: the individual gave consent, or is deemed to have given it.
     exception consent_given {
-        "the individual gives, or is deemed to have given, his or her consent under this Act to the collection, use or disclosure, as the case may be";
+        any_of {
+            /// Actual consent counts only if section 14(1) is satisfied.
+            condition gives_consent := "the individual gives … his or her consent under this Act to the collection, use or disclosure, as the case may be" refers not 14(1);
+            condition deemed_consent := "is deemed to have given, his or her consent under this Act";
+        }
+        /// Consent got in the ways section 14(2) forbids is not validly given: section 14(3).
+        unless {
+            condition not_validly_given := "consent under this Act" refers 14(3);
+        }
     }
     /// Second way out: the Act or another written law requires or authorises the act without consent.
     exception authorised_by_law {
         "the collection, use or disclosure (as the case may be) without the individual’s consent is required or authorised under this Act or any other written law";
+    }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
     }
     test "organisation collects personal data without consent or legal authority" {
         given organisation, collects_uses_or_discloses;
@@ -25,8 +37,23 @@ statute 13 "Consent required" {
         expect complied;
     }
     test "individual has consented" {
-        given organisation, consent_given;
+        given organisation, gives_consent;
+        without not_validly_given;
         expect excepted;
+    }
+    test "consent obtained by deception does not excuse the collection" {
+        given organisation, collects_uses_or_discloses, gives_consent, 14(2).organisation, 14(2).obtain_by_deception, 14(3).consent_given;
+        expect breached;
+    }
+    test "consent decided from section 14(1)" {
+        given organisation, 14(1).individual, 14(1).data_handled, 14(1).informed, 14(1).consented;
+        without not_validly_given;
+        expect excepted;
+    }
+    test "no section 20 information, so no consent" {
+        given organisation, collects_uses_or_discloses, 14(1).individual, 14(1).data_handled, 14(1).consented;
+        without 14(1).informed, deemed_consent, authorised_by_law;
+        expect breached;
     }
     test "written law authorises collection without consent" {
         given organisation, authorised_by_law;

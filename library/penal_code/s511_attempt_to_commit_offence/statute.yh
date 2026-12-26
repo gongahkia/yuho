@@ -4,11 +4,11 @@ statute 511 "Attempt to commit offence" {
         substantial_step := "it is strongly corroborative of an intention to commit the offence";
         /// Subsection (3): an attempt can exist even if unknown facts make the offence impossible.
         impossibility := "A person may attempt the doing of a thing despite the existence of facts of which he is unaware which make the doing of the thing impossible.";
-        /// Example of a substantial step under subsection (2)(a).
+        /// An act that may be a substantial step, under subsection (2)(a).
         example_stalking := "lying in wait, searching for or following the contemplated victim of the offence";
-        /// Example of a substantial step under subsection (2)(c).
+        /// An act that may be a substantial step, under subsection (2)(c).
         example_reconnoitring := "reconnoitring the place contemplated for the commission of the offence";
-        /// Example of a substantial step under subsection (2)(d).
+        /// An act that may be a substantial step, under subsection (2)(d).
         example_entry := "unlawful entry of a place in which it is contemplated that the offence will be committed";
     }
     elements {
@@ -17,7 +17,7 @@ statute 511 "Attempt to commit offence" {
             circumstance punishable_offence := "an offence punishable by this Code or by any other written law";
             /// The accused must intend to commit that very offence.
             mens_rea intention_to_commit := "with the intention of committing that offence";
-            /// The accused must go beyond mere preparation and take a substantial step.
+            /// The accused must take a substantial step towards committing the offence.
             actus_reus substantial_step_taken := "takes a substantial step towards the commission of that offence";
         }
     }

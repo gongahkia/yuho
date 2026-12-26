@@ -10,6 +10,14 @@ statute 26(1) "Transfer of personal data outside Singapore" {
     exception prescribed_requirements {
         "except in accordance with requirements prescribed under this Act to ensure that organisations provide a standard of protection to personal data so transferred that is comparable to the protection under this Act";
     }
+    /// Subsection (2): the Commission has exempted the organisation from the requirement for this transfer.
+    exception commission_exemption {
+        "exempt the organisation from any requirement prescribed pursuant to subsection (1) in respect of any transfer of personal data by that organisation";
+    }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
+    }
     test "organisation transfers data abroad without following the prescribed requirements" {
         given organisation, transfers_abroad;
         expect breached;

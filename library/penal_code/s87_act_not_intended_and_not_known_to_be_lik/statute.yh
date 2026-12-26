@@ -5,6 +5,8 @@ general_exception 87 "Act not intended and not known to be likely to cause death
     }
     conditions {
         all_of {
+            /// Only an offence that consists in the harm to the person consenting. An act that is an offence apart from that harm is outside (section 91).
+            condition offence_by_reason_of_harm := "is an offence by reason of any harm";
             /// The doer must not have intended death or grievous hurt.
             condition not_intended_grievous := "not intended to cause death or grievous hurt";
             /// The doer must not have known death or grievous hurt to be likely.
@@ -31,25 +33,25 @@ general_exception 87 "Act not intended and not known to be likely to cause death
     }
     illustration a {
         "A and Z agree to fence with each other for amusement. This agreement implies the consent of each to suffer any harm which, in the course of such fencing, may be caused without foul play; and if A, while playing fairly, hurts Z, A commits no offence."
-        given not_intended_grievous, not_known_likely_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
+        given offence_by_reason_of_harm, not_intended_grievous, not_known_likely_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
         expect applies;
     }
     test "adult consents to fencing and is hurt in fair play, with no intent or knowledge of grievous hurt" {
-        given not_intended_grievous, not_known_likely_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
+        given offence_by_reason_of_harm, not_intended_grievous, not_known_likely_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
         expect applies;
     }
     test "the person harmed is not above 18" {
-        given not_intended_grievous, not_known_likely_grievous, harm_caused_or_intended, consent_to_suffer;
+        given offence_by_reason_of_harm, not_intended_grievous, not_known_likely_grievous, harm_caused_or_intended, consent_to_suffer;
         without person_above_18;
         expect does_not_apply;
     }
     test "the doer knew grievous hurt was likely" {
-        given not_intended_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
+        given offence_by_reason_of_harm, not_intended_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
         without not_known_likely_grievous;
         expect does_not_apply;
     }
     test "adult consented to take the risk of harm the doer knew was likely" {
-        given not_intended_grievous, not_known_likely_grievous, person_above_18, harm_known_likely, consent_to_risk;
+        given offence_by_reason_of_harm, not_intended_grievous, not_known_likely_grievous, person_above_18, harm_known_likely, consent_to_risk;
         expect applies;
     }
 }

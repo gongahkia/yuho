@@ -1,0 +1,24 @@
+48C.—(1)  In this Part, unless the context otherwise requires —
+“data sharing and use direction” and “further authorisation” have the meanings given by section 2(1) of the Public Sector (Governance) Act 2018;
+“disclose”, in relation to personal data, includes providing access to personal data;
+“gain” means —
+  (a) a gain in property or a supply of services, whether temporary or permanent; or
+  (b) an opportunity to earn remuneration or greater remuneration or to gain a financial advantage otherwise than by way of remuneration;
+“harm”, in relation to an individual, means —
+  (a) any physical harm; or
+  (b) harassment, alarm or distress caused to the individual;
+“loss” means —
+  (a) a loss in property or a supply of services, whether temporary or permanent; or
+  (b) a loss of an opportunity to earn remuneration or greater remuneration or to gain a financial advantage otherwise than by way of remuneration,
+but excludes, in relation to an individual, the loss of personal data about the individual;
+“Monetary Authority of Singapore” means the Monetary Authority of Singapore established by section 3 of the Monetary Authority of Singapore Act 1970;
+“relevant public official” has the meaning given by section 7(7) of the Public Sector (Governance) Act 2018;
+“Singapore public sector agency” has the meaning given by section 2(1) of the Public Sector (Governance) Act 2018.
+(2)  This Part does not apply to an individual who —
+  (a) at the time of the commission of any offence under section 48D(1), 48E(1) or 48F(1), is a relevant public official in a Singapore public sector agency; or
+  (b) is or has been a director or an officer or employee of the Monetary Authority of Singapore in respect of the disclosure, use or re‑identification of information acquired in the performance of the individual’s duties or the exercise of the individual’s functions.
+(3)  For the purposes of this Part, where a public agency (A) that is also a Singapore public sector agency shares personal data in its possession or control in accordance with a data sharing and use direction with an organisation or another public agency (B) —
+  (a) A does not cease to have possession or control of the personal data merely by reason that A shared the personal data with B;
+  (b) any disclosure of the personal data by an individual that is not authorised by the data sharing and use direction or by any further authorisation pursuant to that direction is, for the purposes of section 48D(1)(b) and (c), not authorised by A or by B;
+  (c) any use of the personal data by an individual that is not authorised by the data sharing and use direction or by any further authorisation pursuant to that direction is, for the purposes of section 48E(1)(b) and (c), not authorised by A or by B; and
+  (d) if the personal data is or consists of anonymised information — any re‑identification of the person to whom the anonymised information relates that is not authorised by the data sharing and use direction or by any further authorisation pursuant to that direction is, for the purposes of section 48F(1)(b) and (c), not authorised by A or by B.

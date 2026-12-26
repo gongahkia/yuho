@@ -5,6 +5,8 @@ general_exception 88 "Act not intended to cause death done by consent in good fa
     }
     conditions {
         all_of {
+            /// only an offence that consists in the harm to the person consenting; an act that is an offence apart from that harm is outside (section 91)
+            condition offence_by_reason_of_harm := "is an offence by reason of any harm";
             /// the act must not be meant to kill
             condition no_intent_to_cause_death := "which is not intended to cause death";
             /// it must be done for the benefit of the person harmed
@@ -25,20 +27,20 @@ general_exception 88 "Act not intended to cause death done by consent in good fa
     }
     illustration a {
         "A, a surgeon, knowing that a particular operation is likely to cause the death of Z, who suffers under a painful complaint, but not intending to cause Z’s death, and intending, in good faith, Z’s benefit, performs that operation on Z, with Z’s consent. A has committed no offence."
-        given no_intent_to_cause_death, benefit_of_person, good_faith, consent_given, consent_to_risk;
+        given offence_by_reason_of_harm, no_intent_to_cause_death, benefit_of_person, good_faith, consent_given, consent_to_risk;
         expect applies;
     }
     test "a surgeon operates with the patient's consent, not intending death" {
-        given no_intent_to_cause_death, benefit_of_person, good_faith, consent_given, consent_to_risk;
+        given offence_by_reason_of_harm, no_intent_to_cause_death, benefit_of_person, good_faith, consent_given, consent_to_risk;
         expect applies;
     }
     test "no consent was given" {
-        given no_intent_to_cause_death, benefit_of_person, good_faith;
+        given offence_by_reason_of_harm, no_intent_to_cause_death, benefit_of_person, good_faith;
         without consent_given;
         expect does_not_apply;
     }
     test "the act was intended to cause death" {
-        given benefit_of_person, good_faith, consent_given, consent_to_harm;
+        given offence_by_reason_of_harm, benefit_of_person, good_faith, consent_given, consent_to_harm;
         without no_intent_to_cause_death;
         expect does_not_apply;
     }

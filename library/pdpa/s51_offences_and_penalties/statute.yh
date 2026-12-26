@@ -71,28 +71,46 @@ statute 51(3)(a) "Evading an access or correction request" {
             circumstance personal_data_record := "personal data";
             circumstance collection_info_record := "information about the collection, use or disclosure of personal data";
         }
-        any_of {
-            /// Penalty of subsection (4)(a) applies.
-            circumstance individual_case := "in the case of an individual";
-            /// Penalty of subsection (4)(b) applies.
-            circumstance other_case := "in any other case";
-        }
-    }
-    penalty any_of when individual_case {
-        fine up to $5,000;
-        imprisonment up to 12 months;
-    }
-    penalty any_of when other_case {
-        fine up to $50,000;
     }
     test "individual destroys record to evade a request" {
-        given offender, intent_to_evade, destroy_record, personal_data_record, individual_case;
+        given offender, intent_to_evade, destroy_record, personal_data_record;
         expect made_out;
     }
     test "destroys record without intent to evade" {
         given offender, destroy_record, personal_data_record;
         without intent_to_evade;
         expect not_made_out;
+    }
+}
+
+statute 51(4)(a) "Punishment of an individual under subsection (3)(a)" {
+    elements {
+        circumstance offence := "commits an offence under subsection (3)(a)" refers 51(3)(a);
+        circumstance individual_case := "in the case of an individual";
+    }
+    penalty any_of {
+        fine up to $5,000;
+        imprisonment up to 12 months;
+    }
+    test "an individual who evaded a request" {
+        given offence, individual_case;
+        expect made_out;
+    }
+}
+
+statute 51(4)(b) "Punishment in any other case under subsection (3)(a)" {
+    elements {
+        circumstance offence := "commits an offence under subsection (3)(a)" refers 51(3)(a);
+        /// Everyone who is not an individual.
+        circumstance other_case := "in any other case" refers not 51(4)(a);
+    }
+    penalty {
+        fine up to $50,000;
+    }
+    test "a company that evaded a request" {
+        given offence;
+        without 51(4)(a).individual_case;
+        expect made_out;
     }
 }
 

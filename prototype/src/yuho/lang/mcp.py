@@ -100,8 +100,13 @@ def build(library: Path) -> FastMCP:
         given: list[str] | None = None,
         without: list[str] | None = None,
         act: str | None = None,
+        raise_general_exceptions: list[str] | None = None,
     ) -> dict[str, object]:
         """Apply a section to facts: the outcome, liability, penalty, and the next fact to find out.
+
+        For an offence, `general_exceptions_not_considered` lists defences of the Act nobody has
+        raised. Pass their section numbers in `raise_general_exceptions` to have one weighed and
+        asked about.
 
         `given` names what is so and `without` what is not, each as `name` or `section.name`; anything
         left out stays unknown. Outcomes: applies, does_not_apply, excepted, undetermined, breached,
@@ -111,11 +116,12 @@ def build(library: Path) -> FastMCP:
         chosen = act_of(act)
         checked, grounding = load(chosen, section)
         facts = facts_from(chosen.provisions, section, given or [], without or [])
-        decision = decide(chosen.provisions, section, facts)
+        raised = frozenset(raise_general_exceptions or [])
+        decision = decide(chosen.provisions, section, facts, frozenset(), True, raised)
         return {
             **decision_data(decision),
             "checked_against_statute": checked.ok,
-            "ladder_mermaid": ladder(grounding, decision.result)[1],
+            "ladder_mermaid": ladder(grounding, decision.result, chosen.provisions)[1],
         }
 
     @app.tool()

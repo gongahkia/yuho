@@ -37,7 +37,7 @@ statute 302 "Punishment for murder" {
         expect made_out;
     }
     test "culpable homicide excepted from murder is not punished here" {
-        given 299.causes_death, 299.intention_death, 300.act_causing_death, 300.intention_to_kill, 300.grave_and_sudden_provocation;
+        given 299.causes_death, 299.intention_death, 300.act_causing_death, 300.intention_to_kill, 300.deprived_of_self_control, 300.kills_provoker, 300.not_sought, 300.unaware_provocation_lawful, 300.not_private_defence;
         expect not_made_out;
     }
 }

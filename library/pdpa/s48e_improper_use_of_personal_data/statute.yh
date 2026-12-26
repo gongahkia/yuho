@@ -18,9 +18,9 @@ statute 48E(1) "Improper use of personal data" {
             }
             /// The use must result in a gain, harm or loss.
             any_of {
-                actus_reus gain := "obtains a gain for the individual or another person";
-                actus_reus harm := "causes harm to another individual";
-                actus_reus loss := "causes a loss to another person";
+                actus_reus gain := "as a result of that use … obtains a gain for the individual or another person";
+                actus_reus harm := "as a result of that use … causes harm to another individual";
+                actus_reus loss := "as a result of that use … causes a loss to another person";
             }
         }
     }

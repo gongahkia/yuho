@@ -14,7 +14,7 @@ statute 321 "Voluntarily causing hurt" {
                 mens_rea knowledge_likely_hurt := "with the knowledge that he is likely thereby to cause hurt to any person";
             }
             /// hurt is in fact caused by the act
-            actus_reus causes_hurt := "does thereby cause hurt to any person";
+            actus_reus causes_hurt := "does thereby cause hurt to any person" refers 319;
         }
     }
     test "act done intending hurt and hurt results" {

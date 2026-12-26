@@ -2,29 +2,34 @@ statute 25 "Retention of personal data" {
     conditions {
         /// The duty binds any organisation that retains such documents.
         condition organisation := "An organisation";
+        condition retains_documents := "its documents containing personal data";
         /// The duty arises as soon as it is reasonable to assume both (a) and (b).
         all_of {
             /// The reason the data was collected no longer justifies keeping it.
-            condition purpose_no_longer_served := "the purpose for which that personal data was collected is no longer being served by retention of the personal data";
+            condition purpose_no_longer_served := "it is reasonable to assume that … the purpose for which that personal data was collected is no longer being served by retention of the personal data";
             /// There is no legal or business need to keep it.
-            condition retention_not_necessary := "retention is no longer necessary for legal or business purposes";
+            condition retention_not_necessary := "it is reasonable to assume that … retention is no longer necessary for legal or business purposes";
         }
     }
     effects {
         /// The organisation must either stop retaining the documents or de-identify the data.
         obligation cease_or_remove := "must cease to retain its documents containing personal data, or remove the means by which the personal data can be associated with particular individuals";
     }
+    /// Section 4(1): no obligation on an excluded party. A data intermediary is still bound here: section 4(2).
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1);
+    }
     test "purpose served no more and no need to retain: organisation stops retaining" {
-        given organisation, purpose_no_longer_served, retention_not_necessary, cease_or_remove;
+        given organisation, retains_documents, purpose_no_longer_served, retention_not_necessary, cease_or_remove;
         expect complied;
     }
     test "purpose served no more and no need to retain: organisation keeps the data" {
-        given organisation, purpose_no_longer_served, retention_not_necessary;
+        given organisation, retains_documents, purpose_no_longer_served, retention_not_necessary;
         without cease_or_remove;
         expect breached;
     }
     test "data still necessary for legal purposes: duty does not arise" {
-        given organisation, purpose_no_longer_served;
+        given organisation, retains_documents, purpose_no_longer_served;
         without retention_not_necessary;
         expect does_not_apply;
     }

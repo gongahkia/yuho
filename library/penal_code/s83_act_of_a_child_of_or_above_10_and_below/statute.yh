@@ -8,9 +8,7 @@ general_exception 83 "Act of a child of or above 10 and below 12 years of age, w
             /// the act must be done by a child of the stated age
             condition child_aged_10_to_under_12 := "a child of or above 10 years and below 12";
             /// the child lacks sufficient maturity of understanding
-            condition lacks_sufficient_maturity := "who has not attained sufficient maturity of understanding";
-            /// the lack of maturity concerns the nature and consequence of the conduct on that occasion
-            condition nature_and_consequence_of_conduct := "to judge of the nature and consequence of his conduct on that occasion";
+            condition lacks_sufficient_maturity := "who has not attained sufficient maturity of understanding to judge of the nature and consequence of his conduct on that occasion";
         }
     }
     effects {
@@ -18,16 +16,16 @@ general_exception 83 "Act of a child of or above 10 and below 12 years of age, w
         consequence no_offence := "Nothing is an offence";
     }
     test "child aged 11 lacks maturity to judge nature and consequence" {
-        given child_aged_10_to_under_12, lacks_sufficient_maturity, nature_and_consequence_of_conduct;
+        given child_aged_10_to_under_12, lacks_sufficient_maturity;
         expect applies;
     }
     test "child has sufficient maturity" {
-        given child_aged_10_to_under_12, nature_and_consequence_of_conduct;
+        given child_aged_10_to_under_12;
         without lacks_sufficient_maturity;
         expect does_not_apply;
     }
     test "person is not within the age range" {
-        given lacks_sufficient_maturity, nature_and_consequence_of_conduct;
+        given lacks_sufficient_maturity;
         without child_aged_10_to_under_12;
         expect does_not_apply;
     }

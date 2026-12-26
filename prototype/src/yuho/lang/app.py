@@ -1,4 +1,4 @@
-"""A local web page: answer questions about the facts, see the answer, and edit `.yh` files.
+"""A local web page: read a provision, answer questions about the facts, and edit `.yh` files.
 
 It listens on the loopback address only and never writes to the library.
 """
@@ -10,8 +10,9 @@ from importlib.resources import files
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .compile import Checked, check_file, check_text
-from .evaluate import decide
+from .compile import Checked, TestResult, check_file, check_text
+from .english import english
+from .evaluate import decide, is_offence
 from .export import decision_data, facts_from, findings_data, statute_data
 from .ground import Grounding
 from .library import Act, acts
@@ -65,6 +66,40 @@ def _marks(grounding: Grounding) -> list[dict[str, object]]:
     return found
 
 
+def _runs(checked: Checked, grounding: Grounding) -> list[dict[str, object]]:
+    """The section's illustrations and the author's tests, each with how the encoding decided it."""
+    statute = grounding.statute
+    done: dict[int, TestResult] = {
+        t.test.span.start: t for t in checked.tests if t.statute is statute
+    }
+
+    def row(kind: str, label: str, quote: str | None, span_start: int):
+        ran = done.get(span_start)
+        if ran is None:  # an illustration that carries no facts
+            return {"kind": kind, "label": label, "quote": quote, "run": False}
+
+        def name(fact) -> str:
+            return f"{fact.section}.{fact.name}" if fact.section else fact.name
+
+        return {
+            "kind": kind,
+            "label": label,
+            "quote": quote,
+            "run": True,
+            "given": [name(f) for f in ran.test.given],
+            "without": [name(f) for f in ran.test.without],
+            "expect": ran.test.expect,
+            "passed": ran.passed,
+            "got": ran.decision.result.wording() if ran.decision else None,
+        }
+
+    rows = [
+        row("illustration", i.label or str(n), i.text.value, i.span.start)
+        for n, i in enumerate(statute.illustrations, 1)
+    ]
+    return rows + [row("test", t.name, None, t.span.start) for t in statute.tests]
+
+
 class Service:
     def __init__(self, library: Path) -> None:
         self.library = library
@@ -91,7 +126,11 @@ class Service:
         listed = []
         for name, act in acts(self.library).items():
             sections = [
-                {"section": number, "title": statute.title}
+                {
+                    "section": number,
+                    "title": statute.title,
+                    "kind": "offence" if is_offence(statute) else statute.kind,
+                }
                 for number, statute in act.provisions.items()
             ]
             listed.append(
@@ -124,19 +163,28 @@ class Service:
 
     def decide(self, body: dict[str, object]) -> dict[str, object]:
         act, section = self.act(body.get("act")), str(body.get("section"))
-        lists = [body.get(key) or [] for key in ("given", "without", "skipped")]
-        if not all(
-            isinstance(names, list) and all(isinstance(n, str) for n in names)
-            for names in lists
-        ):
-            raise Refused("given, without and skipped are lists of names.")
+        lists: list[list[str]] = []
+        for key in ("given", "without", "skipped", "raise"):
+            names = body.get(key) or []
+            if not isinstance(names, list) or not all(
+                isinstance(n, str) for n in names
+            ):
+                raise Refused("given, without, skipped and raise are lists of names.")
+            lists.append(names)
         self.checked(act, section)
         try:
-            facts = facts_from(act.provisions, section, lists[0], lists[1])  # type: ignore[arg-type]
-            skipped = facts_from(act.provisions, section, lists[2], [])  # type: ignore[arg-type]
+            facts = facts_from(act.provisions, section, lists[0], lists[1])
+            skipped = facts_from(act.provisions, section, lists[2], [])
+            decision = decide(
+                act.provisions,
+                section,
+                facts,
+                frozenset(skipped),
+                True,
+                frozenset(lists[3]),
+            )
         except ValueError as error:
             raise Refused(str(error)) from error
-        decision = decide(act.provisions, section, facts, frozenset(skipped))
         wanted = dict.fromkeys(
             [
                 section,
@@ -163,6 +211,11 @@ class Service:
             "yh": act.files[section].read_text(encoding="utf-8"),
             "text": self.text(act, section, {}),
             "statute": statute_data(grounding),
+            "english": english(
+                grounding.statute,
+                any(p.kind == "general_exception" for p in act.provisions.values()),
+            ),
+            "runs": _runs(checked, grounding),
             "findings": findings_data(checked),
         }
 
@@ -183,8 +236,13 @@ class Service:
             "ok": checked.ok,
             "findings": findings_data(checked),
             "tests": {
-                "passed": sum(t.passed for t in checked.tests),
-                "total": len(checked.tests),
+                "passed": sum(t.passed for t in checked.tests if not t.illustration),
+                "total": sum(not t.illustration for t in checked.tests),
+            },
+            "illustrations": {
+                "passed": sum(t.passed for t in checked.tests if t.illustration),
+                "run": sum(t.illustration for t in checked.tests),
+                "quoted": sum(len(s.illustrations) for s in checked.statutes),
             },
             "words": {
                 "operative": checked.groundings[0].words if checked.groundings else 0,

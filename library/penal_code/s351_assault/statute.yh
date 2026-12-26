@@ -2,30 +2,31 @@ statute 351 "Assault" {
     definitions {
         /// The naming phrase: conduct meeting the elements below is called an assault.
         assault := "is said to commit an assault";
+        /// Explanation: words alone are never an assault.
+        mere_words := "Mere words do not amount to an assault.";
+        /// Explanation: words may give a gesture or preparation the meaning that makes it an assault.
+        words_with_gesture := "the words which a person uses may give to his gestures or preparations such a meaning as may make those gestures or preparations amount to an assault";
     }
     elements {
         all_of {
             /// The accused makes a gesture or a preparation.
             actus_reus gesture_or_preparation := "makes any gesture or any preparation";
             any_of {
-                /// The accused intends the apprehension.
-                mens_rea intending_apprehension := "intending";
-                /// The accused knows the apprehension is likely.
-                mens_rea knowing_likely := "knowing it to be likely";
+                /// The accused intends that the person present will apprehend criminal force.
+                mens_rea intending_apprehension := "intending … that such gesture or preparation will cause any person present to apprehend that he who makes that gesture or preparation is about to use criminal force to that person";
+                /// The accused knows it is likely that the person present will apprehend criminal force.
+                mens_rea knowing_likely := "knowing it to be likely that such gesture or preparation will cause any person present to apprehend that he who makes that gesture or preparation is about to use criminal force to that person";
             }
-            /// The gesture or preparation must be likely to make the person apprehend criminal force.
-            /// what he must intend or know to be likely; nobody need actually be put in fear
-            mens_rea apprehension_of_force := "will cause any person present to apprehend that he who makes that gesture or preparation is about to use criminal force to that person";
         }
     }
     illustration a {
         "A shakes his fist at Z, intending or knowing it to be likely that he may thereby cause Z to believe that A is about to strike Z. A has committed an assault."
-        given gesture_or_preparation, intending_apprehension, apprehension_of_force;
+        given gesture_or_preparation, intending_apprehension;
         expect made_out;
     }
     illustration b {
         "A begins to unloose the muzzle of a ferocious dog, intending or knowing it to be likely that he may thereby cause Z to believe that he is about to cause the dog to attack Z. A has committed an assault upon Z."
-        given gesture_or_preparation, intending_apprehension, apprehension_of_force;
+        given gesture_or_preparation, intending_apprehension;
         expect made_out;
     }
     illustration c {
@@ -34,20 +35,20 @@ statute 351 "Assault" {
         expect undetermined;
     }
     test "A shakes his fist at Z intending Z to fear a strike" {
-        given gesture_or_preparation, intending_apprehension, apprehension_of_force;
+        given gesture_or_preparation, intending_apprehension;
         expect made_out;
     }
     test "A unlooses a dog's muzzle knowing Z is likely to fear attack" {
-        given gesture_or_preparation, knowing_likely, apprehension_of_force;
+        given gesture_or_preparation, knowing_likely;
         expect made_out;
     }
     test "no gesture or preparation was made" {
-        given intending_apprehension, apprehension_of_force;
+        given intending_apprehension;
         without gesture_or_preparation;
         expect not_made_out;
     }
     test "no intention or knowledge of likely apprehension" {
-        given gesture_or_preparation, apprehension_of_force;
+        given gesture_or_preparation;
         without intending_apprehension, knowing_likely;
         expect not_made_out;
     }

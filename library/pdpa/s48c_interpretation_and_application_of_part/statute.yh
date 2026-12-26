@@ -1,0 +1,20 @@
+/// Part 9B (sections 48D to 48F) does not reach public officials or MAS staff, who answer under their own Acts.
+statute 48C(2) "Individuals outside Part 9B" {
+    conditions {
+        any_of {
+            condition public_official := "at the time of the commission of any offence under section 48D(1), 48E(1) or 48F(1), is a relevant public official in a Singapore public sector agency";
+            condition mas_staff := "is or has been a director or an officer or employee of the Monetary Authority of Singapore in respect of the disclosure, use or re-identification of information acquired in the performance of the individual’s duties or the exercise of the individual’s functions";
+        }
+    }
+    effects {
+        consequence part_does_not_apply := "This Part does not apply to an individual";
+    }
+    test "a public official" {
+        given public_official;
+        expect applies;
+    }
+    test "neither a public official nor MAS staff" {
+        without public_official, mas_staff;
+        expect does_not_apply;
+    }
+}

@@ -4,24 +4,27 @@ general_exception 85 "Intoxication when a defence" {
         general_rule := "intoxication shall not constitute a defence to any criminal charge";
     }
     conditions {
-        any_of {
-            /// subsection (2): intoxication he did not choose, which took away his knowledge
-            all_of {
-                condition intoxication := "by reason of the intoxication";
-                any_of {
-                    condition did_not_know_what_doing := "did not know what he was doing";
-                    all_of {
-                        condition did_not_know_wrong := "did not know that such act or omission was wrong";
-                        /// subsection (2A): he must not have known it was wrong in either sense
-                        condition not_wrong_ordinary_standards := "was wrong by the ordinary standards of reasonable and honest persons";
-                        condition not_wrong_in_law := "was wrong as contrary to law";
+        all_of {
+            /// both subsection (2) and subsection (3) need the state to come from the intoxication
+            condition intoxication := "by reason of the intoxication";
+            any_of {
+                /// subsection (2): intoxication he did not choose, which took away his knowledge
+                all_of {
+                    any_of {
+                        condition did_not_know_what_doing := "did not know what he was doing";
+                        all_of {
+                            condition did_not_know_wrong := "did not know that such act or omission was wrong";
+                            /// subsection (2A): he must not have known it was wrong in either sense
+                            condition not_wrong_ordinary_standards := "did not know that the act or omission — (a) was wrong by the ordinary standards of reasonable and honest persons";
+                            condition not_wrong_in_law := "did not know that the act or omission … was wrong as contrary to law";
+                        }
                     }
+                    /// the closing words govern both limb (a) and limb (b)
+                    condition involuntary_intoxication := "the state of intoxication was caused without the knowledge or against the will of the person charged with the offence";
                 }
-                /// read here as governing both limb (a) and limb (b); the saved text does not show the layout
-                condition involuntary_intoxication := "the state of intoxication was caused without the knowledge or against the will of the person charged with the offence";
+                /// subsection (3): intoxication that made him of unsound mind, decided by section 84
+                condition unsound_mind := "the person charged was of unsound mind as determined in accordance with section 84" refers 84;
             }
-            /// subsection (3): intoxication that made him of unsound mind
-            condition unsound_mind := "by reason of the intoxication the person charged was of unsound mind as determined in accordance with section 84";
         }
     }
     effects {
@@ -38,7 +41,7 @@ general_exception 85 "Intoxication when a defence" {
         expect does_not_apply;
     }
     test "intoxication made him of unsound mind" {
-        given unsound_mind;
+        given intoxication, unsound_mind;
         expect applies;
     }
     test "spiked, but he still knew the act was wrong by ordinary standards" {

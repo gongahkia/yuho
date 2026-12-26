@@ -15,6 +15,10 @@ statute 12 "Policies and practices" {
         /// Paragraph (d)(ii): give information on the complaint process on request.
         obligation info_on_complaints := "make information available on request about … the complaint process mentioned in paragraph (b)";
     }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
+    }
     test "organisation does everything required" {
         given organisation, develop_policies, complaint_process, tell_staff, info_on_policies, info_on_complaints;
         expect complied;

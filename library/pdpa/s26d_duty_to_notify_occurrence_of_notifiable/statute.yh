@@ -11,6 +11,10 @@ statute 26D(1) "Duty to notify the Commission" {
         /// The Commission must be told promptly, and in any case within 3 calendar days after the assessment day.
         obligation notify_commission := "must notify the Commission as soon as is practicable, but in any case no later than 3 calendar days after the day the organisation makes that assessment";
     }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "an organisation" refers 4(1) or 4(2);
+    }
     test "organisation assessed a notifiable breach and notified within time" {
         given organisation, assessed_notifiable, notify_commission;
         expect complied;
@@ -43,16 +47,26 @@ statute 26D(2) "Duty to notify affected individuals" {
         obligation notify_individuals := "must also notify each affected individual affected by a notifiable data breach mentioned in section 26B(1)(a) in any manner that is reasonable in the circumstances";
     }
     exception action_after_assessment {
-        "takes any action, in accordance with any prescribed requirements, that renders it unlikely that the notifiable data breach will result in significant harm to the affected individual";
+        "on or after assessing that the data breach is a notifiable data breach, takes any action, in accordance with any prescribed requirements, that renders it unlikely that the notifiable data breach will result in significant harm to the affected individual";
     }
     exception prior_technological_measure {
         "had implemented, prior to the occurrence of the notifiable data breach, any technological measure that renders it unlikely that the notifiable data breach will result in significant harm to the affected individual";
     }
+    /// Subsection (6): where an agency instructs or the Commission directs, the organisation must not notify, so the duty here falls away.
     exception law_enforcement_instruction {
-        "a prescribed law enforcement agency so instructs";
+        condition agency_so_instructs := "a prescribed law enforcement agency so instructs" refers 26D(6).agency_instructs;
     }
     exception commission_direction {
-        "the Commission so directs";
+        condition commission_so_directs := "the Commission so directs" refers 26D(6).commission_directs;
+    }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "the organisation" refers 4(1) or 4(2);
+    }
+    test "agency instructs the organisation not to notify, stated under subsection (6)" {
+        given organisation, breach_in_26b, commission_duty_arose, 26D(6).organisation, 26D(6).agency_instructs;
+        without notify_individuals;
+        expect excepted;
     }
     exception commission_waiver {
         "waive the requirement to notify an affected individual under subsection (2) subject to any conditions that the Commission thinks fit";
@@ -137,6 +151,10 @@ statute 26D(6) "Bar on notifying individuals" {
     effects {
         /// While an instruction or direction applies, the organisation must not notify affected individuals under subsection (2).
         prohibition notifies_individual := "must not notify any affected individual in accordance with subsection (2)";
+    }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
     }
     test "agency instructs and organisation notifies anyway" {
         given organisation, agency_instructs, notifies_individual;

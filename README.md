@@ -66,6 +66,7 @@ From files like these Yuho gives you:
 - **General exceptions.** A `general_exception` such as infancy or duress is weighed for every offence in its Act. Theft by a child of nine comes out excepted; murder under duress does not, because section 94 excludes murder.
 - **An answer in three values.** Applies, does not apply or undetermined; for a duty, complied or breached; for an offence, liability and the penalty in words.
 - **Questions, not forms.** `yuho ask` and the web page ask only for the facts that can still change the answer, in the Act's words, and stop when it is settled.
+- **A page to read and try it.** `yuho app` shows a provision in plain English beside the Act's text, lists the section's illustrations with whether the encoding agrees, and lets you load any of them, or raise a defence, and watch the answer change.
 - **Rules that reach each other.** A breach of a duty carries through to the regulator's powers; an offence carries through to the section that punishes it.
 - **A ladder diagram.** `all_of` runs in series and `any_of` in parallel. Every box opens the words of the Act it quotes.
 - **Other forms of the same rule.** `yuho transpile` writes a provision as plain English with the Act's words in quotation marks, as JSON, or as Mermaid.
@@ -208,7 +209,7 @@ $ alias yuho='uv run --project prototype --locked --extra lsp --extra mcp yuho'
 | `yuho test FILE.yh` | Run the tests and print each trace |
 | `yuho trace FILE.yh --given a,b --without c` | Decide one fact pattern |
 | `yuho ask FILE.yh` | Answer questions, then get the answer |
-| `yuho app --library library` | Local web page: question-led check and an editor with live checking |
+| `yuho app --library library` | Local web page: read a provision, try its illustrations, answer questions, and edit with live checking |
 | `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram, its source map and a file the workbench opens |
 | `yuho transpile FILE.yh --to english` | Write the provision as plain English, JSON (`--to json`) or Mermaid (`--to mermaid`) |
 | `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |

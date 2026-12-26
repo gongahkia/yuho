@@ -85,12 +85,13 @@ def interview(
     section: str,
     answer: Callable[[str], str | None],
     facts: dict[Key, bool] | None = None,
+    weigh: frozenset[str] = frozenset(),
 ) -> Decision:
     """Ask until nothing unknown can change the answer. `answer` returns None when input ends."""
     facts = dict(facts or {})
     skipped: set[Key] = set()
     while True:
-        decision = decide(provisions, section, facts, frozenset(skipped))
+        decision = decide(provisions, section, facts, frozenset(skipped), True, weigh)
         question = decision.next
         if question is None:
             return decision

@@ -9,6 +9,8 @@ general_exception 94 "Act to which a person is compelled by threats" {
             condition compelled := "compelled to do it by threats";
             /// At the time of the act, the threats reasonably cause fear of instant death to the person or anyone else.
             condition apprehension_of_instant_death := "which, at the time of doing it, reasonably cause the apprehension that instant death to that person or any other person will otherwise be the consequence";
+            /// The proviso: he did not put himself in that position, of his own accord or from fear of harm short of instant death.
+            condition did_not_place_himself := "the person doing the act did not of his own accord, or from a reasonable apprehension of harm to himself short of instant death, place himself in the situation by which he became subject to such constraint";
         }
     }
     effects {
@@ -24,8 +26,13 @@ general_exception 94 "Act to which a person is compelled by threats" {
         "offences against the State punishable with death"
     }
     test "act done under reasonably apprehended threat of instant death" {
-        given compelled, apprehension_of_instant_death;
+        given compelled, apprehension_of_instant_death, did_not_place_himself;
         expect applies;
+    }
+    test "joined the gang of his own accord, then was threatened" {
+        given compelled, apprehension_of_instant_death;
+        without did_not_place_himself;
+        expect does_not_apply;
     }
     test "no reasonable apprehension of instant death" {
         given compelled;
@@ -33,7 +40,7 @@ general_exception 94 "Act to which a person is compelled by threats" {
         expect does_not_apply;
     }
     test "act is murder or a death-punishable offence against the State" {
-        given compelled, apprehension_of_instant_death, is_murder;
+        given compelled, apprehension_of_instant_death, did_not_place_himself, is_murder;
         expect excepted;
     }
 }

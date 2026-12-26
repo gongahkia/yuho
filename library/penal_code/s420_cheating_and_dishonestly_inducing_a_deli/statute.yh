@@ -1,45 +1,31 @@
-statute 420 "Cheating and dishonestly inducing a delivery of property" {
+statute 420(1) "Cheating and dishonestly inducing a delivery of property" {
     definitions {
         /// the term for the person who is cheated
         person_deceived := "the person deceived";
     }
     elements {
         all_of {
-            any_of {
-                /// ordinary cheating, subsection (1)
-                actus_reus cheats := "cheats" refers 415;
-                /// cheating by remote communication, subsection (2)
-                actus_reus cheats_remote := "cheats by remote communication";
-            }
+            /// there must be cheating as section 415 defines it
+            actus_reus cheats := "cheats" refers 415;
             /// the cheating must dishonestly cause the victim to act
             mens_rea dishonest_inducement := "dishonestly induces";
-            any_of {
+            any_of induced_act {
                 /// victim delivers property, or causes it to be delivered
                 actus_reus delivers_property := "to deliver or cause the delivery of any property to any person";
-                /// victim deals with a valuable security
+                /// victim makes, alters or destroys a valuable security
                 actus_reus deals_with_security := "to make, alter or destroy the whole or any part of a valuable security";
-                /// victim deals with a signed or sealed thing that could become a valuable security
+                /// victim makes, alters or destroys a signed or sealed thing that could become a valuable security
                 actus_reus deals_with_signed_thing := "anything which is signed or sealed, and which is capable of being converted into a valuable security";
             }
         }
     }
-    /// subsection (1): imprisonment, and in addition a fine, caning or both
-    penalty all_of when cheats {
+    /// imprisonment, and in addition a fine, caning or both
+    penalty all_of {
         imprisonment up to 10 years;
         optional any_of {
             fine;
             caning;
         }
-    }
-    /// subsection (2), cheating by remote communication: caning is mandatory
-    penalty all_of when cheats_remote {
-        imprisonment up to 10 years;
-        caning at least 6 strokes;
-        optional fine;
-    }
-    test "cheating by remote communication induces delivery of property" {
-        given cheats_remote, dishonest_inducement, delivers_property;
-        expect made_out;
     }
     test "cheating dishonestly induces a valuable security to be made" {
         given cheats, dishonest_inducement, deals_with_security;
@@ -50,9 +36,44 @@ statute 420 "Cheating and dishonestly inducing a delivery of property" {
         without dishonest_inducement;
         expect not_made_out;
     }
-    test "no cheating at all" {
+    test "no cheating under section 415" {
         given dishonest_inducement, delivers_property;
-        without cheats, cheats_remote;
+        without 415.deception;
+        expect not_made_out;
+    }
+}
+
+statute 420(2) "Cheating by remote communication" {
+    elements {
+        all_of {
+            /// there must be cheating as section 415 defines it
+            actus_reus cheats := "cheats" refers 415;
+            /// carried out by remote communication
+            circumstance by_remote_communication := "by remote communication";
+            /// the cheating must dishonestly cause the victim to act
+            mens_rea dishonest_inducement := "dishonestly induces";
+            /// the same acts as subsection (1)
+            actus_reus induced_act := "any of the acts mentioned in subsection (1)" refers 420(1).induced_act;
+        }
+    }
+    /// caning is mandatory
+    penalty all_of {
+        imprisonment up to 10 years;
+        caning at least 6 strokes;
+        optional fine;
+    }
+    test "cheating by remote communication induces delivery of property" {
+        given cheats, by_remote_communication, dishonest_inducement, induced_act;
+        expect made_out;
+    }
+    test "remote communication but no deception" {
+        given by_remote_communication, dishonest_inducement, induced_act;
+        without 415.deception;
+        expect not_made_out;
+    }
+    test "cheating face to face" {
+        given cheats, dishonest_inducement, induced_act;
+        without by_remote_communication;
         expect not_made_out;
     }
 }

@@ -23,7 +23,27 @@ header { display: flex; justify-content: space-between; align-items: flex-end; g
 nav { display: flex; flex: none; }
 nav button { border: 1px solid var(--line); background: var(--card); padding: 6px 16px; font: inherit; cursor: pointer; color: var(--muted); }
 nav button:first-child { border-radius: 6px 0 0 6px; }
-nav button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+nav button + button { border-left: 0; }
+nav button:last-child { border-radius: 0 6px 6px 0; }
+#english { font: 15px/1.6 Georgia, serif; }
+#english p { margin: 0; padding: 1px 0; }
+#english .d1 { margin-left: 14px; } #english .d2 { margin-left: 28px; } #english .d3 { margin-left: 42px; }
+#english .d4 { margin-left: 56px; } #english .d5 { margin-left: 70px; } #english .d6 { margin-left: 84px; }
+#english p.lead { margin: 10px 0 2px; font: 600 14px/1.4 system-ui, sans-serif; }
+#english p.gloss { color: var(--muted); font: 13px/1.45 system-ui, sans-serif; }
+#english q { quotes: "“" "”"; background: var(--unknown); border-radius: 3px; padding: 0 2px; }
+.example { border-top: 1px solid var(--line); padding: 10px 0 8px; }
+.example:first-of-type { border-top: 0; }
+.example .said { font: 14.5px/1.5 Georgia, serif; margin: 2px 0 6px; }
+.example .facts { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 1px 7px; border-radius: 99px; margin-left: 6px; background: var(--unknown); color: var(--muted); }
+.badge.pass { background: var(--yes); color: var(--yes-ink); } .badge.fail { background: var(--no); color: var(--no-ink); }
+.defences { margin: 12px 0 0; border-top: 1px solid var(--line); padding-top: 10px; }
+.defences summary { font-size: 13.5px; }
+.defences ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.defences button { width: 100%; display: flex; gap: 10px; text-align: left; font: inherit; font-size: 13.5px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; color: inherit; }
+.defences button:hover { background: var(--unknown); color: var(--accent); }
+.defences .num { font-weight: 600; min-width: 2.4em; font-variant-numeric: tabular-nums; }
 nav button[aria-selected=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
 #columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }

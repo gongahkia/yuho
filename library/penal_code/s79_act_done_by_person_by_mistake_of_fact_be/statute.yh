@@ -11,7 +11,7 @@ general_exception 79 "Act done by person by mistake of fact believing himself bo
                 /// Or the belief arises from ignorance of a fact.
                 condition ignorance_of_fact := "in ignorance of a fact";
             }
-            /// The person honestly holds the belief.
+            /// The person holds the belief in good faith, which means with due care and attention (section 26B), not merely honestly.
             condition good_faith_belief := "in good faith believes himself to be bound by law to do it or justified by law in doing it";
             /// The defence does not apply if written law provides otherwise.
             condition no_contrary_written_law := "Unless otherwise provided by written law";

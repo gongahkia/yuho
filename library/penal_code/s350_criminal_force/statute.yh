@@ -13,7 +13,7 @@ statute 350 "Criminal force" {
                 /// Purpose of causing an offence to be committed.
                 mens_rea offence_purpose := "in order to cause the committing of any offence";
                 /// Intending the force to illegally cause injury, fear or annoyance.
-                mens_rea intends_harm := "intending by the use of such force illegally to cause";
+                mens_rea intends_harm := "intending by the use of such force illegally to cause … injury, fear or annoyance to the person to whom the force is used";
                 /// Knowing it is likely the force will illegally cause injury, fear or annoyance.
                 mens_rea knows_likely_harm := "knowing it to be likely that by the use of such force he will illegally cause injury, fear or annoyance to the person to whom the force is used";
             }
@@ -61,6 +61,11 @@ statute 350 "Criminal force" {
     }
     test "A pushes Z in the street without consent, intending to annoy Z" {
         given force_used, no_consent, intends_harm;
+        expect made_out;
+    }
+    test "force used without consent, knowing annoyance is likely but not intending it" {
+        given force_used, no_consent, knows_likely_harm;
+        without offence_purpose, intends_harm;
         expect made_out;
     }
     test "A lashes Z's horse with Z's consent" {

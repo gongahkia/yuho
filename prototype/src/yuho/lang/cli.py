@@ -74,6 +74,12 @@ def register(commands) -> None:
         command.add_argument(
             "--without", default="", help="comma-separated facts that are not so"
         )
+        command.add_argument(
+            "--raise",
+            dest="weigh",
+            default="",
+            help="comma-separated general exceptions to raise, by section: 82,94",
+        )
         if name == "ladder":
             command.add_argument(
                 "--output", type=Path, required=True, help="new Mermaid file"
@@ -191,7 +197,7 @@ def _transpile(args: argparse.Namespace, checked: Checked) -> int:
         text = "\n".join(english(g.statute, general) for g in chosen)
     elif args.to == "mermaid":
         text = "\n".join(
-            f"%% Section {g.statute.section}: {g.statute.title}\n{ladder(g)[1]}"
+            f"%% Section {g.statute.section}: {g.statute.title}\n{ladder(g, None, checked.provisions)[1]}"
             for g in chosen
         )
     else:
@@ -309,8 +315,18 @@ def run(args) -> int:
                 f"{checked.path}: error TEST_NAME: section {section} has nothing named “{name}”\n"
             )
             return 2
+    weigh = frozenset(number for number in args.weigh.split(",") if number)
+    for number in weigh:
+        other = checked.provisions.get(number)
+        if other is None or other.kind != "general_exception":
+            sys.stderr.write(
+                f"{checked.path}: section {number} is not a general exception of this Act\n"
+            )
+            return 2
     if args.command == "trace":
-        decision = decide(checked.provisions, statute.section, facts)
+        decision = decide(
+            checked.provisions, statute.section, facts, frozenset(), True, weigh
+        )
         text = (
             json.dumps(decision_data(decision), indent=2, ensure_ascii=False)
             if args.json
@@ -325,7 +341,7 @@ def run(args) -> int:
             sys.stderr.flush()
             return sys.stdin.readline() or None
 
-        decision = interview(checked.provisions, statute.section, answer, facts)
+        decision = interview(checked.provisions, statute.section, answer, facts, weigh)
         text = (
             json.dumps(decision_data(decision), indent=2, ensure_ascii=False)
             if args.json
@@ -341,8 +357,14 @@ def run(args) -> int:
         _show(checked)
         return 1
     grounding = next(g for g in checked.groundings if g.statute is statute)
-    decided = decide(checked.provisions, statute.section, facts) if facts else None
-    graph, diagram = ladder(grounding, decided.result if decided else None)
+    decided = (
+        decide(checked.provisions, statute.section, facts, frozenset(), True, weigh)
+        if facts or weigh
+        else None
+    )
+    graph, diagram = ladder(
+        grounding, decided.result if decided else None, checked.provisions
+    )
     map_path = Path(f"{args.output}.map.json")
     view_path = Path(f"{args.output}.workbench.json")  # open this in `yuho serve`
     view = bundle(args.file, args.source, given, without)

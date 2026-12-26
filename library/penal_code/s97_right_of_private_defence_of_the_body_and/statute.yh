@@ -1,12 +1,8 @@
 statute 97 "Right of private defence of the body and of property" {
-    definitions {
-        /// The right is limited by sections 98 and 106A.
-        restrictions := "subject to the restrictions contained in sections 98 and 106A";
-    }
     conditions {
         all_of {
-            /// The person claiming the right is any person.
-            condition any_person := "Every person has a right";
+            /// The right is lost where section 98 or 106A takes it away. Neither is encoded yet, so this is asked as a fact.
+            condition within_restrictions := "subject to the restrictions contained in sections 98 and 106A";
             any_of {
                 all_of {
                     /// Defence of one's own body or another person's body.
@@ -27,20 +23,24 @@ statute 97 "Right of private defence of the body and of property" {
             }
         }
     }
+    effects {
+        /// Where the conditions are met, the person has the right.
+        permission defend := "Every person has a right … to defend";
+    }
     test "defending another person's body against an offence affecting the body" {
-        given any_person, defend_body, offence_against_body;
+        given within_restrictions, defend_body, offence_against_body;
         expect applies;
     }
     test "defending own property against theft" {
-        given any_person, defend_property, property_offence;
+        given within_restrictions, defend_property, property_offence;
         expect applies;
     }
     test "defending property against an attempted robbery" {
-        given any_person, defend_property, property_attempt;
+        given within_restrictions, defend_property, property_attempt;
         expect applies;
     }
     test "neither the body nor property is being defended" {
-        given any_person;
+        given within_restrictions;
         without defend_body, defend_property;
         expect does_not_apply;
     }

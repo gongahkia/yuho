@@ -6,7 +6,10 @@ general_exception 96 "Nothing done in private defence is an offence" {
     conditions {
         all_of {
             /// The act in question is done while exercising the right of private defence; if so, it is not an offence.
-            condition act_in_exercise_of_right := "done in the exercise of the right of private defence" refers 97;
+            /// A right of private defence exists under section 97.
+            condition right_exists := "the right of private defence" refers 97;
+            /// What was done was an exercise of that right, within its limits (sections 98 and 100 to 106A).
+            condition act_in_exercise_of_right := "done in the exercise of the right of private defence";
         }
     }
     effects {
@@ -14,10 +17,15 @@ general_exception 96 "Nothing done in private defence is an offence" {
         consequence no_offence := "Nothing is an offence";
     }
     test "act done in exercise of the right of private defence" {
-        given act_in_exercise_of_right;
+        given right_exists, act_in_exercise_of_right;
         expect applies;
     }
     test "act not done in exercise of the right" {
+        without act_in_exercise_of_right;
+        expect does_not_apply;
+    }
+    test "a right exists but the act went beyond it" {
+        given 97.within_restrictions, 97.defend_body, 97.offence_against_body;
         without act_in_exercise_of_right;
         expect does_not_apply;
     }

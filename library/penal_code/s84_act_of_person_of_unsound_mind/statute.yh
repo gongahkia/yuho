@@ -16,8 +16,8 @@ general_exception 84 "Act of person of unsound mind" {
                 all_of {
                     condition incapable_of_knowing_wrong := "incapable of knowing that what he is doing is wrong";
                     /// Under subsection (2), the person must be unable to know the act is wrong by ordinary standards and also unable to know it is contrary to law.
-                    condition incapable_wrong_by_ordinary_standards := "is wrong by the ordinary standards of reasonable and honest persons";
-                    condition incapable_wrong_contrary_to_law := "is wrong as contrary to law";
+                    condition incapable_wrong_by_ordinary_standards := "incapable of knowing that his act — (a) is wrong by the ordinary standards of reasonable and honest persons";
+                    condition incapable_wrong_contrary_to_law := "incapable of knowing that his act … is wrong as contrary to law";
                 }
                 /// Third alternative: the person had no power of self-control.
                 condition deprived_of_control := "completely deprived of any power to control his actions";

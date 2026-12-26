@@ -205,8 +205,12 @@ class Evaluator:
         provisions: Mapping[str, Statute],
         facts: Mapping[Key, bool],
         skipped: frozenset[Key] = frozenset(),
+        weigh: frozenset[str] = frozenset(),
     ) -> None:
         self.provisions, self.facts, self.skipped = provisions, facts, skipped
+        self.weigh = (
+            weigh  # general exceptions raised though no fact of them is stated yet
+        )
         self.done: dict[str, Result] = {}
         self.stack: list[str] = []
         self.charged: dict[str, Result] = {}
@@ -370,8 +374,8 @@ class Evaluator:
                 result.questions += open_questions
             if value:
                 result.raised.append(exception.label)
-            elif value is None and own:
-                contested = True
+            elif value is None and (own or self._stated(result.section, exception)):
+                contested = True  # raised, and still undecided
                 result.open_exceptions.append(exception.label)
             elif value is None and open_questions:
                 result.open_exceptions.append(exception.label)
@@ -415,19 +419,27 @@ class Evaluator:
                 open_exceptions=list(base.open_exceptions),
                 questions=list(base.questions),
             )
-            self._general(result)
+            contested = self._general(result)
             if result.raised:  # one exception is enough
                 result.outcome, result.questions, result.penalties = "excepted", [], []
+            elif contested:  # a defence was raised and cannot be decided yet
+                result.outcome, result.penalties = "undetermined", []
             result.questions = _distinct(result.questions)
         self.charged[section] = result
         return result
 
-    def _general(self, result: Result) -> None:
-        """A general exception of the Act excuses any offence in it. One is weighed once a fact of it is stated."""
+    def _general(self, result: Result) -> bool:
+        """A general exception of the Act excuses any offence in it.
+
+        One is weighed once it is raised: by name, or by stating a fact of it. Returns whether
+        one that was raised is still undecided.
+        """
+        contested = False
         for section, other in self.provisions.items():
             if other.kind != "general_exception":
                 continue
-            if not any(key[0] == section for key in self.facts):
+            stated = any(key[0] == section for key in (*self.facts, *self.skipped))
+            if not stated and section not in self.weigh:
                 result.general.append(section)
                 continue
             found = self.result(section)
@@ -447,11 +459,18 @@ class Evaluator:
             if value:
                 result.raised.append(label)
             elif value is None:
+                contested = True
                 result.open_exceptions.append(label)
                 result.questions += [
                     Question(q.section, q.name, q.kind, q.text, q.note, "exception")
                     for q in found.questions
                 ]
+        return contested
+
+    def _stated(self, section: str, exception: Exception_) -> bool:
+        """Whether a fact of the exception has been stated: that is what raises it."""
+        names = {exception.label, *(e.name for e in elements_of(exception.trees))}
+        return any(key[0] == section and key[1] in names for key in self.facts)
 
     def _exception(
         self, exception: Exception_, result: Result
@@ -576,9 +595,18 @@ def decide(
     facts: Mapping[Key, bool],
     skipped: frozenset[Key] = frozenset(),
     follow: bool = True,
+    weigh: frozenset[str] = frozenset(),
 ) -> Decision:
-    """`follow` also asks what the provisions that build on this one still need."""
-    evaluator = Evaluator(provisions, facts, skipped)
+    """`follow` also asks what the provisions that build on this one still need.
+
+    `weigh` names general exceptions to raise: each is then weighed, and asked about.
+    """
+    for number in weigh:
+        if number not in provisions or provisions[number].kind != "general_exception":
+            raise ValueError(
+                f"Section {number} is not a general exception of this Act."
+            )
+    evaluator = Evaluator(provisions, facts, skipped, weigh)
     result = evaluator.charge(section)
     if result is None:
         raise KeyError(section)
@@ -595,7 +623,7 @@ def decide(
                 ]
                 questions = _distinct([*questions, *(asked if follow else [])])
     unknown = (
-        decide(provisions, section, facts, frozenset(), follow).questions
+        decide(provisions, section, facts, frozenset(), follow, weigh).questions
         if skipped
         else questions
     )

@@ -456,6 +456,35 @@ def test_a_general_exception_excuses_the_offence_charged() -> None:
     )
     typo = parse(GENERAL.replace("general_exception 2", "general_exeption 2"))[1]
     assert "Did you mean “general_exception”?" in typo[0].message
+    # raised by name, before any fact of it is known: it is asked about, and nothing is settled
+    sold = _facts(s9_sells=True)
+    named_ = decide(provisions, "9", sold, weigh=frozenset({"2"}))
+    assert named_.result.outcome == "undetermined" and named_.result.penalties == []
+    assert [(q.section, q.name) for q in named_.questions] == [("2", "child")]
+    assert named_.result.general == ["3"] and named_.result.open_exceptions == [
+        "section 2"
+    ]
+    half = outcome("9", s9_sells=True, s2_child=False)  # raised and answered: it fails
+    assert half.outcome == "applies" and half.penalties
+    with pytest.raises(ValueError, match="Section 9 is not a general exception"):
+        decide(provisions, "9", sold, weigh=frozenset({"9"}))
+    # the ladder gives an offence one box for the Act's general exceptions, and none to a defence
+    offence = next(g for g in checked.groundings if g.statute.section == "9")
+    drawn = ladder(offence, None, provisions)[1].replace("<br/>", " ")
+    assert "UNLESS a general exception applies: sections 2, 3" in drawn
+    raised = decide(provisions, "9", _facts(s9_sells=True, s2_child=True)).result
+    coloured = ladder(offence, raised, provisions)[1].replace("<br/>", " ")
+    assert "(raised: section 2)" in coloured
+    assert "n_general_exceptions" in next(
+        line for line in coloured.splitlines() if line.endswith(" yes")
+    )
+    unraised = ladder(offence, decide(provisions, "9", sold).result, provisions)[1]
+    assert "n_general_exceptions" in next(
+        line for line in unraised.splitlines() if line.endswith(" unknown")
+    )
+    excuse = next(g for g in checked.groundings if g.statute.section == "2")
+    assert "general exception applies" not in ladder(excuse, None, provisions)[1]
+    assert "general exception applies" not in ladder(offence)[1]  # a file on its own
 
 
 def test_a_proviso_takes_an_exception_away() -> None:
@@ -1097,6 +1126,19 @@ def test_web_page_decides_and_checks_without_writing(library: Path) -> None:
         assert [s["section"] for s in acts[0]["sections"]] == ["4", "5", "9"]
         loaded = json.loads(get("/api/section?act=stalls&section=4")[1])
         assert loaded["yh"] == DUTY and loaded["text"]["text"] == DUTY_TEXT
+        assert loaded["english"].startswith("Section 4: Display of licence\n")
+        assert [r["kind"] for r in loaded["runs"]] == ["test"] * 4
+        assert all(r["run"] and r["passed"] for r in loaded["runs"])
+        vending = json.loads(get("/api/section?act=stalls&section=9")[1])["runs"][0]
+        assert (vending["kind"], vending["label"], vending["expect"]) == (
+            "illustration",
+            "a",
+            "made_out",
+        )
+        assert vending["given"] == ["keeper", "knowingly", "bread", "illness"]
+        assert vending["passed"] and vending["got"] == "made out"
+        assert vending["quote"].startswith("A, the keeper of a stall")
+        assert {s["section"]: s["kind"] for s in acts[0]["sections"]}["9"] == "offence"
         facts = {
             "act": "stalls",
             "section": "4",
@@ -1128,6 +1170,7 @@ def test_web_page_decides_and_checks_without_writing(library: Path) -> None:
             },
         )
         assert not edited["ok"] and edited["findings"][0]["code"] == "NOT_IN_STATUTE"
+        assert edited["illustrations"] == {"passed": 0, "run": 0, "quoted": 0}
         assert (
             library / "stalls" / "s4_display" / "statute.yh"
         ).read_text() == DUTY  # nothing is saved
@@ -1136,6 +1179,7 @@ def test_web_page_decides_and_checks_without_writing(library: Path) -> None:
             lambda: post("/api/decide", facts, origin="http://evil.example"),
             lambda: post("/api/decide", facts, kind="text/plain"),
             lambda: post("/api/decide", {**facts, "given": ["nobody"]}),
+            lambda: post("/api/decide", {**facts, "raise": ["5"]}),
             lambda: get("/api/section?act=stalls&section=77"),
             lambda: get("/../act.toml"),
         ):

@@ -2,14 +2,14 @@ statute 383 "Extortion" {
     definitions {
         /// The name given to the offence described in the section.
         extortion := "extortion";
+        /// It does not matter whether the harm threatened would be lawful or unlawful to cause.
+        harm_legal_or_not := "whether such harm is to be caused legally or illegally";
     }
     elements {
         all_of {
             /// The accused deliberately puts a person in fear of harm.
             actus_reus puts_in_fear := "puts any person in fear of any harm to that person or to any other person, in body, mind, reputation or property";
             mens_rea intention := "intentionally";
-            /// It does not matter whether the harm threatened would be lawful or unlawful to cause.
-            circumstance harm_legal_or_not := "whether such harm is to be caused legally or illegally";
             /// The fear must cause the victim to hand over something.
             actus_reus induces_delivery := "thereby … induces the person so put in fear to deliver to any person";
             mens_rea dishonesty := "dishonestly";
@@ -21,39 +21,39 @@ statute 383 "Extortion" {
     }
     illustration a {
         "A threatens to publish a defamatory libel concerning Z, unless Z gives him money. He thus induces Z to give him money. A has committed extortion."
-        given puts_in_fear, intention, harm_legal_or_not, induces_delivery, dishonesty, property_or_security_delivered;
+        given puts_in_fear, intention, induces_delivery, dishonesty, property_or_security_delivered;
         expect made_out;
     }
     illustration b {
         "A threatens Z that he will keep Z’s child in wrongful confinement, unless Z will sign and deliver to A a promissory note binding Z to pay certain moneys to A. Z signs and delivers the note. A has committed extortion."
-        given puts_in_fear, intention, harm_legal_or_not, induces_delivery, dishonesty, property_or_security_delivered;
+        given puts_in_fear, intention, induces_delivery, dishonesty, property_or_security_delivered;
         expect made_out;
     }
     illustration c {
         "A, an enforcement officer, sees Z committing an offence, and threatens to report the offence unless Z gives him money. Z fears that the report may result in his being prosecuted for the offence and delivers money to A. A has committed extortion."
-        given puts_in_fear, intention, harm_legal_or_not, induces_delivery, dishonesty, property_or_security_delivered;
+        given puts_in_fear, intention, induces_delivery, dishonesty, property_or_security_delivered;
         expect made_out;
     }
     illustration d {
         "A, by putting Z in fear of grievous hurt, dishonestly induces Z to sign or affix his seal to a blank paper and deliver it to A. Z signs and delivers the paper to A. Here, as the paper so signed may be converted into a valuable security, A has committed extortion."
-        given puts_in_fear, intention, harm_legal_or_not, induces_delivery, dishonesty, signed_or_sealed_thing;
+        given puts_in_fear, intention, induces_delivery, dishonesty, signed_or_sealed_thing;
         expect made_out;
     }
     test "threat of defamatory libel induces Z to give money" {
-        given puts_in_fear, intention, harm_legal_or_not, induces_delivery, dishonesty, property_or_security_delivered;
+        given puts_in_fear, intention, induces_delivery, dishonesty, property_or_security_delivered;
         expect made_out;
     }
     test "blank paper signed under fear of grievous hurt" {
-        given puts_in_fear, intention, harm_legal_or_not, induces_delivery, dishonesty, signed_or_sealed_thing;
+        given puts_in_fear, intention, induces_delivery, dishonesty, signed_or_sealed_thing;
         expect made_out;
     }
     test "no fear put in the victim" {
-        given intention, harm_legal_or_not, induces_delivery, dishonesty, property_or_security_delivered;
+        given intention, induces_delivery, dishonesty, property_or_security_delivered;
         without puts_in_fear;
         expect not_made_out;
     }
     test "no dishonesty in the inducement" {
-        given puts_in_fear, intention, harm_legal_or_not, induces_delivery, property_or_security_delivered;
+        given puts_in_fear, intention, induces_delivery, property_or_security_delivered;
         without dishonesty;
         expect not_made_out;
     }

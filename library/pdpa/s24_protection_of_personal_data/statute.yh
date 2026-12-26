@@ -13,6 +13,10 @@ statute 24 "Protection of personal data" {
         /// The arrangements must also prevent loss of any storage medium or device holding personal data.
         obligation prevent_loss_of_storage := "making reasonable security arrangements to prevent … the loss of any storage medium or device on which personal data is stored";
     }
+    /// Section 4(1): no obligation on an excluded party. A data intermediary is still bound here: section 4(2).
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1);
+    }
     test "organisation makes reasonable security arrangements" {
         given organisation, has_data, protect_against_unauthorised_actions, prevent_loss_of_storage;
         expect complied;

@@ -8,7 +8,7 @@ statute 322 "Voluntarily causing grievous hurt" {
     elements {
         all_of {
             /// he must voluntarily cause hurt, as section 321 defines it
-            actus_reus causes_hurt := "voluntarily causes hurt";
+            actus_reus causes_hurt := "voluntarily causes hurt" refers 321;
             /// what he meant to cause, or knew he was likely to cause, must itself be grievous hurt
             all_of {
                 any_of {
@@ -18,7 +18,7 @@ statute 322 "Voluntarily causing grievous hurt" {
                 circumstance aimed_at_grievous := "is grievous hurt";
             }
             /// and the hurt he actually causes must be grievous hurt
-            actus_reus hurt_is_grievous := "the hurt which he causes is grievous hurt";
+            actus_reus hurt_is_grievous := "the hurt which he causes is grievous hurt" refers 320;
         }
     }
     illustration a {

@@ -8,7 +8,7 @@ statute 300 "Murder" {
             /// Murder is a kind of culpable homicide, so section 299 must be made out first.
             circumstance culpable_homicide := "culpable homicide" refers 299;
             /// The conduct: an act that causes death.
-            actus_reus act_causing_death := "the act by which the death is caused";
+            actus_reus act_causing_death := "the act by which the death is caused" refers 299.causes_death;
             any_of {
                 /// Limb (a): intention to cause death.
                 mens_rea intention_to_kill := "is done with the intention of causing death";
@@ -50,45 +50,70 @@ statute 300 "Murder" {
     illustration exc1_a {
         "A, under the influence of passion excited by a provocation given by Z, intentionally kills Y, Z’s child. This is murder, inasmuch as the provocation was not given by the child, and the death of the child was not caused by accident or misfortune in doing an act caused by the provocation."
         given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill;
-        without grave_and_sudden_provocation;
+        without kills_provoker, kills_other_by_mistake;
         expect made_out;
     }
     illustration exc1_b {
         "Y gives grave and sudden provocation to A. A, on this provocation, fires a pistol at Y, neither intending nor knowing himself to be likely to kill Z, who is near him, but out of sight. A kills Z. Here A has not committed murder but merely culpable homicide."
-        given culpable_homicide, act_causing_death, grave_and_sudden_provocation;
+        given culpable_homicide, act_causing_death, deprived_of_self_control, kills_other_by_mistake, not_sought, unaware_provocation_lawful, not_private_defence;
         expect excepted;
     }
     illustration exc1_c {
         "A is lawfully arrested by Z, a police officer. A is excited to sudden and violent passion by the arrest, and kills Z. This is murder, inasmuch as the provocation was given by a thing done by a public servant in the exercise of his powers."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, not_private_defence;
+        without unaware_provocation_lawful;
+        expect made_out;
     }
     illustration exc1_d {
         "A appears as a witness before Z, a Magistrate. Z says that he does not believe a word of A’s deposition, and that A has perjured himself. A is moved to sudden passion by these words, and kills Z. This is murder."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, not_private_defence;
+        without unaware_provocation_lawful;
+        expect made_out;
     }
     illustration exc1_e {
         "A attempts to pull Z’s nose. Z, in the exercise of the right of private defence, lays hold of A to prevent him from doing so. A is moved to sudden and violent passion in consequence, and kills Z. This is murder, inasmuch as the provocation was given by a thing done in the exercise of the right of private defence."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, unaware_provocation_lawful;
+        without not_private_defence;
+        expect made_out;
     }
     illustration exc1_f {
         "Z strikes B. B is by this provocation excited to violent rage. A, a bystander, intending to take advantage of B’s rage, and to cause him to kill Z, puts a knife into B’s hand for that purpose. B kills Z with the knife. Here B may have committed only culpable homicide, but A is guilty of murder."
     }
     illustration exc1_g {
         "A and Z are married to each other. A loses self-control on Z’s provocation and intentionally kills Z soon after the provocation was given. Although the provocation, when viewed in isolation, would not amount to grave and sudden provocation, it was the last of a series of prolonged physical and mental abuse of A by Z. An ordinary person in A’s position would have lost self-control and have done what A did. A has committed only culpable homicide and not murder."
-        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, grave_and_sudden_provocation;
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, unaware_provocation_lawful, not_private_defence;
         expect excepted;
     }
     illustration exc4_a {
         "A and Z, who are rival gang members, are in a coffee shop seated at different tables. They mutually stare at each other fiercely without exchanging any words. Z disengages from A by turning away and starts to leave the coffee shop. A sees a cutlery knife on his table which A had earlier used for A’s meal. A picks up the cutlery knife and stabs Z’s throat in the heat of passion. Z falls and dies almost immediately. Although there was a “sudden quarrel” without any exchange of words, Exception 4 does not apply because there was no “fight”, there being no exchange of blows or assault between A and Z."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill;
+        without in_sudden_fight;
+        expect made_out;
     }
     illustration exc4_b {
         "A had a consensual sexual relationship with Z until Z terminated the relationship. A came to Z’s house and asked Z if Z would have sex with A. Z refused. A became angry and said A would use force, if necessary. A grappled with Z who resisted A’s advances and struck A’s face. Enraged by Z’s resistance, A slams Z into a wall, and Z slumps to the ground. While Z is motionless on the ground, A kicks Z’s head repeatedly and kills Z. Exception 4 does not apply because A had taken undue advantage of Z while Z was lying motionless on the ground."
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, in_sudden_fight;
+        without no_undue_advantage;
+        expect made_out;
     }
     illustration exc5 {
         "A and Z, both being persons above 18 years of age, decide to commit suicide together by drinking poison. With Z’s consent, A pours a lethal poison down Z’s throat but after watching Z die, A cannot summon the courage to drink the same poison. A has committed culpable homicide and not murder."
         given culpable_homicide, act_causing_death, consent_above_18;
         expect excepted;
     }
-    /// applies only if every proviso quoted after it is also met
+    /// Exception 1: loss of self-control on grave and sudden provocation; each of the three provisos must also hold
     exception grave_and_sudden_provocation {
-        "Culpable homicide is not murder if the offender whilst deprived of the power of self-control by grave and sudden provocation, causes the death of the person who gave the provocation, or causes the death of any other person by mistake or accident. … that the provocation is not sought or voluntarily provoked by the offender as an excuse for killing or doing harm to any person … that the offender did not know and had no reason to believe that the provocation was given by anything done in obedience to the law, or by a public servant in the lawful exercise of the powers of such public servant … that the provocation is not given by anything done in the lawful exercise of the right of private defence"
+        condition deprived_of_self_control := "the offender whilst deprived of the power of self-control by grave and sudden provocation";
+        any_of {
+            condition kills_provoker := "causes the death of the person who gave the provocation";
+            condition kills_other_by_mistake := "causes the death of any other person by mistake or accident";
+        }
+        /// proviso (a): the offender did not seek the provocation as an excuse
+        condition not_sought := "that the provocation is not sought or voluntarily provoked by the offender as an excuse for killing or doing harm to any person";
+        /// proviso (b): the offender neither knew nor had reason to believe the provocation came from a lawful act or a public servant lawfully using his powers
+        condition unaware_provocation_lawful := "that the offender did not know and had no reason to believe that the provocation was given by anything done in obedience to the law, or by a public servant in the lawful exercise of the powers of such public servant";
+        /// proviso (c): the provocation was not a lawful act of private defence
+        condition not_private_defence := "that the provocation is not given by anything done in the lawful exercise of the right of private defence";
     }
     exception private_defence_exceeded {
         "Culpable homicide is not murder if the offender, in the exercise of the right of private defence of person or property, exceeds the power given to him by law, and causes the death of the person against whom he is exercising such right of defence, without premeditation and without any intention of doing more harm than is necessary for the purpose of such defence."
@@ -96,9 +121,13 @@ statute 300 "Murder" {
     exception public_servant_exceeding_powers {
         "Culpable homicide is not murder if the offender, being a public servant, or aiding a public servant acting for the advancement of public justice, exceeds the powers given to him by law, and causes death by doing an act which he, in good faith, believes to be lawful and necessary for the due discharge of his duty as such public servant, and without ill will towards the person whose death is caused."
     }
-    /// applies only if every proviso quoted after it is also met
+    /// Exception 4: unpremeditated killing in a sudden fight; its proviso must also hold
     exception sudden_fight {
-        "Culpable homicide is not murder if it is committed without premeditation in a sudden fight in the heat of passion upon a sudden quarrel, and without the offender having taken undue advantage or acted in a cruel or unusual manner. … that the offender did not know and had no reason to believe that the person whose death was caused was acting in obedience to the law, or was a public servant acting in the lawful exercise of the powers of such public servant"
+        condition without_premeditation := "it is committed without premeditation";
+        condition in_sudden_fight := "in a sudden fight in the heat of passion upon a sudden quarrel";
+        condition no_undue_advantage := "without the offender having taken undue advantage or acted in a cruel or unusual manner";
+        /// the proviso: the offender neither knew nor had reason to believe the victim was acting lawfully
+        condition unaware_victim_lawful := "that the offender did not know and had no reason to believe that the person whose death was caused was acting in obedience to the law, or was a public servant acting in the lawful exercise of the powers of such public servant";
     }
     exception consent_above_18 {
         "Culpable homicide is not murder when the person whose death is caused, being above 18 years of age, suffers death or takes the risk of death with his own consent."
@@ -106,8 +135,19 @@ statute 300 "Murder" {
     exception infanticide_disturbed_mind {
         "Culpable homicide is not murder if the offender being a woman voluntarily causes the death of her child being a child below 12 months of age, and at the time of the offence the balance of her mind was disturbed by reason of her not having fully recovered from the effect of giving birth to the child or by reason of the effect of lactation consequent upon the birth of the child."
     }
+    /// Exception 7: an abnormality of mind from a listed cause that substantially impaired one of three capacities
     exception abnormality_of_mind {
-        "Culpable homicide is not murder if at the time of the acts or omissions causing the death concerned, the offender was suffering from such abnormality of mind (whether arising from a condition of arrested or retarded development or any inherent causes or induced by disease or injury) as substantially"
+        condition abnormality := "the offender was suffering from such abnormality of mind (whether arising from a condition of arrested or retarded development or any inherent causes or induced by disease or injury)";
+        any_of {
+            condition impaired_knowing_nature := "impaired the offender’s capacity … to know the nature of the acts or omissions in causing the death or in being a party to causing the death";
+            /// counts only if he could not tell the acts were wrong both by ordinary standards and as contrary to law
+            all_of {
+                condition impaired_knowing_wrong := "to know whether such acts or omissions are wrong";
+                condition cannot_know_wrong_by_ordinary_standards := "there was a substantial impairment of the offender’s capacity to know that the acts or omissions … are wrong by the ordinary standards of reasonable and honest persons";
+                condition cannot_know_contrary_to_law := "there was a substantial impairment of the offender’s capacity to know that the acts or omissions … are wrong as contrary to law";
+            }
+            condition impaired_control := "impaired the offender’s power to control his acts or omissions in causing the death or being a party to causing the death";
+        }
     }
     test "A shoots Z intending to kill him and Z dies" {
         given culpable_homicide, act_causing_death, intention_to_kill;

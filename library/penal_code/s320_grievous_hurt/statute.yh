@@ -26,7 +26,7 @@ statute 320 "Grievous hurt" {
             any_of {
                 actus_reus endangers_life := "any hurt which endangers life";
                 actus_reus severe_pain_twenty_days := "which causes the sufferer to be, during the space of 20 days, in severe bodily pain";
-                actus_reus unable_ordinary_pursuits := "unable to follow his ordinary pursuits";
+                actus_reus unable_ordinary_pursuits := "which causes the sufferer to be, during the space of 20 days, … unable to follow his ordinary pursuits";
             }
             /// Clause (i): non-consensual penetration causing severe bodily pain.
             actus_reus non_consensual_penetration := "penetration of the vagina or anus, as the case may be, of a person without that person’s consent, which causes severe bodily pain";

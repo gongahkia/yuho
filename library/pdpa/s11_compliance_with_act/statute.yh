@@ -1,22 +1,15 @@
 statute 11(1) "Reasonable person standard" {
     conditions {
-        /// The duty binds any organisation.
         condition organisation := "an organisation";
-        /// The duty applies while the organisation is carrying out its duties under the Act.
         condition meeting_responsibilities := "In meeting its responsibilities under this Act";
     }
     effects {
-        /// The organisation must judge its actions by what a reasonable person would think appropriate.
-        obligation consider_reasonable_person := "must consider what a reasonable person would consider appropriate in the circumstances";
+        /// A standard for meeting the other duties, not a duty that is breached by itself.
+        consequence consider_reasonable_person := "must consider what a reasonable person would consider appropriate in the circumstances";
     }
-    test "organisation considers the reasonable person standard" {
-        given organisation, meeting_responsibilities, consider_reasonable_person;
-        expect complied;
-    }
-    test "organisation ignores the reasonable person standard" {
+    test "the standard applies to an organisation meeting its responsibilities" {
         given organisation, meeting_responsibilities;
-        without consider_reasonable_person;
-        expect breached;
+        expect applies;
     }
 }
 
@@ -62,6 +55,10 @@ statute 11(3) "Designation of responsible individuals" {
         /// At least one person must be appointed to ensure compliance with the Act.
         obligation designate := "must designate one or more individuals to be responsible for ensuring that the organisation complies with this Act";
     }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
+    }
     test "organisation designates an individual" {
         given organisation, designate;
         expect complied;
@@ -100,6 +97,10 @@ statute 11(5) "Public business contact information" {
     effects {
         /// The public must be able to reach at least one designated or delegated individual.
         obligation make_contact_available := "must make available to the public the business contact information of at least one of the individuals designated under subsection (3) or delegated under subsection (4)";
+    }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
     }
     test "organisation publishes contact information" {
         given organisation, make_contact_available;

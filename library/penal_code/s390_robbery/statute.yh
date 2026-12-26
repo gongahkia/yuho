@@ -8,6 +8,8 @@ statute 390 "Robbery" {
     elements {
         any_of {
             all_of {
+                /// there must first be a theft
+                actus_reus is_theft := "Theft is “robbery” if" refers 378;
                 /// robbery by theft: the violence must be tied to the theft, whether before, during or after taking
                 circumstance theft_timing := "in order to commit theft, or in committing the theft, or in carrying away or attempting to carry away property obtained by the theft";
                 /// the offender must act for the purpose of the theft
@@ -16,6 +18,8 @@ statute 390 "Robbery" {
                 actus_reus theft_violence := "voluntarily causes or attempts to cause to any person death, or hurt, or wrongful restraint, or fear of instant death, or of instant hurt, or of instant wrongful restraint";
             }
             all_of {
+                /// there must first be an extortion
+                actus_reus is_extortion := "Extortion is “robbery” if" refers 383;
                 /// robbery by extortion: the offender is present at the time of the extortion
                 circumstance extortion_presence := "is in the presence of the person put in fear";
                 /// the extortion is committed by putting a person in fear of instant harm to that or another person
@@ -27,28 +31,28 @@ statute 390 "Robbery" {
     }
     illustration a {
         "A holds Z down, and dishonestly takes Z’s money and jewels from Z’s clothes, without Z’s consent. Here A has committed theft, and, in order to the committing of that theft, has voluntarily caused wrongful restraint to Z. A has therefore committed robbery."
-        given theft_timing, for_that_end, theft_violence;
+        given is_theft, theft_timing, for_that_end, theft_violence;
         expect made_out;
     }
     illustration b {
         "A meets Z on the high road, shows a pistol, and demands Z’s purse. Z, in consequence surrenders his purse. Here A has extorted the purse from Z, by putting him in fear of instant hurt, and being at the time of committing the extortion in his presence. A has therefore committed robbery."
-        given extortion_presence, extortion_by_fear, extortion_delivery;
+        given is_extortion, extortion_presence, extortion_by_fear, extortion_delivery;
         expect made_out;
     }
     illustration c {
         "A meets Z and Z’s child on the high road. A takes the child, and threatens to fling it down a precipice, unless Z delivers his purse. Z, in consequence, delivers his purse. Here A has extorted the purse from Z, by causing Z to be in fear of instant hurt to the child, Z being present. A has therefore committed robbery on Z."
-        given extortion_presence, extortion_by_fear, extortion_delivery;
+        given is_extortion, extortion_presence, extortion_by_fear, extortion_delivery;
         expect made_out;
     }
     illustration d {
         "A obtains property from Z by saying, “Your child is in the hands of my gang, and will be put to death unless you send us $1,000.” This is extortion, and punishable as such; but it is not robbery, unless Z is put in fear of the instant death of his child."
     }
     test "A holds Z down and takes his money and jewels (illustration a)" {
-        given theft_timing, for_that_end, theft_violence;
+        given is_theft, theft_timing, for_that_end, theft_violence;
         expect made_out;
     }
     test "A shows a pistol and Z surrenders his purse (illustration b)" {
-        given extortion_presence, extortion_by_fear, extortion_delivery;
+        given is_extortion, extortion_presence, extortion_by_fear, extortion_delivery;
         expect made_out;
     }
     test "threat of future harm only, so no fear of instant harm and no presence (illustration d)" {

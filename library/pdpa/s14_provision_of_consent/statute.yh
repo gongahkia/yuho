@@ -44,6 +44,10 @@ statute 14(2) "Limits on how consent is obtained" {
         /// Obtaining or trying to obtain consent by false or misleading information or deceptive practices is forbidden.
         prohibition obtain_by_deception := "obtain or attempt to obtain consent for collecting, using or disclosing personal data by providing false or misleading information with respect to the collection, use or disclosure of the personal data, or using deceptive or misleading practices";
     }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
+    }
     test "organisation requires consent beyond what is reasonable" {
         given organisation, require_excess_consent;
         expect breached;
@@ -62,17 +66,19 @@ statute 14(2) "Limits on how consent is obtained" {
 statute 14(3) "Consent given improperly is invalid" {
     conditions {
         /// The consent was given in a situation described in subsection (2).
-        condition consent_in_s14_2_circumstances := "Any consent given in any of the circumstances in subsection (2)" refers breach 14(2);
+        /// A consent must actually have been given: an attempt that obtains none breaches subsection (2) but leaves nothing to invalidate.
+        condition consent_given := "Any consent given";
+        condition consent_in_s14_2_circumstances := "in any of the circumstances in subsection (2)" refers breach 14(2);
     }
     effects {
         consequence not_valid := "is not validly given for the purposes of this Act";
     }
     test "consent given where it was required beyond what is reasonable or obtained by deception" {
-        given consent_in_s14_2_circumstances;
+        given consent_given, consent_in_s14_2_circumstances;
         expect applies;
     }
     test "consent obtained by deception, decided from subsection (2)" {
-        given 14(2).organisation, 14(2).obtain_by_deception;
+        given consent_given, 14(2).organisation, 14(2).obtain_by_deception;
         expect applies;
     }
     test "consent not given in subsection (2) circumstances" {

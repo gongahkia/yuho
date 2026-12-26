@@ -6,7 +6,7 @@ statute 340 "Wrongful confinement" {
     elements {
         all_of {
             /// The accused restrains a person, and the restraint is wrongful.
-            actus_reus wrongful_restraint := "wrongfully restrains any person";
+            actus_reus wrongful_restraint := "wrongfully restrains any person" refers 339;
             /// The restraint must have the effect of stopping the person from going beyond fixed limits.
             actus_reus prevents_proceeding := "in such a manner as to prevent that person from proceeding beyond certain circumscribing limits";
         }

@@ -349,7 +349,9 @@ def open_bundle(document: dict[str, object]) -> dict[str, object]:
     decision = (
         decide(checked.provisions, grounding.statute.section, facts) if facts else None
     )
-    graph, diagram = ladder(grounding, decision.result if decision else None)
+    graph, diagram = ladder(
+        grounding, decision.result if decision else None, checked.provisions
+    )
     return {
         "status": "interpreted",
         "diagram": diagram,

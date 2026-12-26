@@ -10,6 +10,19 @@ statute 26C(2) "Duty to assess a suspected data breach" {
         /// The assessment must be reasonable and prompt.
         obligation assess := "the organisation must conduct, in a reasonable and expeditious manner, an assessment of whether the data breach is a notifiable data breach";
     }
+    /// Subsection (2) gives way to subsection (3): a data intermediary processing the data for another organisation tells that organisation and is not the one that must assess.
+    exception intermediary_notifies_instead {
+        condition subject_to_subsection_3 := "Subject to subsection (3)" refers 26C(3)(a);
+    }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "an organisation" refers 4(1) or 4(2);
+    }
+    test "a data intermediary processing for another organisation need not assess" {
+        given breach_on_or_after, reason_to_believe, 26C(3)(a).breach_on_or_after, 26C(3)(a).data_intermediary, 26C(3)(a).reason_to_believe;
+        without assess;
+        expect excepted;
+    }
     test "organisation suspects a breach and assesses it" {
         given breach_on_or_after, reason_to_believe, assess;
         expect complied;
@@ -29,6 +42,7 @@ statute 26C(2) "Duty to assess a suspected data breach" {
 statute 26C(3)(a) "Data intermediary must tell the organisation" {
     conditions {
         /// The intermediary must not be one covered by section 26E.
+        condition breach_on_or_after := "applies to a data breach that occurs on or after 1 February 2021";
         condition data_intermediary := "a data intermediary (other than a data intermediary mentioned in section 26E)";
         /// The breach concerns data processed for another organisation.
         condition reason_to_believe := "has reason to believe that a data breach has occurred in relation to personal data that the data intermediary is processing on behalf of and for the purposes of another organisation";
@@ -37,17 +51,21 @@ statute 26C(3)(a) "Data intermediary must tell the organisation" {
         /// The intermediary must tell the other organisation promptly.
         obligation notify_other := "the data intermediary must, without undue delay, notify that other organisation of the occurrence of the data breach";
     }
+    /// Section 4(1): no obligation on an excluded party. A data intermediary is still bound here: section 4(2).
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "a data intermediary" refers 4(1);
+    }
     test "intermediary notifies the organisation" {
-        given data_intermediary, reason_to_believe, notify_other;
+        given breach_on_or_after, data_intermediary, reason_to_believe, notify_other;
         expect complied;
     }
     test "intermediary does not notify" {
-        given data_intermediary, reason_to_believe;
+        given breach_on_or_after, data_intermediary, reason_to_believe;
         without notify_other;
         expect breached;
     }
     test "no reason to believe a breach occurred" {
-        given data_intermediary;
+        given breach_on_or_after, data_intermediary;
         without reason_to_believe;
         expect does_not_apply;
     }
@@ -56,18 +74,23 @@ statute 26C(3)(a) "Data intermediary must tell the organisation" {
 statute 26C(3)(b) "Organisation must assess once told" {
     conditions {
         /// The duty arises when the intermediary gives its notification.
+        condition breach_on_or_after := "applies to a data breach that occurs on or after 1 February 2021";
         condition notified := "upon notification by the data intermediary";
     }
     effects {
         /// Once notified, the other organisation must assess whether the breach is notifiable.
         obligation assess := "that other organisation must, upon notification by the data intermediary, conduct an assessment of whether the data breach is a notifiable data breach";
     }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "an organisation" refers 4(1) or 4(2);
+    }
     test "organisation is notified and assesses" {
-        given notified, assess;
+        given breach_on_or_after, notified, assess;
         expect complied;
     }
     test "organisation is notified and does not assess" {
-        given notified;
+        given breach_on_or_after, notified;
         without assess;
         expect breached;
     }
@@ -81,16 +104,22 @@ statute 26C(4) "Assessment to follow prescribed requirements" {
     conditions {
         /// The duty binds the organisation that must carry out the assessment.
         condition organisation := "The organisation";
+        /// The duty exists only where an assessment is required under subsection (2) or (3)(b).
+        condition assessment_required := "the assessment mentioned in subsection (2) or (3)(b)" refers 26C(2) or 26C(3)(b);
     }
     effects {
         obligation carry_out := "must carry out the assessment mentioned in subsection (2) or (3)(b) in accordance with any prescribed requirements";
     }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "The organisation" refers 4(1) or 4(2);
+    }
     test "assessment follows the prescribed requirements" {
-        given organisation, carry_out;
+        given organisation, assessment_required, carry_out;
         expect complied;
     }
     test "assessment ignores the prescribed requirements" {
-        given organisation;
+        given organisation, assessment_required;
         without carry_out;
         expect breached;
     }

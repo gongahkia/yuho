@@ -24,12 +24,18 @@
       <h2 id="title">Choose a section</h2>
     </div>
     <nav role="tablist">
-      <button id="tab-ask" role="tab" aria-selected="true">Ask</button>
+      <button id="tab-read" role="tab" aria-selected="true">Read</button>
+      <button id="tab-ask" role="tab" aria-selected="false">Ask</button>
       <button id="tab-edit" role="tab" aria-selected="false">Edit</button>
     </nav>
   </header>
   <div id="columns">
-    <section id="ask" class="pane">
+    <section id="read" class="pane">
+      <div class="card"><h4>In plain English</h4><div id="english"></div></div>
+      <div id="examples" class="card" hidden></div>
+      <p class="small note">The words in quotation marks are the Act's. The rest is this encoding's reading of them, which no lawyer has reviewed.</p>
+    </section>
+    <section id="ask" class="pane" hidden>
       <div id="question" class="card" hidden></div>
       <div id="answer" class="card" hidden></div>
       <div id="facts" class="card" hidden></div>

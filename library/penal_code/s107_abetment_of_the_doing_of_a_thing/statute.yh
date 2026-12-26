@@ -1,5 +1,8 @@
+/// This section only says when a person abets a thing. Abetting is an offence only where the thing abetted is an offence (section 108), and it is punished under sections 109 to 116. None of those is encoded here.
 statute 107 "Abetment of the doing of a thing" {
     definitions {
+        /// Subsection (2): abetment can exist even if unknown facts make the thing impossible.
+        impossibility := "A person may abet the doing of a thing despite the existence of facts of which he is unaware which make the doing of the thing impossible.";
         /// Explanation 1: how a person is said to instigate.
         instigate := "A person who, by intentional misrepresentation, or by intentional concealment of a material fact which he is bound to disclose, voluntarily causes or procures, or attempts to cause or procure, a thing to be done, is said to instigate the doing of that thing.";
         /// Explanation 2: how a person is said to aid.
@@ -9,6 +12,14 @@ statute 107 "Abetment of the doing of a thing" {
         any_of {
             /// First way: instigating another person to do the thing.
             actus_reus instigation := "instigates any person to do that thing";
+            all_of instigation_by_deception {
+                /// Explanation 1: a person who does this is said to instigate.
+                any_of {
+                    actus_reus misrepresentation := "by intentional misrepresentation";
+                    actus_reus concealment := "by intentional concealment of a material fact which he is bound to disclose";
+                }
+                actus_reus causes_or_procures := "voluntarily causes or procures, or attempts to cause or procure, a thing to be done";
+            }
             all_of {
                 /// Second way: conspiracy, which needs an act or illegal omission in pursuance of it.
                 actus_reus conspiracy := "engages with one or more other person or persons in any conspiracy for the doing of that thing";
@@ -23,7 +34,7 @@ statute 107 "Abetment of the doing of a thing" {
     }
     illustration a {
         "A, a public officer, is authorised by a warrant from a court of justice to apprehend Z. B, knowing that fact and also that C is not Z, intentionally represents to A that C is Z, and thereby intentionally causes A to apprehend C. Here B abets by instigation the apprehension of C."
-        given instigation;
+        given misrepresentation, causes_or_procures;
         expect made_out;
     }
     test "B falsely represents C as Z, causing A to arrest C" {
@@ -36,12 +47,12 @@ statute 107 "Abetment of the doing of a thing" {
     }
     test "conspiracy but no act or illegal omission follows, and no other way applies" {
         given conspiracy;
-        without act_in_pursuance, instigation, aiding;
+        without act_in_pursuance, instigation, misrepresentation, concealment, aiding;
         expect not_made_out;
     }
     test "aid without intention, and no other way applies" {
         given aiding;
-        without intentional_aid, instigation, conspiracy;
+        without intentional_aid, instigation, misrepresentation, concealment, conspiracy;
         expect not_made_out;
     }
 }

@@ -4,6 +4,12 @@ statute 378 "Theft" {
         theft := "is said to commit theft";
         /// Explanation 1: things attached to the earth are not movable property until severed
         attached_thing := "A thing so long as it is attached to the earth, not being movable property, is not the subject of theft";
+        /// Explanation 1, second half: once cut loose it can be stolen
+        severed_thing := "but it becomes capable of being the subject of theft as soon as it is severed from the earth";
+        /// Explanation 2: the cutting loose can itself be the moving
+        moving_by_severance := "A moving, effected by the same act which effects the severance, may be a theft";
+        /// Explanation 4: making an animal move is moving it, and whatever it carries or pulls
+        moving_an_animal := "A person, who by any means causes an animal to move, is said to move that animal, and to move everything which in consequence of the motion so caused is moved by that animal";
         /// Explanation 3: ways of causing a thing to move
         causing_to_move := "A person is said to cause a thing to move by removing an obstacle which prevented it from moving, or by separating it from any other thing, as well as by actually moving it";
         /// Explanation 5: consent may be express or implied and given by the possessor or an authorised person

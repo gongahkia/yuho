@@ -6,6 +6,16 @@ statute 415 "Cheating" {
         cheat := "is said to “cheat”";
         /// the deception need not be the only reason the victim acted
         sole_inducement := "whether or not such deception was the sole or main inducement";
+        /// Explanation 1: hiding facts counts as deceiving
+        concealment := "A dishonest concealment of facts is a deception within the meaning of this section";
+        /// Explanation 2: breaking a contract later does not by itself prove the accused meant to cheat at the start
+        breach_of_contract := "Mere breach of contract is not of itself proof of an original fraudulent intent";
+        /// Explanation 3: a representation made through an agent is the principal's own
+        through_agent := "Whoever makes a representation through any agent is to be treated as having made the representation himself";
+        /// Explanation 4: a company or other body can be deceived though no human in it is
+        body_deceived := "A person that is a company or association or body of persons, whether incorporated or not, can be deceived for the purposes of this section, even though none of its individual officers, employees or agents is personally deceived";
+        /// Explanation 5: and can be induced to act though no human in it is
+        body_induced := "A person that is a company or association or body of persons, whether incorporated or not, can be induced to act in a manner mentioned in this section even though none of its individual officers, employees or agents is personally induced to act in such manner";
     }
 
     elements {

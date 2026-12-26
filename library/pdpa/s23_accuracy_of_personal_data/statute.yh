@@ -17,6 +17,15 @@ statute 23 "Accuracy of personal data" {
         /// The organisation must make a reasonable effort to ensure the data is accurate and complete.
         obligation make_reasonable_effort := "must make a reasonable effort to ensure that personal data collected by or on behalf of the organisation is accurate and complete";
     }
+    /// Section 4(1) and (2): the duty is not imposed on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
+    }
+    test "a data intermediary under a written contract owes no accuracy duty" {
+        given organisation, data_collected, likely_disclosed, 4(2).data_intermediary, 4(2).processing_for_another, 4(2).written_contract;
+        without make_reasonable_effort;
+        expect excepted;
+    }
     test "data likely used for a decision and effort made" {
         given organisation, data_collected, likely_used_for_decision, make_reasonable_effort;
         expect complied;

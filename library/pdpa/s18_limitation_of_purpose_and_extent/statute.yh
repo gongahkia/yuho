@@ -1,32 +1,49 @@
-statute 18 "Limitation of purpose and extent" {
+statute 18(a) "Purposes must be reasonable" {
     conditions {
         all_of {
-            /// The rule binds any organisation that handles personal data.
             condition organisation := "An organisation";
-            /// The organisation is collecting, using or disclosing personal data about an individual.
             condition handles_data := "collect, use or disclose personal data about an individual";
         }
     }
     effects {
-        /// The organisation may handle the data only for purposes meeting both (a) and (b) below.
         permission limited_purposes := "may collect, use or disclose personal data about an individual only for purposes";
-        /// Purpose must be one a reasonable person would consider appropriate in the circumstances.
         obligation reasonable_purpose := "only for purposes … that a reasonable person would consider appropriate in the circumstances";
-        /// Purpose must be one the individual has been informed of under section 20, where section 20 applies.
-        obligation informed_purpose := "only for purposes … that the individual has been informed of under section 20, if applicable";
     }
-    test "purposes are reasonable and the individual was informed" {
-        given organisation, handles_data, reasonable_purpose, informed_purpose;
-        expect complied;
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
     }
     test "purpose a reasonable person would not consider appropriate" {
-        given organisation, handles_data, informed_purpose;
+        given organisation, handles_data;
         without reasonable_purpose;
         expect breached;
     }
+}
+
+statute 18(b) "Purposes must have been notified, where section 20 applies" {
+    conditions {
+        all_of {
+            condition organisation := "An organisation";
+            condition handles_data := "collect, use or disclose personal data about an individual";
+            /// Section 20(1) does not apply to deemed consent or to collection, use or disclosure without consent under section 17: section 20(3).
+            condition section_20_applies := "if applicable";
+        }
+    }
+    effects {
+        obligation informed_purpose := "only for purposes … that the individual has been informed of under section 20";
+    }
+    /// Section 4(1) and (2): no obligation on an excluded party, or on a data intermediary processing for another organisation under a written contract.
+    exception no_obligation_under_section_4 {
+        condition excluded_party := "An organisation" refers 4(1) or 4(2);
+    }
     test "individual was not informed of the purpose where section 20 applies" {
-        given organisation, handles_data, reasonable_purpose;
+        given organisation, handles_data, section_20_applies;
         without informed_purpose;
         expect breached;
+    }
+    test "deemed consent: section 20 does not apply, so paragraph (b) asks nothing" {
+        given organisation, handles_data;
+        without section_20_applies, informed_purpose;
+        expect does_not_apply;
     }
 }

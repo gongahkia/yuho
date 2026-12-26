@@ -80,7 +80,8 @@ def test_the_penal_codes_general_exceptions_excuse_the_offence_charged() -> None
             "moves_property",
         )
     }
-    duress = {("94", "compelled"): True, ("94", "apprehension_of_instant_death"): True}
+    threat = {("94", "compelled"): True, ("94", "apprehension_of_instant_death"): True}
+    duress = {**threat, ("94", "did_not_place_himself"): True}
     plain = decide(provisions, "378", theft).result
     assert plain.outcome == "applies" and len(plain.general) == 11  # none was raised
     child = decide(provisions, "379", {**theft, ("82", "child_under_ten"): True}).result
@@ -92,6 +93,18 @@ def test_the_penal_codes_general_exceptions_excuse_the_offence_charged() -> None
     assert decide(provisions, "378", {**theft, **duress}).result.raised == [
         "section 94"
     ]
+    unsettled = decide(provisions, "378", {**theft, **threat})  # the proviso is asked
+    assert unsettled.result.outcome == "undetermined"
+    assert ("94", "did_not_place_himself") in [
+        (q.section, q.name) for q in unsettled.questions
+    ]
+    joined = {**theft, **threat, ("94", "did_not_place_himself"): False}
+    assert decide(provisions, "378", joined).result.outcome == "applies"
+    consent = {  # consent to harm is no answer to an offence that is not about that harm
+        ("87", "offence_by_reason_of_harm"): False,
+        ("87", "consent_to_suffer"): True,
+    }
+    assert decide(provisions, "378", {**theft, **consent}).result.outcome == "applies"
     murder = {
         ("299", "causes_death"): True,
         ("299", "intention_death"): True,
@@ -153,7 +166,7 @@ def test_a_pdpa_breach_carries_through_to_the_regulator_and_an_offence_to_its_fi
     }
     decision = decide(provisions, "24", lax)
     assert decision.result.outcome == "breached" and not decision.result.criminal
-    assert {r.section for r in decision.follow_on} == {"48I(1)", "48J(1)"}
+    assert {r.section for r in decision.follow_on} == {"48I(1)", "48I(2)", "48J(1)"}
     later = [(q.section, q.name) for q in decision.questions if q.phase == "follow_on"]
     assert later[:2] == [("48I(1)", "satisfied"), ("48J(1)", "satisfied")]
     penalised = decide(

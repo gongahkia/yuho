@@ -1,12 +1,13 @@
 """Draw a provision as a ladder diagram: every box quotes the statute and opens its words."""
 
+from collections.abc import Mapping
 from textwrap import wrap
 
 from ..graph import DiagramGraph, GraphEdge, GraphNode
 from ..mermaid import escape_label
-from .evaluate import Result, describe
+from .evaluate import Result, describe, is_offence
 from .ground import Grounding
-from .tree import Element, Member
+from .tree import Element, Member, Statute
 
 _ROLE = {
     "actus_reus": "ACTUS REUS",
@@ -24,12 +25,15 @@ _SHOWN = {True: "yes", False: "no", None: "unknown"}
 
 
 def ladder(
-    grounding: Grounding, result: Result | None = None
+    grounding: Grounding,
+    result: Result | None = None,
+    provisions: Mapping[str, Statute] | None = None,
 ) -> tuple[DiagramGraph, str]:
     """ALL OF runs in series and ANY OF in parallel, so any path across is enough.
 
     Conditions lead to what follows from them: a duty, a power, a legal result or a penalty.
-    With a result, boxes are coloured by what the facts establish.
+    With a result, boxes are coloured by what the facts establish. With the Act's provisions,
+    an offence gets one more box: the Act's general exceptions, any of which excuses it.
     """
     statute = grounding.statute
     nodes: list[GraphNode] = []
@@ -99,6 +103,23 @@ def ladder(
         target = box(f"n_{exception.label}", "exception", f"UNLESS: {text}", anchors)
         wire(exits, target, "unless")
         exits = [target]
+    general = [
+        number
+        for number, other in (provisions or {}).items()
+        if other.kind == "general_exception" and is_offence(statute)
+    ]
+    if general:  # their words are in their own sections, so this box names them
+        raised = [
+            r for r in (result.raised if result else []) if r in _sections(general)
+        ]
+        label = f"UNLESS a general exception applies: sections {', '.join(general)}"
+        if raised:
+            label += f" (raised: {', '.join(raised)})"
+        target = box("n_general_exceptions", "exception", label)
+        wire(exits, target, "unless")
+        exits = [target]
+        if result is not None:
+            classes[target] = "yes" if raised else "unknown" if result.general else "no"
     for effect in statute.effects:
         text, anchors = words(effect, effect.name)
         target = box(
@@ -163,6 +184,10 @@ def ladder(
             ]:
                 lines.append(f"    class {','.join(chosen_ids)} {shown}")
     return graph, "\n".join(lines) + "\n"
+
+
+def _sections(numbers: list[str]) -> set[str]:
+    return {f"section {number}" for number in numbers}
 
 
 def _elements(members: tuple[Member, ...]) -> list[Element]:

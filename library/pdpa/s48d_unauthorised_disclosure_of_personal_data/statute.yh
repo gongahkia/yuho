@@ -21,7 +21,8 @@ statute 48D(1) "Unauthorised disclosure of personal data" {
     }
     /// Defence under section 48D(2)(a): the data was already publicly available. If it became public only because of an applicable contravention, the accused must not have known or been reckless about that.
     exception publicly_available {
-        "the personal data in the possession or under the control of the organisation or public agency (as the case may be) that was disclosed was, at the time of the disclosure, publicly available … where the personal data was publicly available solely because of an applicable contravention, the accused did not know, and was not reckless as to whether, that was the case";
+        condition was_public := "the personal data in the possession or under the control of the organisation or public agency (as the case may be) that was disclosed was, at the time of the disclosure, publicly available";
+        condition no_knowledge_of_contravention := "where the personal data was publicly available solely because of an applicable contravention, the accused did not know, and was not reckless as to whether, that was the case";
     }
     /// Defence under section 48D(2)(b)(i): disclosure permitted or required by another law.
     exception permitted_by_law {
@@ -39,6 +40,14 @@ statute 48D(1) "Unauthorised disclosure of personal data" {
     exception prescribed_circumstances {
         "in any other circumstances, or for any other purpose, prescribed";
     }
+    /// Section 48C(2): Part 9B does not apply to a relevant public official or to MAS staff.
+    exception outside_part_9b {
+        condition excluded_individual := "an individual" refers 48C(2);
+    }
+    test "a public official is outside this Part" {
+        given discloses_data, not_authorised, knowing, 48C(2).public_official;
+        expect excepted;
+    }
     test "individual knowingly discloses data without authorisation" {
         given discloses_data, not_authorised, knowing;
         expect made_out;
@@ -53,7 +62,7 @@ statute 48D(1) "Unauthorised disclosure of personal data" {
         expect not_made_out;
     }
     test "data was publicly available at the time of disclosure" {
-        given discloses_data, not_authorised, knowing, publicly_available;
+        given discloses_data, not_authorised, knowing, was_public, no_knowledge_of_contravention;
         expect excepted;
     }
 }
