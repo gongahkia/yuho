@@ -1,7 +1,7 @@
 """Say a provision in plain English, keeping the Act's words in quotation marks."""
 
 from .evaluate import describe, is_offence
-from .tree import Element, Exception_, Fact, Group, Member, Ref, Statute
+from .tree import Element, Exception_, Expect, Fact, Group, Member, Ref, Statute
 
 _KIND = {
     "actus_reus": "conduct",
@@ -25,6 +25,15 @@ _OUTCOME = {
     "breached": "the duty is breached",
     "complied": "the duty is complied with",
 }
+
+
+def _expected(expect: Expect) -> str:
+    if expect.outcome is not None:
+        said = _OUTCOME[expect.outcome]
+        return f"under section {expect.section}, {said}" if expect.section else said
+    part = str(expect.name).replace("_", " ")
+    where = f" (section {expect.section})" if expect.section else ""
+    return f"{part}{where} is {'so' if expect.value else 'not so'}"
 
 
 def _refer(refs: tuple[Ref, ...]) -> str:
@@ -145,7 +154,22 @@ def english(statute: Statute, general: bool = False) -> str:
                     if illustration.without
                     else ""
                 )
+                assumed = ", ".join(
+                    part
+                    for part in (
+                        _facts(illustration.assume),
+                        "; ".join(
+                            f"not {_facts((f,))}" for f in illustration.assume_not
+                        ),
+                    )
+                    if part
+                )
+                assuming = (
+                    f" Assuming, though it does not say so: {assumed}."
+                    if assumed
+                    else ""
+                )
                 lines.append(
-                    f"      Read as: {given}{without}. So {_OUTCOME[illustration.expect]}."
+                    f"      Read as: {given}{without}.{assuming} So {_expected(illustration.expect)}."
                 )
     return "\n".join(lines) + "\n"

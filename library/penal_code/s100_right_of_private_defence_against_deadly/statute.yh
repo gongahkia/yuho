@@ -2,6 +2,7 @@ statute 100 "Right of private defence against deadly assault when there is risk 
     conditions {
         all_of {
             /// the defender is exercising the right of private defence against an assault
+            /// Asked as a fact. It is not tied to section 97, which also covers property and would be too wide here.
             condition exercise_of_right := "in the exercise of the right of private defence against an assault";
             /// the assault must cause the defender to reasonably believe death would be caused to anyone
             condition reasonable_belief_of_death := "which causes the defender to reasonably believe that death would be caused to him or to any other person";

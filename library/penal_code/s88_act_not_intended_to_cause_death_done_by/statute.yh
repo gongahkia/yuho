@@ -10,9 +10,11 @@ general_exception 88 "Act not intended to cause death done by consent in good fa
             /// the act must not be meant to kill
             condition no_intent_to_cause_death := "which is not intended to cause death";
             /// it must be done for the benefit of the person harmed
+            /// Section 92's Explanation, not encoded here: mere pecuniary benefit is not benefit.
             condition benefit_of_person := "to any person for whose benefit it is done";
             condition good_faith := "in good faith";
             /// that person must have consented, in words or by conduct
+            /// Section 90, not encoded here, says when a consent is no consent: fear or misconception known to the doer, inability to understand, or a person under 12.
             condition consent_given := "who has given a consent, whether express or implied";
             /// the consent may be to the harm itself or only to the risk of it
             any_of {
@@ -27,7 +29,8 @@ general_exception 88 "Act not intended to cause death done by consent in good fa
     }
     illustration a {
         "A, a surgeon, knowing that a particular operation is likely to cause the death of Z, who suffers under a painful complaint, but not intending to cause Z’s death, and intending, in good faith, Z’s benefit, performs that operation on Z, with Z’s consent. A has committed no offence."
-        given offence_by_reason_of_harm, no_intent_to_cause_death, benefit_of_person, good_faith, consent_given, consent_to_risk;
+        given offence_by_reason_of_harm, no_intent_to_cause_death, benefit_of_person, good_faith, consent_given;
+        assume consent_to_risk;
         expect applies;
     }
     test "a surgeon operates with the patient's consent, not intending death" {

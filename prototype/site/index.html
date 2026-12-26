@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Yuho is a small language for writing a Singapore statute as rules a computer can check, test and explain.">
+<title>Yuho: a language for Singapore statutes</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/docs">Yuho <span>a language for Singapore statutes</span></a>
+  <nav aria-label="Sections of this site">
+    <a href="#/docs" data-view="docs">Docs</a>
+    <a href="#/play" data-view="play">Playground</a>
+    <a href="#/examples" data-view="examples">Examples</a>
+    <a href="https://github.com/gongahkia/yuho" rel="noopener">GitHub</a>
+  </nav>
+</header>
+
+<main id="docs" class="view docs">
+  <nav id="doc-nav" aria-label="Documentation pages"></nav>
+  <article id="doc-page"></article>
+</main>
+
+<main id="play" class="view play" hidden>
+  <div class="bar">
+    <label>Example <select id="example"></select></label>
+    <span id="status" class="status" role="status">Not checked yet</span>
+    <span id="counts" class="counts"></span>
+  </div>
+  <div class="panes">
+    <section class="pane left">
+      <h2>The encoding <span class="hint">.yh</span></h2>
+      <div class="editor" id="editor">
+        <pre class="code" id="shown" aria-hidden="true"></pre>
+        <textarea id="yh" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The .yh file"></textarea>
+      </div>
+      <h2>The section's words <button id="edit-source" type="button" class="link">Edit</button></h2>
+      <div id="source-view" class="source"></div>
+      <textarea id="source" class="source-edit" hidden spellcheck="false" aria-label="The section's words"></textarea>
+    </section>
+    <section class="pane right">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div id="output" class="output" role="tabpanel"></div>
+    </section>
+  </div>
+</main>
+
+<main id="examples" class="view examples" hidden>
+  <h1>Examples</h1>
+  <p class="lede">Sections of two Singapore Acts, written in Yuho. Open one to read it, change it and see what the compiler makes of it.</p>
+  <div id="example-list"></div>
+</main>
+
+<footer>
+  <p>Singapore legislation is subject to copyright of the Singapore Government, and is reproduced here with the permission of the Attorney-General's Chambers of Singapore under clause 13 of the <a href="https://sso.agc.gov.sg/Terms-of-Use" rel="noopener">Singapore Statutes Online Terms of Use</a>. The text shown was saved on the date given for each Act and may not be current: check <a href="https://sso.agc.gov.sg/" rel="noopener">Singapore Statutes Online</a> for the latest legislation. AGC and SSO are not associated or affiliated with Yuho and do not endorse it.</p>
+  <p>An encoding is one reading of a section, checked against its words and not reviewed by a lawyer. Nothing here is legal advice. The compiler runs in your browser; what you type is sent nowhere.</p>
+</footer>
+<script type="module" src="site.js"></script>
+</body>
+</html>

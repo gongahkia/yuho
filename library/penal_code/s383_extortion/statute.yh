@@ -21,22 +21,26 @@ statute 383 "Extortion" {
     }
     illustration a {
         "A threatens to publish a defamatory libel concerning Z, unless Z gives him money. He thus induces Z to give him money. A has committed extortion."
-        given puts_in_fear, intention, induces_delivery, dishonesty, property_or_security_delivered;
+        given puts_in_fear, induces_delivery, property_or_security_delivered;
+        assume intention, dishonesty;
         expect made_out;
     }
     illustration b {
         "A threatens Z that he will keep Z’s child in wrongful confinement, unless Z will sign and deliver to A a promissory note binding Z to pay certain moneys to A. Z signs and delivers the note. A has committed extortion."
-        given puts_in_fear, intention, induces_delivery, dishonesty, property_or_security_delivered;
+        given puts_in_fear, induces_delivery, property_or_security_delivered;
+        assume intention, dishonesty;
         expect made_out;
     }
     illustration c {
         "A, an enforcement officer, sees Z committing an offence, and threatens to report the offence unless Z gives him money. Z fears that the report may result in his being prosecuted for the offence and delivers money to A. A has committed extortion."
-        given puts_in_fear, intention, induces_delivery, dishonesty, property_or_security_delivered;
+        given puts_in_fear, induces_delivery, property_or_security_delivered;
+        assume intention, dishonesty;
         expect made_out;
     }
     illustration d {
         "A, by putting Z in fear of grievous hurt, dishonestly induces Z to sign or affix his seal to a blank paper and deliver it to A. Z signs and delivers the paper to A. Here, as the paper so signed may be converted into a valuable security, A has committed extortion."
-        given puts_in_fear, intention, induces_delivery, dishonesty, signed_or_sealed_thing;
+        given puts_in_fear, induces_delivery, dishonesty, signed_or_sealed_thing;
+        assume intention;
         expect made_out;
     }
     test "threat of defamatory libel induces Z to give money" {

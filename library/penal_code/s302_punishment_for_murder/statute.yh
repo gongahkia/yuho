@@ -8,7 +8,7 @@ statute 302 "Punishment for murder" {
                 refers 300.intention_injury_known_fatal or 300.limb_c or 300.limb_d;
         }
     }
-    /// death is the only sentence for murder under section 300(a)
+    /// death is the only sentence this section allows for murder under section 300(a); the Criminal Procedure Code is reported to except offenders under 18 and pregnant women, which is not encoded
     penalty when murder_300a {
         death;
     }

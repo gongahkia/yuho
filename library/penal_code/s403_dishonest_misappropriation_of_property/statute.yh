@@ -26,55 +26,68 @@ statute 403 "Dishonest misappropriation of property" {
     }
     illustration a {
         "A takes property belonging to Z out of Z’s possession in good faith believing, at the time when he takes it, that the property belongs to himself. A is not guilty of theft; but if A, after discovering his mistake, dishonestly appropriates the property to his own use, he is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property;
+        given dishonestly, misappropriates;
+        assume movable_property;
         expect made_out;
     }
     illustration b {
         "A, being on friendly terms with Z, goes into Z’s house in Z’s absence and takes away a book without Z’s express consent. Here, if A was under the impression that he had Z’s implied consent to take the book for the purpose of reading it, A has not committed theft. But if A afterwards sells the book for his own benefit, he is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property;
+        given misappropriates, movable_property;
+        assume dishonestly;
         expect made_out;
     }
     illustration c {
         "A and B being joint owners of a horse, A takes the horse out of B’s possession, intending to use it. Here, as A has a right to use the horse, he does not dishonestly misappropriate it. But if A sells the horse and appropriates the whole proceeds to his own use, he is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property;
+        given misappropriates, movable_property;
+        assume dishonestly;
         expect made_out;
     }
     illustration explanation_1 {
         "A finds a Government promissory note belonging to Z, bearing a blank endorsement. A, knowing that the note belongs to Z, pledges it with a banker as a security for a loan, intending at a future time to restore it to Z. A has committed an offence under this section."
-        given dishonestly, misappropriates, movable_property;
+        given misappropriates, movable_property;
+        assume dishonestly;
         expect made_out;
     }
     illustration explanation_2_a {
         "A finds a dollar on the high road, not knowing to whom the dollar belongs. A picks up the dollar. Here A has not committed the offence defined in this section."
+        given finds_property;
+        assume movable_property, not dishonestly;
+        expect not_made_out;
     }
     illustration explanation_2_b {
         "A finds a letter on the high road, containing a bank note. From the direction and contents of the letter he learns to whom the note belongs. He appropriates the note. He is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property, finds_property, appropriates_to_own_use, owner_discoverable;
+        given misappropriates, movable_property, finds_property, appropriates_to_own_use, owner_discoverable;
+        assume dishonestly;
         expect made_out;
     }
     illustration explanation_2_c {
         "A finds a cheque payable to bearer. He can form no conjecture as to the person who has lost the cheque. But the name of the person who has drawn the cheque appears. A knows that this person can direct him to the person in whose favour the cheque was drawn. A appropriates the cheque without attempting to discover the owner. He is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property, finds_property, appropriates_to_own_use, owner_discoverable;
+        given misappropriates, movable_property, finds_property, appropriates_to_own_use, owner_discoverable;
+        assume dishonestly;
         expect made_out;
     }
     illustration explanation_2_d {
         "A sees Z drop his purse with money in it. A picks up the purse with the intention of restoring it to Z, but afterwards appropriates it to his own use. A has committed an offence under this section."
-        given dishonestly, misappropriates, movable_property, finds_property, takes_to_protect_or_restore, appropriates_to_own_use, owner_discoverable;
+        given misappropriates, movable_property, finds_property, takes_to_protect_or_restore, appropriates_to_own_use, owner_discoverable;
+        assume dishonestly;
         expect made_out;
     }
     illustration explanation_2_e {
         "A finds a purse with money, not knowing to whom it belongs; he afterwards discovers that it belongs to Z, and appropriates it to his own use. A is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property, finds_property, appropriates_to_own_use, owner_discoverable;
+        given misappropriates, movable_property, finds_property, appropriates_to_own_use, owner_discoverable;
+        assume dishonestly;
         expect made_out;
     }
     illustration explanation_2_f {
         "A finds a valuable ring, not knowing to whom it belongs. A sells it immediately without attempting to discover the owner. A is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property, finds_property, appropriates_to_own_use, before_reasonable_steps;
+        given misappropriates, movable_property, finds_property, appropriates_to_own_use, before_reasonable_steps;
+        assume dishonestly;
         expect made_out;
     }
     illustration explanation_2_g {
         "A receives money transferred to his bank account from Z’s bank account. A discovers that Z did not intend to transfer the money to him. A retains the money and appropriates it to his own use. A is guilty of an offence under this section."
-        given dishonestly, misappropriates, movable_property;
+        given misappropriates, movable_property;
+        assume dishonestly;
         expect made_out;
     }
     /// Explanation 2: a finder who takes property to protect it or to give it back is not dishonest, until he keeps it for himself too soon.

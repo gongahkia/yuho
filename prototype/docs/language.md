@@ -173,21 +173,25 @@ An exception that is raised while its proviso is unknown leaves the outcome `und
 
 ## Illustrations
 
-An illustration quotes an example the section gives. Add the facts it states and the outcome it reaches, and the check runs it against the encoding:
+An illustration quotes an example the section gives. Add the facts it states and what it concludes, and the check runs it against the encoding:
 
 ```
-illustration e {
-    "Z, going on a journey, entrusts his plate to A … Here the plate was not in Z’s possession … A has not committed theft …"
-    given movable_property, moves_property;
-    without in_possession;
-    expect not_made_out;
+illustration a {
+    "A threatens to publish a defamatory libel concerning Z, unless Z gives him money. He thus induces Z to give him money. A has committed extortion."
+    given puts_in_fear, induces_delivery, property_or_security_delivered;
+    assume intention, dishonesty;
+    expect made_out;
 }
 ```
 
-- The facts and outcome are written as in a [test](#tests).
-- Give only facts the illustration's words state, or that its conclusion requires. Negate only what its words negate.
+- `given` and `without` hold only what the illustration's own words say. Negate only what its words negate.
+- `assume` holds what its words leave unsaid and its conclusion needs. Write `not` before one that is not so: `assume intention, not consent;`.
+- An assumed fact counts exactly as a stated one. The line only keeps the two apart, so a reader can see how much of the example the Act actually wrote.
+- `expect` is written as in a [test](#tests). Where the illustration concludes about another section, name it: `expect 378 not_made_out;`. Where it concludes about one part, name the part: `expect not theft_limb;`.
 - An illustration the encoding decides differently is an error, `ILLUSTRATION_FAILED`. It usually means the encoding is wrong. Do not pick facts to make it pass.
-- An illustration with no facts is still checked as a quotation. `yuho check` reports how many were run.
+- An illustration with no facts is still checked as a quotation.
+
+`yuho check` reports three counts: illustrations run, those run on stated facts alone (no `assume`), and those run against the provision's whole outcome.
 
 An illustration is the Act's own test of the section. A test you write is yours.
 
@@ -213,7 +217,8 @@ general_exception 82 "Act of a child below 10 years of age" {
 - It has `conditions`, never `elements`, and its outcomes are `applies` and `does_not_apply`.
 - It is weighed for every offence of the same Act. An offence is excused once a fact of a general exception is stated and that exception applies: `given moves_property, …, 82.child_under_ten` gives `excepted`.
 - One that nobody raises does not block the offence. The answer lists it under "General exceptions not considered".
-- Raise one by stating a fact of it, or by name: `yuho trace … --raise 82`, the web page's list of defences, or `raise_general_exceptions` over MCP. Once raised it is asked about, and until it is decided the offence is `undetermined`.
+- Raise one by stating a fact of it, or by name: `yuho trace … --raise 82` or `raise_general_exceptions` over MCP. Once raised it is asked about, and until it is decided the offence is `undetermined`.
+- Inside a general exception, a reference to an offence asks what is charged. Duress says "except murder": it is lost when the offence being decided is murder or is built on murder, not because murder's facts happen to be stated.
 - The ladder gives an offence one box for the Act's general exceptions. It names their sections; their words are in their own sections.
 - Where it excludes an offence ("Except murder"), write that as its own exception with `refers`:
 
@@ -252,6 +257,17 @@ test "data likely to be disclosed and no effort made" {
 | `complied` | The provision applies and every duty in it was kept |
 | `breached` | The provision applies and a duty in it was broken |
 
+A test can also expect something narrower or further away than its own outcome:
+
+| `expect` | Meaning |
+|---|---|
+| `expect 378 not_made_out;` | Section 378's outcome on these facts |
+| `expect sale;` | The condition, named group or exception `sale` is so |
+| `expect not sale;` | It is not so. Unknown satisfies neither form |
+| `expect not 378.in_possession;` | The same, for a part of section 378 |
+
+A part that is itself named like an outcome needs its section: `expect not 300.applies;`.
+
 ## How a provision is decided
 
 1. Each condition is yes, no or unknown. `all_of` is no if any member is no; `any_of` is yes if any member is yes; otherwise unknown wins.
@@ -263,9 +279,11 @@ test "data likely to be disclosed and no effort made" {
 7. When the provision applies, its penalty follows. A block with `when` follows only if that element is met.
 8. Provisions that refer to this one are then decided too. This is how a breach reaches the offence that punishes it, and an offence reaches the section that states its punishment.
 
+The [specification](specification.md) states these rules exactly, with the laws they obey and the tests that hold the compiler to them.
+
 For an offence, `applies` is reported as "made out" with liability "liable". Liability here means the elements are met on the facts stated, with no exception raised. It is not a finding of guilt.
 
-`yuho ask` and the web page ask only for facts that can still change the answer. Once one member of an `any_of` is yes, the others are not asked. Once a needed condition is no, nothing else is asked.
+`yuho ask` asks only for facts that can still change the answer. Once one member of an `any_of` is yes, the others are not asked. Once a needed condition is no, nothing else is asked.
 
 ## Findings
 
@@ -281,7 +299,7 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `PENALTY_WHEN` | error | `when` names no element |
 | `REF_NAME`, `REF_BREACH`, `REF_SELF`, `REF_CYCLE` | error | A reference that cannot be followed |
 | `REF_NOT_ENCODED` | info | The section referred to is not encoded yet |
-| `TEST_NAME` | error | A test names something the provision lacks, or states a permission or consequence as a fact |
+| `TEST_NAME` | error | A test or illustration names a fact, a part or a section that is not there, or states a permission or consequence as a fact |
 | `TEST_FAILED` | error | A test's expected outcome is not what the facts give |
 | `ILLUSTRATION_FAILED` | error | The section's own illustration reaches one outcome and the encoding another |
 | `ILLUSTRATION_NOT_RUN` | info | Illustrations that are quoted but carry no facts |
@@ -302,24 +320,27 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `yuho transpile FILE.yh --to english` | Write the provision in plain English, with the Act's words in quotation marks |
 | `yuho transpile FILE.yh --to json` | Write the provision as data, each quotation with its place in the statute |
 | `yuho transpile FILE.yh --to mermaid` | Write the ladder diagram as Mermaid text |
+| `yuho transpile FILE.yh --to yh` | Write the file back out in the standard layout |
 | `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |
-| `yuho app --library library` | Local web page: question-led check and an editor |
 | `yuho lsp` | Language server on stdio |
 | `yuho mcp --library library` | MCP server on stdio |
 
 `trace`, `ask`, `ladder` and `transpile` take `--section` to pick one provision of a file that holds several. `trace`, `ask` and `ladder` take `--raise 82,94` to raise general exceptions by section. `trace` and `ask` take `--json`. `transpile` prints unless given `--output`.
 
-## The web page
+## This site
 
-`yuho app --library library` serves a page on this computer only. It never writes to the library.
+The site is built from this guide, the specification and the library:
 
-| Tab | What it shows |
-|---|---|
-| Read | The provision in plain English with the Act's words marked, then the section's illustrations and the tests, each with whether the encoding agrees. "Try these facts" loads one into Ask |
-| Ask | One question at a time in the Act's words, the answer so far, and the general exceptions nobody has raised. Raising one asks its questions |
-| Edit | The `.yh` file with findings as you type. Nothing is saved |
+```
+uv run python tools/build_site.py out/site
+python3 -m http.server --directory out/site 8788
+```
 
-The section's text stays beside all three, with the words behind the current question highlighted.
+- **Docs** are this guide, one page a section, with the specification and the grammar.
+- **Playground** holds a `.yh` file and the section's words. As you type it shows the check, the tests and illustrations, plain English, the ladder, JSON, Mermaid text and the standard layout.
+- **Examples** are the encoded sections in `library/`.
+
+The compiler runs in the page, as Python on WebAssembly ([Pyodide](https://pyodide.org)). The build fetches one pinned Pyodide release, checks each file against a known SHA-256 and serves it from the site itself, so the page loads nothing from another origin and sends what you type nowhere.
 
 ## Editor
 
@@ -355,7 +376,7 @@ Yuho takes its shape from [L4](https://legalese.com/l4), the rules-as-code langu
 | Types, arithmetic, dates | Numbers with exact arithmetic, dates and times | None. A figure in a penalty is checked against the section, not computed |
 | Proof | `l4 prove` checks assertions for every input with an SMT solver | None. Only the fact patterns written as tests and illustrations are run |
 | Diagrams | Ladder diagrams and evaluation traces | Ladder diagrams where each box opens the statute's words, and traces |
-| Asking for facts | An interview view in its editor | `yuho ask`, the web page, and `next_question` for agents |
+| Asking for facts | An interview view in its editor | `yuho ask`, and `next_question` for agents |
 | For AI agents | MCP server and a REST decision service | MCP server |
 | Editor | Language server and a VS Code extension | Language server |
 | Drafting with a model | Yes. Type-checked, tested with `#EVAL`, then reviewed by a person | Yes. Checked against the Act's words, tested, then reviewed by a person |

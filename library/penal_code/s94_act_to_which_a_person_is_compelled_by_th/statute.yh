@@ -6,6 +6,7 @@ general_exception 94 "Act to which a person is compelled by threats" {
     conditions {
         all_of {
             /// The person is forced to act by threats.
+            /// Lim Wei Fong Nicman v PP [2024] SGCA 33: the threat must be imminent, persistent and extreme, and must compel the very act charged.
             condition compelled := "compelled to do it by threats";
             /// At the time of the act, the threats reasonably cause fear of instant death to the person or anyone else.
             condition apprehension_of_instant_death := "which, at the time of doing it, reasonably cause the apprehension that instant death to that person or any other person will otherwise be the consequence";
@@ -39,7 +40,11 @@ general_exception 94 "Act to which a person is compelled by threats" {
         without apprehension_of_instant_death;
         expect does_not_apply;
     }
-    test "act is murder or a death-punishable offence against the State" {
+    test "an offence against the State punishable with death" {
+        given compelled, apprehension_of_instant_death, did_not_place_himself, state_offences;
+        expect excepted;
+    }
+    test "the act compelled is murder" {
         given compelled, apprehension_of_instant_death, did_not_place_himself, is_murder;
         expect excepted;
     }

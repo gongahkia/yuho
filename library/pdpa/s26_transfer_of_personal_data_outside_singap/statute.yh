@@ -4,7 +4,7 @@ statute 26(1) "Transfer of personal data outside Singapore" {
         condition organisation := "An organisation";
     }
     effects {
-        /// An organisation may not send personal data out of Singapore unless the prescribed requirements are followed.
+        /// An organisation may not transfer personal data out of Singapore unless the prescribed requirements are followed. The Commission's guidelines read this as handing data to another organisation abroad; data the organisation keeps under its own control overseas falls under its other duties.
         prohibition transfers_abroad := "must not transfer any personal data to a country or territory outside Singapore";
     }
     exception prescribed_requirements {

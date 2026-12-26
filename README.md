@@ -4,6 +4,8 @@
 
 <p align="center"><em>A language for Singapore statutes, where every rule quotes the Act</em></p>
 
+<p align="center"><a href="https://gabrielongzm.com/yuho/"><strong>Documentation and playground</strong></a>: read the language and try it in your browser</p>
+
 <p align="center">
   <a href="https://github.com/gongahkia/yuho/actions/workflows/ci.yml"><img src="https://github.com/gongahkia/yuho/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.12-3776ab.svg" alt="Python 3.12">
@@ -65,8 +67,9 @@ From files like these Yuho gives you:
 - **The Act's own illustrations, run.** Give an `illustration` the facts it states and the outcome it reaches, and the check runs it against your encoding. An illustration the encoding decides differently is an error.
 - **General exceptions.** A `general_exception` such as infancy or duress is weighed for every offence in its Act. Theft by a child of nine comes out excepted; murder under duress does not, because section 94 excludes murder.
 - **An answer in three values.** Applies, does not apply or undetermined; for a duty, complied or breached; for an offence, liability and the penalty in words.
-- **Questions, not forms.** `yuho ask` and the web page ask only for the facts that can still change the answer, in the Act's words, and stop when it is settled.
-- **A page to read and try it.** `yuho app` shows a provision in plain English beside the Act's text, lists the section's illustrations with whether the encoding agrees, and lets you load any of them, or raise a defence, and watch the answer change.
+- **Questions, not forms.** `yuho ask` asks only for the facts that can still change the answer, in the Act's words, and stop when it is settled.
+- **A site to learn and try it.** [The documentation and playground](https://gabrielongzm.com/yuho/) run the real compiler in your browser: type a `.yh` file beside a section's words and see the check, the illustrations and tests, plain English, the ladder and JSON as you type. Nothing you type leaves the page.
+- **A stated meaning.** [The specification](./prototype/docs/specification.md) gives the grammar and the rules that decide a provision. The compiler is tested against both: the parser against the grammar on generated and damaged files, the evaluator against a second, plain implementation of the rules on the encoded Acts and on random ones.
 - **Rules that reach each other.** A breach of a duty carries through to the regulator's powers; an offence carries through to the section that punishes it.
 - **A ladder diagram.** `all_of` runs in series and `any_of` in parallel. Every box opens the words of the Act it quotes.
 - **Other forms of the same rule.** `yuho transpile` writes a provision as plain English with the Act's words in quotation marks, as JSON, or as Mermaid.
@@ -149,7 +152,7 @@ Section 24 (Protection of personal data): breached
   Still unknown: 48I(1).satisfied, 48J(1).satisfied, 48J(1).intentionally, ...
 ```
 
-`yuho ask FILE.yh` asks for those facts one at a time. `yuho app --library library` does the same in a local web page, with the section's text beside the questions and the quoted words highlighted.
+`yuho ask FILE.yh` asks for those facts one at a time.
 
 "Liable" means the elements are met on the facts you state, with no exception raised. Yuho does not assess evidence, does not work out an amount, date or sentence, and is not legal advice.
 
@@ -180,17 +183,18 @@ Two Acts of different kinds, to show the language is not tied to one. Both were 
 
 | Act | Kind | Sections | Provisions | Tests in source | Illustrations run | Operative words quoted |
 |---|---|---|---|---|---|---|
-| [Penal Code 1871](./library/penal_code) | Offences, general exceptions, punishments | 41 | 41 | 151 | 88 of 105 | 66% |
-| [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 16 | 49 | 134 | The sections have none | 64% |
+| [Penal Code 1871](./library/penal_code) | Offences, general exceptions, punishments | 41 | 42 | 157 | 103 of 105 | 74% |
+| [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 18 | 60 | 157 | The sections have none | 61% |
 
 How they were made, and what that shows:
 
-- **Drafted by a model.** `yuho draft` with Claude Sonnet drafted 56 of the 57 sections; section 415 of the Penal Code was written by hand. Every draft passed the check within three requests, most on the first.
+- **Drafted by a model.** `yuho draft` with Claude Sonnet drafted 56 of the 59 sections. Section 415 of the Penal Code was written by hand, and sections 4 and 48C of the PDPA were written during the audit below. Every draft passed the check within three requests, most on the first.
 - **Then read by hand.** Reading each draft against its section found 11 Penal Code and 13 PDPA drafts that passed the check and still needed correcting. Examples: a proviso drafted as an exception, two limbs' punishments merged, "subject to subsection (3)" drafted as an exception, a duty that quoted only the tail of its sentence, a test that stated a power as if it were a fact. The last is now refused by the check.
-- **Then the Act's illustrations were run.** Claude agents gave 88 of the Penal Code's 105 illustrations the facts each states, under a rule never to pick facts to make one pass. All 88 agree with the encodings. Doing it exposed two encodings that passed the check and were wrong: section 403's finder exception had lost its proviso, and section 99 listed its result as a condition. Both are corrected. The other 17 stay as quotations: most reach a conclusion without stating the fact it turns on, such as "kills Z" with no intention given.
+- **Then the Act's illustrations were run.** Claude agents gave the Penal Code's illustrations the facts each states, under a rule never to pick facts to make one pass. 103 of 105 now run, and all 103 agree with the encodings. Doing it exposed two encodings that passed the check and were wrong: section 403's finder exception had lost its proviso, and section 99 listed its result as a condition. Both are corrected. 57 run on the facts the illustration states alone; the other 46 also need a fact it leaves unsaid, which sits apart on an `assume` line. The agents who sorted stated from assumed facts were not equally strict.
+- **Then audited against Singapore sources.** Six Claude agents compared the encodings with case law, the Commission's guidelines and committee reports found by web search, and reported 101 findings. The fixes they had tried on copies are applied. Among the encodings that passed every check and were wrong: duress without its proviso, consent excusing theft, robbery made out with no theft, and PDPA duties binding employees and data intermediaries that section 4 excludes. Findings they marked as open questions are left for a lawyer.
 - **References were added by hand.** Drafts rarely link provisions. Murder to culpable homicide, punishment sections to their offences, and the PDPA's enforcement powers to its duties were written in afterwards.
 
-**Limits.** The reader was Claude, not a lawyer. No section has been reviewed by a qualified person. Only part of each Act is encoded, and about a third of the operative words of the encoded sections are quoted by nothing. The text may not be the law in force: check [Singapore Statutes Online](https://sso.agc.gov.sg/). See the notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./library/pdpa/README.md).
+**Limits.** The readers and auditors were Claude, not lawyers. No section has been reviewed by a qualified person, and the auditors read many judgments through summaries, so their paragraph references need checking. Only part of each Act is encoded, and about a third of the operative words of the encoded sections are quoted by nothing. The text may not be the law in force: check [Singapore Statutes Online](https://sso.agc.gov.sg/). See the notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./library/pdpa/README.md).
 
 ## Use it
 
@@ -209,9 +213,8 @@ $ alias yuho='uv run --project prototype --locked --extra lsp --extra mcp yuho'
 | `yuho test FILE.yh` | Run the tests and print each trace |
 | `yuho trace FILE.yh --given a,b --without c` | Decide one fact pattern |
 | `yuho ask FILE.yh` | Answer questions, then get the answer |
-| `yuho app --library library` | Local web page: read a provision, try its illustrations, answer questions, and edit with live checking |
 | `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram, its source map and a file the workbench opens |
-| `yuho transpile FILE.yh --to english` | Write the provision as plain English, JSON (`--to json`) or Mermaid (`--to mermaid`) |
+| `yuho transpile FILE.yh --to english` | Write the provision as plain English, JSON (`--to json`), Mermaid (`--to mermaid`) or `.yh` in the standard layout (`--to yh`) |
 | `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |
 | `yuho lsp` | Language server on stdio |
 | `yuho mcp --library library` | MCP server on stdio |

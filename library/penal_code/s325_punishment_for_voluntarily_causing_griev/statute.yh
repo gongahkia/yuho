@@ -5,7 +5,7 @@ statute 325 "Punishment for voluntarily causing grievous hurt" {
             actus_reus voluntarily_causes_grievous_hurt := "voluntarily causes grievous hurt" refers 322;
         }
     }
-    /// imprisonment, and in addition either a fine or caning
+    /// imprisonment is mandatory; the court may add a fine or caning
     penalty all_of {
         imprisonment up to 10 years;
         optional one_of {

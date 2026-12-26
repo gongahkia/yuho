@@ -2,7 +2,7 @@ statute 48E(1) "Improper use of personal data" {
     definitions {
         /// Defines the contraventions that matter for the publicly-available defence in subsection (2)(a).
         applicable_contravention := "“applicable contravention” means a contravention of any of the following";
-        /// Contraventions of these provisions count as applicable contraventions.
+        /// Paragraph (a) of the list. Paragraphs (b) and (c), on the Public Sector (Governance) Act 2018 and the Monetary Authority of Singapore Act 1970, also count.
         applicable_provisions := "section 48D(1) or 48F(1)";
     }
     elements {
@@ -16,7 +16,7 @@ statute 48E(1) "Improper use of personal data" {
                 mens_rea knowing := "knowing that the use is not authorised by the organisation or public agency, as the case may be";
                 mens_rea reckless := "reckless as to whether the use is or is not authorised by the organisation or public agency, as the case may be";
             }
-            /// The use must result in a gain, harm or loss.
+            /// The use must result in a gain, harm or loss. Section 48C(1) gives these narrow meanings: harm is physical harm, or harassment, alarm or distress; loss leaves out the loss of one's own personal data.
             any_of {
                 actus_reus gain := "as a result of that use … obtains a gain for the individual or another person";
                 actus_reus harm := "as a result of that use … causes harm to another individual";
@@ -44,7 +44,7 @@ statute 48E(1) "Improper use of personal data" {
     exception reasonable_belief {
         "the accused used the personal data in the possession or under the control of the organisation or public agency, as the case may be … in the reasonable belief that, and was not reckless as to whether, the accused had the legal right to do so";
     }
-    /// Defence under subsection (2)(b)(iv): the use falls within prescribed circumstances or purposes.
+    /// Defence under subsection (2)(b)(iv): the use falls within prescribed circumstances or purposes. The Commission's guidelines say regulations have prescribed some, including where the individual whose data it is consents. Those regulations are not encoded.
     exception prescribed_circumstances {
         "the accused used the personal data in the possession or under the control of the organisation or public agency, as the case may be … in any other circumstances, or for any other purpose, prescribed";
     }

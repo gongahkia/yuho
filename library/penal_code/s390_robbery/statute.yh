@@ -46,6 +46,10 @@ statute 390 "Robbery" {
     }
     illustration d {
         "A obtains property from Z by saying, “Your child is in the hands of my gang, and will be put to death unless you send us $1,000.” This is extortion, and punishable as such; but it is not robbery, unless Z is put in fear of the instant death of his child."
+        given is_extortion;
+        without extortion_by_fear;
+        assume not is_theft;
+        expect not_made_out;
     }
     test "A holds Z down and takes his money and jewels (illustration a)" {
         given is_theft, theft_timing, for_that_end, theft_violence;

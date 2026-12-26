@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 from pathlib import Path
 
 from ..diagnostics import CompilerError, Diagnostic
@@ -10,7 +11,16 @@ from .evaluate import CANON, Decision, decide, facts_of
 from .ground import Finding, Grounding, coverage, ground
 from .library import SOURCE_NAME, load, root_of
 from .parse import parse
-from .tree import Statute, Test, elements_of, limbs, named
+from .tree import (
+    OUTCOMES,
+    Expect,
+    Illustration,
+    Statute,
+    Test,
+    elements_of,
+    limbs,
+    named,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +32,10 @@ class TestResult:
     decision: Decision | None
     passed: bool
     illustration: bool = False  # the section's own example, not one the author wrote
+    source: Illustration | None = (
+        None  # that example, with what it states and what it assumes
+    )
+    got: str = ""  # what the facts gave, in the terms of what was expected
 
 
 @dataclass(slots=True)
@@ -116,21 +130,77 @@ def _cycles(statute: Statute, provisions: Mapping[str, Statute]) -> list[Finding
     return []
 
 
+def _parts(statute: Statute) -> list[str]:
+    """What `expect [not] name` may name: a fact, an exception or a named group."""
+    duties = {e.name for e in statute.effects}
+    return [n for n in (*named(statute), *limbs(statute)) if n not in duties]
+
+
+def _expected(
+    expect: Expect, statute: Statute, provisions: Mapping[str, Statute]
+) -> list[Finding]:
+    """What is wrong with an expectation before anything is run."""
+    owner = provisions.get(expect.section) if expect.section else statute
+    if owner is None:
+        message = f"Section {expect.section} is not encoded in this Act."
+    elif expect.name is None or expect.name in _parts(owner):
+        return []
+    else:
+        where = f"Section {owner.section}" if expect.section else "This provision"
+        near = get_close_matches(expect.name, OUTCOMES, n=1, cutoff=0.6)
+        message = (
+            f"{where} has no part named “{expect.name}” to expect. "
+            + (f"Did you mean the outcome “{near[0]}”? " if near else "")
+            + f"Its parts are: {', '.join(_parts(owner))}. "
+            f"The outcomes are: {', '.join(OUTCOMES)}."
+        )
+    return [Finding("error", "TEST_NAME", message, expect.span)]
+
+
+_TRUTH = {True: "so", False: "not so", None: "not known"}
+
+
+def _met(
+    expect: Expect,
+    decision: Decision,
+    provisions: Mapping[str, Statute],
+    facts: Mapping[tuple[str, str], bool],
+) -> tuple[bool, str]:
+    """Whether the facts give what is expected, and what they do give."""
+    result = decision.result
+    if expect.section is not None:  # another provision, decided on the same facts
+        result = decide(provisions, expect.section, facts, follow=False).result
+    if expect.outcome is not None:
+        got = result.wording()
+        if expect.section is not None:
+            got = f"section {expect.section} {got}"
+        return result.outcome == CANON.get(expect.outcome, expect.outcome), got
+    value = result.values.get(str(expect.name))
+    part = f"{expect.section}.{expect.name}" if expect.section else str(expect.name)
+    return value is expect.value, f"{part} {_TRUTH[value]}"
+
+
 def run_tests(
     statute: Statute, provisions: Mapping[str, Statute]
 ) -> tuple[list[TestResult], list[Finding]]:
     results: list[TestResult] = []
     findings: list[Finding] = []
-    examples = [
+    examples = {
         Test(
-            f"illustration ({i.label or n})", i.given, i.without, i.expect, None, i.span
-        )
+            f"illustration ({i.label or n})",
+            (*i.given, *i.assume),  # what it assumes counts as a fact
+            (*i.without, *i.assume_not),
+            i.expect,
+            None,
+            i.span,
+        ): i
         for n, i in enumerate(statute.illustrations, 1)
         if i.expect is not None
-    ]
+    }
     for test in (*statute.tests, *examples):
-        own = test in examples
+        own, source = test in examples, examples.get(test)
         problems: list[Finding] = []
+        problems += _expected(test.expect, statute, provisions)
         for fact in (*test.given, *test.without):
             owner = provisions.get(fact.section) if fact.section else statute
             if owner is None:
@@ -174,21 +244,18 @@ def run_tests(
                 )
         if problems:
             findings += problems
-            results.append(TestResult(statute, test, None, False, own))
+            results.append(TestResult(statute, test, None, False, own, source))
             continue
-        decision = decide(
-            provisions,
-            statute.section,
-            facts_of(statute.section, test.given, test.without),
-        )
-        passed = decision.result.outcome == CANON.get(test.expect, test.expect)
+        facts = facts_of(statute.section, test.given, test.without)
+        decision = decide(provisions, statute.section, facts)
+        passed, got = _met(test.expect, decision, provisions, facts)
         if not passed and own:
             findings.append(
                 Finding(
                     "error",
                     "ILLUSTRATION_FAILED",
-                    f"The section's {test.name} is marked {test.expect.replace('_', ' ')}, "
-                    f"but on these facts the encoding gives {decision.result.wording()}. "
+                    f"The section's {test.name} is marked {test.expect.words}, "
+                    f"but on these facts the encoding gives {got}. "
                     "Either the facts chosen for it or the encoding is wrong.",
                     test.span,
                 )
@@ -198,12 +265,12 @@ def run_tests(
                 Finding(
                     "error",
                     "TEST_FAILED",
-                    f"Test “{test.name}” expects {test.expect.replace('_', ' ')}, "
-                    f"but these facts give {decision.result.wording()}.",
+                    f"Test “{test.name}” expects {test.expect.words}, "
+                    f"but these facts give {got}.",
                     test.span,
                 )
             )
-        results.append(TestResult(statute, test, decision, passed, own))
+        results.append(TestResult(statute, test, decision, passed, own, source, got))
     idle = [
         i.label or str(n)
         for n, i in enumerate(statute.illustrations, 1)

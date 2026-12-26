@@ -52,7 +52,8 @@ statute 405 "Criminal breach of trust" {
     illustration d {
         "But if A, in the last illustration, not dishonestly, but in good faith, believing that it will be more for Z’s advantage to hold shares in the Bank X, disobeys Z’s directions, and buys shares in the Bank X for Z, instead of buying Government securities, here, though Z should suffer loss and should be entitled to bring a civil action against A on account of that loss, yet A, not having acted dishonestly, has not committed criminal breach of trust."
         given entrusted, uses_or_disposes, violates_contract;
-        without dishonestly, suffers_another;
+        without dishonestly;
+        assume not suffers_another;
         expect not_made_out;
     }
     illustration e {

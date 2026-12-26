@@ -1,3 +1,4 @@
+/// Sections 52 and 53, not encoded here, also bear on who is liable: an officer of a corporation who consented or connived, and an employer for an employee's act.
 statute 51(1) "Unauthorised requests about another individual's data" {
     elements {
         any_of {
@@ -5,7 +6,7 @@ statute 51(1) "Unauthorised requests about another individual's data" {
             actus_reus access_request := "makes a request under section 21(1) to obtain access to personal data about another individual without the authority of that other individual";
             /// Requesting a change to someone else's personal data without their authority.
             actus_reus correction_request := "makes a request under section 22(1) to change personal data about another individual without the authority of that other individual";
-            /// Giving a data porting request to transmit someone else's personal data without their authority.
+            /// Giving a data porting request to transmit someone else's personal data without their authority. Not yet operative: section 26H(1) is in Part 6B, which was not in the Act as saved. Check before relying on this limb.
             all_of porting {
                 actus_reus porting_request := "gives a porting organisation a data porting request under section 26H(1) to transmit personal data about another individual to a receiving organisation without the authority of that other individual";
                 /// Subsection (1A) takes personal or domestic porting of one's own data outside this limb.
@@ -21,7 +22,7 @@ statute 51(1) "Unauthorised requests about another individual's data" {
         given access_request;
         expect made_out;
     }
-    test "porting request for another person's data without authority" {
+    test "porting request for another person's data without authority, once Part 6B is in force" {
         given porting_request;
         without 51(1A).personal_capacity;
         expect made_out;

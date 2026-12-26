@@ -1,0 +1,83 @@
+(* The grammar of a .yh file, over tokens. tests/test_grammar.py holds the parser to it:
+   every file in the library is a sentence of this grammar, sentences drawn from it parse
+   without a problem, and on damaged input the two agree on what is and is not a sentence.
+
+   Notation: [ x ] is optional, { x } is zero or more, | separates alternatives.
+   "word" is that word or mark. Names in capitals are kinds of token:
+
+     STRING   "words in quotation marks", on one line; \" and \\ stand for " and \
+     SECTION  a provision's number: digits, then capital letters, then bracketed parts,
+              such as 300, 304A, 26C(3)(a)
+     NUMBER   a SECTION that is digits only
+     MONEY    $ and digits, with commas allowed: $5,000
+     WORD     letters, digits and _, not starting with a digit
+     NAME     a WORD that is not a word of the language (the list is under "reserved")
+     PART     a NAME that is not an OUTCOME
+
+   Between tokens: spaces and line breaks, // comments to the end of the line, and
+   /* comments */. A line starting /// is a note on whatever follows it, and may stand
+   before a provision or before anything inside one.
+
+   One rule depends on the line: the NAME of a group sits on the same line as its
+   all_of or any_of. *)
+
+file          = { provision } ;
+provision     = ( "statute" | "general_exception" ) SECTION STRING "{" { member } "}" ;
+member        = definitions | conditions | effects | penalty
+              | illustration | exception | test ;
+
+definitions   = "definitions" "{" { NAME ":=" STRING [ ";" ] } "}" ;
+
+conditions    = ( "elements" | "conditions" ) "{" { item } "}" ;
+item          = group | element ;
+group         = ( "all_of" | "any_of" ) [ NAME ] "{" { item } "}" ;
+element       = kind NAME ":=" STRING [ "refers" ref { "or" ref } ] [ ";" ] ;
+kind          = "actus_reus" | "mens_rea" | "circumstance" | "condition" ;
+ref           = [ "not" ] [ "breach" ] SECTION [ "." NAME ] ;
+
+effects       = "effects" "{" { force NAME ":=" STRING [ ";" ] } "}" ;
+force         = "obligation" | "prohibition" | "permission" | "consequence" ;
+
+penalty       = "penalty" [ combinator ] [ "when" NAME ] "{" { sentence } "}" ;
+combinator    = "all_of" | "any_of" | "one_of" ;
+sentence      = [ "optional" ] ( combinator "{" { sentence } "}" | punishment [ ";" ] ) ;
+punishment    = "imprisonment" ( "for" "life" | term )
+              | "fine" [ sum ]
+              | "caning" [ strokes ]
+              | "death"
+              | "other" STRING ;
+term          = "at" "least" duration [ "up" "to" duration ]
+              | "up" "to" duration
+              | duration [ "to" duration ] ;
+sum           = "at" "least" MONEY [ "up" "to" MONEY ]
+              | "up" "to" MONEY
+              | MONEY [ "to" MONEY ] ;
+strokes       = "at" "least" count [ "up" "to" count ]
+              | "up" "to" count
+              | count [ "to" count ] ;
+duration      = NUMBER ( "year" | "years" | "month" | "months"
+                       | "week" | "weeks" | "day" | "days" ) ;
+count         = NUMBER ( "stroke" | "strokes" ) ;
+
+illustration  = "illustration" [ WORD ] "{" STRING [ ";" ]
+                [ { stated | assumed } expect ] "}" ;
+exception     = "exception" NAME "{"
+                ( STRING [ ";" ] [ proviso ]
+                | item { item } [ proviso { item } ]
+                | proviso item { item } ) "}" ;
+proviso       = "unless" "{" item { item } "}" ;
+test          = "test" STRING "{" { stated } expect "}" ;
+
+stated        = ( "given" | "without" ) fact { "," fact } [ ";" ] ;
+assumed       = "assume" [ "not" ] fact { "," [ "not" ] fact } [ ";" ] ;
+fact          = [ SECTION "." ] NAME ;
+expect        = "expect"
+                ( [ SECTION ] outcome
+                | [ "not" ] ( SECTION "." NAME | PART ) ) [ ";" ] ;
+outcome       = "made_out" | "not_made_out" | "applies" | "does_not_apply"
+              | "excepted" | "undetermined" | "breached" | "complied" ;
+
+(* reserved: definitions elements conditions effects penalty illustration exception test
+   actus_reus mens_rea circumstance condition obligation prohibition permission
+   consequence all_of any_of one_of statute general_exception refers not breach when
+   given without assume expect optional or *)

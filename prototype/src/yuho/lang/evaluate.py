@@ -214,19 +214,49 @@ class Evaluator:
         self.done: dict[str, Result] = {}
         self.stack: list[str] = []
         self.charged: dict[str, Result] = {}
+        self.charging: str | None = (
+            None  # the offence a general exception is weighed for
+        )
+        self.weighed: dict[tuple[str, str], Result] = {}
 
     def result(self, section: str) -> Result | None:
         """The provision's result, or None if it is not encoded or refers back to itself."""
-        if section in self.done:
-            return self.done[section]
         statute = self.provisions.get(section)
+        charge = (
+            self.charging
+            if statute is not None and statute.kind == "general_exception"
+            else None
+        )  # a general exception can come out differently for each offence charged
+        if charge is not None and (section, charge) in self.weighed:
+            return self.weighed[section, charge]
+        if charge is None and section in self.done:
+            return self.done[section]
         if statute is None or section in self.stack:
             return None
         self.stack.append(section)
         result = self._decide(statute)
         self.stack.pop()
-        self.done[section] = result
+        if charge is not None:
+            self.weighed[section, charge] = result
+            self.done.setdefault(section, result)
+        else:
+            self.done[section] = result
         return result
+
+    def _reaches(self, section: str, target: str, seen: frozenset[str]) -> bool:
+        """Whether the provision is the target, or is built on it through a reference."""
+        if section == target:
+            return True
+        statute = self.provisions.get(section)
+        if statute is None or section in seen:
+            return False
+        return any(
+            self._reaches(ref.section, target, seen | {section})
+            for element in elements_of(statute.elements)
+            for ref in element.refers
+            if not ref.negated
+            and not ref.breach  # a named part needs the whole to hold too
+        )
 
     # every helper returns (value, settled, questions): settled means nothing unknown can change it
 
@@ -250,6 +280,17 @@ class Evaluator:
     def _one(
         self, ref: Ref, result: Result
     ) -> tuple[Truth, bool, list[Question]] | None:
+        named = self.provisions.get(ref.section)
+        if (
+            self.charging is not None
+            and result.statute.kind == "general_exception"
+            and named is not None
+            and is_offence(named)
+            and not ref.breach
+            and ref.name is None
+        ):  # "except murder" in a general exception is about the offence charged
+            charged = self._reaches(self.charging, ref.section, frozenset())
+            return (not charged if ref.negated else charged), True, []
         target = self.result(ref.section)
         if target is None:
             if ref.section not in result.unresolved:
@@ -442,7 +483,9 @@ class Evaluator:
             if not stated and section not in self.weigh:
                 result.general.append(section)
                 continue
+            self.charging = result.section
             found = self.result(section)
+            self.charging = None
             if found is None:
                 continue
             label = f"section {section}"

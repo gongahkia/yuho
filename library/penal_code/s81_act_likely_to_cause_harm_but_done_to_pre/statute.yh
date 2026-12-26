@@ -14,6 +14,7 @@ general_exception 81 "Act likely to cause harm but done to prevent other harm" {
             /// The purpose is to prevent or avoid other harm to person or property.
             condition preventive_purpose := "for the purpose of preventing or avoiding other harm to person or property";
             /// The harm to be avoided must be of such a nature and so imminent as to excuse the risk.
+            /// Muhammad Hamir bin Laka v PP [2023] SGCA 23: the harm avoided must reasonably appear imminent and more serious than the harm risked, with no reasonable lawful alternative.
             condition harm_justifies_risk := "of such a nature and so imminent as to justify or excuse the risk of doing the act";
         }
     }
@@ -28,7 +29,8 @@ general_exception 81 "Act likely to cause harm but done to prevent other harm" {
     }
     illustration b {
         "A in a great fire pulls down houses in order to prevent the conflagration from spreading. He does this with the intention, in good faith, of saving human life or property. Here, if it be found that the harm to be prevented was of such a nature and so imminent as to excuse A’s act, A is not guilty of the offence."
-        given knowledge_of_likely_harm, no_intention_to_cause_harm, good_faith, preventive_purpose, harm_justifies_risk;
+        given good_faith, preventive_purpose, harm_justifies_risk;
+        assume knowledge_of_likely_harm, no_intention_to_cause_harm;
         expect applies;
     }
     illustration c {

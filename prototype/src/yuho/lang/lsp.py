@@ -10,7 +10,7 @@ from pygls.lsp.server import LanguageServer
 from .compile import Checked, check_text, find_source
 from .export import KEYWORDS
 from .library import Act, load, root_of
-from .tree import OUTCOMES, Element, Group, Member, Span, named
+from .tree import OUTCOMES, Element, Group, Member, Span, limbs, named
 
 server = LanguageServer("yuho", "0.2.0")
 _SEVERITY = {
@@ -200,17 +200,22 @@ def completion(
             types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
             for name in named(checked.provisions[dotted.group(1)])
         ]
-    elif first in {"given", "without"}:  # offer the names this file defines
+    elif first in {"given", "without", "assume"}:  # offer the names this file defines
         for statute in checked.statutes:
             items += [
                 types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
                 for name in named(statute)
             ]
-    elif first == "expect":
+    elif first == "expect":  # an outcome, or a part of this file to expect so or not so
         items = [
             types.CompletionItem(o, kind=types.CompletionItemKind.EnumMember)
             for o in OUTCOMES
         ]
+        for statute in checked.statutes:
+            items += [
+                types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
+                for name in (*named(statute), *limbs(statute))
+            ]
     elif re.search(r"\b(?:refers|or)\s+(?:not\s+)?(?:breach\s+)?$", line):
         items = [
             types.CompletionItem(
@@ -273,7 +278,7 @@ def symbols(
                 f"illustration {i.label or number}",
                 types.SymbolKind.Method,
                 i.span,
-                f"expects {i.expect}" if i.expect else "quoted, not run",
+                f"expects {i.expect.text}" if i.expect else "quoted, not run",
             )
             for number, i in enumerate(statute.illustrations, 1)
         ]

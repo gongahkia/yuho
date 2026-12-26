@@ -4,7 +4,7 @@ statute 48D(1) "Unauthorised disclosure of personal data" {
         applicable_contravention := "“applicable contravention” means a contravention of any of the following";
     }
     elements {
-        /// The individual discloses personal data, or causes it to be disclosed, to another person.
+        /// The individual discloses personal data, or causes it to be disclosed, to another person. Giving access counts as disclosing: section 48C(1).
         actus_reus discloses_data := "an individual discloses, or the individual’s conduct causes disclosure of, personal data in the possession or under the control of an organisation or a public agency to another person";
         /// The organisation or public agency did not authorise the disclosure.
         circumstance not_authorised := "the disclosure is not authorised by the organisation or public agency, as the case may be";
@@ -36,7 +36,7 @@ statute 48D(1) "Unauthorised disclosure of personal data" {
     exception reasonable_belief_legal_right {
         "in the reasonable belief that, and was not reckless as to whether, the accused had the legal right to do so";
     }
-    /// Defence under section 48D(2)(b)(iv): other prescribed circumstances or purposes.
+    /// Defence under section 48D(2)(b)(iv): other prescribed circumstances or purposes. The Commission's guidelines say regulations have prescribed some, including where the individual whose data it is consents. Those regulations are not encoded.
     exception prescribed_circumstances {
         "in any other circumstances, or for any other purpose, prescribed";
     }

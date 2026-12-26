@@ -1,0 +1,54 @@
+// A made-up section, to show the language. Its words are in the panel below.
+// Change anything: the check runs as you type.
+
+/// selling bad food from a stall
+statute 9 "Unwholesome vending" {
+    definitions {
+        vending := "is said to commit “unwholesome vending”";
+    }
+    elements {
+        all_of {
+            /// only a stallkeeper can commit this
+            circumstance keeper := "being the keeper of a stall";
+            mens_rea knowingly := "knowingly";
+            any_of sale {
+                actus_reus bread := "sells stale bread";
+                actus_reus milk := "sour milk";
+            }
+            actus_reus illness := "thereby causes illness to any person";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine up to $3,000;
+    }
+    exception asked {
+        "A keeper who sells to a person who asked for stale bread"
+    }
+
+    // The Act's own example. It never says the keeper knew, so that is assumed.
+    illustration a {
+        "A, the keeper of a stall, sells stale bread to Z, who falls ill. A commits unwholesome vending."
+        given keeper, bread, illness;
+        assume knowingly;
+        expect made_out;
+    }
+
+    test "nobody fell ill" {
+        given keeper, knowingly, milk;
+        without illness;
+        expect not_made_out;
+    }
+    test "the buyer asked for it" {
+        given keeper, knowingly, bread, illness, asked;
+        expect excepted;
+    }
+    test "we are not told what the keeper knew" {
+        given keeper, bread, illness;
+        expect undetermined;
+    }
+    test "sour milk is a sale too" {
+        given milk;
+        expect sale;
+    }
+}

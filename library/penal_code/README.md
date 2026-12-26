@@ -12,10 +12,12 @@ The Penal Code is the proof that Yuho's criminal vocabulary works: `actus_reus`,
 
 ## Status
 
-- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 151 tests in the source files.
-- 88 of the 105 illustrations in these sections carry the facts they state and are run against the encoding on every check. All 88 agree with it.
+- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 157 tests in the source files.
+- 103 of the 105 illustrations in these sections are run against the encoding on every check, and all 103 agree with it. 57 run on the facts the illustration states alone; the other 46 also need a fact it leaves unsaid, written on an `assume` line. Two conclude about another section and are checked against that section. The two not run are section 300 Exception 1 (f), which has two accused, and section 415 (k), which explains a term.
+- The split between stated and assumed facts was made by three Claude agents, who were not equally strict. Read an `assume` line as a prompt to check the illustration, not as settled.
 - Forty were drafted by Claude Sonnet through `yuho draft`; section 415 was written by hand.
 - Claude then read each draft's elements, exceptions and penalty against its text and corrected eleven: sections 85, 88, 300, 302, 304, 304A, 322, 323, 325, 351 and 420.
+- Three Claude agents then audited the sections against Singapore case law and reports found by web search. See "The audit" below.
 - **No section has been reviewed by a lawyer.** Tests were read less closely than elements.
 
 ## Illustrations
@@ -24,22 +26,52 @@ Claude agents added the facts, and Claude read what they wrote. Many facts are n
 
 Running them found two encodings that passed the check and were wrong, both now corrected:
 
-- **Section 403.** The finder's exception stopped before its proviso, so a finder who kept the property knowing the owner came out excused. It now has an `unless` block.
+- **Section 403.** The finder's exception stopped before its proviso, so a finder who kept the property knowing the owner came out excused. It now has an `unless` block. Its illustrations are labelled by the Explanation they belong to, as the Act has them.
 - **Section 99.** The right of private defence, which is the section's result, was listed as a condition. It is now an effect.
 
-Seventeen illustrations are quoted but not run:
+Eleven illustrations are quoted but not run:
 
 | Section | Illustrations | Why |
 |---|---|---|
 | 79, 80 | 79(f), 80(b) | Each concludes about another offence, not this section |
 | 84 | (a) | Negates one limb of three and is silent on the others, so the encoding says undetermined |
-| 300 | Exception 1 (c), (d), (e) | "Kills Z … this is murder" states no intention or knowledge |
 | 300 | Exception 1 (f) | The accused is guilty through another's act, which needs abetment |
-| 300 | Exception 4 (a), (b) | Conclude only that the exception does not apply |
 | 378 | (m), (n) | Turn on a belief in consent that the section has no words for |
 | 390 | (d) | Negates one way of committing robbery and is silent on the other |
-| 403, 405 | 403(e), 405(d) | Reach "no offence" without negating a named element |
+| 403 | Explanation 2 (a) | Reaches "no offence" without negating a named element |
 | 415 | (i), (j), (k) | (i) and (j) state no mental element; (k) explains what deceiving means |
+
+## The audit
+
+Three Claude agents compared these sections with Singapore sources found by web search: Court of Appeal and High Court judgments, the Penal Code Review Committee's report and the 2020 Revised Edition. They did not fetch Singapore Statutes Online. Fixes they had tried on a copy are applied. The encodings that passed every check and gave a wrong answer:
+
+| Section | What was wrong |
+|---|---|
+| 81 Necessity | Excused a deliberate killing. It now needs "without any intention to cause harm", words taken from illustration (c) |
+| 87, 88 Consent | Excused any offence. Each now needs the offence to be one "by reason of any harm" to the person consenting |
+| 94 Duress | Its proviso, that the person did not put himself in that position, was missing |
+| 96, 97 Private defence | Section 96 applied whenever a right existed, whether or not the act stayed within it |
+| 300 Murder | The provisos to Exceptions 1 and 4 did nothing, and Exception 7 stopped before its three limbs |
+| 320 Grievous hurt | Paragraph (h) had lost "during the space of 20 days" |
+| 321, 322, 340 | No reference to the section each builds on, so each was made out with that section negated |
+| 351 Assault | Asked for a third fact, that the gesture would in fact cause apprehension |
+| 383 Extortion | "Whether such harm is to be caused legally or illegally" was a required fact |
+| 390 Robbery | Made out with no theft and no extortion |
+| 405 Criminal breach of trust | "Dishonestly" was fused into the conduct, so illustration (d) could not be stated |
+| 420 Cheating | Remote cheating was made out with no deception. It is now two provisions, 420(1) and 420(2) |
+
+Section 34 is now a rule of liability with a consequence, not an offence, and needs participation. Notes carry what the courts add to a section's words where the section has no words to quote, such as section 403's rule that abandoned property cannot be misappropriated.
+
+Left for a lawyer, because the agents found no authority or the point is open:
+
+- Section 107 defines abetment and is still written as an offence, like sections 299, 378 and 415. Sections 108 to 116, which make it punishable, are not encoded.
+- Sections 319 to 322 are definitions written as offences.
+- Whether "fine or caning" in sections 304 and 325 allows both.
+- Whether an assault needs the victim to apprehend force in fact.
+- The date "below 10" in sections 82 and 83 took effect.
+- Sections 90, 91, 92, 98 and 106A limit the general exceptions and are not encoded. Notes say so where they bite.
+
+The agents read many judgments through a summarising tool. Check a paragraph reference before relying on it.
 
 ## References between sections
 
@@ -53,7 +85,12 @@ Written by hand, since drafts rarely link sections:
 | 304A Death by rash or negligent act | not 299 |
 | 323, 325 Punishment for hurt and grievous hurt | 321, 322 |
 | 379 Punishment for theft | 378 |
-| 417, 420 Cheating | 415 |
+| 417, 420(1), 420(2) Cheating | 415 |
+| 321, 322 Causing hurt and grievous hurt | 319, 320, 321 |
+| 340 Wrongful confinement | 339 |
+| 390 Robbery | 378, 383 |
+| 85 Intoxication | 84 |
+| 96 Private defence | 97 |
 
 ## General exceptions
 
@@ -63,7 +100,7 @@ Sections 79, 80, 81, 82, 83, 84, 85, 87, 88, 94 and 96 are written as `general_e
 $ yuho trace library/penal_code/s378_theft/statute.yh --given dishonest_intention,movable_property,in_possession,no_consent,moves_property,82.child_under_ten
 ```
 
-gives "excepted", with section 82 named. Section 94 excludes murder through `refers 300`, so the same duress facts leave a murder made out. Its other exclusion, offences against the State punishable with death, is quoted only: none is encoded.
+gives "excepted", with section 82 named. Section 94 excludes murder through `refers 300`. Inside a general exception that asks what is charged: the same duress facts leave a charge under section 300 or 302 made out, and still excuse a theft even if murder's facts are also stated. Its other exclusion, offences against the State punishable with death, is quoted only: none is encoded.
 
 Sections 97, 99 and 100 describe the right of private defence and are ordinary provisions. Section 96 refers to section 97.
 

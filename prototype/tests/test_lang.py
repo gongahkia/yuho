@@ -5,9 +5,6 @@ import io
 import json
 import subprocess
 import sys
-import threading
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -273,7 +270,12 @@ def test_no_statute_text_and_a_repeated_name_are_errors() -> None:
             "Did you mean “circumstance”?",
         ),
         (YH.replace('"knowingly";', '"knowingly;'), "This quotation is never closed"),
-        (YH.replace("expect made_out", "expect guilty"), "expects one of made_out"),
+        (
+            YH.replace("expect made_out", "expect not made_out"),
+            "`expect not` takes the name of a part",
+        ),
+        (YH.replace("expect made_out", "expect 9 guilty"), "expects one of made_out"),
+        (YH.replace("expect made_out", "expect given"), "expects one of made_out"),
         (
             YH.replace("mens_rea knowingly", "mens_rea given"),
             "is a word of the language",
@@ -291,7 +293,7 @@ def test_syntax_errors_say_what_to_do_and_where(broken: str, message: str) -> No
 
 def test_one_mistake_does_not_hide_the_rest_of_the_file() -> None:
     broken = YH.replace("fine up to $3,000;", "fine upto $3,000;").replace(
-        "expect excepted", "expect exempted"
+        "expect excepted", "expect 9 exempted"
     )
     statutes, problems = parse(broken)
     assert len(problems) == 2 and "Did you mean “excepted”?" in problems[1].message
@@ -907,7 +909,7 @@ def test_cli_checks_tests_traces_asks_and_draws(
     assert cli.main(["transpile", str(section), "--to", "json"]) == 0
     written = json.loads(capsys.readouterr().out)
     assert (
-        written["schema"] == "yuho.provisions/v1"
+        written["schema"] == "yuho.provisions/v2"
         and written["provisions"][0]["kind"] == "offence"
     )
     target = tmp_path / "s9.mmd"
@@ -1053,7 +1055,11 @@ def test_mcp_serves_checked_sections_and_decides_them(library: Path) -> None:
     assert (listed[2]["kind"], listed[2]["illustrations_run"]) == ("offence", 1)
     got = call("get_section", section="9")
     assert got["statute_text"] == TEXT and got["checked_against_statute"]
-    assert got["illustrations"][0]["expect"] == "made_out"
+    assert got["illustrations"][0]["expect"] == {
+        "text": "made_out",
+        "section": None,
+        "outcome": "made_out",
+    }
     assert got["in_english"].startswith(
         "Section 9: Unwholesome vending\n\nThis is an offence."
     )
@@ -1088,107 +1094,44 @@ def test_mcp_serves_checked_sections_and_decides_them(library: Path) -> None:
         call("list_sections", act="penal")
 
 
-def test_web_page_decides_and_checks_without_writing(library: Path) -> None:
-    from yuho.lang.app import create_server
+def test_the_playground_gives_every_output_for_a_file(library: Path) -> None:
+    from yuho.lang import playground
 
-    server = create_server(library, 0)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{server.server_port}"
-
-    def get(path: str, host: str | None = None):
-        request = urllib.request.Request(
-            base + path, headers={"Host": host} if host else {}
-        )
-        with urllib.request.urlopen(request) as response:
-            return response.headers, response.read()
-
-    def post(
-        path: str,
-        body: object,
-        kind: str = "application/json",
-        origin: str | None = None,
-    ):
-        headers = {"Content-Type": kind, **({"Origin": origin} if origin else {})}
-        request = urllib.request.Request(
-            base + path, json.dumps(body).encode(), headers
-        )
-        with urllib.request.urlopen(request) as response:
-            return json.loads(response.read())
-
-    try:
-        headers, page = get("/")
-        assert (
-            b"<title>Yuho</title>" in page
-            and "frame-ancestors 'none'" in headers["Content-Security-Policy"]
-        )
-        assert b"fetch(path" in get("/app.js")[1] and b"--paper" in get("/app.css")[1]
-        acts = json.loads(get("/api/acts")[1])
-        assert [s["section"] for s in acts[0]["sections"]] == ["4", "5", "9"]
-        loaded = json.loads(get("/api/section?act=stalls&section=4")[1])
-        assert loaded["yh"] == DUTY and loaded["text"]["text"] == DUTY_TEXT
-        assert loaded["english"].startswith("Section 4: Display of licence\n")
-        assert [r["kind"] for r in loaded["runs"]] == ["test"] * 4
-        assert all(r["run"] and r["passed"] for r in loaded["runs"])
-        vending = json.loads(get("/api/section?act=stalls&section=9")[1])["runs"][0]
-        assert (vending["kind"], vending["label"], vending["expect"]) == (
-            "illustration",
-            "a",
-            "made_out",
-        )
-        assert vending["given"] == ["keeper", "knowingly", "bread", "illness"]
-        assert vending["passed"] and vending["got"] == "made out"
-        assert vending["quote"].startswith("A, the keeper of a stall")
-        assert {s["section"]: s["kind"] for s in acts[0]["sections"]}["9"] == "offence"
-        facts = {
-            "act": "stalls",
-            "section": "4",
-            "given": ["stallholder", "sells_food"],
-            "without": ["display_licence"],
-            "skipped": ["private_function"],
-        }
-        decided = post("/api/decide", facts)
-        assert (
-            decided["outcome"] == "breached"
-            and decided["next_question"]["section"] == "5"
-        )
-        marks = {m["name"]: m for m in decided["texts"]["4"]["marks"]}
-        start, end = marks["sells_food"]["spans"][0]
-        assert (
-            DUTY_TEXT[start:end] == "sells cooked food to the public"
-            and marks["sells_food"]["value"] == "yes"
-        )
-        assert (
-            marks["display_licence"]["value"] == "no"
-            and decided["texts"]["5"]["title"] == "Offence"
-        )
-        edited = post(
-            "/api/check",
-            {
-                "act": "stalls",
-                "section": "4",
-                "yh": DUTY.replace("to the public", "to anyone"),
-            },
-        )
-        assert not edited["ok"] and edited["findings"][0]["code"] == "NOT_IN_STATUTE"
-        assert edited["illustrations"] == {"passed": 0, "run": 0, "quoted": 0}
-        assert (
-            library / "stalls" / "s4_display" / "statute.yh"
-        ).read_text() == DUTY  # nothing is saved
-        for refused in (
-            lambda: get("/", host="evil.example"),
-            lambda: post("/api/decide", facts, origin="http://evil.example"),
-            lambda: post("/api/decide", facts, kind="text/plain"),
-            lambda: post("/api/decide", {**facts, "given": ["nobody"]}),
-            lambda: post("/api/decide", {**facts, "raise": ["5"]}),
-            lambda: get("/api/section?act=stalls&section=77"),
-            lambda: get("/../act.toml"),
-        ):
-            with pytest.raises(urllib.error.HTTPError) as error:
-                refused()
-            assert error.value.code in {400, 403, 404}
-    finally:
-        server.shutdown()
-        server.server_close()
+    data = playground.library_data(library)
+    assert data["acts"][0]["id"] == "stalls" and len(data["acts"][0]["files"]) == 3
+    assert playground.load(json.dumps(data)) == 3
+    offence = next(f for f in data["acts"][0]["files"] if f["sections"] == ["5"])
+    alone = json.loads(playground.run(offence["yh"], offence["source"]))
+    assert "REF_NOT_ENCODED" in [f["code"] for f in alone["findings"]]
+    shown = json.loads(playground.run(offence["yh"], offence["source"], "stalls"))
+    assert shown["ok"] and shown["tests"] == {"passed": 3, "total": 3}
+    provision = shown["provisions"][0]
+    assert (
+        provision["kind"] == "offence" and "This is an offence." in provision["english"]
+    )
+    assert provision["mermaid"].startswith("flowchart LR")
+    assert provision["data"]["conditions"]["all_of"][1]["refers_any_of"][0]["breach"]
+    text = offence["source"]
+    spans = {m["name"]: m["spans"] for m in provision["marks"]}
+    start, end = spans["contravenes"][0]
+    assert text[start:end] == "contravenes section 4(1)"  # characters, not bytes
+    assert parse(shown["canonical"])[1] == [] and [
+        r["passed"] for r in provision["runs"]
+    ]
+    assumed = json.loads(playground.run(ASSUMED, TEXT))
+    run = assumed["provisions"][0]["runs"][0]
+    assert (run["given"], run["assumed"]) == (
+        ["keeper", "bread", "illness"],
+        ["knowingly", "not asked"],
+    )
+    assert assumed["illustrations"]["on_stated_facts"] == 0
+    broken = json.loads(playground.run(YH.replace("all_of {", "all_of", 1), TEXT))
+    assert not broken["ok"] and broken["canonical"] is None
+    assert broken["findings"][0]["code"] == "SYNTAX" and broken["findings"][0]["line"]
+    empty = json.loads(playground.run(YH, "  "))
+    assert "NO_SOURCE" in [f["code"] for f in empty["findings"]]
+    with pytest.raises(ValueError, match="not a Yuho site library"):
+        playground.load("{}")
 
 
 def _frame(message: dict) -> bytes:
@@ -1291,3 +1234,172 @@ def test_language_server_reports_shows_and_follows_references(library: Path) -> 
     finally:
         server.kill()
         server.wait()
+
+
+ASSUMED = YH.replace(
+    "        given keeper, knowingly, bread, illness;\n        expect made_out;\n    }\n    exception",
+    "        given keeper, bread, illness;\n        assume knowingly, not asked;\n"
+    "        expect made_out;\n    }\n    exception",
+)
+
+
+def test_an_illustration_marks_what_it_assumes_apart_from_what_it_states() -> None:
+    checked = _check(ASSUMED)
+    ran = next(t for t in checked.tests if t.illustration)
+    assert checked.ok and ran.passed and ran.source is not None
+    assert [f.name for f in ran.source.assume] == ["knowingly"]
+    assert [f.name for f in ran.source.assume_not] == ["asked"]
+    assert not ran.source.stated and ran.test.expect.whole
+    plain = next(t for t in _check().tests if t.illustration)
+    assert plain.source is not None and plain.source.stated
+    # an assumed fact counts: without it the encoding cannot decide the illustration
+    bare = _check(ASSUMED.replace("        assume knowingly, not asked;\n", ""))
+    failed = next(f for f in bare.findings if f.code == "ILLUSTRATION_FAILED")
+    assert "the encoding gives undetermined" in failed.message
+    excepted = _check(
+        ASSUMED.replace("assume knowingly, not asked;", "assume knowingly, asked;")
+    )
+    assert "the encoding gives excepted" in next(
+        f.message for f in excepted.findings if f.code == "ILLUSTRATION_FAILED"
+    )
+    said = english(checked.statutes[0])
+    assert "Read as: keeper, bread, illness." in said
+    assert "Assuming, though it does not say so: knowingly, not asked." in said
+    data = statute_data(checked.groundings[0])["illustrations"][0]
+    assert (data["given"], data["assume"], data["assume_not"]) == (
+        ["keeper", "bread", "illness"],
+        ["knowingly"],
+        ["asked"],
+    )
+
+
+@pytest.mark.parametrize(
+    ("broken", "code", "message"),
+    [
+        (
+            YH.replace("given keeper, bread, illness;", "assume knowingly;"),
+            "SYNTAX",
+            "Only an illustration can `assume`",
+        ),
+        (ASSUMED.replace("not asked;", "not cheese;"), "TEST_NAME", "“cheese”"),
+        (
+            ASSUMED.replace("not asked;", "not bread;"),
+            "TEST_NAME",
+            "both gives and withholds bread",
+        ),
+        (
+            ASSUMED.replace("not asked;", "not;"),
+            "SYNTAX",
+            "the name of an element or exception",
+        ),
+    ],
+)
+def test_a_wrong_assume_line_is_reported(broken: str, code: str, message: str) -> None:
+    checked = _check(broken)
+    assert message in next(f.message for f in checked.findings if f.code == code)
+
+
+def _with_test(body: str, yh: str = YH) -> str:
+    return yh.rstrip()[:-1] + f'    test "extra" {{\n{body}\n    }}\n}}\n'
+
+
+def test_a_test_can_expect_one_part_instead_of_the_whole_outcome() -> None:
+    checked = _check(
+        _with_test("given milk; expect sale;")
+        .replace("given keeper, bread, illness;\n        expect undetermined;", "without bread, milk;\n        expect not sale;")
+    )  # fmt: skip
+    assert checked.ok and all(t.passed for t in checked.tests)
+    by_name = {t.test.name: t for t in checked.tests}
+    assert by_name["extra"].got == "sale so" and not by_name["extra"].test.expect.whole
+    assert by_name["we are not told what the keeper knew"].got == "sale not so"
+    data = statute_data(checked.groundings[0])["tests"]
+    assert data[-1]["expect"] == {
+        "text": "sale",
+        "section": None,
+        "part": "sale",
+        "value": True,
+    }
+    assert (
+        data[3]["expect"]["text"] == "not sale" and data[3]["expect"]["value"] is False
+    )
+    wrong = _check(_with_test("given illness; expect not illness;"))
+    assert "expects illness to be not so, but these facts give illness so" in next(
+        f.message for f in wrong.findings if f.code == "TEST_FAILED"
+    )
+    unknown = _check(_with_test("given bread; expect not illness;"))
+    assert "give illness not known" in next(
+        f.message for f in unknown.findings if f.code == "TEST_FAILED"
+    )  # not stated is not the same as not so
+    lost = next(
+        f.message
+        for f in _check(_with_test("expect cheese;")).findings
+        if f.code == "TEST_NAME"
+    )
+    assert "no part named “cheese”" in lost and "Its parts are: keeper" in lost
+    typo = next(
+        f.message
+        for f in _check(_with_test("expect mad_out;")).findings
+        if f.code == "TEST_NAME"
+    )
+    assert "Did you mean the outcome “made_out”?" in typo
+    exception = _check(_with_test("without asked; expect not asked;"))
+    assert exception.ok  # an exception is a part too
+
+
+def test_a_test_can_expect_the_outcome_or_a_part_of_another_section() -> None:
+    duty = _check(DUTY, DUTY_TEXT).statutes[0]
+    facts = "given stallholder, 4.stallholder, 4.sells_food; without 4.display_licence;"
+    checked = _check(
+        _with_test(f"{facts} expect 4 breached;", OFFENCE).replace(
+            '    test "nothing is known" {\n        expect undetermined;',
+            '    test "nothing is known" {\n        without 4.private_function;\n'
+            "        expect not 4.private_function;",
+        ),
+        OFFENCE_TEXT,
+        {"4": duty},
+    )
+    assert checked.ok and all(t.passed for t in checked.tests)
+    assert checked.tests[-1].got == "section 4 breached"
+    assert statute_data(checked.groundings[0])["tests"][-1]["expect"] == {
+        "text": "4 breached",
+        "section": "4",
+        "outcome": "breached",
+    }
+    for body, message in (
+        (f"{facts} expect 4 complied;", "expects section 4 to be complied, but these facts give section 4 breached"),
+        ("expect 77 made_out;", "Section 77 is not encoded in this Act."),
+        ("expect 4.display_licence;", "Section 4 has no part named “display_licence”"),
+        (f"{facts} expect not 4.sells_food;", "give 4.sells_food so"),
+    ):  # fmt: skip
+        wrong = _check(_with_test(body, OFFENCE), OFFENCE_TEXT, {"4": duty})
+        found = [f.message for f in wrong.findings if f.code.startswith("TEST_")]
+        assert found and message in found[0], (body, found)
+
+
+def test_an_illustration_about_one_part_runs_and_is_counted_apart(
+    tmp_path: Path, capsys
+) -> None:
+    narrow = ASSUMED.replace(
+        "        assume knowingly, not asked;\n        expect made_out;",
+        "        expect sale;",
+    )
+    checked = _check(narrow)
+    ran = next(t for t in checked.tests if t.illustration)
+    assert checked.ok and ran.passed and ran.source.stated and not ran.test.expect.whole
+    assert "So sale is so." in english(checked.statutes[0])
+    folder = tmp_path / "s9"
+    folder.mkdir()
+    (folder / "statute.yh").write_text(narrow, encoding="utf-8")
+    (folder / "source.txt").write_text(TEXT, encoding="utf-8")
+    assert cli.main(["check", str(folder / "statute.yh")]) == 0
+    assert json.loads(capsys.readouterr().out)["illustrations"] == {
+        "passed": 1,
+        "run": 1,
+        "quoted": 1,
+        "on_stated_facts": 1,
+        "whole_outcome": 0,
+    }
+    (folder / "statute.yh").write_text(ASSUMED, encoding="utf-8")
+    assert cli.main(["check", str(folder / "statute.yh")]) == 0
+    tally = json.loads(capsys.readouterr().out)["illustrations"]
+    assert (tally["on_stated_facts"], tally["whole_outcome"]) == (0, 1)

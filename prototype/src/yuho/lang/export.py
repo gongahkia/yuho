@@ -5,9 +5,9 @@ from collections.abc import Mapping
 from .compile import Checked
 from .evaluate import Decision, Question, Result, describe, is_offence
 from .ground import Grounding
-from .tree import Fact, Group, Member, Statute
+from .tree import Expect, Fact, Group, Member, Statute
 
-TRANSPILE_VERSION = "yuho.provisions/v1"
+TRANSPILE_VERSION = "yuho.provisions/v2"
 
 KEYWORDS = {
     "statute": "One section of an Act: its conditions, what follows from them, and its exceptions.",
@@ -37,8 +37,11 @@ KEYWORDS = {
     "test": "A fact pattern checked against the section: given, without, then expect an outcome.",
     "given": "Facts that are so. Write `300.name` for an element of another section.",
     "without": "Facts that are not so. A fact not mentioned stays unknown.",
-    "expect": "The outcome: made_out or applies, not_made_out or does_not_apply, excepted, "
-    "undetermined, breached or complied.",
+    "assume": "In an illustration: facts its words leave unsaid and its conclusion needs. "
+    "Write `not name` for one that is not so. They count as facts and are reported apart.",
+    "expect": "What the facts give. An outcome: made_out or applies, not_made_out or "
+    "does_not_apply, excepted, undetermined, breached or complied. Or another section's "
+    "outcome, `expect 378 not_made_out`. Or whether one named part is so, `expect [not] name`.",
 }
 
 
@@ -87,6 +90,19 @@ def _fact(fact: Fact) -> str:
     return f"{fact.section}.{fact.name}" if fact.section else fact.name
 
 
+def _expect(expect: Expect) -> dict[str, object]:
+    """`text` is what the source says; the rest is the same thing taken apart."""
+    return {
+        "text": expect.text,
+        "section": expect.section,
+        **(
+            {"outcome": expect.outcome}
+            if expect.outcome is not None
+            else {"part": expect.name, "value": expect.value}
+        ),
+    }
+
+
 def statute_data(grounding: Grounding) -> dict[str, object]:
     statute = grounding.statute
     return {
@@ -122,7 +138,9 @@ def statute_data(grounding: Grounding) -> dict[str, object]:
                     {
                         "given": [_fact(f) for f in i.given],
                         "without": [_fact(f) for f in i.without],
-                        "expect": i.expect,
+                        "assume": [_fact(f) for f in i.assume],
+                        "assume_not": [_fact(f) for f in i.assume_not],
+                        "expect": _expect(i.expect),
                     }
                     if i.expect is not None
                     else {}
@@ -151,7 +169,7 @@ def statute_data(grounding: Grounding) -> dict[str, object]:
                 "name": t.name,
                 "given": [_fact(f) for f in t.given],
                 "without": [_fact(f) for f in t.without],
-                "expect": t.expect,
+                "expect": _expect(t.expect),
             }
             for t in statute.tests
         ],

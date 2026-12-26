@@ -6,6 +6,7 @@ general_exception 83 "Act of a child of or above 10 and below 12 years of age, w
     conditions {
         all_of {
             /// the act must be done by a child of the stated age
+            /// The range was 7 to 12 before the 2019 amendment took effect. The date it took effect is not verified here; check it for older conduct.
             condition child_aged_10_to_under_12 := "a child of or above 10 years and below 12";
             /// the child lacks sufficient maturity of understanding
             condition lacks_sufficient_maturity := "who has not attained sufficient maturity of understanding to judge of the nature and consequence of his conduct on that occasion";

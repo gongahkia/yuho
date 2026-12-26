@@ -16,6 +16,7 @@ from .tree import (
     Effect,
     Element,
     Exception_,
+    Expect,
     Fact,
     Group,
     Illustration,
@@ -50,7 +51,7 @@ RESERVED = frozenset(  # words a name may not be; punishment words stay free for
         "refers",
         "not",
     )
-    + ("breach", "when", "given", "without", "expect", "optional", "or")
+    + ("breach", "when", "given", "without", "assume", "expect", "optional", "or")
 )
 _DURATIONS = {"year": "years", "month": "months", "week": "weeks", "day": "days"}
 _TOKEN = re.compile(
@@ -539,13 +540,16 @@ class _Parser:
         opened = self.expect("{", "to open the illustration")
         text = self.quotation("the illustration, as the section gives it")
         self.accept(";")
-        given, without = self.facts()
+        given, without, assume, assume_not = self.facts(assuming=True)
         expect = None
-        if given or without or self.is_word("expect"):  # facts make it runnable
-            expect = self.outcome("An illustration with facts")
+        if given or without or assume or assume_not or self.is_word("expect"):
+            expect = self.expectation(
+                "An illustration with facts"
+            )  # facts make it runnable
         last = self.closing(opened)
+        span = _join(first.span, last.span)
         return Illustration(
-            label, text, _join(first.span, last.span), given, without, expect
+            label, text, span, given, without, expect, assume, assume_not
         )
 
     def exception(self) -> Exception_:
@@ -598,36 +602,89 @@ class _Parser:
         note, first = self.note(), self.take()
         name = self.quotation("a line saying what the facts are")
         opened = self.expect("{", "to open the test")
-        given, without = self.facts()
-        outcome = self.outcome("A test")
+        given, without, _, _ = self.facts(assuming=False)
+        expect = self.expectation("A test")
         last = self.closing(opened)
         return Test(
-            name.value, given, without, outcome, note, _join(first.span, last.span)
+            name.value, given, without, expect, note, _join(first.span, last.span)
         )
 
-    def facts(self) -> tuple[tuple[Fact, ...], tuple[Fact, ...]]:
+    def facts(self, assuming: bool) -> tuple[tuple[Fact, ...], ...]:
+        """`given a, b;` and `without c;`, and in an illustration `assume d, not e;`."""
         given: list[Fact] = []
         without: list[Fact] = []
-        while self.is_word("given", "without"):
-            target = given if self.take().value == "given" else without
-            target.append(self.fact())
-            while self.accept(","):
+        assume: list[Fact] = []
+        assume_not: list[Fact] = []
+        while self.is_word("given", "without", "assume"):
+            word = self.take()
+            if word.value == "assume" and not assuming:
+                raise _Stop(
+                    "Only an illustration can `assume`: it marks a fact the Act's example leaves "
+                    "unsaid. A test states its own facts with `given` and `without`.",
+                    word.span,
+                )
+            while True:
+                if word.value == "assume":
+                    target = assume_not if self.accept("not") else assume
+                else:
+                    target = given if word.value == "given" else without
                 target.append(self.fact())
+                if not self.accept(","):
+                    break
             self.accept(";")
-        return tuple(given), tuple(without)
+        return tuple(given), tuple(without), tuple(assume), tuple(assume_not)
 
-    def outcome(self, what: str) -> str:
-        self.expect("expect", "to say what outcome the facts give")
-        outcome = self.now
-        if outcome.kind != "word" or outcome.value not in OUTCOMES:
-            raise _Stop(
-                f"{what} expects one of {', '.join(OUTCOMES)}, but found {self.found()}."
-                + _suggest(outcome.value, OUTCOMES),
-                outcome.span,
+    def expectation(self, what: str) -> Expect:
+        """`expect OUTCOME`, `expect SECTION OUTCOME`, or `expect [not] [SECTION.]NAME`."""
+        first = self.expect("expect", "to say what outcome the facts give")
+        negated = self.accept("not")
+        section = self.take() if self.now.kind == "section" else None
+        if section is not None and self.accept("."):
+            name = self.name("a part of that section")
+            found = Expect(
+                None,
+                section.value,
+                name.value,
+                not negated,
+                _join(first.span, name.span),
             )
-        self.take()
+        elif self.now.kind == "word" and self.now.value in OUTCOMES:
+            if negated:
+                raise _Stop(
+                    "`expect not` takes the name of a part, not an outcome. For the opposite "
+                    "outcome write it out, such as `expect not_made_out` or `expect does_not_apply`. "
+                    "For a part that is itself named like an outcome, add its section: "
+                    "`expect not 300.applies`.",
+                    self.now.span,
+                )
+            outcome = self.take()
+            found = Expect(
+                outcome.value,
+                section.value if section else None,
+                None,
+                True,
+                _join(first.span, outcome.span),
+            )
+        elif section is not None:
+            raise _Stop(
+                f"After a section, {what.lower()} expects one of {', '.join(OUTCOMES)}, "
+                f"or `.` and the name of a part, but found {self.found()}."
+                + _suggest(self.now.value, OUTCOMES),
+                self.now.span,
+            )
+        elif self.now.kind == "word" and self.now.value not in RESERVED:
+            name = self.take()
+            found = Expect(
+                None, None, name.value, not negated, _join(first.span, name.span)
+            )
+        else:
+            raise _Stop(
+                f"{what} expects one of {', '.join(OUTCOMES)}, or the name of a part, "
+                f"but found {self.found()}." + _suggest(self.now.value, OUTCOMES),
+                self.now.span,
+            )
         self.accept(";")
-        return outcome.value
+        return found
 
     def fact(self) -> Fact:
         if self.now.kind == "section":

@@ -30,6 +30,10 @@ general_exception 84 "Act of person of unsound mind" {
     }
     illustration a {
         "A, while labouring under a delusion, believes that he has received divine instructions to kill Z and that it is morally right for him to do so. A however knows that it is contrary to law to kill Z. A kills Z. Here, the defence of unsoundness of mind is not available to A as he is capable of knowing that it is contrary to law to kill Z."
+        given unsound_mind;
+        without incapable_wrong_contrary_to_law;
+        assume not incapable_of_knowing_nature, not deprived_of_control;
+        expect does_not_apply;
     }
     test "unsound person cannot know the nature of the act" {
         given time_of_act, unsound_mind, incapable_of_knowing_nature;

@@ -86,9 +86,15 @@ statute 415 "Cheating" {
     }
     illustration i {
         "A sells and conveys an estate to B. A, knowing that in consequence of such sale he has no right to the property, sells or mortgages the same to Z without disclosing the fact of the previous sale and conveyance to B, and receives the purchase or mortgage money from Z. A cheats."
+        given deception, delivery;
+        assume dishonestly;
+        expect made_out;
     }
     illustration j {
         "A, playing with false dice, or marked cards, wins money from B. A cheats."
+        given deception, delivery;
+        assume dishonestly;
+        expect made_out;
     }
     illustration k {
         "A places an order for concert tickets in the automated concert ticketing system of a company, Z, using stolen credit card details, and thereby causes Z’s ticketing system to electronically deliver the electronic concert tickets to A. Z has been deceived and induced into delivering the tickets to A even though no human officer, employee or agent of Z has been personally deceived or induced."

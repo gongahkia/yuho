@@ -5,9 +5,13 @@ statute 48J(1) "Commission may require a financial penalty" {
         any_of {
             /// Paragraph (a): an organisation, and a provision of Parts 3 to 6B.
             all_of organisation_limb {
-                /// Where the facts of an encoded duty in those Parts are stated, this is decided from that duty.
-                condition organisation_contravened := "an organisation has … contravened any provision of Part 3, 4, 5, 6, 6A or 6B"
-                    refers breach 11(3) or breach 11(5) or breach 12 or breach 13 or breach 14(2) or breach 18(a) or breach 18(b) or breach 23 or breach 24 or breach 25 or breach 26(1) or breach 26C(2) or breach 26C(3)(a) or breach 26C(3)(b) or breach 26C(4) or breach 26D(1) or breach 26D(2) or breach 26D(3) or breach 26D(4) or breach 26D(6);
+                any_of organisation_contravened_any {
+                    /// Where the facts of an encoded duty in those Parts are stated, this is decided from that duty.
+                    condition organisation_contravened := "an organisation has … contravened any provision of Part 3, 4, 5, 6, 6A or 6B"
+                        refers breach 11(3) or breach 11(5) or breach 12 or breach 13 or breach 14(2) or breach 18(a) or breach 18(b) or breach 23 or breach 24 or breach 25 or breach 26(1) or breach 26C(2) or breach 26C(3)(a) or breach 26C(3)(b) or breach 26C(4) or breach 26D(1) or breach 26D(2) or breach 26D(3) or breach 26D(4) or breach 26D(6);
+                    /// A duty in those Parts that is not encoded here, such as sections 16, 20, 21, 22, 22A and 26E.
+                    condition other_provision := "an organisation has … contravened any provision of Part 3, 4, 5, 6, 6A or 6B";
+                }
                 /// A contravention that was neither intended nor negligent is not enough.
                 any_of {
                     condition intentionally := "intentionally";
@@ -25,7 +29,7 @@ statute 48J(1) "Commission may require a financial penalty" {
         }
     }
     effects {
-        /// The Commission may issue a written notice requiring payment.
+        /// The Commission may issue a written notice requiring payment. Section 48K, not encoded here: written notice and a chance to make representations must come first.
         permission require_payment := "may … require, by written notice, the organisation or person (as the case may be) to pay a financial penalty";
     }
     /// Subsection (2): a contravention that is itself an offence is dealt with as an offence, not by financial penalty.
@@ -77,9 +81,13 @@ statute 48J(3) "Financial penalty on an organisation is capped" {
 }
 
 statute 48J(3)(a) "Ceiling for an organisation with large turnover" {
+    definitions {
+        /// Subsection (5A): which turnover figure counts.
+        annual_turnover := "the annual turnover in Singapore of an organisation or a person (as the case may be) is the amount ascertained from the most recent audited accounts of the organisation or person available at the time the financial penalty is imposed on that organisation or person";
+    }
     conditions {
         condition organisation_penalty := "A financial penalty imposed on an organisation under subsection (1)(a)";
-        /// The contravention is on or after the 2020 amendment came into force, and annual turnover in Singapore is over $10 million.
+        /// The contravention is on or after section 24 of the Amendment Act began, which the Commission's enforcement guide gives as 1 October 2022.
         condition on_or_after_commencement := "in the case of a contravention on or after the date of commencement of section 24 of the Personal Data Protection (Amendment) Act 2020";
         condition large_turnover := "by an organisation whose annual turnover in Singapore exceeds $10 million";
     }
@@ -114,6 +122,112 @@ statute 48J(3)(b) "Ceiling for any other organisation" {
     }
     test "no penalty was imposed on an organisation" {
         without organisation_penalty;
+        expect does_not_apply;
+    }
+}
+
+statute 48J(4)(a) "Ceiling for an individual who contravened Part 9" {
+    conditions {
+        condition person_penalty := "A financial penalty imposed on a person under subsection (1)(b)(i)";
+        condition individual := "in the case of an individual";
+    }
+    effects {
+        consequence ceiling := "which in no case may be more than … $200,000";
+    }
+    test "an individual penalised for contravening Part 9" {
+        given person_penalty, individual;
+        expect applies;
+    }
+    test "a company penalised for contravening Part 9" {
+        given person_penalty;
+        without individual;
+        expect does_not_apply;
+    }
+}
+
+statute 48J(4)(b) "Ceiling for any other person who contravened Part 9" {
+    conditions {
+        condition person_penalty := "A financial penalty imposed on a person under subsection (1)(b)(i)";
+        /// Every person who is not an individual.
+        condition any_other_case := "in any other case" refers not 48J(4)(a);
+    }
+    effects {
+        consequence ceiling := "which in no case may be more than … $1 million";
+    }
+    test "a company penalised for contravening Part 9" {
+        given person_penalty;
+        without 48J(4)(a).individual;
+        expect applies;
+    }
+    test "an individual is under paragraph (a), not this one" {
+        given person_penalty, 48J(4)(a).person_penalty, 48J(4)(a).individual;
+        expect does_not_apply;
+    }
+}
+
+statute 48J(4A)(a) "Ceiling for an individual who contravened section 48B(1)" {
+    conditions {
+        condition person_penalty := "A financial penalty imposed on a person under subsection (1)(b)(ii)";
+        condition individual := "in the case of an individual";
+    }
+    effects {
+        consequence ceiling := "which in no case may be more than … $200,000";
+    }
+    test "an individual penalised under section 48B(1)" {
+        given person_penalty, individual;
+        expect applies;
+    }
+    test "a company penalised under section 48B(1)" {
+        given person_penalty;
+        without individual;
+        expect does_not_apply;
+    }
+}
+
+statute 48J(4A)(b) "Ceiling for a person with large turnover who contravened section 48B(1)" {
+    conditions {
+        condition person_penalty := "A financial penalty imposed on a person under subsection (1)(b)(ii)";
+        /// The contravention is on or after section 24 of the Amendment Act began, which the Commission's enforcement guide gives as 1 October 2022.
+        condition on_or_after_commencement := "in the case of a contravention on or after the date of commencement of section 24 of the Personal Data Protection (Amendment) Act 2020";
+        /// The turnover figure is fixed by subsection (5A).
+        condition large_turnover := "by a person whose annual turnover in Singapore exceeds $20 million";
+        /// Paragraph (a) takes individuals first.
+        condition not_an_individual := "A financial penalty imposed on a person under subsection (1)(b)(ii)" refers not 48J(4A)(a);
+    }
+    effects {
+        /// Yuho states the ceiling. It does not work out the amount.
+        consequence ceiling := "which in no case may be more than … 5% of the annual turnover of the person in Singapore";
+    }
+    test "a company with turnover over $20 million" {
+        given person_penalty, on_or_after_commencement, large_turnover;
+        without 48J(4A)(a).individual;
+        expect applies;
+    }
+    test "a smaller company" {
+        given person_penalty, on_or_after_commencement;
+        without large_turnover;
+        expect does_not_apply;
+    }
+}
+
+statute 48J(4A)(c) "Ceiling for any other person who contravened section 48B(1)" {
+    conditions {
+        condition person_penalty := "A financial penalty imposed on a person under subsection (1)(b)(ii)";
+        /// Neither an individual under paragraph (a) nor a large-turnover person under paragraph (b).
+        condition not_paragraph_a := "A financial penalty imposed on a person under subsection (1)(b)(ii)" refers not 48J(4A)(a);
+        condition any_other_case := "in any other case" refers not 48J(4A)(b);
+    }
+    effects {
+        consequence ceiling := "which in no case may be more than … $1 million";
+    }
+    test "a smaller company penalised under section 48B(1)" {
+        given person_penalty;
+        without 48J(4A)(a).individual, 48J(4A)(b).large_turnover;
+        expect applies;
+    }
+    test "a large-turnover company is under paragraph (b), not this one" {
+        given person_penalty, 48J(4A)(b).person_penalty, 48J(4A)(b).on_or_after_commencement, 48J(4A)(b).large_turnover;
+        without 48J(4A)(a).individual;
         expect does_not_apply;
     }
 }

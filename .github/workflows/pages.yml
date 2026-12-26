@@ -1,0 +1,59 @@
+name: Yuho site on GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "library/**"
+      - "prototype/site/**"
+      - "prototype/docs/**"
+      - "prototype/src/yuho/**"
+      - "prototype/tools/build_site.py"
+      - "prototype/tools/site_smoke.mjs"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install uv
+        run: python -m pip install 'uv==0.13.10'
+      - name: Build the site
+        working-directory: prototype
+        run: uv run --locked --python 3.12 python tools/build_site.py "$RUNNER_TEMP/site"
+      - name: Run the compiler from the built site over every example
+        working-directory: prototype
+        run: node tools/site_smoke.mjs "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

@@ -11,6 +11,7 @@ statute 107 "Abetment of the doing of a thing" {
     elements {
         any_of {
             /// First way: instigating another person to do the thing.
+            /// The courts also require an intention that the person instigated carry out the conduct, and knowledge of the essential matters of the offence ([2018] SGCA 13 at [34]).
             actus_reus instigation := "instigates any person to do that thing";
             all_of instigation_by_deception {
                 /// Explanation 1: a person who does this is said to instigate.
@@ -22,11 +23,13 @@ statute 107 "Abetment of the doing of a thing" {
             }
             all_of {
                 /// Second way: conspiracy, which needs an act or illegal omission in pursuance of it.
+                /// The courts also require an intention to be party to the agreement and knowledge of its general purpose.
                 actus_reus conspiracy := "engages with one or more other person or persons in any conspiracy for the doing of that thing";
                 circumstance act_in_pursuance := "if an act or illegal omission takes place in pursuance of that conspiracy, and in order to the doing of that thing";
             }
             all_of {
                 /// Third way: intentionally aiding by an act or illegal omission.
+                /// The courts also require knowledge of the circumstances that make the thing an offence; wilful blindness can be enough (Bachoo Mohan Singh v PP [2010] SGCA 25 at [111]). Explanation 2: the help must come before or during the act and must in fact facilitate it.
                 mens_rea intentional_aid := "intentionally";
                 actus_reus aiding := "aids, by any act or illegal omission, the doing of that thing";
             }

@@ -17,6 +17,7 @@ general_exception 87 "Act not intended and not known to be likely to cause death
                 all_of {
                     /// First way: harm that the act may cause or that the doer intends, where the adult consented to suffer it.
                     condition harm_caused_or_intended := "any harm which it may cause, or be intended by the doer to cause";
+                    /// Section 90, not encoded here, says when a consent is no consent: fear or misconception known to the doer, inability to understand, or a person under 12.
                     condition consent_to_suffer := "who has given consent";
                 }
                 all_of {
@@ -33,7 +34,8 @@ general_exception 87 "Act not intended and not known to be likely to cause death
     }
     illustration a {
         "A and Z agree to fence with each other for amusement. This agreement implies the consent of each to suffer any harm which, in the course of such fencing, may be caused without foul play; and if A, while playing fairly, hurts Z, A commits no offence."
-        given offence_by_reason_of_harm, not_intended_grievous, not_known_likely_grievous, person_above_18, harm_caused_or_intended, consent_to_suffer;
+        given offence_by_reason_of_harm, harm_caused_or_intended, consent_to_suffer;
+        assume not_intended_grievous, not_known_likely_grievous, person_above_18;
         expect applies;
     }
     test "adult consents to fencing and is hurt in fair play, with no intent or knowledge of grievous hurt" {

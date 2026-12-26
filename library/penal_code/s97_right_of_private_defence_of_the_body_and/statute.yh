@@ -8,6 +8,7 @@ statute 97 "Right of private defence of the body and of property" {
                     /// Defence of one's own body or another person's body.
                     condition defend_body := "to defend — (a) his own body, and the body of any other person";
                     /// The threat must be an offence affecting the human body.
+                    /// Tan Chor Jin v PP [2008] SGCA 32: an offence committed or reasonably apprehended is enough.
                     condition offence_against_body := "against any offence affecting the human body";
                 }
                 all_of {

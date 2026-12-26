@@ -118,6 +118,17 @@ def test_the_penal_codes_general_exceptions_excuse_the_offence_charged() -> None
     assert (
         "94" not in forced.general
     )  # it was weighed, and its own exception took it away
+    # "except murder" asks what is charged, not whether murder's facts happen to be stated
+    both = decide(provisions, "378", {**theft, **duress, **murder}).result
+    assert (both.outcome, both.raised) == ("excepted", ["section 94"])
+    punished = decide(provisions, "302", {**murder, **duress}).result
+    assert (
+        punished.outcome == "applies" and punished.raised == []
+    )  # built on section 300
+    lesser = {("299", "causes_death"): True, ("299", "intention_death"): True}
+    assert decide(provisions, "299", {**lesser, **duress}).result.raised == [
+        "section 94"
+    ]
 
 
 def test_the_sections_own_illustrations_are_run_and_a_proviso_takes_an_excuse_away() -> (

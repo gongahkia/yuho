@@ -23,6 +23,7 @@ general_exception 85 "Intoxication when a defence" {
                     condition involuntary_intoxication := "the state of intoxication was caused without the knowledge or against the will of the person charged with the offence";
                 }
                 /// subsection (3): intoxication that made him of unsound mind, decided by section 84
+                /// Under section 86(1), not encoded here, this limb leads to the unsoundness-of-mind regime, not a plain acquittal.
                 condition unsound_mind := "the person charged was of unsound mind as determined in accordance with section 84" refers 84;
             }
         }

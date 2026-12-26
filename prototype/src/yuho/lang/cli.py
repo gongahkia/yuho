@@ -13,6 +13,7 @@ from .draft import claude, command, draft
 from .english import english
 from .evaluate import decide
 from .export import TRANSPILE_VERSION, decision_data, statute_data
+from .fmt import unparse
 from .ladder import ladder
 from .library import ACT_FILE, load
 from .tree import named
@@ -26,10 +27,9 @@ COMMANDS = (
     "transpile",
     "lsp",
     "mcp",
-    "app",
     "draft",
 )
-TARGETS = ("english", "json", "mermaid")
+TARGETS = ("english", "json", "mermaid", "yh")
 
 
 def register(commands) -> None:
@@ -110,19 +110,15 @@ def register(commands) -> None:
     drafting.add_argument("--model", default="sonnet", help="for --proposer claude")
     drafting.add_argument("--run", help="program to run for --proposer command")
     drafting.add_argument("--rounds", type=int, default=3)
-    for name, help_text in (
-        ("mcp", "serve checked provisions to AI agents over MCP on stdio"),
-        ("app", "open a web page that asks about the facts and edits .yh files"),
-    ):
-        served = commands.add_parser(name, help=help_text)
-        served.add_argument(
-            "--library",
-            type=Path,
-            required=True,
-            help="an Act folder, or a folder of Act folders",
-        )
-        if name == "app":
-            served.add_argument("--port", type=int, default=8787)
+    served = commands.add_parser(
+        "mcp", help="serve checked provisions to AI agents over MCP on stdio"
+    )
+    served.add_argument(
+        "--library",
+        type=Path,
+        required=True,
+        help="an Act folder, or a folder of Act folders",
+    )
 
 
 def _show(checked: Checked) -> None:
@@ -195,6 +191,8 @@ def _transpile(args: argparse.Namespace, checked: Checked) -> int:
             p.kind == "general_exception" for p in checked.provisions.values()
         )
         text = "\n".join(english(g.statute, general) for g in chosen)
+    elif args.to == "yh":  # the same provisions in the canonical layout
+        text = "\n".join(unparse(g.statute) for g in chosen)
     elif args.to == "mermaid":
         text = "\n".join(
             f"%% Section {g.statute.section}: {g.statute.title}\n{ladder(g, None, checked.provisions)[1]}"
@@ -225,7 +223,15 @@ def _tally(results: list[Checked], illustrations: bool) -> dict[str, int]:
     tally = {"passed": sum(t.passed for t in ran), "total": len(ran)}
     if illustrations:
         quoted = sum(len(s.illustrations) for c in results for s in c.statutes)
-        tally = {"passed": tally["passed"], "run": len(ran), "quoted": quoted}
+        tally = {
+            "passed": tally["passed"],
+            "run": len(ran),
+            "quoted": quoted,
+            # run on the facts the illustration states, with nothing assumed
+            "on_stated_facts": sum(bool(t.source and t.source.stated) for t in ran),
+            # run against this provision's whole outcome, not one part or another section
+            "whole_outcome": sum(t.test.expect.whole for t in ran),
+        }
     return tally
 
 
@@ -259,14 +265,10 @@ def _serve(args) -> int:
             from .lsp import main as serve_lsp
 
             serve_lsp()
-        elif args.command == "mcp":
+        else:
             from .mcp import main as serve_mcp
 
             serve_mcp(args.library)
-        else:
-            from .app import main as serve_app
-
-            serve_app(args.library, args.port)
     except ImportError:
         sys.stderr.write(
             f"Install the extra first: pip install 'yuho-prototype[{args.command}]'\n"
@@ -278,7 +280,7 @@ def _serve(args) -> int:
 def run(args) -> int:
     if args.command == "draft":
         return _draft(args)
-    if args.command in {"lsp", "mcp", "app"}:
+    if args.command in {"lsp", "mcp"}:
         return _serve(args)
     if args.command == "check" and args.file.is_dir():
         return _check_folder(args.file)

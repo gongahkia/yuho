@@ -43,7 +43,8 @@ statute 378 "Theft" {
     }
     illustration d {
         "A, being Z’s servant and entrusted by Z with the care of Z’s plate, dishonestly runs away with the plate without Z’s consent. A has committed theft."
-        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        given dishonest_intention, movable_property, no_consent, moves_property;
+        assume in_possession;
         expect made_out;
     }
     illustration e {
@@ -54,7 +55,8 @@ statute 378 "Theft" {
     }
     illustration f {
         "A finds a ring belonging to Z on a table in the house which Z occupies. Here the ring is in Z’s possession, and if A dishonestly removes it, A commits theft."
-        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        given dishonest_intention, movable_property, in_possession, moves_property;
+        assume no_consent;
         expect made_out;
     }
     illustration g {
@@ -65,7 +67,8 @@ statute 378 "Theft" {
     }
     illustration h {
         "A sees a ring belonging to Z lying on a table in Z’s house. Not venturing to misappropriate the ring immediately for fear of search and detection, A hides the ring in a place where it is highly improbable that it will ever be found by Z, with the intention of taking the ring from the hiding place and selling it when the loss is forgotten. Here A, at the time of first moving the ring, commits theft."
-        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        given dishonest_intention, movable_property, in_possession, moves_property;
+        assume no_consent;
         expect made_out;
     }
     illustration i {
@@ -76,7 +79,8 @@ statute 378 "Theft" {
     }
     illustration j {
         "If A owes money to Z for repairing the watch, and if Z retains the watch lawfully as a security for the debt, and A takes the watch out of Z’s possession, with the intention of depriving Z of the property as a security for his debt, he commits theft, inasmuch as he takes it dishonestly."
-        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        given dishonest_intention, movable_property, in_possession, moves_property;
+        assume no_consent;
         expect made_out;
     }
     illustration k {
@@ -91,13 +95,20 @@ statute 378 "Theft" {
     }
     illustration m {
         "A, being on friendly terms with Z, goes into Z’s library in Z’s absence and takes away a book, without Z’s express consent, for the purpose merely of reading it, and with the intention of returning it. Here, it is probable that A may have conceived that he had Z’s implied consent to use Z’s book. If this was A’s impression, A has not committed theft."
+        given movable_property, in_possession, moves_property;
+        assume not dishonest_intention;
+        expect not_made_out;
     }
     illustration n {
         "A asks charity from Z’s wife. She gives A money, food and clothes, which A knows to belong to Z, her husband. Here, it is probable that A may conceive that Z’s wife is authorised to give away alms. If this was A’s impression, A has not committed theft."
+        given movable_property;
+        assume not dishonest_intention;
+        expect not_made_out;
     }
     illustration o {
         "A is the paramour of Z’s wife. She gives A valuable property, which A knows to belong to her husband Z, and to be such property as she has no authority from Z to give. If A takes the property dishonestly, he commits theft."
-        given dishonest_intention, movable_property, in_possession, no_consent, moves_property;
+        given dishonest_intention, no_consent, moves_property;
+        assume movable_property, in_possession;
         expect made_out;
     }
     illustration p {

@@ -1,3 +1,4 @@
+/// Each exception here is a partial defence: the offender is then punished for culpable homicide under section 304, not acquitted. The courts put the burden of proving an exception on the accused.
 statute 300 "Murder" {
     definitions {
         /// The section's starting point: only culpable homicide can be murder.
@@ -44,7 +45,8 @@ statute 300 "Murder" {
     }
     illustration d {
         "A, without any excuse, fires a loaded cannon into a crowd of persons and kills one of them. A is guilty of murder, although he may not have had a premeditated design to kill any particular individual."
-        given 299.causes_death, 299.knowledge_likely_death, act_causing_death, knowledge_imminent_danger, no_excuse_for_risk;
+        given 299.causes_death, act_causing_death, no_excuse_for_risk;
+        assume 299.knowledge_likely_death, knowledge_imminent_danger;
         expect made_out;
     }
     illustration exc1_a {
@@ -55,25 +57,29 @@ statute 300 "Murder" {
     }
     illustration exc1_b {
         "Y gives grave and sudden provocation to A. A, on this provocation, fires a pistol at Y, neither intending nor knowing himself to be likely to kill Z, who is near him, but out of sight. A kills Z. Here A has not committed murder but merely culpable homicide."
-        given culpable_homicide, act_causing_death, deprived_of_self_control, kills_other_by_mistake, not_sought, unaware_provocation_lawful, not_private_defence;
+        given culpable_homicide, act_causing_death, deprived_of_self_control, kills_other_by_mistake;
+        assume not_sought, unaware_provocation_lawful, not_private_defence;
         expect excepted;
     }
     illustration exc1_c {
         "A is lawfully arrested by Z, a police officer. A is excited to sudden and violent passion by the arrest, and kills Z. This is murder, inasmuch as the provocation was given by a thing done by a public servant in the exercise of his powers."
-        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, not_private_defence;
+        given 299.causes_death, act_causing_death, deprived_of_self_control, kills_provoker;
         without unaware_provocation_lawful;
+        assume 299.intention_death, intention_to_kill, not_sought, not_private_defence;
         expect made_out;
     }
     illustration exc1_d {
         "A appears as a witness before Z, a Magistrate. Z says that he does not believe a word of A’s deposition, and that A has perjured himself. A is moved to sudden passion by these words, and kills Z. This is murder."
-        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, not_private_defence;
+        given 299.causes_death, act_causing_death, deprived_of_self_control, kills_provoker;
         without unaware_provocation_lawful;
+        assume 299.intention_death, intention_to_kill, not_sought, not_private_defence;
         expect made_out;
     }
     illustration exc1_e {
         "A attempts to pull Z’s nose. Z, in the exercise of the right of private defence, lays hold of A to prevent him from doing so. A is moved to sudden and violent passion in consequence, and kills Z. This is murder, inasmuch as the provocation was given by a thing done in the exercise of the right of private defence."
-        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, unaware_provocation_lawful;
+        given 299.causes_death, act_causing_death, deprived_of_self_control, kills_provoker;
         without not_private_defence;
+        assume 299.intention_death, intention_to_kill, not_sought, unaware_provocation_lawful;
         expect made_out;
     }
     illustration exc1_f {
@@ -81,19 +87,22 @@ statute 300 "Murder" {
     }
     illustration exc1_g {
         "A and Z are married to each other. A loses self-control on Z’s provocation and intentionally kills Z soon after the provocation was given. Although the provocation, when viewed in isolation, would not amount to grave and sudden provocation, it was the last of a series of prolonged physical and mental abuse of A by Z. An ordinary person in A’s position would have lost self-control and have done what A did. A has committed only culpable homicide and not murder."
-        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker, not_sought, unaware_provocation_lawful, not_private_defence;
+        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, deprived_of_self_control, kills_provoker;
+        assume not_sought, unaware_provocation_lawful, not_private_defence;
         expect excepted;
     }
     illustration exc4_a {
         "A and Z, who are rival gang members, are in a coffee shop seated at different tables. They mutually stare at each other fiercely without exchanging any words. Z disengages from A by turning away and starts to leave the coffee shop. A sees a cutlery knife on his table which A had earlier used for A’s meal. A picks up the cutlery knife and stabs Z’s throat in the heat of passion. Z falls and dies almost immediately. Although there was a “sudden quarrel” without any exchange of words, Exception 4 does not apply because there was no “fight”, there being no exchange of blows or assault between A and Z."
-        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill;
+        given 299.causes_death, act_causing_death;
         without in_sudden_fight;
+        assume 299.intention_death, intention_to_kill;
         expect made_out;
     }
     illustration exc4_b {
         "A had a consensual sexual relationship with Z until Z terminated the relationship. A came to Z’s house and asked Z if Z would have sex with A. Z refused. A became angry and said A would use force, if necessary. A grappled with Z who resisted A’s advances and struck A’s face. Enraged by Z’s resistance, A slams Z into a wall, and Z slumps to the ground. While Z is motionless on the ground, A kicks Z’s head repeatedly and kills Z. Exception 4 does not apply because A had taken undue advantage of Z while Z was lying motionless on the ground."
-        given 299.causes_death, 299.intention_death, act_causing_death, intention_to_kill, in_sudden_fight;
+        given 299.causes_death, act_causing_death, in_sudden_fight;
         without no_undue_advantage;
+        assume 299.intention_death, intention_to_kill;
         expect made_out;
     }
     illustration exc5 {

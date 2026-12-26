@@ -1,5 +1,15 @@
 /// Part 9B (sections 48D to 48F) does not reach public officials or MAS staff, who answer under their own Acts.
 statute 48C(2) "Individuals outside Part 9B" {
+    definitions {
+        /// Subsection (1): giving access counts as disclosing.
+        disclose := "“disclose”, in relation to personal data, includes providing access to personal data";
+        /// Subsection (1): gain is about property, services or a chance to earn. The second limb is paragraph (b).
+        gain := "“gain” means — (a) a gain in property or a supply of services, whether temporary or permanent";
+        /// Subsection (1): harm is narrow. Damage to reputation alone is not within it.
+        harm := "“harm”, in relation to an individual, means — (a) any physical harm; or (b) harassment, alarm or distress caused to the individual";
+        /// Subsection (1): an individual's loss of his or her own personal data does not count as loss.
+        loss := "but excludes, in relation to an individual, the loss of personal data about the individual";
+    }
     conditions {
         any_of {
             condition public_official := "at the time of the commission of any offence under section 48D(1), 48E(1) or 48F(1), is a relevant public official in a Singapore public sector agency";

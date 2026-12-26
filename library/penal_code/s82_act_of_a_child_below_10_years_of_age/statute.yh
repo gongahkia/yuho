@@ -2,6 +2,7 @@ general_exception 82 "Act of a child below 10 years of age" {
     conditions {
         all_of {
             /// The person who did the act must be under 10 years old.
+            /// The age was 7 before the 2019 amendment took effect. The date it took effect is not verified here; check it for older conduct.
             condition child_under_ten := "a child below 10 years of age";
         }
     }

@@ -131,15 +131,63 @@ class Penalty:
 
 
 @dataclass(frozen=True, slots=True)
+class Expect:
+    """What a test or illustration expects of its facts.
+
+    `expect made_out` is this provision's outcome, `expect 378 not_made_out` another's, and
+    `expect [not] name` or `expect [not] 378.name` is whether one named part is so.
+    """
+
+    outcome: str | None  # one of OUTCOMES, or None when a part is expected
+    section: str | None  # another provision, or None for this one
+    name: str | None  # the part: an element, a named group or an exception
+    value: bool  # for a part: so, or not so
+    span: Span
+
+    @property
+    def whole(self) -> bool:
+        """Whether it is the outcome of the provision the test sits in."""
+        return self.outcome is not None and self.section is None
+
+    @property
+    def text(self) -> str:
+        """As written in the source, after `expect`."""
+        if self.outcome is not None:
+            return f"{self.section} {self.outcome}" if self.section else self.outcome
+        part = f"{self.section}.{self.name}" if self.section else str(self.name)
+        return part if self.value else f"not {part}"
+
+    @property
+    def words(self) -> str:
+        """For a message: what is expected, in plain words."""
+        if self.outcome is not None:
+            said = self.outcome.replace("_", " ")
+            return f"section {self.section} to be {said}" if self.section else said
+        part = f"{self.section}.{self.name}" if self.section else str(self.name)
+        return f"{part} to be {'so' if self.value else 'not so'}"
+
+
+@dataclass(frozen=True, slots=True)
 class Illustration:
-    """An example the section itself gives. With facts and an outcome it is run like a test."""
+    """An example the section itself gives. With facts and an expectation it is run like a test.
+
+    `given` and `without` are what the illustration says. `assume` and `assume_not` are what it
+    leaves unsaid and its conclusion needs: they count as facts, and are reported apart.
+    """
 
     label: str | None
     text: Text
     span: Span
     given: "tuple[Fact, ...]" = ()
     without: "tuple[Fact, ...]" = ()
-    expect: str | None = None
+    expect: Expect | None = None
+    assume: "tuple[Fact, ...]" = ()
+    assume_not: "tuple[Fact, ...]" = ()
+
+    @property
+    def stated(self) -> bool:
+        """Whether it runs on the facts it states alone."""
+        return self.expect is not None and not (self.assume or self.assume_not)
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,7 +222,7 @@ class Test:
     name: str
     given: tuple[Fact, ...]
     without: tuple[Fact, ...]
-    expect: str
+    expect: Expect
     note: str | None
     span: Span
 
