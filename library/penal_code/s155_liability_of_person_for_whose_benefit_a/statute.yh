@@ -4,10 +4,14 @@ statute 155 "Liability of person for whose benefit a riot is committed" {
         /// The warning and the failure may be his own or his agent's or manager's: he answers for theirs as for his own.
         whose_default := "if he or his agent or manager";
     }
+    roles {
+        /// One of those who riot. The section names the riot and not the person, so these are its words for what that person did.
+        rioter := "a riot is committed";
+    }
     elements {
         all_of {
-            /// A riot takes place. Section 146 says what rioting is.
-            circumstance riot_committed := "a riot is committed" refers 146;
+            /// A riot takes place. Section 146 says what rioting is, and it is decided on a rioter's facts, not on the accused's.
+            circumstance riot_committed := "a riot is committed" refers 146 of rioter;
             /// The riot serves the accused or is carried out for him.
             circumstance for_his_benefit := "for the benefit or on behalf of any person";
             /// What ties the accused to the riot: any one of four.
@@ -54,5 +58,18 @@ statute 155 "Liability of person for whose benefit a riot is committed" {
         given riot_committed, for_his_benefit, owner_or_occupier, omits_lawful_means;
         without reason_to_believe_riot, reason_to_believe_assembly;
         expect not_made_out;
+    }
+    test "the riot is shown on a rioter's own facts" {
+        scenario "B knowingly and intentionally joins an assembly of more than five persons whose common object is to commit an offence, and in prosecution of that object a member of it uses force. The riot is for the benefit of the owner of the land where it takes place, who had reason to believe it was likely and used no lawful means to prevent or suppress it.";
+        given B as rioter;
+        given for_his_benefit, owner_or_occupier, reason_to_believe_riot, omits_lawful_means;
+        given B: 146.force_by_member, 146.in_prosecution_of_common_object, 142.aware_of_facts, 142.intentionally, 142.joins, 141.five_or_more, 141.common_object, 141.commit_offence;
+        expect made_out;
+    }
+    test "the accused's own facts are not a rioter's" {
+        scenario "The accused himself joins an unlawful assembly in which force is used. Nothing is said of anyone else, or of whether a riot was committed for anyone's benefit beyond what follows.";
+        given for_his_benefit, owner_or_occupier, reason_to_believe_riot, omits_lawful_means;
+        given 146.force_by_member, 146.in_prosecution_of_common_object, 142.aware_of_facts, 142.intentionally, 142.joins, 141.five_or_more, 141.common_object, 141.commit_offence;
+        expect undetermined;
     }
 }

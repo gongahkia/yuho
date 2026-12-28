@@ -1,4 +1,8 @@
 statute 134 "Abetment of such assault, if the assault is committed" {
+    roles {
+        /// the officer or serviceman who is abetted, and who commits the assault
+        serviceman := "an officer or any serviceman";
+    }
     elements {
         all_of {
             /// abetting is defined in section 107
@@ -7,8 +11,10 @@ statute 134 "Abetment of such assault, if the assault is committed" {
             circumstance assault_by_serviceman := "an assault by an officer or any serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore";
             /// the assault is aimed at that person's superior officer while the superior is carrying out his office
             circumstance on_superior_in_office := "on any superior officer being in the execution of his office";
-            /// the assault must actually follow from his abetment. Without this the case falls under section 133
-            circumstance assault_committed_in_consequence := "if such assault be committed in consequence of that abetment";
+            /// the assault is committed, as section 351 defines it: decided on the serviceman's own facts. Without this the case falls under section 133
+            circumstance assault_committed := "if such assault be committed" refers 351 of serviceman;
+            /// and it follows from his abetment
+            circumstance in_consequence := "in consequence of that abetment";
         }
     }
     /// imprisonment, to which the court may add a fine
@@ -18,19 +24,33 @@ statute 134 "Abetment of such assault, if the assault is committed" {
     }
     test "the private strikes his sergeant as urged" {
         scenario "A abets B, a serviceman in the Singapore Armed Forces, by urging him to assault his sergeant, B's superior officer, while the sergeant is taking a parade. In consequence of A's urging B does so.";
-        given abets, assault_by_serviceman, on_superior_in_office, assault_committed_in_consequence;
+        given abets, assault_by_serviceman, on_superior_in_office, assault_committed, in_consequence;
         expect made_out;
     }
     test "the urging is ignored" {
         scenario "A abets B, a serviceman in the Singapore Armed Forces, by urging him to assault his superior officer who is in the execution of his office. B ignores A and no assault is committed.";
         given abets, assault_by_serviceman, on_superior_in_office;
-        without assault_committed_in_consequence;
+        without assault_committed;
         expect not_made_out;
     }
     test "an assault nobody abetted" {
         scenario "B, a serviceman in the Singapore Armed Forces, assaults his superior officer who is in the execution of his office. A was present but did not abet B.";
-        given assault_by_serviceman, on_superior_in_office;
-        without abets, assault_committed_in_consequence;
+        given assault_by_serviceman, on_superior_in_office, assault_committed;
+        without abets, in_consequence;
+        expect not_made_out;
+    }
+    test "the assault is shown on the serviceman's own facts" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, by urging him to assault his sergeant, B's superior officer, while the sergeant is taking a parade. In consequence B raises his fist at the sergeant, intending the sergeant to apprehend that B is about to strike him.";
+        given B as serviceman;
+        given abets, assault_by_serviceman, on_superior_in_office, in_consequence;
+        given B: 351.gesture_or_preparation, 351.intending_apprehension;
+        expect made_out;
+    }
+    test "the serviceman made no gesture at all" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, by urging him to assault his sergeant while the sergeant is taking a parade. B stands still and makes no gesture or preparation of any kind.";
+        given B as serviceman;
+        given abets, assault_by_serviceman, on_superior_in_office;
+        without B: 351.gesture_or_preparation;
         expect not_made_out;
     }
 }

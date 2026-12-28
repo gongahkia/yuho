@@ -80,6 +80,10 @@ statute 105(1) "When right of private defence of property extends to causing dea
 
 /// Subsection (2): the 6 ways of getting in or out that make a house-breaking by night fall within subsection (1)(b).
 statute 105(2) "The 6 ways of entry or leaving" {
+    roles {
+        /// the person against whom the right is exercised
+        wrongdoer := "a wrongdoer";
+    }
     conditions {
         any_of {
             /// (a) a passage the wrongdoer or an abettor made for the house-breaking.
@@ -95,8 +99,8 @@ statute 105(2) "The 6 ways of entry or leaving" {
             condition opening_lock := "if the wrongdoer enters or leaves by opening any lock in order to commit the house-breaking, or in order to leave from the house after a house-breaking";
             /// (e) criminal force, an assault, or a threat of assault.
             any_of way_e {
-                condition by_criminal_force := "if the wrongdoer effects his entry or leaving by using criminal force" refers 350;
-                condition by_assault := "committing an assault" refers 351;
+                condition by_criminal_force := "if the wrongdoer effects his entry or leaving by using criminal force" refers 350 of wrongdoer;
+                condition by_assault := "committing an assault" refers 351 of wrongdoer;
                 condition by_threat_of_assault := "by threatening any person with assault";
             }
             /// (f) a passage he knows was fastened and was unfastened by him or an abettor.
@@ -121,5 +125,16 @@ statute 105(2) "The 6 ways of entry or leaving" {
         scenario "Z, having taken A's jewellery, finds the back door locked. Z picks the lock and leaves through that door.";
         given opening_lock;
         expect applies;
+    }
+    test "forcing a way in, shown on the wrongdoer's own facts" {
+        scenario "Z, in order to commit theft in A's house, intentionally pushes A's servant aside without the servant's consent, and so gets in.";
+        given Z as wrongdoer;
+        given Z: 350.force_used, 350.no_consent, 350.offence_purpose;
+        expect applies;
+    }
+    test "the defender's own force is not the wrongdoer's" {
+        scenario "A, the defender, intentionally uses force to Z without Z's consent in order to cause the committing of an offence. Nothing is said of how Z came in or left.";
+        given 350.force_used, 350.no_consent, 350.offence_purpose;
+        expect undetermined;
     }
 }

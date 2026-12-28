@@ -194,7 +194,7 @@ Three Acts of different kinds, to show the language is not tied to one. The two 
 
 | Act | Kind | Sections | Provisions | Tests in source | Illustrations run | Operative words quoted |
 |---|---|---|---|---|---|---|
-| [Penal Code 1871](./library/penal_code) | Offences, general exceptions, punishments. The whole Code | 523 | 617 | 2,232 | 269 of 283 | 85% |
+| [Penal Code 1871](./library/penal_code) | Offences, general exceptions, punishments. The whole Code | 523 | 617 | 2,248 | 269 of 283 | 85% |
 | [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 18 | 60 | 157 | The sections have none | 62% |
 | [Theft Act 1968](./library/uk_theft_act) (England and Wales) | Offences built on defined terms | 10 | 18 | 52 | The Act has none | 76% |
 
@@ -205,7 +205,7 @@ The Penal Code is in two parts, and they deserve different trust:
 
 What drafting the whole Code showed about the language:
 
-- **It needed six additions, none tied to a section.** References joined by `and`; a reference to a named part alone (`refers part`); a link that decides nothing (`cites`); words quoted from another section (`from`); a punishment that is another section's (`refers` in a penalty); and other people (`roles`, `refers … of role`), for liability that turns on what someone else did. Five sections use the last so far: 109, 149, 212, 396 and 410. Each was added because several unrelated sections needed it, and each is in the grammar, the specification and the random-Act tests.
+- **It needed six additions, none tied to a section.** References joined by `and`; a reference to a named part alone (`refers part`); a link that decides nothing (`cites`); words quoted from another section (`from`); a punishment that is another section's (`refers` in a penalty); and other people (`roles`, `refers … of role`), for liability that turns on what someone else did. Fifteen sections use the last, among them 34, 109, 149, 394, 396 and 410. Each was added because several unrelated sections needed it, and each is in the grammar, the specification and the random-Act tests.
 - **The illustrations run.** 269 of the Code's 283 illustrations run against the encodings on every check, and all 269 agree. 134 run on the facts the illustration states alone; the others also need a fact it leaves unsaid, which sits apart on an `assume` line.
 - **What it could not say** is listed under [limits in the specification](./prototype/docs/specification.md): several people in one role, a state of mind about one circumstance and not another, presumptions and the burden of proof, time, and a share of another punishment.
 

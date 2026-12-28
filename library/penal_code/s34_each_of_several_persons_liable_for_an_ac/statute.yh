@@ -1,8 +1,12 @@
 statute 34 "Each of several persons liable for an act done by all, in like manner as if done by him alone" {
+    roles {
+        /// one of the several persons, whose act is the criminal act; it need not be the accused
+        doer := "by several persons";
+    }
     conditions {
         all_of {
-            /// a criminal act is done: the whole unified act, which may be made up of several persons' acts
-            condition criminal_act := "a criminal act is done";
+            /// a criminal act is done: the whole unified act, which may be made up of several persons' acts. With the doer named, it is an offence made out against that person. Where the acts of several only together make the offence, state this condition itself.
+            condition criminal_act := "a criminal act is done" refers offence of doer;
             /// the person took part in it with others; the courts read these words as requiring participation
             condition participation := "by several persons";
             /// the act is done in furtherance of a common intention shared by all of them
@@ -26,5 +30,18 @@ statute 34 "Each of several persons liable for an act done by all, in like manne
         given criminal_act, common_intention;
         without participation;
         expect does_not_apply;
+    }
+    test "the criminal act is another's, shown on that person's facts" {
+        scenario "A and B agree to steal Z's watch. A keeps a lookout at the door while B, intending to take the watch dishonestly out of Z's possession without Z's consent, walks off with it.";
+        given B as doer;
+        given participation, common_intention;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect applies;
+    }
+    test "what the accused did alone is not what several did" {
+        scenario "A, intending to take Z's watch dishonestly out of Z's possession without Z's consent, walks off with it. A shares a common intention with others and takes part, but nothing is said of what any of the others did.";
+        given participation, common_intention;
+        given 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect undetermined;
     }
 }

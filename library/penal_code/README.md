@@ -12,7 +12,7 @@ The Penal Code is the proof that Yuho's criminal vocabulary works: `actus_reus`,
 
 ## Status
 
-- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 617 provisions and 2,232 tests in the source files.
+- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 617 provisions and 2,248 tests in the source files.
 - 269 of the Code's 283 illustrations are run against the encoding on every check, and all 269 agree with it. 134 run on the facts the illustration states alone; the others also need a fact it leaves unsaid, written on an `assume` line.
 - **Two tiers.** The 41 sections named under "The audit" below were drafted by Claude Sonnet through `yuho draft` (section 415 by hand), read against their text, corrected and audited. The other 482 were drafted by twenty Claude agents in batches and have only passed the check and their own tests. Nobody has read them against their sections.
 - The split between stated and assumed facts was made by Claude agents, who were not equally strict. Read an `assume` line as a prompt to check the illustration, not as settled.
@@ -29,21 +29,38 @@ The agents who drafted the 482 sections reported these, and none is fixed:
 
 ## Other people
 
-Five sections turn on what someone else did, and say so with `roles`:
+Fifteen sections turn on what someone else did, and say so with `roles`:
 
 | Section | Role | Decided on that person's facts |
 |---|---|---|
+| 34 Common intention | `doer`, one of the several persons | "a criminal act is done": any offence |
+| 105(2) The 6 ways of entry | `wrongdoer` | criminal force (350) and assault (351) |
 | 109 Abetment where the act is committed | `principal`, the person abetted | "the act abetted is committed": any offence |
+| 134 Abetment of assault by a serviceman | `serviceman` | "if such assault be committed": section 351 |
 | 149 Offence by a member of an unlawful assembly | `member` | "an offence is committed by any member": any offence |
+| 150 Hiring persons to join an unlawful assembly | `person_hired` | the penalty only: the punishment of that person's offence |
+| 155, 156 Riot for a person's benefit | `rioter` | "a riot is committed": section 146 |
+| 164 Public servant abetting sections 162 and 163 | `offender` | sections 162 and 163 |
 | 212 Harbouring an offender | `offender` | "an offence has been committed": any offence |
+| 215 Taking a gift to help recover property | `offender` | "by any offence punishable under this Code": any offence |
+| 335A(3) Unlawful act | `actor`, a person other than A | "constitutes an offence": any offence |
+| 394 Hurt in committing robbery | `robber`, the companion who causes the hurt | section 321 |
 | 396 Gang-robbery with murder | `killer`, the one who commits murder | section 300 |
 | 410 Stolen property | `offender`, whoever committed the tainting offence | sections 378, 383, 390, 403, 405, 415 |
 
-- Before this, section 410 asked whether the person holding the property had stolen it, and section 396 whether the accused had committed the murder. Both were wrong on their face.
-- Section 109's tests show the point of section 108: a child of 8 who takes the watch is excepted, and the abettor is still liable.
-- Section 109's penalty is `refers offence of principal`: with the person abetted named, the answer gives the punishment of each offence made out against that person, such as section 379's for a theft.
+- **Wrong before.** Sections 105(2), 155, 156, 164, 394, 396 and 410 used to decide the other person's act on the accused's own facts: whether the landowner rioted, whether the public servant took the bribe, whether the lookout caused the hurt.
+- Section 109's tests show the point of section 108: a child of 8 who takes the watch is excepted, and the abettor is still liable. Section 335A(3) says the same in words: an act that would be an offence but for the actor's age or unsoundness of mind is still unlawful.
+- The penalties of sections 109 and 150 are `refers offence of …`: with the other person named, the answer gives the punishment of each offence made out against that person, such as section 379's for a theft.
 - Each section keeps tests that state the condition directly, with nobody named.
-- **Not converted.** Other sections speak of another person's act in the same way and still take it as a plain fact: 110 to 116, 132, 134, 138, 201 to 203, 216 and 216A among them. A rough search found these; the Code has not been read through for the full list.
+- **A named person's facts are taken as the whole story.** Where the Act says "act" and not "offence" (sections 34 and 109), the act may be done without being an offence of the doer: an agent with no guilty mind, or acts of several that only together make the offence. Name nobody in that case and state the condition itself; with a person named whose facts make out no offence, the condition is not so.
+- **Left as plain facts, on purpose.**
+  - Sections 110 to 114 speak of the "act" done by the person abetted, with an intention or effect that differs from the abettor's. That act need not be an offence of that person, so no section decides it.
+  - Sections 115 and 116 need the offence *not* to be committed in consequence. "No offence at all" cannot be shown from one person's facts.
+  - Sections 132 and 138 turn on mutiny and insubordination, which this Code does not define.
+  - Sections 201 to 203, 213, 214 and 216A turn on what the accused knows or believes, or is paid for, not on whether an offence was committed. Section 216 turns on a conviction, charge or order.
+  - Sections 118 to 120 take "if the offence is committed" as a factor that grades the penalty, and a factor cannot refer.
+  - Sections 304C and 460 are another person's act taken as a plain fact. In 304C the person may be the accused.
+- The Code's references were read through for this list; its plain conditions were searched by their words, not read one by one.
 
 ## Illustrations
 

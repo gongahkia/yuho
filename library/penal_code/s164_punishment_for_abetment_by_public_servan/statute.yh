@@ -1,11 +1,15 @@
 /// The public servant who is the target of an offence under section 162 or 163, and abets it, is punished here on a scale of his own.
 statute 164 "Punishment for abetment by public servant of the offences above defined" {
+    roles {
+        /// Whoever commits the offence in section 162 or 163. The section names the offence and not the person, so these are its words for what that person did.
+        offender := "either of the offences defined in sections 162 and 163 is committed";
+    }
     elements {
         all_of {
             /// The accused is a public servant. Section 21 says who is one.
             circumstance public_servant := "being a public servant" refers 21;
-            /// Another person commits the offence in section 162 or section 163.
-            circumstance offence_committed := "either of the offences defined in sections 162 and 163 is committed" refers 162 or 163;
+            /// Another person commits the offence in section 162 or section 163: decided on that person's facts, not on the public servant's.
+            circumstance offence_committed := "either of the offences defined in sections 162 and 163 is committed" refers 162 of offender or 163 of offender;
             /// The accused is the public servant that offence was aimed at.
             circumstance in_respect_of_him := "in respect of whom";
             /// He abets that offence. Section 107 says what abetting is.
@@ -19,7 +23,9 @@ statute 164 "Punishment for abetment by public servant of the offences above def
     /// B's offence is the one in section 163, so its facts are given under that section's names.
     illustration {
         "A is a public servant. B, A’s wife, receives a present as a motive for soliciting A to give an office to a particular person. A abets her doing so. B is punishable with imprisonment for a term not exceeding one year, or with fine, or with both. A is punishable with imprisonment for a term which may extend to 3 years, or with fine, or with both."
-        given public_servant, in_respect_of_him, abets, 163.accepts_or_obtains, 163.gratification, 163.reward_for_inducing, 163.personal_influence, 163.to_do_official_act;
+        given B as offender;
+        given public_servant, in_respect_of_him, abets;
+        given B: 163.accepts_or_obtains, 163.gratification, 163.reward_for_inducing, 163.personal_influence, 163.to_do_official_act;
         expect made_out;
     }
     test "the officer encourages the go-between who is paid to bribe him" {
@@ -38,5 +44,11 @@ statute 164 "Punishment for abetment by public servant of the offences above def
         given public_servant, offence_committed, abets;
         without in_respect_of_him;
         expect not_made_out;
+    }
+    test "the public servant's own taking is not another's offence" {
+        scenario "A is a public servant. A himself accepts a present as a reward for inducing another public servant, by personal influence, to do an official act. Nothing is said of anyone committing an offence in respect of A.";
+        given public_servant, in_respect_of_him, abets;
+        given 163.accepts_or_obtains, 163.gratification, 163.reward_for_inducing, 163.personal_influence, 163.to_do_official_act;
+        expect undetermined;
     }
 }

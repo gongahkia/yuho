@@ -171,13 +171,21 @@ statute 335A(3) "Unlawful act" {
         /// the term this subsection defines
         unlawful_act := "For the purposes of this section, “unlawful act”";
     }
+    roles {
+        /// the person, other than A, whose act it is
+        actor := "being the act of";
+    }
     conditions {
         all_of {
             /// the act is someone else's, never A's own
             condition not_act_of_a := "other than an act by A";
             any_of {
                 /// the act is an offence that causes one of the listed harms to B
-                condition constitutes_offence := "is one that constitutes an offence that causes neglect, hurt, grievous hurt or sexual abuse to B or injury to B’s mental health";
+                all_of offence_causing_harm {
+                    /// with the person who did it named, an offence made out against that person. An excuse of that person's is not weighed, which is what the second limb says in words.
+                    condition constitutes_offence := "is one that constitutes an offence" refers offence of actor;
+                    condition causes_harm := "that causes neglect, hurt, grievous hurt or sexual abuse to B or injury to B’s mental health";
+                }
                 /// or it would be such an offence if the person who did it were not excused in one of five ways
                 all_of excused_actor {
                     condition would_constitute_offence := "would constitute such an offence but for being the act of";
@@ -199,7 +207,7 @@ statute 335A(3) "Unlawful act" {
     }
     test "an assault by the employer's husband" {
         scenario "C, who is not A, slaps B. The slap is an offence that causes hurt to B.";
-        given not_act_of_a, constitutes_offence;
+        given not_act_of_a, constitutes_offence, causes_harm;
         expect applies;
     }
     test "an act by a person of unsound mind" {
@@ -210,7 +218,7 @@ statute 335A(3) "Unlawful act" {
     }
     test "A's own act" {
         scenario "A herself slaps B, which is an offence that causes hurt to B. No one else does anything to B.";
-        given constitutes_offence;
+        given constitutes_offence, causes_harm;
         without not_act_of_a;
         expect does_not_apply;
     }
@@ -219,5 +227,12 @@ statute 335A(3) "Unlawful act" {
         given not_act_of_a;
         without constitutes_offence, would_constitute_offence;
         expect does_not_apply;
+    }
+    test "a child's slap, shown on the child's own facts" {
+        scenario "C, a boy of eight who is not A, slaps B, intending to cause her hurt, and B suffers bodily pain. C is below the age in section 82, but nothing is stated of what the act would otherwise be.";
+        given C as actor;
+        given not_act_of_a, causes_harm;
+        given C: 321.does_act, 321.intention_to_hurt, 319.causes_harm, 319.bodily_pain, 319.any_person, 82.child_under_ten;
+        expect applies;
     }
 }

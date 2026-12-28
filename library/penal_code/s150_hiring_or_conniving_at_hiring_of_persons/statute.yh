@@ -12,6 +12,10 @@ statute 150 "Hiring, or conniving at hiring, of persons to join an unlawful asse
             circumstance to_join_unlawful_assembly := "of any person to join or become a member of any unlawful assembly";
         }
     }
+    roles {
+        /// the person hired, engaged or employed to join the assembly
+        person_hired := "any such person";
+    }
     factors {
         /// the person hired goes on to commit an offence as a member of the assembly, because he was hired. This only adds to what the hirer answers for
         offence_by_person_hired := "for any offence which may be committed by any such person as a member of such unlawful assembly, in pursuance of such hiring, engagement, or employment";
@@ -20,9 +24,9 @@ statute 150 "Hiring, or conniving at hiring, of persons to join an unlawful asse
     penalty {
         other "punishable as a member of such unlawful assembly";
     }
-    /// and he answers for the hired person's offence as if he had been there or had committed it himself
+    /// and he answers for the hired person's offence "in the same manner as if he had been a member of such unlawful assembly, or himself had committed such offence": with the person hired named, it is the punishment of each offence made out against that person
     penalty when offence_by_person_hired {
-        other "in the same manner as if he had been a member of such unlawful assembly, or himself had committed such offence";
+        refers offence of person_hired;
     }
     test "paying men to join a mob" {
         scenario "A pays five labourers to go and join an unlawful assembly outside Z's house. A stays away himself. None of the labourers commits any offence as a member of it.";
@@ -41,5 +45,12 @@ statute 150 "Hiring, or conniving at hiring, of persons to join an unlawful asse
         given hires;
         without to_join_unlawful_assembly;
         expect not_made_out;
+    }
+    test "the hired man's offence, shown on his own facts" {
+        scenario "A pays B to join an unlawful assembly outside Z's shop. As a member of it and in pursuance of the hiring, B, intending to take Z's cash box dishonestly out of Z's possession without Z's consent, carries it off.";
+        given B as person_hired;
+        given hires, to_join_unlawful_assembly, offence_by_person_hired;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect made_out;
     }
 }
