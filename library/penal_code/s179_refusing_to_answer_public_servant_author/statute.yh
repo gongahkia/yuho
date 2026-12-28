@@ -1,0 +1,49 @@
+statute 179 "Refusing to answer a public servant authorised to question" {
+    elements {
+        all_of {
+            /// The law requires him to tell the truth on a subject. Section 43 says what "legally bound" means.
+            circumstance bound_to_state_truth := "being legally bound to state the truth on any subject";
+            /// To a public servant. Section 21 says who is one; by section 21(2), in this section it does not include a judge as defined in the Administration of Justice (Protection) Act 2016.
+            circumstance to_public_servant := "to any public servant" refers 21;
+            /// The conduct: he will not answer a question on that subject put by that public servant.
+            actus_reus refuses_to_answer := "refuses to answer any question demanded of the person touching that subject by that public servant";
+            /// The question is put in the use of that public servant's legal powers.
+            circumstance in_exercise_of_powers := "in the exercise of the legal powers of such public servant";
+        }
+    }
+    factors {
+        /// The accused is a human being and not, say, a company.
+        individual := "in the case of an individual";
+    }
+    penalty any_of when individual {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    /// "in any other case"
+    penalty when not individual {
+        fine up to $10,000;
+    }
+    test "a witness under examination stays silent" {
+        scenario "A, an individual, is being examined by an investigating officer, a public servant, and is legally bound to state the truth to him about a collision. The officer, using his legal powers, asks A who was driving. A refuses to answer.";
+        given bound_to_state_truth, to_public_servant, refuses_to_answer, in_exercise_of_powers, individual;
+        expect made_out;
+    }
+    test "a question outside the officer's powers" {
+        scenario "A is legally bound to state the truth to a public servant about his income. The public servant asks A a question touching that subject, but not in the exercise of any legal power he has. A refuses to answer.";
+        given bound_to_state_truth, to_public_servant, refuses_to_answer;
+        without in_exercise_of_powers;
+        expect not_made_out;
+    }
+    test "no duty to state the truth" {
+        scenario "A public servant, exercising his legal powers, asks A a question. A is not legally bound to state the truth to him on that subject and refuses to answer.";
+        given to_public_servant, refuses_to_answer, in_exercise_of_powers;
+        without bound_to_state_truth;
+        expect not_made_out;
+    }
+    test "a witness who answers" {
+        scenario "A is legally bound to state the truth on a subject to a public servant. That public servant, in the exercise of his legal powers, asks A a question on it, and A answers.";
+        given bound_to_state_truth, to_public_servant, in_exercise_of_powers;
+        without refuses_to_answer;
+        expect not_made_out;
+    }
+}

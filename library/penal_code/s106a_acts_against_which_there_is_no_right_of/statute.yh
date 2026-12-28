@@ -1,0 +1,78 @@
+/// Subsections (1) and (2) are one provision here: (1) is the limb for an act of a public servant, (2) the limb for an act done by a public servant's direction. Both open with the same words about the defender's belief, which are quoted once.
+/// The two Explanations say the right is not lost "unless" the defender knows certain things, or is told or shown the authority. Each of those is therefore a condition for losing the right, and is written inside its limb.
+statute 106A "Acts against which there is no right of private defence" {
+    definitions {
+        /// The act need not be strictly lawful for the right to be lost.
+        act_not_strictly_justifiable := "though that act may not be strictly justifiable by law";
+        /// The same for a direction.
+        direction_not_strictly_justifiable := "though that direction may not be strictly justifiable by law";
+        /// Explanation 1: the starting point for limb (1) is that the right is kept.
+        not_deprived_public_servant := "A person is not deprived of the right of private defence against an act done, or attempted to be done, by a public servant, as such";
+        /// Explanation 2: the starting point for limb (2) is that the right is kept.
+        not_deprived_direction := "A person (A) is not deprived of the right of private defence against an act done, or attempted to be done, by the direction of a public servant";
+    }
+    conditions {
+        all_of {
+            /// The act does not make the defender reasonably fear death or grievous hurt. Where it does, the right remains.
+            condition no_belief_of_death_or_grievous_hurt := "an act which does not cause the defender to reasonably believe that death or grievous hurt would result";
+            any_of {
+                /// Subsection (1): the act of a public servant.
+                all_of by_public_servant {
+                    condition done_by_public_servant := "if done, or attempted to be done, by a public servant";
+                    condition servant_in_good_faith := "acting in good faith under the actual or apparent authority of his office";
+                    /// Explanation 1: the defender knows, or has reason to believe, that he is dealing with a public servant.
+                    any_of {
+                        /// he knows the person acting is a public servant
+                        condition knows_public_servant := "he knows";
+                        /// or has reason to believe it
+                        condition reason_to_believe_public_servant := "has reason to believe, that the person doing the act is such public servant";
+                    }
+                }
+                /// Subsection (2): an act done by the direction of a public servant.
+                all_of by_direction {
+                    condition done_by_direction := "if done, or attempted to be done, by the direction of a public servant";
+                    condition director_in_good_faith := "acting in good faith under the actual or apparent authority of the public servant’s office";
+                    /// Explanation 2: the defender knows or has reason to believe the act is done by such direction, or the person acting states his authority, or, having written authority, produces it when asked. The Explanation joins these with "or", so any one is read as enough.
+                    any_of {
+                        /// he knows the person acting is doing so by a public servant's direction
+                        condition knows_direction := "A knows";
+                        /// or has reason to believe it
+                        condition reason_to_believe_direction := "has reason to believe, that the person doing the act (B) is acting by such direction";
+                        condition states_authority := "B states the authority under which B acts";
+                        all_of {
+                            condition authority_in_writing := "if B has authority in writing";
+                            condition produces_authority := "B produces such authority, if demanded";
+                        }
+                    }
+                }
+            }
+        }
+    }
+    effects {
+        /// Where the conditions are met, the act may not be resisted in private defence.
+        consequence no_right := "There is no right of private defence against";
+    }
+    test "a uniformed officer making an arrest" {
+        scenario "Z, a police officer in uniform, takes hold of A's arm to arrest him, acting in good faith under the authority of his office. Nothing Z does leads A to believe that he will be killed or badly hurt. A knows that Z is a police officer.";
+        given no_belief_of_death_or_grievous_hurt, done_by_public_servant, servant_in_good_faith, knows_public_servant;
+        expect applies;
+    }
+    test "a plain-clothes officer the defender takes for a stranger" {
+        scenario "Z, an officer in plain clothes, takes hold of A's arm in good faith under the authority of his office, without saying who he is. Nothing Z does leads A to believe that he will be killed or badly hurt. A does not know that Z is a public servant and has no reason to believe it, and Z is not acting on anyone's direction.";
+        given no_belief_of_death_or_grievous_hurt, done_by_public_servant, servant_in_good_faith;
+        without knows_public_servant, reason_to_believe_public_servant, done_by_direction;
+        expect does_not_apply;
+    }
+    test "an officer whose act makes the defender fear grievous hurt" {
+        scenario "Z, a police officer in uniform acting in good faith under the authority of his office, swings a baton at A's head. A knows Z is a police officer. The blow leads A to believe, reasonably, that he will be badly hurt.";
+        given done_by_public_servant, servant_in_good_faith, knows_public_servant;
+        without no_belief_of_death_or_grievous_hurt;
+        expect does_not_apply;
+    }
+    test "a bailiff's assistant who shows a written order" {
+        scenario "B removes furniture from A's flat on the direction of Z, a court officer acting in good faith under the authority of Z's office. Nothing B does leads A to believe that anyone will be killed or badly hurt. A does not know B is acting on Z's direction, but B has a written order and shows it to A when A asks.";
+        given no_belief_of_death_or_grievous_hurt, done_by_direction, director_in_good_faith, authority_in_writing, produces_authority;
+        without knows_direction;
+        expect applies;
+    }
+}

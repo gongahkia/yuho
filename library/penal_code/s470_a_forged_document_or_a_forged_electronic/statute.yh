@@ -1,0 +1,31 @@
+/// Names the product of forgery: a false document or false electronic record made by forgery is "forged".
+statute 470 "“A forged document” or “a forged electronic record”" {
+    definitions {
+        /// the terms this section names. "respectively": a false document is a forged document, a false electronic record a forged electronic record
+        forged := "is designated “a forged document” or “a forged electronic record”, respectively";
+    }
+    conditions {
+        /// section 464 says when a false document or false electronic record is made
+        any_of {
+            condition false_document := "A false document" refers 464;
+            condition false_electronic_record := "false electronic record" refers 464;
+        }
+        /// forgery as section 463 defines it; it is enough that part of the thing was made by forgery
+        condition made_by_forgery := "made wholly or in part by forgery" refers 463;
+    }
+    test "a false document made by forgery" {
+        scenario "A makes a false receipt in B's name, and in making it A commits forgery. The receipt is a false document made wholly by forgery.";
+        given false_document, made_by_forgery;
+        expect applies;
+    }
+    test "a false electronic record made partly by forgery" {
+        scenario "A takes a genuine electronic record of a bank transfer and, by forgery, changes the amount in it. The result is a false electronic record made in part by forgery.";
+        given false_electronic_record, made_by_forgery;
+        expect applies;
+    }
+    test "a genuine document" {
+        scenario "B writes and signs a receipt himself. It is neither a false document nor a false electronic record, and no part of it was made by forgery.";
+        without false_document, false_electronic_record, made_by_forgery;
+        expect does_not_apply;
+    }
+}

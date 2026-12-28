@@ -1,0 +1,52 @@
+/// An office-holder with power to commit or confine people who uses it, corruptly or to injure someone, knowing that he is acting against the law.
+statute 220 "Commitment for trial or confinement by a person having authority who knows that he is acting contrary to law" {
+    elements {
+        all_of {
+            /// the accused holds an office that carries this authority
+            circumstance holds_office := "being in an office that gives him legal authority to commit persons for trial or to confinement, or to keep persons in confinement";
+            /// paragraph (a): his motive
+            any_of {
+                mens_rea corruptly := "corruptly";
+                /// "injury" is defined in section 44
+                mens_rea intent_to_injure := "with intent to cause injury to any person";
+            }
+            /// paragraph (a): what he does
+            any_of {
+                actus_reus commits_person := "commits the person or any other person for trial or to confinement";
+                actus_reus keeps_in_confinement := "keeps the person or any other person in confinement";
+            }
+            /// paragraph (a): he does it using that authority
+            circumstance in_exercise_of_authority := "in the exercise of that authority";
+            /// paragraph (b): he knows he is acting against the law
+            mens_rea knows_contrary_to_law := "knowing that in doing so he is acting contrary to law";
+        }
+    }
+    /// subsection (2)
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a magistrate who remands a man for a bribe" {
+        scenario "A is a magistrate with legal authority to commit persons to confinement. Paid by B's enemy, A corruptly uses that authority to commit B to prison, knowing that in doing so he is acting contrary to law.";
+        given holds_office, corruptly, commits_person, in_exercise_of_authority, knows_contrary_to_law;
+        expect made_out;
+    }
+    test "a prison officer who keeps a man in after his release date out of spite" {
+        scenario "A runs a prison and has legal authority to keep persons in confinement. To injure B, A uses that authority to keep B confined past his release date, knowing that this is contrary to law. A is not acting corruptly and has committed nobody for trial.";
+        given holds_office, intent_to_injure, keeps_in_confinement, in_exercise_of_authority, knows_contrary_to_law;
+        without corruptly, commits_person;
+        expect made_out;
+    }
+    test "a mistaken committal" {
+        scenario "A is a magistrate with legal authority to commit persons for trial. Intending to injure B, A uses that authority to commit B for trial. The committal is contrary to law, but A does not know that.";
+        given holds_office, intent_to_injure, commits_person, in_exercise_of_authority;
+        without knows_contrary_to_law;
+        expect not_made_out;
+    }
+    test "an unlawful confinement with neither corruption nor intent to injure" {
+        scenario "A has legal authority to keep persons in confinement and, using it, keeps B confined knowing that this is contrary to law, because releasing him would mean extra paperwork. A is not acting corruptly and does not intend to cause injury to anyone.";
+        given holds_office, keeps_in_confinement, in_exercise_of_authority, knows_contrary_to_law;
+        without corruptly, intent_to_injure;
+        expect not_made_out;
+    }
+}

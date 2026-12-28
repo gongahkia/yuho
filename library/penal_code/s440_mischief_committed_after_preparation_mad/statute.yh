@@ -1,0 +1,48 @@
+/// Mischief committed by someone who has got ready to cause death, hurt or wrongful restraint, or the fear of them.
+statute 440 "Mischief committed after preparation made for causing death or hurt" {
+    elements {
+        all_of {
+            /// mischief as section 425 defines it
+            actus_reus commits_mischief := "commits mischief" refers 425;
+            /// he has made preparation to cause something to a person
+            actus_reus made_preparation := "having made preparation for causing to any person";
+            /// what he has prepared to cause. Hurt is defined in section 319 and wrongful restraint in section 339; neither need be caused.
+            any_of {
+                circumstance death := "death";
+                circumstance hurt := "hurt";
+                circumstance wrongful_restraint := "wrongful restraint";
+                circumstance fear_of_death := "fear of death";
+                circumstance fear_of_hurt := "of hurt";
+                circumstance fear_of_wrongful_restraint := "of wrongful restraint";
+            }
+        }
+    }
+    /// imprisonment, and the court may add a fine
+    penalty {
+        imprisonment up to 5 years;
+        optional fine;
+    }
+    test "smashing a shop while carrying a knife to stab the owner" {
+        scenario "A commits mischief by smashing the windows of Z's shop. Before going there A made preparation for causing hurt to Z: he brought a knife to stab Z if Z came out.";
+        given commits_mischief, made_preparation, hurt;
+        expect made_out;
+    }
+    test "wrecking a car with a helper ready to block the owner's way" {
+        scenario "A commits mischief by wrecking Z's car. Beforehand A made preparation for causing wrongful restraint to Z, by posting B to bar Z's way out of his house. A prepared for nothing else.";
+        given commits_mischief, made_preparation, wrongful_restraint;
+        without death, hurt, fear_of_death, fear_of_hurt, fear_of_wrongful_restraint;
+        expect made_out;
+    }
+    test "mischief on the spur of the moment" {
+        scenario "A commits mischief by kicking over Z's flowerpots as he walks past. A had made no preparation for causing anything to any person.";
+        given commits_mischief;
+        without made_preparation;
+        expect not_made_out;
+    }
+    test "preparation to cause mere annoyance" {
+        scenario "A commits mischief by spraying paint on Z's gate. A had made preparation for causing annoyance to Z by bringing a loudhailer, but not for causing death, hurt or wrongful restraint, or fear of any of them.";
+        given commits_mischief, made_preparation;
+        without death, hurt, wrongful_restraint, fear_of_death, fear_of_hurt, fear_of_wrongful_restraint;
+        expect not_made_out;
+    }
+}

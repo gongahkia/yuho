@@ -1,0 +1,107 @@
+/// Fraud by a false representation, by keeping back information one must by law disclose, or by abusing a position of financial trust.
+/// It does not cover conduct directly connected with a contract for goods or services.
+statute 424A "Fraud by false representation, non-disclosure or abuse of position not connected with contracts for goods or services" {
+    definitions {
+        /// subsection (2): it does not matter whether the act was material. These words widen the offence and add no element.
+        materiality_not_needed := "A person may be guilty of an offence under subsection (1) whether or not the acts in subsection (1)(a), (b) or (c) were material";
+        /// subsection (5)(a): what counts as a representation
+        representation := "“representation” means any representation as to fact or law, including a representation as to the state of mind of the person making the representation, or any other person";
+        /// subsection (5)(c)
+        express_or_implied := "a representation may be express or implied";
+        /// subsection (5)(d): a representation may be made to a machine
+        submitted_to_system := "a representation may be regarded as made if it (or anything implying it) is submitted in any form to any system or device designed to receive, convey or respond to communications (with or without human intervention)";
+    }
+    elements {
+        all_of {
+            /// the state of mind in which the act is done (sections 25 and 24)
+            any_of {
+                mens_rea fraudulently := "fraudulently" refers 25;
+                mens_rea dishonestly := "dishonestly" refers 24;
+            }
+            any_of {
+                /// paragraph (a). Subsection (5)(b) says when a representation is false.
+                actus_reus false_representation := "makes a false representation" refers 424A(5);
+                /// paragraph (b)
+                all_of non_disclosure {
+                    actus_reus fails_to_disclose := "fails to disclose to another person information";
+                    circumstance legal_duty_to_disclose := "which he is under a legal duty to disclose";
+                }
+                /// paragraph (c)
+                all_of abuse_of_position {
+                    /// the abuse may be something done or something left undone
+                    actus_reus abuses_position := "abuses, whether by act or omission, a position which he occupies";
+                    /// the position is one of financial trust
+                    circumstance position_of_financial_trust := "in which he is expected to safeguard, or not to act against, the financial interests of another person";
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 20 years;
+        fine;
+    }
+    /// subsection (4): conduct directly connected with a contract for goods or services is outside this section
+    exception contract_for_goods_or_services {
+        condition connected_with_contract := "This section does not apply where the false representation, failure to disclose or abuse of position mentioned in subsection (1) is directly connected with a written or oral contract for the supply of goods or services";
+    }
+    test "a false statement of income to obtain a grant" {
+        scenario "A dishonestly states on a grant application that he has no income. The statement is untrue and A knows that it is.";
+        given dishonestly, 424A(5).untrue, 424A(5).knows_it_is;
+        expect made_out;
+    }
+    test "a trustee who lets a fund run down" {
+        scenario "A manages Z's savings and is expected to safeguard Z's financial interests. A fraudulently abuses that position by doing nothing while a relative of A drains the account. A makes no false representation and keeps back no information he has a legal duty to disclose.";
+        given fraudulently, abuses_position, position_of_financial_trust;
+        without false_representation, fails_to_disclose;
+        expect made_out;
+    }
+    test "silence where there is no legal duty to speak" {
+        scenario "A dishonestly fails to disclose to B information about A's health. A is under no legal duty to disclose it. A makes no false representation and abuses no position.";
+        given dishonestly, fails_to_disclose;
+        without legal_duty_to_disclose, false_representation, abuses_position;
+        expect not_made_out;
+    }
+    test "a lie told in the course of a contract of sale" {
+        scenario "A fraudulently makes a false representation to B about the mileage of a car. The representation is directly connected with A's oral contract to supply the car to B.";
+        given fraudulently, false_representation, connected_with_contract;
+        expect excepted;
+    }
+}
+
+/// When a representation is false, for this section and section 424B: it is untrue or misleading, and its maker knows that it is or might be.
+statute 424A(5) "Meaning of making a false representation" {
+    definitions {
+        /// the phrase this paragraph explains
+        makes_false_representation := "a person makes a false representation if";
+    }
+    conditions {
+        all_of {
+            any_of {
+                condition untrue := "it is untrue";
+                condition misleading := "misleading";
+            }
+            /// what the maker knows about it
+            any_of {
+                condition knows_it_is := "that person knows that it is";
+                condition knows_it_might_be := "might be, untrue or misleading";
+            }
+        }
+    }
+    test "an untrue statement known to be untrue" {
+        scenario "A tells B that a painting is by a famous artist. That is untrue and A knows that it is.";
+        given untrue, knows_it_is;
+        expect applies;
+    }
+    test "a misleading statement its maker suspects may mislead" {
+        scenario "A tells B that a fund has never lost money in a year, which is true only because the fund is less than a year old. The statement is not untrue but it is misleading. A does not know that it misleads, but knows that it might.";
+        given misleading, knows_it_might_be;
+        without untrue, knows_it_is;
+        expect applies;
+    }
+    test "an untrue statement honestly believed" {
+        scenario "A tells B that a watch is waterproof. That is untrue. A believes it and does not know that it is, or might be, untrue or misleading.";
+        given untrue;
+        without knows_it_is, knows_it_might_be;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,48 @@
+/// Keeping quiet about an offence when the law requires a person to report it.
+/// "offence" here is widened by the Explanations to section 203 to certain acts done outside Singapore.
+statute 202 "Intentional omission to give information of an offence, by person bound to inform" {
+    elements {
+        all_of {
+            /// what the accused knows or ought to see: that an offence has been committed
+            any_of {
+                /// actual knowledge that an offence has been committed
+                mens_rea knows_offence_committed := "knowing";
+                /// grounds on which a reasonable person would believe it
+                mens_rea reason_to_believe_offence_committed := "having reason to believe that an offence has been committed";
+            }
+            /// the silence is deliberate
+            mens_rea intentional := "intentionally";
+            /// the accused does not give information about that offence
+            actus_reus omits_information := "omits to give any information respecting that offence";
+            /// the law requires the accused to give that information ("legally bound" is defined in section 43)
+            circumstance legally_bound_to_give := "which he is legally bound to give";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine;
+    }
+    test "a person bound to report stays silent on purpose" {
+        scenario "A knows that a robbery has been committed in the building he manages. The law requires A to report it. A decides to tell nobody and gives no information about it.";
+        given knows_offence_committed, intentional, omits_information, legally_bound_to_give;
+        expect made_out;
+    }
+    test "a person with reason to believe, who stays silent on purpose" {
+        scenario "A has not seen the crime, but what he has found gives him reason to believe that an offence has been committed. The law requires A to give information about it. A deliberately gives none.";
+        given reason_to_believe_offence_committed, intentional, omits_information, legally_bound_to_give;
+        without knows_offence_committed;
+        expect made_out;
+    }
+    test "no legal duty to give the information" {
+        scenario "A knows that B has committed an offence and deliberately says nothing to anyone about it. No law requires A to give information about that offence.";
+        given knows_offence_committed, intentional, omits_information;
+        without legally_bound_to_give;
+        expect not_made_out;
+    }
+    test "the omission was not intentional" {
+        scenario "A knows that an offence has been committed and the law requires him to report it. A means to report it but forgets, and so gives no information. He did not leave it out on purpose.";
+        given knows_offence_committed, omits_information, legally_bound_to_give;
+        without intentional;
+        expect not_made_out;
+    }
+}

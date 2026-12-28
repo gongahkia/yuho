@@ -1,0 +1,49 @@
+/// An effect is caused "voluntarily" when it is intended, or when the person knew or had reason to believe it was likely.
+statute 26A "“Voluntarily”" {
+    definitions {
+        /// the term this section names
+        voluntarily_term := "A person is said to cause an effect “voluntarily”";
+    }
+    conditions {
+        all_of {
+            /// the effect is in fact caused
+            condition causes_effect := "he causes it";
+            /// the state of mind as to the means used
+            any_of {
+                condition intended_to_cause := "by means whereby he intended to cause it";
+                condition knew_likely_to_cause := "by means which, at the time of employing those means, he knew … to be likely to cause it";
+                /// "reason to believe" is defined in section 26
+                condition had_reason_to_believe_likely := "had reason to believe" refers 26;
+            }
+        }
+    }
+    /// "A may not have intended to cause death" leaves intention open, so it is neither stated nor denied.
+    illustration {
+        "A sets fire, by night, to an inhabited house in a large town, for the purpose of facilitating a robbery, and thus causes the death of a person. Here A may not have intended to cause death, and may even be sorry that death has been caused by this act; yet, if he knew that he was likely to cause death, he has caused death voluntarily."
+        given causes_effect, knew_likely_to_cause;
+        expect applies;
+    }
+    test "a blow meant to injure" {
+        scenario "A punches Z in the face, intending by the punch to cause Z pain. Z suffers pain.";
+        given causes_effect, intended_to_cause;
+        expect applies;
+    }
+    test "a risk the person had reason to believe likely" {
+        scenario "B throws a brick from a high floor onto a busy walkway and it injures Z. B did not intend to injure anyone and did not actually know that injury was likely, but B had sufficient cause to believe that throwing the brick was likely to cause injury.";
+        given causes_effect, 26.sufficient_cause_to_believe;
+        without intended_to_cause, knew_likely_to_cause;
+        expect applies;
+    }
+    test "a pure accident" {
+        scenario "A, walking carefully, is tripped by a loose paving stone and knocks Z over, injuring Z. A did not intend to injure Z, did not know injury was likely, and had no reason to believe it likely.";
+        given causes_effect;
+        without intended_to_cause, knew_likely_to_cause, had_reason_to_believe_likely;
+        expect does_not_apply;
+    }
+    test "the effect intended does not happen" {
+        scenario "A throws a stone at Z intending to injure Z. The stone misses and Z is unharmed, so the injury is not caused.";
+        given intended_to_cause;
+        without causes_effect;
+        expect does_not_apply;
+    }
+}

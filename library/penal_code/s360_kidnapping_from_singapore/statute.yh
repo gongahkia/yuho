@@ -1,0 +1,32 @@
+/// one of the two kinds of kidnapping named in section 359; section 363 gives the punishment
+statute 360 "Kidnapping from Singapore" {
+    definitions {
+        /// the term this section defines
+        kidnap_from_singapore := "is said to kidnap that person from Singapore";
+    }
+    elements {
+        all_of {
+            /// the accused takes a person out of Singapore
+            actus_reus conveys_beyond_singapore := "conveys any person beyond the limits of Singapore";
+            /// nobody who could consent has done so: neither the person conveyed nor anyone legally authorised to consent for him
+            circumstance without_consent := "without the consent of that person, or of some person legally authorised to consent on behalf of that person";
+        }
+    }
+    test "a man is driven across the border against his will" {
+        scenario "A bundles B, an adult, into a car and drives him across the Causeway, beyond the limits of Singapore. B did not consent, and nobody legally authorised to consent on B's behalf did either.";
+        given conveys_beyond_singapore, without_consent;
+        expect made_out;
+    }
+    test "a child taken abroad with her guardian's consent" {
+        scenario "A takes B, a child of six, on a flight out of Singapore. B's mother, who is legally authorised to consent on B's behalf, agreed to the trip.";
+        given conveys_beyond_singapore;
+        without without_consent;
+        expect not_made_out;
+    }
+    test "a man moved against his will, but within Singapore" {
+        scenario "A forces B into a van and drives him from one end of Singapore to the other without B's consent or anyone else's. A never conveys B beyond the limits of Singapore.";
+        given without_consent;
+        without conveys_beyond_singapore;
+        expect not_made_out;
+    }
+}

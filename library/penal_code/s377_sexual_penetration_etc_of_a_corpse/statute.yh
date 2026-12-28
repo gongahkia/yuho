@@ -1,0 +1,72 @@
+/// Subsection (1)(a) to (d): the accused's own sexual penetration of, or by, a human corpse. Numbered after subsection (2), which punishes these four paragraphs.
+statute 377(2) "Sexual penetration of a corpse" {
+    elements {
+        any_of {
+            actus_reus penetrates_corpse_with_penis := "penetrates, with A’s penis, the vagina, anus or mouth of a human corpse";
+            actus_reus sexually_penetrates_corpse := "sexually penetrates, with a part of A’s body (other than A’s penis, if A is a man) or anything else, the vagina or anus of a human corpse";
+            actus_reus penetrated_by_penis_of_corpse := "causes A’s vagina, anus or mouth to be penetrated by the penis of a human corpse";
+            actus_reus sexually_penetrated_by_corpse := "causes A’s vagina or anus to be sexually penetrated by a part of a human corpse (other than the penis, if the human corpse is that of a deceased man)";
+        }
+    }
+    /// subsection (2): an offence under subsection (1)(a), (b), (c) or (d)
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "A's own act under paragraph (a)" {
+        scenario "A penetrates, with A's penis, the mouth of a human corpse.";
+        given penetrates_corpse_with_penis;
+        expect made_out;
+    }
+    test "A's own act under paragraph (d)" {
+        scenario "A causes A's vagina to be sexually penetrated by a part of a human corpse other than the penis.";
+        given sexually_penetrated_by_corpse;
+        expect made_out;
+    }
+    test "none of the four acts" {
+        scenario "A does not penetrate a human corpse in any of the ways in subsection (1)(a) and (b), and does not cause himself to be penetrated by one in any of the ways in subsection (1)(c) and (d).";
+        without penetrates_corpse_with_penis, sexually_penetrates_corpse, penetrated_by_penis_of_corpse, sexually_penetrated_by_corpse;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (1)(e) to (h): the accused causes another person, B, to penetrate or be penetrated by a human corpse, and B does not consent. Numbered after subsection (3), which punishes these four paragraphs.
+statute 377(3) "Causing another person to sexually penetrate, or be penetrated by, a corpse without consent" {
+    elements {
+        all_of {
+            any_of {
+                actus_reus causes_b_to_penetrate_corpse_with_penis := "causes a person (B) to penetrate, with B’s penis (if B is a man), the vagina, anus or mouth of a human corpse";
+                actus_reus causes_b_to_sexually_penetrate_corpse := "causes B to sexually penetrate, with a part of B’s body (other than B’s penis, if B is a man) or anything else, the vagina or anus of a human corpse";
+                actus_reus causes_b_penetrated_by_penis_of_corpse := "causes B’s vagina, anus or mouth to be penetrated by the penis of a human corpse";
+                actus_reus causes_b_sexually_penetrated_by_corpse := "causes B’s vagina or anus to be sexually penetrated by a part of a human corpse (other than the penis, if the human corpse is that of a deceased man)";
+            }
+            /// each of paragraphs (e) to (h) ends with these words
+            circumstance without_b_consent := "without B’s consent";
+        }
+    }
+    /// subsection (3): an offence under subsection (1)(e), (f), (g) or (h). Imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "A causes B to do it without B's consent" {
+        scenario "A causes B to sexually penetrate, with a part of B's body other than B's penis, the vagina of a human corpse. B does not consent.";
+        given causes_b_to_sexually_penetrate_corpse, without_b_consent;
+        expect made_out;
+    }
+    test "B consents" {
+        scenario "A causes B, a man, to penetrate, with B's penis, the anus of a human corpse. B consents.";
+        given causes_b_to_penetrate_corpse_with_penis;
+        without without_b_consent;
+        expect not_made_out;
+    }
+    test "A causes B to do none of the four acts" {
+        scenario "B does not consent to anything A does. A does not cause B to penetrate a human corpse or to be penetrated by one in any of the ways in subsection (1)(e) to (h).";
+        given without_b_consent;
+        without causes_b_to_penetrate_corpse_with_penis, causes_b_to_sexually_penetrate_corpse, causes_b_penetrated_by_penis_of_corpse, causes_b_sexually_penetrated_by_corpse;
+        expect not_made_out;
+    }
+}

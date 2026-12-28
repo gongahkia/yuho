@@ -1,0 +1,44 @@
+statute 365 "Kidnapping or abducting with intent secretly and wrongfully to confine a person" {
+    elements {
+        all_of {
+            any_of {
+                /// either kind of kidnapping named in section 359
+                actus_reus kidnaps := "kidnaps" refers 359;
+                /// defined in section 362
+                actus_reus abducts := "abducts any person" refers 362;
+            }
+            /// he means the victim to be confined both secretly and wrongfully; wrongful confinement is defined in section 340. The intent is enough: no confinement need follow
+            mens_rea intent_to_cause_secret_wrongful_confinement := "with intent to cause that person to be secretly and wrongfully confined";
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "a man is forced into a van to be hidden in a warehouse" {
+        scenario "A abducts B by forcing him into a van. A does it with intent to cause B to be secretly and wrongfully confined in a warehouse.";
+        given abducts, intent_to_cause_secret_wrongful_confinement;
+        expect made_out;
+    }
+    test "a child is lured from her mother to be hidden away" {
+        scenario "A entices B, who is 9 years old, out of the keeping of her mother, her lawful guardian, without the mother's consent. A does it with intent to cause B to be secretly and wrongfully confined in a flat.";
+        given 361.entices, 361.minor_below_16, 361.out_of_keeping_of_guardian, 361.without_guardian_consent, intent_to_cause_secret_wrongful_confinement;
+        expect made_out;
+    }
+    test "an abduction with no intent to confine" {
+        scenario "A abducts B by tricking her into leaving her home so that he can talk to her in a park. A has no intent to cause B to be secretly and wrongfully confined.";
+        given abducts;
+        without intent_to_cause_secret_wrongful_confinement;
+        expect not_made_out;
+    }
+    test "the intent, but no kidnapping or abduction" {
+        scenario "A plans to have B secretly and wrongfully confined, but B never leaves his office. A neither kidnaps nor abducts B.";
+        given intent_to_cause_secret_wrongful_confinement;
+        without kidnaps, abducts;
+        expect not_made_out;
+    }
+}

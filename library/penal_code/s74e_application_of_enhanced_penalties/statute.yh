@@ -1,0 +1,69 @@
+/// Subsection (1): where several enhancing sections fit the same offence, only one may be used.
+statute 74E(1) "Only one enhancing section may be applied" {
+    conditions {
+        /// The count ("2 or more of") is asked as one fact: the language cannot count how many of sections 73 to 74D apply.
+        condition two_or_more_sections_apply := "2 or more of the sections from amongst sections 73 to 74D are applicable to enhance the punishment for an offence from that which the offender would otherwise have been liable for";
+    }
+    effects {
+        /// The court must not stack the enhancements.
+        prohibition enhances_under_more_than_one := "the punishment for the same offence shall not be enhanced by the application of more than one of those sections";
+        /// The court picks the section.
+        permission court_chooses_section := "the court may determine which section should apply to enhance the punishment";
+    }
+    test "two enhancing sections fit and the court uses one" {
+        scenario "A is convicted of an offence against B, who is both a child below 14 and a person in a close relationship with A. Two of the sections from 73 to 74D are therefore applicable to enhance A's punishment. The court enhances the punishment under one of them only.";
+        given two_or_more_sections_apply;
+        without enhances_under_more_than_one;
+        expect complied;
+    }
+    test "two enhancing sections fit and the court uses both" {
+        scenario "A is convicted of an offence against B, who is both a child below 14 and a person in a close relationship with A. Two of the sections from 73 to 74D are therefore applicable to enhance A's punishment. The court doubles the maximum under one section and then doubles it again under the other.";
+        given two_or_more_sections_apply, enhances_under_more_than_one;
+        expect breached;
+    }
+    test "only one enhancing section fits" {
+        scenario "A is convicted of an offence against B, a child below 14. B is not a domestic worker, a vulnerable person or a person in any relationship with A, so only one of the sections from 73 to 74D is applicable.";
+        without two_or_more_sections_apply;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2)(a): a minimum sentence is never raised by the enhancing sections.
+statute 74E(2)(a) "Minimum sentences are not enhanced" {
+    conditions {
+        condition minimum_sentence_prescribed := "any punishment prescribed for an offence is — (a) a specified minimum sentence or a mandatory minimum sentence of imprisonment or caning";
+    }
+    effects {
+        consequence minimum_not_enhanced := "section 73, 74, 74A, 74B, 74C or 74D does not apply to enhance such punishment";
+    }
+    test "an offence with a mandatory minimum term" {
+        scenario "A is convicted of an offence against B, a child below 14. The offence carries a mandatory minimum sentence of 2 years' imprisonment.";
+        given minimum_sentence_prescribed;
+        expect applies;
+    }
+    test "an offence with no minimum sentence" {
+        scenario "A is convicted of an offence against B, a child below 14. The offence carries imprisonment of up to 3 years, and no specified or mandatory minimum sentence of imprisonment or caning is prescribed for it.";
+        without minimum_sentence_prescribed;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2)(b): the enhancing sections never raise the number of strokes.
+statute 74E(2)(b) "Maximum strokes of the cane are not enhanced" {
+    conditions {
+        condition caning_prescribed := "any punishment prescribed for an offence is … a sentence of caning";
+    }
+    effects {
+        consequence strokes_not_enhanced := "section 73, 74, 74A, 74B, 74C or 74D does not apply to enhance the maximum number of strokes of the cane that may be imposed";
+    }
+    test "an offence punishable with caning" {
+        scenario "A is convicted of an offence against B, a child below 14. The punishment prescribed for the offence includes a sentence of caning.";
+        given caning_prescribed;
+        expect applies;
+    }
+    test "an offence not punishable with caning" {
+        scenario "A is convicted of an offence against B, a child below 14. The offence is punishable with imprisonment and fine only, and no sentence of caning is prescribed for it.";
+        without caning_prescribed;
+        expect does_not_apply;
+    }
+}

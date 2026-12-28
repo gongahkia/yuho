@@ -1,0 +1,58 @@
+statute 331 "Voluntarily causing grievous hurt to extort confession or to compel restoration of property" {
+    elements {
+        all_of {
+            /// defined in section 322
+            actus_reus voluntarily_causes_grievous_hurt := "voluntarily causes grievous hurt" refers 322;
+            /// the hurt is caused for one of two purposes
+            any_of {
+                /// to get a confession or information out of the victim, or out of someone who cares about the victim
+                all_of purpose_of_extorting {
+                    mens_rea extorting := "for the purpose of extorting from the sufferer, or from any person interested in the sufferer";
+                    any_of {
+                        mens_rea any_confession := "any confession";
+                        mens_rea information_leading_to_detection := "any information which may lead to the detection of an offence or misconduct";
+                    }
+                }
+                /// to force the victim, or someone who cares about the victim, to do one of three things
+                all_of purpose_of_constraining {
+                    mens_rea constraining := "for the purpose of constraining the sufferer, or any person interested in the sufferer";
+                    any_of {
+                        mens_rea to_restore_property := "to restore or to cause the restoration of any property or valuable security";
+                        mens_rea to_satisfy_claim := "to satisfy any claim or demand";
+                        mens_rea to_give_information := "to give information which may lead to the restoration of any property or valuable security";
+                    }
+                }
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "an arm is broken to get a confession" {
+        scenario "A voluntarily causes grievous hurt to B by breaking his arm. A does it for the purpose of extorting from B a confession.";
+        given voluntarily_causes_grievous_hurt, extorting, any_confession;
+        expect made_out;
+    }
+    test "grievous hurt to make the sufferer's father give back a car" {
+        scenario "A voluntarily causes grievous hurt to B. A does it for the purpose of constraining B's father Z, who is interested in B, to restore a car to A.";
+        given voluntarily_causes_grievous_hurt, constraining, to_restore_property;
+        expect made_out;
+    }
+    test "grievous hurt in a quarrel, with neither purpose" {
+        scenario "A voluntarily causes grievous hurt to B in a quarrel. A is not trying to extort anything from anyone, and is not trying to constrain anyone to do anything.";
+        given voluntarily_causes_grievous_hurt;
+        without extorting, constraining;
+        expect not_made_out;
+    }
+    test "the purpose is there but no grievous hurt is voluntarily caused" {
+        scenario "A slaps B for the purpose of constraining B to satisfy a demand for money. A does not voluntarily cause grievous hurt to B.";
+        given constraining, to_satisfy_claim;
+        without voluntarily_causes_grievous_hurt;
+        expect not_made_out;
+    }
+}

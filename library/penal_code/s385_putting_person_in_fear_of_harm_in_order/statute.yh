@@ -1,0 +1,46 @@
+/// Extortion need not be completed: the offence is putting, or trying to put, a person in fear for that purpose.
+statute 385 "Putting person in fear of harm in order to commit extortion" {
+    definitions {
+        /// it does not matter whether the harm threatened would be lawful or unlawful to cause
+        harm_legal_or_not := "whether such harm is to be caused legally or illegally";
+    }
+    elements {
+        /// the purpose. Extortion is defined in section 383; it is the aim here and need not be made out, so this does not `refers` to it
+        mens_rea in_order_to_commit_extortion := "in order to commit extortion";
+        any_of {
+            /// the fear is caused
+            actus_reus puts_in_fear := "puts";
+            /// or only attempted
+            actus_reus attempts_to_put_in_fear := "attempts to put any person";
+        }
+        /// what is feared: harm of any of these kinds, to the person put in fear or to anyone else
+        circumstance fear_of_harm := "in fear of any harm to that person or to any other person, in body, mind, reputation or property";
+    }
+    penalty {
+        imprisonment at least 2 years up to 5 years;
+        optional caning;
+    }
+    test "a person is put in fear of harm in order to commit extortion" {
+        scenario "A puts B in fear of harm to B's reputation. A does so in order to commit extortion.";
+        given in_order_to_commit_extortion, puts_in_fear, fear_of_harm;
+        expect made_out;
+    }
+    test "an attempt that causes no fear" {
+        scenario "In order to commit extortion, A attempts to put B in fear of harm to Z's property. B is not put in fear.";
+        given in_order_to_commit_extortion, attempts_to_put_in_fear, fear_of_harm;
+        without puts_in_fear;
+        expect made_out;
+    }
+    test "fear caused for another purpose" {
+        scenario "A puts B in fear of harm to B's body. A does not do so in order to commit extortion.";
+        given puts_in_fear, fear_of_harm;
+        without in_order_to_commit_extortion;
+        expect not_made_out;
+    }
+    test "the purpose without any act" {
+        scenario "A has it in mind to commit extortion against B. A neither puts nor attempts to put any person in fear of any harm.";
+        given in_order_to_commit_extortion;
+        without puts_in_fear, attempts_to_put_in_fear;
+        expect not_made_out;
+    }
+}

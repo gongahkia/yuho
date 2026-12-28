@@ -28,10 +28,29 @@ class Act:
     provisions: dict[str, Statute] = field(default_factory=dict)
     files: dict[str, Path] = field(default_factory=dict)  # section -> its .yh file
 
+    @property
+    def strict(self) -> bool:
+        """The Act asks for every string to be its own wording: `strict = true`."""
+        return self.info.get("strict") is True
+
+    def words(self, section: str) -> bytes | None:
+        """The saved words of the section a number belongs to: 26C(2) is in section 26C's."""
+        base = _base(section)
+        for number, path in self.files.items():
+            beside = path.with_name(SOURCE_NAME)
+            if _base(number) == base and beside.exists():
+                return beside.read_bytes()
+        return None
+
     def source(self, section: str) -> Path | None:
         path = self.files.get(section)
         beside = path.with_name(SOURCE_NAME) if path else None
         return beside if beside and beside.exists() else None
+
+
+def _base(section: str) -> str:
+    found = re.match(r"\d+[A-Z]*", section)
+    return found.group() if found else section
 
 
 def _order(section: str) -> tuple[int, str]:

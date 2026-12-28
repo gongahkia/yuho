@@ -1,0 +1,65 @@
+/// Left out: the Exception at the end of section 292 (things kept or used for religious purposes) says it extends to this section too. Its words are in section 292 only, so they cannot be quoted or referred to here.
+statute 292B "Obscene object on online location" {
+    definitions {
+        /// subsection (3)
+        online_location := "“online location” means any internet domain, website, webpage, chatroom, channel, group, forum or any other location, that can be accessed by means of the Internet";
+        /// subsection (3)
+        online_service := "“online service” means the whole or any part of any service on or through which online activity can be conducted and which can be accessed by means of the Internet";
+        /// widening words: it does not matter whether the person also provides the service that hosts the location
+        provider_or_not := "whether or not the person provides an online service on or through which the online location can be accessed";
+    }
+    elements {
+        all_of {
+            /// section 292(2) and (3) say what is and is not an obscene object
+            circumstance obscene_object := "any obscene object" refers 292(2);
+            /// the object reaches at least 10 individuals on the online location. Anyone may have put it there: the accused need not have
+            circumstance circulated_to_ten_or_more_online := "is sold, let for hire, distributed, publicly exhibited or circulated to 10 or more individuals on an online location";
+            /// paragraph (a): the accused's role in running the online location; any one is enough
+            any_of {
+                actus_reus develops_and_maintains := "develops and maintains the online location";
+                actus_reus organises_use := "organises, manages or supervises the use of the online location";
+                actus_reus manages_membership_or_access := "manages or regulates membership of, or access to, the online location";
+                actus_reus has_editorial_authority := "has the authority to decide whether any material may be included or excluded on the online location, or where to place the material on the online location or otherwise exercise editorial control over the online location";
+            }
+            /// paragraph (b): in doing so he meant the location to be used for dealing in obscene objects generally
+            mens_rea intended_use_for_obscene_objects := "intended that the online location be used to enable or facilitate the sale, hire, distribution, public exhibition or circulation of obscene objects generally";
+        }
+    }
+    factors {
+        /// subsection (2): the object shows a person who is, looks or is implied to be under 18
+        depicts_person_below_18 := "the obscene object mentioned in that subsection depicts an image of a person who is, or who appears to a reasonable observer to be, or who is implied to be, below 18 years of age";
+    }
+    /// subsection (1): "shall also be liable to fine"
+    penalty when not depicts_person_below_18 {
+        imprisonment up to 5 years;
+        optional fine;
+    }
+    /// subsection (2)
+    penalty when depicts_person_below_18 {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "the administrator of a chat group set up to trade obscene videos" {
+        scenario "A sets up a chat group and decides who may join it. He meant the group to be used for circulating obscene material generally. A member posts a video, which is an obscene object, and forty members receive it.";
+        given obscene_object, circulated_to_ten_or_more_online, manages_membership_or_access, intended_use_for_obscene_objects;
+        expect made_out;
+    }
+    test "a forum moderator who never meant the forum to carry obscene material" {
+        scenario "A moderates a gardening forum and decides what may be posted on it. B posts an obscene image, which is an obscene object, and two hundred users see it. A never intended the forum to be used for dealing in obscene objects.";
+        given obscene_object, circulated_to_ten_or_more_online, has_editorial_authority;
+        without intended_use_for_obscene_objects;
+        expect not_made_out;
+    }
+    test "an ordinary member with no role in running the group" {
+        scenario "A is a member of a chat group in which an obscene video, which is an obscene object, is circulated to fifty people. A does not develop, maintain, organise, manage or supervise the group, has no say over its membership or access, and has no authority over what is posted there.";
+        given obscene_object, circulated_to_ten_or_more_online;
+        without develops_and_maintains, organises_use, manages_membership_or_access, has_editorial_authority;
+        expect not_made_out;
+    }
+    test "the object reaches only three people" {
+        scenario "A develops and maintains a website that he intends to be used for selling obscene material generally. One obscene picture, which is an obscene object, is sold on it to three people and reaches nobody else.";
+        given obscene_object, develops_and_maintains, intended_use_for_obscene_objects;
+        without circulated_to_ten_or_more_online;
+        expect not_made_out;
+    }
+}

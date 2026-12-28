@@ -14,7 +14,7 @@ from ..proposers import _run
 from .compile import Checked, check_text
 from .tree import Statute
 
-DRAFT_PROMPT_VERSION = "yuho.draft-prompt/v4"
+DRAFT_PROMPT_VERSION = "yuho.draft-prompt/v5"
 _FENCE = re.compile(r"^```\w*\n(.*?)\n```\s*$", re.S)
 Drafter = Callable[[str, str], str]  # instructions, input -> the model's reply
 
@@ -87,7 +87,10 @@ def draft(
         text = (fenced.group(1) if (fenced := _FENCE.match(reply)) else reply) + "\n"
         attempts.append(
             Attempt(
-                text, check_text(text, f"s{section}.yh", statute_text.encode(), others)
+                text,
+                check_text(
+                    text, f"s{section}.yh", statute_text.encode(), others, strict=True
+                ),
             )
         )
         if attempts[-1].checked.ok:

@@ -1,0 +1,31 @@
+/// The punishment for defamation, which section 499 defines.
+statute 500 "Punishment for defamation" {
+    elements {
+        /// he defames another, as section 499 defines that, and none of its ten exceptions applies
+        actus_reus defames := "defames another" refers 499;
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a person who defames another" {
+        scenario "A defames Z by spreading a story that Z cheats his customers.";
+        given defames;
+        expect made_out;
+    }
+    test "a spoken imputation meant to harm, decided from section 499" {
+        scenario "A tells Z's customers, in spoken words, that Z waters down the milk he sells. A makes this imputation about Z intending to harm Z's reputation.";
+        given 499.by_spoken_words, 499.makes_imputation, 499.concerning_a_person, 499.intends_harm;
+        expect made_out;
+    }
+    test "words that are not defamation" {
+        scenario "A tells B that Z prefers tea to coffee. What A says does not defame Z.";
+        without defames;
+        expect not_made_out;
+    }
+    test "a true imputation for the public good, decided from section 499" {
+        scenario "A publishes a notice, in words intended to be read, that Z's clinic was closed by the authorities for using unsterilised needles. The imputation concerns Z and A knows it will harm Z's reputation. The notice is true, and it is for the public good that it be published.";
+        given 499.by_written_words, 499.publishes_imputation, 499.concerning_a_person, 499.knows_harm, 499.imputation_is_true, 499.for_public_good;
+        expect not_made_out;
+    }
+}

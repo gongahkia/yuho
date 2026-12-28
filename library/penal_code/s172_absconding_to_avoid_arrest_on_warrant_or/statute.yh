@@ -1,0 +1,53 @@
+statute 172 "Absconding to avoid arrest on warrant or service of summons, etc., proceeding from a public servant" {
+    elements {
+        all_of {
+            /// The conduct: he makes off or hides.
+            actus_reus absconds := "absconds";
+            /// His purpose: either of two.
+            any_of {
+                /// To escape arrest on a warrant.
+                mens_rea to_avoid_arrest := "in order to avoid being arrested on a warrant";
+                /// To escape being served with a summons, notice or order.
+                mens_rea to_avoid_service := "to avoid being served with a summons, a notice, or an order";
+            }
+            /// The warrant or other process comes from a public servant. Section 21 says who is one.
+            circumstance from_public_servant := "proceeding from any public servant" refers 21;
+            /// Who has, in that office, the legal power to issue it.
+            circumstance legally_competent := "legally competent, as such public servant, to issue such warrant, summons, notice or order";
+        }
+    }
+    factors {
+        /// The graver case. It speaks only of a summons, notice or order, not of a warrant: one requiring him to appear, or to produce a document or electronic record, before a court of justice.
+        court_process := "if the summons, notice or order is to attend in person or by agent, or to produce a document or an electronic record before a court of justice";
+    }
+    penalty any_of when not court_process {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    penalty any_of when court_process {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    test "hiding from a court summons" {
+        scenario "A learns that a court officer is coming to serve him with a summons, lawfully issued by a Magistrate, to attend court as a witness. A moves out overnight and hides at a friend's house so that the summons cannot be served on him.";
+        given absconds, to_avoid_service, from_public_servant, legally_competent, court_process;
+        expect made_out;
+    }
+    test "fleeing a lawful arrest warrant" {
+        scenario "A Magistrate, who is legally competent to do so, issues a warrant for A's arrest. A leaves home and goes into hiding in order to avoid being arrested on it.";
+        given absconds, to_avoid_arrest, from_public_servant, legally_competent;
+        expect made_out;
+    }
+    test "a notice from an officer with no power to issue it" {
+        scenario "A public servant sends out a notice addressed to A which that public servant is not legally competent to issue. A hides to avoid being served with it.";
+        given absconds, to_avoid_service, from_public_servant;
+        without legally_competent;
+        expect not_made_out;
+    }
+    test "a man who leaves town for work" {
+        scenario "A summons has been lawfully issued for A by a competent public servant. A, who knows nothing of it, leaves for a job overseas. He does not go in order to avoid arrest or to avoid being served with anything.";
+        given from_public_servant, legally_competent;
+        without to_avoid_arrest, to_avoid_service;
+        expect not_made_out;
+    }
+}

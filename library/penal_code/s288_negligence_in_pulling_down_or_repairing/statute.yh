@@ -1,0 +1,53 @@
+statute 288 "Negligence in pulling down or repairing buildings" {
+    elements {
+        all_of {
+            /// the work being done is demolition or repair of a building
+            circumstance pulling_down_or_repairing := "in pulling down or repairing any building";
+            any_of {
+                /// he is aware that he is leaving the precaution out
+                mens_rea knowingly := "knowingly";
+                /// or he falls short of what a reasonable person would do
+                mens_rea negligently := "negligently";
+            }
+            /// he does not take the precautions needed against the building, or part of it, falling on people
+            actus_reus omits_measure := "omits to take such measure as is sufficient to guard against any probable danger to human life from the fall of that building or any part of the building";
+            /// what the omission brings about; each limb has its own punishment
+            any_of {
+                /// (a)
+                actus_reus endangers_life := "endangers human life";
+                /// (b)
+                actus_reus causes_death := "causes the death of any other person";
+            }
+        }
+    }
+    penalty any_of when endangers_life {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when causes_death {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a contractor knowingly skips the hoarding and a wall falls beside a pavement" {
+        scenario "A is demolishing an old shophouse. He knows he has put up no hoarding or propping to stop the front wall falling outwards. The wall falls onto the pavement and B, walking past, has his life put at risk.";
+        given pulling_down_or_repairing, knowingly, omits_measure, endangers_life;
+        expect made_out;
+    }
+    test "a careless repairer leaves a loosened beam unsupported and it kills a worker" {
+        scenario "A is repairing the roof of a warehouse. He does not prop a beam he has loosened, as a careful builder would have. The beam falls and kills B, who is working below.";
+        given pulling_down_or_repairing, negligently, omits_measure, causes_death;
+        expect made_out;
+    }
+    test "every sufficient precaution is taken and a wall still falls" {
+        scenario "A is pulling down a house and takes every measure that is sufficient to guard against any part of it falling on people. A freak gust brings a wall down and B has his life put at risk.";
+        given pulling_down_or_repairing, endangers_life;
+        without omits_measure;
+        expect not_made_out;
+    }
+    test "a precaution is carelessly left out but nobody is endangered or killed" {
+        scenario "A is repairing a shed and carelessly leaves a loosened wall unpropped. Nobody's life is put at risk and nobody dies.";
+        given pulling_down_or_repairing, negligently, omits_measure;
+        without endangers_life, causes_death;
+        expect not_made_out;
+    }
+}

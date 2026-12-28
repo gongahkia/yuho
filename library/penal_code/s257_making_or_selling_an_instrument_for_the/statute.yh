@@ -1,0 +1,51 @@
+/// "stamp" here includes a stamp certificate under the Stamp Duties Act 1929: section 255(2)
+statute 257 "Making or selling an instrument for the purpose of counterfeiting a Government stamp" {
+    elements {
+        all_of {
+            any_of {
+                /// he makes the instrument
+                actus_reus makes := "makes";
+                /// or does any step of making it
+                actus_reus performs_part_of_making := "performs any part of the process of making";
+                /// or buys it
+                actus_reus buys := "buys";
+                /// or sells it
+                actus_reus sells := "sells";
+                /// or otherwise parts with it
+                actus_reus disposes_of := "disposes of";
+            }
+            /// what is made or dealt in is an instrument
+            circumstance instrument := "any instrument";
+            any_of {
+                /// he does so in order that it can be used
+                mens_rea for_use := "for the purpose of being used";
+                /// or he knows that it is intended to be used
+                mens_rea knows_intended_use := "knowing";
+                /// or he has reason to believe that it is
+                mens_rea reason_to_believe_intended_use := "having reason to believe that it is intended to be used";
+            }
+            /// the use in view, in each case, is counterfeiting a Government revenue stamp
+            mens_rea use_is_counterfeiting_stamp := "for the purpose of counterfeiting any stamp issued by the Government for the purpose of revenue";
+        }
+    }
+    penalty all_of {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "engraving a die for counterfeiting revenue stamps" {
+        scenario "A, an engraver, makes a die. He makes it so that it can be used to counterfeit a stamp issued by the Government for the purpose of revenue.";
+        given makes, instrument, for_use, use_is_counterfeiting_stamp;
+        expect made_out;
+    }
+    test "selling a press knowing what the buyer means to do with it" {
+        scenario "A sells B a small press, an instrument. A knows B intends it to be used for counterfeiting a Government revenue stamp.";
+        given sells, instrument, knows_intended_use, use_is_counterfeiting_stamp;
+        expect made_out;
+    }
+    test "a dealer with no knowledge or reason to suspect" {
+        scenario "A, a dealer in second-hand machinery, sells B a press, an instrument. A does not sell it for the purpose of any counterfeiting, and neither knows nor has any reason to believe that it is intended to be used for that.";
+        given sells, instrument;
+        without for_use, knows_intended_use, reason_to_believe_intended_use;
+        expect not_made_out;
+    }
+}

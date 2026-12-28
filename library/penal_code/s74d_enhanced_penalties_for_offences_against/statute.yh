@@ -1,0 +1,93 @@
+/// A sentencing rule: an offence against the body of a person in a close relationship with the offender may be punished up to twice as severely.
+/// Subsection (4), on which court may try the offence and impose the doubled punishment, is procedure and is left out.
+statute 74D "Enhanced penalties for offences against victims in close relationships" {
+    conditions {
+        all_of {
+            /// subsection (1): the conviction is for an offence in Chapter 16 (offences affecting the human body)
+            condition convicted_under_chapter_16 := "an offender (A) is convicted of any offence under Chapter 16";
+            /// the victim is, or used to be, in a close relationship with the offender, as subsection (5) defines it
+            condition victim_in_close_relationship := "committed against a person (B) who was or is in a close relationship with A" refers 74D(5);
+            /// the offender's knowledge of the relationship, actual or constructive, when the offence was committed
+            any_of {
+                condition knew_of_relationship := "at the time of committing the offence A knew";
+                condition ought_to_have_known_of_relationship := "ought reasonably to have known that B was or is in a close relationship with A";
+            }
+        }
+    }
+    effects {
+        /// The court may go up to double the maximum. It is a ceiling the court may use, not a punishment it must impose.
+        permission double_maximum := "the court may sentence the person convicted of the offence to punishment not exceeding twice the maximum punishment that the court could, but for this section, impose for the offence";
+    }
+    /// subsection (1): the maximum cannot be doubled
+    exception death_or_life {
+        "except an offence punishable with death or imprisonment for life"
+    }
+    /// subsection (3): the offender bears the burden of proving this
+    exception relationship_did_not_weaken_victim {
+        "the offender (A) proves that, despite A having been or being in a close relationship with B, the relationship between A and B did not adversely affect B’s ability to protect B from A in respect of the harm caused by the offence"
+    }
+    test "a household member who knew of the relationship" {
+        scenario "A is convicted of voluntarily causing hurt, an offence in Chapter 16 of the Penal Code, for beating B. B is in a close relationship with A, and A knew this when he beat B.";
+        given convicted_under_chapter_16, victim_in_close_relationship, knew_of_relationship;
+        expect applies;
+    }
+    test "housemates who never see each other" {
+        scenario "A and B rent rooms in the same flat and so live in the same household, but they work opposite shifts and have had no frequent contact. A is convicted of an offence in Chapter 16 of the Penal Code committed against B.";
+        given convicted_under_chapter_16, 74D(5).live_in_same_household;
+        without 74D(5).frequent_contact;
+        expect does_not_apply;
+    }
+    test "the offender neither knew nor ought to have known of the relationship" {
+        scenario "A is convicted of an offence in Chapter 16 of the Penal Code committed against B, who was in a close relationship with A. When he committed the offence A did not know that B was in such a relationship with him, and he had no reason to know it.";
+        given convicted_under_chapter_16, victim_in_close_relationship;
+        without knew_of_relationship, ought_to_have_known_of_relationship;
+        expect does_not_apply;
+    }
+    test "the relationship did not affect the victim's ability to protect himself" {
+        scenario "A is convicted of an offence in Chapter 16 of the Penal Code committed against B, his adult flatmate, with whom he knew he was in a close relationship. A proves that the relationship did nothing to weaken B's ability to protect himself from A in respect of the harm caused.";
+        given convicted_under_chapter_16, victim_in_close_relationship, knew_of_relationship, relationship_did_not_weaken_victim;
+        expect excepted;
+    }
+}
+
+/// Subsections (5) and (6): what a close relationship is. Both limbs of subsection (5) are needed.
+statute 74D(5) "Meaning of close relationship" {
+    definitions {
+        /// subsection (5)(a), which subsection (6) then spells out
+        member_of_same_household := "A is a member of the same household as B";
+        /// subsection (6): the two ways of being treated as members of the same household
+        treated_as_same_household := "A and B are to be treated as members of the same household if";
+    }
+    conditions {
+        all_of {
+            /// subsection (5)(a), as subsection (6) defines it
+            any_of same_household {
+                condition live_in_same_household := "they live in the same household";
+                /// frequent and long visits can make a person a member of the household
+                condition visits_make_same_household := "they do not live in the same household, but A or B visits the household to which the other belongs so often and for such periods of time that it is reasonable to regard A and B as being members of the same household";
+            }
+            /// subsection (5)(b)
+            condition frequent_contact := "A and B had frequent contact with each other";
+        }
+    }
+    effects {
+        consequence close_relationship := "the offender (A) was or is in a close relationship with the victim (B)";
+    }
+    test "a family living together" {
+        scenario "A and B are brothers who live in the same flat. They eat together most days and are in frequent contact with each other.";
+        given live_in_same_household, frequent_contact;
+        expect applies;
+    }
+    test "a frequent visitor who stays for long periods" {
+        scenario "A does not live with B, his elderly aunt, but he visits her flat four days a week and stays overnight, so often and for so long that it is reasonable to regard them as members of the same household. They are in frequent contact with each other.";
+        given visits_make_same_household, frequent_contact;
+        without live_in_same_household;
+        expect applies;
+    }
+    test "frequent contact without a shared household" {
+        scenario "A and B are colleagues who speak every working day and so have frequent contact with each other. They do not live in the same household, and neither visits the other's home.";
+        given frequent_contact;
+        without live_in_same_household, visits_make_same_household;
+        expect does_not_apply;
+    }
+}

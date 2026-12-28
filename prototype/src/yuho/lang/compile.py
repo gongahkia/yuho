@@ -1,25 +1,32 @@
-"""Read a `.yh` file, check it against its statute text and run the tests written in it."""
+"""Read a `.yh` file, check it by the language's rules and run the tests written in it.
 
-from collections.abc import Mapping
+Where the section's words are beside it, its strings are compared with them as well.
+"""
+
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from difflib import get_close_matches
 from pathlib import Path
 
 from ..diagnostics import CompilerError, Diagnostic
 from ..source import Source, ingest_source
-from .evaluate import CANON, Decision, decide, facts_of
+from .evaluate import CANON, Case, Decision, case_of, decide, facts_of
 from .ground import Finding, Grounding, coverage, ground
 from .library import SOURCE_NAME, load, root_of
 from .parse import parse
 from .tree import (
+    ANY_OFFENCE,
     OUTCOMES,
     Expect,
     Illustration,
+    Member,
     Statute,
     Test,
     elements_of,
+    groups_of,
     limbs,
     named,
+    punishments_of,
 )
 
 
@@ -59,13 +66,145 @@ def find_source(path: Path) -> Path | None:
     return beside if beside.exists() else None
 
 
+def _within(statute: Statute, name: str, seen: frozenset[str]) -> set[str]:
+    """The conditions a named part of this provision is decided by, through its own parts."""
+    trees = (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
+    found: set[str] = set()
+    nodes: list[Member] = [*elements_of(trees), *groups_of(trees)]
+    for node in nodes:
+        if node.name != name:
+            continue
+        for element in elements_of((node,)):
+            found.add(element.name)
+            for ref in element.refers:
+                if ref.part and ref.section == statute.section and ref.name not in seen:
+                    found |= _within(statute, str(ref.name), seen | {name})
+    return found
+
+
+def _nameable(statute: Statute) -> list[str]:
+    """What a reference or citation may name in a provision: a fact or a named group."""
+    return [*named(statute), *limbs(statute)]
+
+
 def _references(statute: Statute, provisions: Mapping[str, Statute]) -> list[Finding]:
     """Check each `refers` against the provision it names."""
     findings: list[Finding] = []
     trees = (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
+    for penalty in statute.penalties:
+        for punishment in punishments_of(penalty.members):
+            target = provisions.get(str(punishment.section))
+            if punishment.kind != "refers":
+                continue
+            if punishment.of:  # the punishment of a role's offence
+                if punishment.of not in {role.name for role in statute.roles}:
+                    findings.append(
+                        Finding(
+                            "error",
+                            "REF_ROLE",
+                            f"This provision declares no role “{punishment.of}”. "
+                            "Name the person in a `roles` block first.",
+                            punishment.span,
+                        )
+                    )
+                continue
+            if punishment.section == statute.section or (
+                target is not None and not target.penalties
+            ):
+                findings.append(
+                    Finding(
+                        "error",
+                        "REF_PENALTY",
+                        f"Section {punishment.section} provides no punishment of its own to refer to.",
+                        punishment.span,
+                    )
+                )
+            elif target is None:
+                findings.append(
+                    Finding(
+                        "info",
+                        "REF_NOT_ENCODED",
+                        f"Section {punishment.section} is not encoded here, so its punishment is not shown.",
+                        punishment.span,
+                    )
+                )
+    cited = [(e.name, c) for e in elements_of(trees) for c in e.cites]
+    cited += [(f.name, c) for f in statute.factors for c in f.cites]
+    for owner, cite in cited:
+        target = provisions.get(cite.section)
+        if target is None:
+            findings.append(
+                Finding(
+                    "info",
+                    "REF_NOT_ENCODED",
+                    f"Section {cite.section} is not encoded here, so “{owner}” links to nothing.",
+                    cite.span,
+                )
+            )
+        elif cite.name is not None and cite.name not in _nameable(target):
+            findings.append(
+                Finding(
+                    "error",
+                    "REF_NAME",
+                    f"Section {cite.section} has nothing named “{cite.name}”. "
+                    f"It has: {', '.join(_nameable(target))}.",
+                    cite.span,
+                )
+            )
+    roles = [role.name for role in statute.roles]
     for element, ref in ((e, r) for e in elements_of(trees) for r in e.refers):
         target = provisions.get(ref.section)
-        if ref.section == statute.section:
+        if ref.of and ref.of not in roles:
+            have = (
+                f"Its roles are: {', '.join(roles)}."
+                if roles
+                else 'Name one in a roles block: roles { name := "the section\'s words"; }'
+            )
+            findings.append(
+                Finding(
+                    "error",
+                    "REF_ROLE",
+                    f"This provision has no role named “{ref.of}”. {have}",
+                    ref.span,
+                )
+            )
+        if ref.section == ANY_OFFENCE:
+            continue
+        if ref.of and ref.section == statute.section:
+            if ref.name is not None and ref.name not in _nameable(statute):
+                findings.append(
+                    Finding(
+                        "error",
+                        "REF_NAME",
+                        f"This provision has nothing named “{ref.name}”. "
+                        f"It has: {', '.join(_nameable(statute))}.",
+                        ref.span,
+                    )
+                )
+        elif ref.section == statute.section and ref.part:
+            inside = _within(statute, str(ref.name), frozenset())
+            if ref.name not in [e.name for e in elements_of(trees)] + list(
+                limbs(statute)
+            ):
+                findings.append(
+                    Finding(
+                        "error",
+                        "REF_NAME",
+                        f"This provision has nothing named “{ref.name}”. "
+                        f"It has: {', '.join(_nameable(statute))}.",
+                        ref.span,
+                    )
+                )
+            elif element.name in inside:
+                findings.append(
+                    Finding(
+                        "error",
+                        "REF_SELF",
+                        f"“{element.name}” is inside “{ref.name}”, so it cannot be decided by it.",
+                        ref.span,
+                    )
+                )
+        elif ref.section == statute.section:
             findings.append(
                 Finding(
                     "error", "REF_SELF", "A provision cannot refer to itself.", ref.span
@@ -80,16 +219,13 @@ def _references(statute: Statute, provisions: Mapping[str, Statute]) -> list[Fin
                     ref.span,
                 )
             )
-        elif ref.name is not None and ref.name not in {
-            **named(target),
-            **limbs(target),
-        }:
+        elif ref.name is not None and ref.name not in _nameable(target):
             findings.append(
                 Finding(
                     "error",
                     "REF_NAME",
                     f"Section {ref.section} has nothing named “{ref.name}”. "
-                    f"It has: {', '.join({**named(target), **limbs(target)})}.",
+                    f"It has: {', '.join(_nameable(target))}.",
                     ref.span,
                 )
             )
@@ -113,7 +249,13 @@ def _cycles(statute: Statute, provisions: Mapping[str, Statute]) -> list[Finding
         if target is None:
             return False
         trees = (*target.elements, *(m for e in target.exceptions for m in e.trees))
-        nexts = {ref.section for e in elements_of(trees) for ref in e.refers}
+        nexts = {
+            ref.section
+            for e in elements_of(trees)
+            for ref in e.refers
+            if not (ref.part and ref.section == section)  # a part of itself is no cycle
+            and not ref.of  # nor is the same provision decided for someone else
+        }
         return statute.section in nexts or any(
             reaches(n, seen | {n}) for n in nexts - seen
         )
@@ -165,19 +307,24 @@ def _met(
     decision: Decision,
     provisions: Mapping[str, Statute],
     facts: Mapping[tuple[str, str], bool],
+    case: Case | None = None,
 ) -> tuple[bool, str]:
     """Whether the facts give what is expected, and what they do give."""
     result = decision.result
-    if expect.section is not None:  # another provision, decided on the same facts
-        result = decide(provisions, expect.section, facts, follow=False).result
+    who = f" for {expect.who}" if expect.who else ""
+    if expect.section is not None or expect.who:  # another provision, or another person
+        section = expect.section or result.section
+        result = decide(
+            provisions, section, facts, follow=False, case=case, who=expect.who
+        ).result
     if expect.outcome is not None:
         got = result.wording()
         if expect.section is not None:
             got = f"section {expect.section} {got}"
-        return result.outcome == CANON.get(expect.outcome, expect.outcome), got
+        return result.outcome == CANON.get(expect.outcome, expect.outcome), got + who
     value = result.values.get(str(expect.name))
     part = f"{expect.section}.{expect.name}" if expect.section else str(expect.name)
-    return value is expect.value, f"{part} {_TRUTH[value]}"
+    return value is expect.value, f"{part} {_TRUTH[value]}{who}"
 
 
 def run_tests(
@@ -193,6 +340,8 @@ def run_tests(
             i.expect,
             None,
             i.span,
+            None,
+            i.binds,
         ): i
         for n, i in enumerate(statute.illustrations, 1)
         if i.expect is not None
@@ -231,9 +380,34 @@ def run_tests(
                         fact.span,
                     )
                 )
-        keys = [(f.section or statute.section, f.name) for f in test.given]
+        filled: dict[tuple[str, str, str], str] = {}
+        for bind in test.binds:
+            owner = provisions.get(bind.section) if bind.section else statute
+            where = f"Section {bind.section}" if bind.section else "This provision"
+            key = (bind.of, bind.section or statute.section, bind.role)
+            if owner is None:
+                message = f"Section {bind.section} is not encoded in this Act."
+            elif filled.get(key, bind.who) != bind.who:
+                message = (
+                    f"“{bind.role}” is already {filled[key]}: one person fills a role. "
+                    "For a second person, write a second test."
+                )
+            elif bind.role in {role.name for role in owner.roles}:
+                filled[key] = bind.who
+                continue
+            elif owner.roles:
+                have = ", ".join(role.name for role in owner.roles)
+                message = (
+                    f"{where} has no role named “{bind.role}”. Its roles are: {have}."
+                )
+            else:
+                message = (
+                    f"{where} names no roles, so nobody can be “{bind.role}” of it."
+                )
+            problems.append(Finding("error", "TEST_NAME", message, bind.span))
+        keys = [(f.who, f.section or statute.section, f.name) for f in test.given]
         for fact in test.without:
-            if (fact.section or statute.section, fact.name) in keys:
+            if (fact.who, fact.section or statute.section, fact.name) in keys:
                 problems.append(
                     Finding(
                         "error",
@@ -247,8 +421,9 @@ def run_tests(
             results.append(TestResult(statute, test, None, False, own, source))
             continue
         facts = facts_of(statute.section, test.given, test.without)
-        decision = decide(provisions, statute.section, facts)
-        passed, got = _met(test.expect, decision, provisions, facts)
+        case = case_of(statute.section, test.given, test.without, test.binds)
+        decision = decide(provisions, statute.section, facts, case=case)
+        passed, got = _met(test.expect, decision, provisions, facts, case)
         if not passed and own:
             findings.append(
                 Finding(
@@ -295,8 +470,16 @@ def check_text(
     path: str,
     statute_text: bytes | None,
     others: Mapping[str, Statute] | None = None,
+    strict: bool = False,
+    texts: Callable[[str], bytes | None] | None = None,
 ) -> Checked:
-    """Check one file. `others` are the Act's other provisions, which references may name."""
+    """Check one file. `others` are the Act's other provisions, which references may name.
+
+    `texts` gives the words of another section of the Act, for `"words" from 255`.
+
+    The language's own rules always decide whether the file is right. With `strict`,
+    every string must also be the Act's wording, and there must be Act text to compare.
+    """
     checked = Checked(path)
     checked.statutes, problems = parse(text)
     checked.findings += [
@@ -307,10 +490,10 @@ def check_text(
     if statute_text is None:
         checked.findings.append(
             Finding(
-                "error",
+                "error" if strict else "info",
                 "NO_SOURCE",
-                f"There is no statute text to check against. Save the section's words as {SOURCE_NAME} "
-                "beside this file, or pass --source.",
+                "There is no Act text beside this file, so its wording is compared with none. "
+                f"Save the section's words as {SOURCE_NAME} beside it, or pass --source.",
             )
         )
     else:
@@ -321,10 +504,9 @@ def check_text(
                 Finding("error", d.code, d.message) for d in error.diagnostics
             ]
     for statute in checked.statutes:
-        if source is not None:
-            grounding = ground(statute, source)
-            checked.groundings.append(grounding)
-            checked.findings += grounding.findings
+        grounding = ground(statute, source, strict, texts)
+        checked.groundings.append(grounding)
+        checked.findings += grounding.findings
     if (unquoted := coverage(checked.groundings)) is not None:
         checked.findings.append(unquoted)
     for statute in checked.statutes:
@@ -336,14 +518,19 @@ def check_text(
     return checked
 
 
-def check_file(path: Path, source: Path | None = None) -> Checked:
+def check_file(
+    path: Path, source: Path | None = None, strict: bool | None = None
+) -> Checked:
+    """`strict` defaults to what the file's Act says in act.toml (`strict = true`)."""
     source = source or find_source(path)
-    root = root_of(path)
+    act = load(root) if (root := root_of(path)) else None
     return check_text(
         path.read_text(encoding="utf-8"),
         str(path),
         source.read_bytes() if source else None,
-        load(root).provisions if root else None,
+        act.provisions if act else None,
+        (act is not None and act.strict) if strict is None else strict,
+        act.words if act else None,
     )
 
 
@@ -353,13 +540,17 @@ BUNDLE_VERSION = (
 
 
 def bundle(
-    path: Path, source: Path | None, given: list[str], without: list[str]
+    path: Path,
+    source: Path | None,
+    given: list[str],
+    without: list[str],
+    strict: bool | None = None,
 ) -> dict[str, object]:
     source = source or find_source(path)
-    root = root_of(path)
+    act = load(root) if (root := root_of(path)) else None
     others = {
         section: file.read_text(encoding="utf-8")
-        for section, file in (load(root).files.items() if root else ())
+        for section, file in (act.files.items() if act else ())
         if file.resolve() != path.resolve()
     }
     return {
@@ -368,6 +559,7 @@ def bundle(
         "source": source.read_text(encoding="utf-8") if source else None,
         "given": given,
         "without": without,
+        "strict": (act is not None and act.strict) if strict is None else strict,
         "others": others,  # provisions this one may refer to
     }
 
@@ -402,7 +594,8 @@ def open_bundle(document: dict[str, object]) -> dict[str, object]:
     provisions = {
         s.section: s for other in others.values() for s in parse(str(other))[0]
     }
-    checked = check_text(yh, "statute.yh", text.encode(), provisions)
+    strict = document.get("strict") is not False  # older bundles were always strict
+    checked = check_text(yh, "statute.yh", text.encode(), provisions, strict)
     if not checked.ok or not checked.groundings:
         raise CompilerError(
             *(

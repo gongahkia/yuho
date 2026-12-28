@@ -1,0 +1,63 @@
+/// Four ways of corrupting the reporting of offences or the evidence of witnesses.
+statute 204B "Bribery of witnesses" {
+    definitions {
+        /// subsection (2)
+        judicial_proceeding := "“judicial proceeding” means any proceeding in the course of which evidence is or may be legally taken";
+    }
+    elements {
+        any_of {
+            /// paragraph (a): a bribe so that an offence is not reported
+            all_of bribe_not_to_report {
+                /// giving, promising, offering or trying to procure a gratification
+                actus_reus gratification_for_silence := "gives, confers, or procures, promises or offers to give, confer, or procure or attempts to procure, any gratification to, upon, or for any person";
+                /// the bargain: someone who knows of a reportable offence will not report it
+                circumstance understanding_not_to_report := "upon any agreement or understanding that any person who is aware of any offence (being an offence which any person is legally bound to give information respecting that offence) will abstain from reporting that offence to the police or any agency charged by law with the duty of investigating offences";
+            }
+            /// paragraph (b): a bribe so that a witness lies, holds back the truth or stays away
+            all_of bribe_for_testimony {
+                /// the same conduct as in paragraph (a)
+                actus_reus gratification_for_testimony := "gives, confers, or procures, promises or offers to give, confer, or procure or attempts to procure, any gratification to, upon, or for any person";
+                /// the bargain concerns a witness's evidence
+                circumstance understanding_about_witness := "upon any agreement or understanding that any person called or to be called as a witness in any judicial proceeding will give false testimony or withhold true testimony or abstain from giving evidence";
+            }
+            /// paragraph (c): any attempt to induce a witness to do so, with or without a bribe
+            actus_reus attempts_to_induce_witness := "attempts by any means to induce a person called or to be called as a witness in any judicial proceeding to give false testimony or withhold true testimony or abstain from giving evidence";
+            /// paragraph (d): asking for or taking a reward on such a bargain
+            all_of takes_reward_for_testimony {
+                actus_reus asks_or_receives_benefit := "asks, receives, or obtains, or agrees or attempts to receive or obtain, any property or benefit of any kind for himself, or any other person";
+                circumstance understanding_as_witness := "upon any agreement or understanding that any person will as a witness in any judicial proceeding give false testimony or withhold true testimony or abstain from giving evidence";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "paying a neighbour not to report a crime" {
+        scenario "B knows of an offence that the law requires people to report. A gives B money on the understanding that B will not report the offence to the police.";
+        given gratification_for_silence, understanding_not_to_report;
+        expect made_out;
+    }
+    test "promising a witness a job to lie in court" {
+        scenario "B has been called as a witness in a criminal trial. A promises B a job on the understanding that B will give false testimony at the trial.";
+        given gratification_for_testimony, understanding_about_witness;
+        expect made_out;
+    }
+    test "pleading with a witness to stay away, with no bribe" {
+        scenario "B is to be called as a witness in a civil suit. A offers B nothing, but begs and pesters B in an attempt to get B not to give evidence. A asks for and receives nothing himself.";
+        given attempts_to_induce_witness;
+        without gratification_for_silence, gratification_for_testimony, asks_or_receives_benefit;
+        expect made_out;
+    }
+    test "a witness asking for money to withhold the truth" {
+        scenario "A is a witness in a trial. A asks B for money on the understanding that A will withhold true testimony.";
+        given asks_or_receives_benefit, understanding_as_witness;
+        expect made_out;
+    }
+    test "a gift with no bargain behind it" {
+        scenario "A gives B, a witness in a trial, a birthday present. There is no agreement or understanding about reporting any offence or about B's evidence, and A does not try to induce B to do anything about that evidence. A asks for nothing in return.";
+        given gratification_for_silence, gratification_for_testimony;
+        without understanding_not_to_report, understanding_about_witness, attempts_to_induce_witness, asks_or_receives_benefit;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,42 @@
+/// Abetting any person's suicide or attempted suicide.
+statute 306 "Abetment of suicide or attempted suicide" {
+    elements {
+        all_of {
+            /// someone tries to take, or takes, his own life
+            any_of {
+                circumstance attempts_suicide := "any person attempts";
+                circumstance commits_suicide := "commits suicide";
+            }
+            /// abetting is instigating, conspiring or intentionally aiding, as section 107 defines it
+            actus_reus abets := "abets the commission of such attempted suicide or suicide" refers 107;
+        }
+    }
+    /// imprisonment, to which a fine may be added
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "handing over the means to a person who then dies" {
+        scenario "Z tells A that he means to end his life. A abets him by handing him the means, and Z commits suicide.";
+        given commits_suicide, abets;
+        expect made_out;
+    }
+    test "encouraging an attempt that fails" {
+        scenario "A abets Z in trying to take her own life. Z attempts suicide and survives.";
+        given attempts_suicide, abets;
+        without commits_suicide;
+        expect made_out;
+    }
+    test "encouragement that nobody acts on" {
+        scenario "A tells Z, in a way that abets it, that Z should take his own life. Z neither attempts nor commits suicide.";
+        given abets;
+        without attempts_suicide, commits_suicide;
+        expect not_made_out;
+    }
+    test "a suicide the accused did not abet" {
+        scenario "Z commits suicide. A was Z's flatmate and did nothing to abet it.";
+        given commits_suicide;
+        without abets;
+        expect not_made_out;
+    }
+}

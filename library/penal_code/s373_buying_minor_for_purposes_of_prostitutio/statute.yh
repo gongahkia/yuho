@@ -1,0 +1,57 @@
+/// Buying, hiring or otherwise obtaining possession of a person below 21, intending or knowing it likely that the person will be used for prostitution, illicit intercourse or any unlawful and immoral purpose.
+statute 373 "Buying minor for purposes of prostitution, etc." {
+    definitions {
+        /// Explanation: a rebuttable presumption of intent where a prostitute or a brothel keeper obtains possession of a female below 21. The language has no form for a presumption, so it is quoted here and decides nothing.
+        presumed_intent := "Any prostitute, or any person keeping or managing a brothel, who buys, hires or otherwise obtains possession of a female below 21 years of age shall, until the contrary is proved, be presumed to have obtained possession of such female with the intent that she shall be used for the purpose of prostitution";
+    }
+    elements {
+        all_of {
+            any_of {
+                actus_reus buys := "buys";
+                actus_reus hires := "hires";
+                actus_reus otherwise_obtains_possession := "otherwise obtains possession of";
+            }
+            /// the person obtained is below 21
+            circumstance below_21 := "any person below 21 years of age";
+            /// the state of mind: intent, or knowledge that it is likely
+            any_of {
+                mens_rea intends_use := "with intent that such person shall at any age be employed or used";
+                /// "any such purpose" points back to the three purposes below
+                mens_rea knows_use_likely := "knowing it to be likely that such person will at any age be employed or used for any such purpose";
+            }
+            /// the purpose the intent or knowledge is directed at. The use need not happen
+            any_of {
+                mens_rea for_prostitution := "for the purpose of prostitution";
+                mens_rea for_illicit_intercourse := "illicit intercourse with any person";
+                mens_rea for_unlawful_and_immoral_purpose := "for any unlawful and immoral purpose";
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "buying a person below 21 with intent that the person be used for prostitution" {
+        scenario "A buys B from another person. B is below 21 years of age. A intends that B shall be employed or used for the purpose of prostitution.";
+        given buys, below_21, intends_use, for_prostitution;
+        expect made_out;
+    }
+    test "hiring knowing an unlawful and immoral use is likely" {
+        scenario "A hires B. B is below 21 years of age. A knows it to be likely that B will be employed or used for an unlawful and immoral purpose.";
+        given hires, below_21, knows_use_likely, for_unlawful_and_immoral_purpose;
+        expect made_out;
+    }
+    test "the person is not below 21" {
+        scenario "A buys B from another person, intending that B shall be used for the purpose of prostitution. B is not below 21 years of age.";
+        given buys, intends_use, for_prostitution;
+        without below_21;
+        expect not_made_out;
+    }
+    test "neither the intent nor the knowledge" {
+        scenario "A hires B, who is below 21 years of age. A does not intend that B be employed or used for prostitution, illicit intercourse or any unlawful and immoral purpose, and does not know that to be likely.";
+        given hires, below_21;
+        without intends_use, knows_use_likely;
+        expect not_made_out;
+    }
+}

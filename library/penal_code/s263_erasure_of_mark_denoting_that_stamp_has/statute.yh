@@ -1,0 +1,60 @@
+statute 263 "Erasure of mark denoting that stamp has been used" {
+    elements {
+        all_of {
+            any_of {
+                /// he acts fraudulently, as section 25 defines it
+                mens_rea fraudulently := "fraudulently" refers 25;
+                /// or means the Government to lose by it
+                mens_rea intent_to_cause_loss := "with intent to cause loss to the Government";
+            }
+            any_of {
+                /// first way: he takes the cancellation mark off a Government revenue stamp
+                actus_reus erases_mark := "erases or removes from a stamp issued by the Government for the purpose of revenue, any mark put or impressed upon such stamp for the purpose of denoting that the stamp has been used";
+                /// second way: he holds or deals in a stamp whose mark has been taken off
+                all_of deals_in_cleaned_stamp {
+                    any_of {
+                        all_of knowing_possession {
+                            /// "knowingly" is read here with possession only
+                            mens_rea knowingly := "knowingly";
+                            actus_reus possesses := "has in his possession";
+                        }
+                        /// or he sells or parts with it
+                        actus_reus sells_or_disposes_of_cleaned := "sells or disposes of";
+                    }
+                    /// the stamp is one from which the mark was erased or removed
+                    circumstance mark_erased := "any such stamp from which such mark has been erased or removed";
+                }
+                /// third way: he sells or parts with a stamp he knows has been used
+                all_of deals_in_used_stamp {
+                    actus_reus sells_or_disposes_of_used := "sells or disposes of any such stamp";
+                    mens_rea knows_used := "which he knows to have been used";
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "rubbing out a cancellation to reuse the stamp" {
+        scenario "A, meaning the Government to lose the duty, rubs out the cancellation mark that was put on a Government revenue stamp to show it had been used.";
+        given intent_to_cause_loss, erases_mark;
+        expect made_out;
+    }
+    test "knowingly keeping cleaned stamps as part of a fraud" {
+        scenario "A fraudulently keeps a stock of Government revenue stamps from which the marks showing use have been removed. He knows he has them.";
+        given fraudulently, knowingly, possesses, mark_erased;
+        expect made_out;
+    }
+    test "fraudulently selling stamps he knows have been used" {
+        scenario "A fraudulently sells B several Government revenue stamps. A knows they have been used.";
+        given fraudulently, sells_or_disposes_of_used, knows_used;
+        expect made_out;
+    }
+    test "removing a cancellation with no fraud or intent to cause loss" {
+        scenario "A, a restorer, cleans the cancellation mark off an old Government revenue stamp for a museum display. He does not act fraudulently and has no intention of causing loss to the Government.";
+        given erases_mark;
+        without fraudulently, intent_to_cause_loss;
+        expect not_made_out;
+    }
+}

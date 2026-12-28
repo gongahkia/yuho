@@ -1,0 +1,46 @@
+/// The punishment for criminal intimidation, which section 503 defines. It is heavier where the threat is of death, grievous hurt, fire or a serious offence.
+statute 506 "Punishment for criminal intimidation" {
+    elements {
+        /// he commits criminal intimidation, as section 503 defines it
+        actus_reus commits_criminal_intimidation := "commits the offence of criminal intimidation" refers 503;
+    }
+    /// What the threat was of. These grade the punishment only: the offence is complete without any of them.
+    factors {
+        threat_of_death := "if the threat is to cause death";
+        threat_of_grievous_hurt := "or grievous hurt";
+        threat_of_fire := "or to cause the destruction of any property by fire";
+        /// a threat to cause an offence that carries death, or imprisonment that may extend to 7 years or more
+        threat_of_serious_offence := "or to cause an offence punishable with death or with imprisonment for a term which may extend to 7 years or more";
+    }
+    /// the ordinary case
+    penalty any_of when not threat_of_death, not threat_of_grievous_hurt, not threat_of_fire, not threat_of_serious_offence {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// where the threat is of any one of the four graver kinds
+    penalty any_of when threat_of_death or threat_of_grievous_hurt or threat_of_fire or threat_of_serious_offence {
+        imprisonment up to 10 years;
+        fine;
+    }
+    test "criminal intimidation by a threat to scratch a car" {
+        scenario "A commits criminal intimidation against B by threatening to scratch B's car unless B drops a complaint. The threat is not to cause death or grievous hurt, nor to destroy property by fire, nor to cause any offence punishable with death or with imprisonment that may extend to 7 years or more.";
+        given commits_criminal_intimidation;
+        without threat_of_death, threat_of_grievous_hurt, threat_of_fire, threat_of_serious_offence;
+        expect made_out;
+    }
+    test "criminal intimidation by a threat to kill" {
+        scenario "A commits criminal intimidation against B by telling him that he will be killed if he gives evidence. The threat is to cause death.";
+        given commits_criminal_intimidation, threat_of_death;
+        expect made_out;
+    }
+    test "a threat to burn a house, decided from section 503" {
+        scenario "A threatens B that he will burn down B's house, which would be an injury to B's property, intending to cause B alarm. The threat is to cause the destruction of property by fire.";
+        given 503.threatens, 503.with_injury, 503.to_his_property, 503.intent_to_alarm, threat_of_fire;
+        expect made_out;
+    }
+    test "words that are not criminal intimidation" {
+        scenario "A tells B, in a heated argument, that B will regret his decision one day. What A says does not amount to criminal intimidation.";
+        without commits_criminal_intimidation;
+        expect not_made_out;
+    }
+}

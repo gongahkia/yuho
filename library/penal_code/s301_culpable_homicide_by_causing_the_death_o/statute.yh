@@ -1,0 +1,45 @@
+/// Not an offence of its own: it says how to classify a culpable homicide where the wrong person dies.
+/// Left out: the language can only quote the result. It cannot decide sections 299 and 300, or their exceptions, over again as if the intended person had died.
+statute 301 "Culpable homicide by causing the death of a person other than the person whose death was intended" {
+    conditions {
+        all_of {
+            /// his state of mind towards the act: he means it, or knows it, to be likely to cause death
+            any_of {
+                condition intends_likely_to_cause_death := "by doing anything which he intends … to be likely to cause death";
+                condition knows_likely_to_cause_death := "knows to be likely to cause death";
+            }
+            /// what he does is culpable homicide under section 299
+            condition commits_culpable_homicide := "commits culpable homicide" refers 299;
+            /// the person who dies is not one whose death he intended or knew to be likely
+            condition unintended_victim := "by causing the death of any person whose death he neither intends nor knows himself to be likely to cause";
+        }
+    }
+    effects {
+        /// subsection (1): the homicide is classified as if the intended person had died
+        consequence same_description := "the culpable homicide committed by the offender is of the description of which it would have been if he had caused the death of the person whose death he intended or knew himself to be likely to cause";
+        /// subsection (2): the same substitution works in the accused's favour
+        permission rely_on_defences := "the accused person may rely on any defence or exception in law as though the accused person had caused the death of the person whose death he intended or knew himself to be likely to cause";
+    }
+    test "a shot aimed at one man kills another" {
+        scenario "A fires a gun at B, intending the shot to be likely to kill. The bullet misses B and kills Z, whose death A neither intended nor knew to be likely. What A did is culpable homicide.";
+        given intends_likely_to_cause_death, commits_culpable_homicide, unintended_victim;
+        expect applies;
+    }
+    test "poisoned food left for one person and eaten by another" {
+        scenario "A puts poison in B's lunch, knowing it is likely to cause death. Z eats the lunch and dies. A did not intend Z's death and did not know it to be likely.";
+        given knows_likely_to_cause_death, 299.causes_death, 299.knowledge_likely_death, unintended_victim;
+        expect applies;
+    }
+    test "the person aimed at is the person who dies" {
+        scenario "A fires a gun at B, intending the shot to be likely to kill, and B dies. What A did is culpable homicide. Nobody else is harmed.";
+        given intends_likely_to_cause_death, commits_culpable_homicide;
+        without unintended_victim;
+        expect does_not_apply;
+    }
+    test "a death that is not culpable homicide" {
+        scenario "A throws a stone at a bird and it strikes and kills Z, whose death A neither intended nor knew to be likely. A did not intend or know his act to be likely to cause death, and what he did is not culpable homicide.";
+        given unintended_victim;
+        without intends_likely_to_cause_death, knows_likely_to_cause_death, commits_culpable_homicide;
+        expect does_not_apply;
+    }
+}

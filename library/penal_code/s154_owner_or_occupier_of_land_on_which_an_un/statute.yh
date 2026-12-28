@@ -1,0 +1,55 @@
+statute 154 "Owner or occupier of land on which an unlawful assembly is held" {
+    definitions {
+        /// the knowledge and the failures of his agent or manager count as his own
+        agent_or_manager := "he or his agent or manager";
+    }
+    elements {
+        all_of {
+            any_of {
+                /// unlawful assembly is defined in section 141
+                circumstance unlawful_assembly_takes_place := "any unlawful assembly … takes place" refers 141;
+                /// rioting is defined in section 146
+                circumstance riot_takes_place := "riot takes place";
+            }
+            any_of {
+                circumstance owner_or_occupier := "the owner or occupier of the land upon which such unlawful assembly is held or such riot is committed";
+                /// the "and" adds a second class of persons who are each liable; it does not require one person to be both
+                circumstance person_with_interest := "and any person having or claiming an interest in such land";
+            }
+            any_of {
+                mens_rea knows_offence := "knowing that such offence is being or has been committed";
+                mens_rea reason_to_believe_likely := "having reason to believe it is likely to be committed";
+            }
+            /// the section joins the three failures with "and", so all three are needed here. The second and third each apply only in the case their own words state
+            actus_reus no_notice_to_police := "do not give the earliest notice thereof in his or their power to the principal officer at the nearest police station";
+            actus_reus no_means_to_prevent := "and do not, in the case of his or their having reason to believe that it is about to be committed, use all lawful means in his or their power to prevent it";
+            actus_reus no_means_to_disperse := "and in the event of its taking place, do not use all lawful means in his or their power to disperse or suppress the riot or unlawful assembly";
+        }
+    }
+    penalty {
+        fine up to $5,000;
+    }
+    test "an owner who does nothing at all" {
+        scenario "A owns a field on which an unlawful assembly is held. A had reason to believe it was about to be held and knows it is going on. A gives the police no notice, uses no lawful means to prevent it, and uses none to disperse it.";
+        given unlawful_assembly_takes_place, owner_or_occupier, knows_offence, no_notice_to_police, no_means_to_prevent, no_means_to_disperse;
+        expect made_out;
+    }
+    test "a mortgagee whose manager stands by during a riot" {
+        scenario "A claims an interest in land as mortgagee but neither owns nor occupies it. A riot takes place on the land. A's manager had reason to believe it was likely, gives no notice to the police, and uses no lawful means to prevent or to suppress it.";
+        given riot_takes_place, person_with_interest, reason_to_believe_likely, no_notice_to_police, no_means_to_prevent, no_means_to_disperse;
+        without owner_or_occupier;
+        expect made_out;
+    }
+    test "an occupier who reports at once" {
+        scenario "A occupies a yard in which an unlawful assembly is held, and A knows it. A at once sends word to the officer in charge of the nearest police station, so the earliest notice in his power is given.";
+        given unlawful_assembly_takes_place, owner_or_occupier, knows_offence;
+        without no_notice_to_police;
+        expect not_made_out;
+    }
+    test "an owner with no knowledge or reason to believe" {
+        scenario "A owns a remote plot on which a riot takes place while A is abroad. Neither A nor any agent or manager of his knows of the riot or has reason to believe that one is likely.";
+        given riot_takes_place, owner_or_occupier;
+        without knows_offence, reason_to_believe_likely;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,41 @@
+statute 184 "Obstructing sale of property offered for sale by authority of public servant" {
+    elements {
+        all_of {
+            /// the obstruction is deliberate
+            mens_rea intentionally := "intentionally" refers 26C(1);
+            /// the accused obstructs a sale
+            actus_reus obstructs_sale := "obstructs any sale of property";
+            /// the property is put up for sale under a public servant's lawful authority, acting as a public servant
+            circumstance offered_by_lawful_authority := "offered for sale by the lawful authority of any public servant as such";
+        }
+    }
+    factors {
+        /// a natural person, as against a company or other body
+        individual := "in the case of an individual";
+    }
+    penalty any_of when individual {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    /// "in any other case"
+    penalty when not individual {
+        fine up to $10,000;
+    }
+    test "a man deliberately disrupts a court-ordered auction" {
+        scenario "B, a public servant, lawfully puts Z's goods up for sale in his capacity as a public servant. A deliberately blocks the entrance so that the sale cannot go on.";
+        given intentionally, obstructs_sale, offered_by_lawful_authority;
+        expect made_out;
+    }
+    test "the sale is obstructed by accident" {
+        scenario "Goods are offered for sale by the lawful authority of B, a public servant acting as such. A's lorry breaks down across the entrance and the sale is obstructed. A did not obstruct it intentionally.";
+        given obstructs_sale, offered_by_lawful_authority;
+        without intentionally;
+        expect not_made_out;
+    }
+    test "a private auction is disrupted on purpose" {
+        scenario "Z holds a private auction of his own goods. No public servant's authority is behind the sale. A intentionally obstructs it.";
+        given intentionally, obstructs_sale;
+        without offered_by_lawful_authority;
+        expect not_made_out;
+    }
+}

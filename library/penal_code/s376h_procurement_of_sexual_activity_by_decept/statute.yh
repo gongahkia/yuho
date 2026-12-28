@@ -1,0 +1,83 @@
+/// Sexual touching to which consent was fraudulently obtained by a deception about a sexually protective measure or the risk of a sexually transmitted disease.
+statute 376H "Procurement of sexual activity by deception or false representation" {
+    definitions {
+        /// subsection (3)(a): when a representation is false
+        false_representation := "a person makes a false representation if it is untrue or misleading, and that person knows that it is, or might be, untrue or misleading";
+        /// subsection (3)(b)
+        express_or_implied := "a representation may be express or implied";
+        /// subsection (3)(c)(i): the measure where B is female
+        protective_measure_female := "a “sexually protective measure” means … where B is female, a device, drug or medical procedure to prevent pregnancy or sexually transmitted diseases as a result of sexual intercourse";
+        /// subsection (3)(c)(ii): the measure where B is male
+        protective_measure_male := "where B is male, a device, drug or medical procedure to prevent sexually transmitted diseases as a result of sexual intercourse";
+    }
+    elements {
+        all_of {
+            /// the touching or the inciting is deliberate: the section writes "intentionally" before each
+            mens_rea intentional := "A intentionally";
+            any_of {
+                actus_reus touches_b := "touches another person (B)";
+                all_of incitement {
+                    actus_reus incites_b := "incites B to";
+                    /// the four things B may be incited to do
+                    any_of {
+                        actus_reus touch_a := "touch A or the bodily fluids of A";
+                        actus_reus touch_b_self := "touch B";
+                        actus_reus touch_c := "touch another person (C) or the bodily fluids of C";
+                        actus_reus be_touched_by_c := "be touched by C";
+                    }
+                }
+            }
+            circumstance touching_sexual := "the touching is sexual";
+            circumstance b_consents := "B consents to the touching";
+            mens_rea fraudulently := "A fraudulently";
+            actus_reus obtains_consent_by_deception := "obtains B’s consent by means of deception or false representation practised or made by A for that purpose";
+            /// what the deception or false representation is about
+            any_of {
+                circumstance about_protective_measure := "the deception or false representation mentioned in paragraph (c) relates to … the use or manner of use of any sexually protective measure";
+                circumstance about_disease_risk := "the risk of B contracting a sexually transmitted disease from the touching";
+            }
+            /// A's knowledge that the deception produced the consent
+            any_of {
+                mens_rea knows_consent_from_deception := "A knows … that the consent was given in consequence of such deception or false representation";
+                mens_rea reason_to_believe_consent_from_deception := "has reason to believe";
+            }
+        }
+    }
+    factors {
+        /// subsection (2)(a): either kind of penetration raises the punishment
+        involved_penetration := "in the case where the sexual touching mentioned in that subsection involved … penetration of the vagina or anus (as the case may be) with a part of the body or anything else; or … penetration of the mouth with the penis";
+    }
+    /// any one of the three, or any combination
+    penalty any_of when involved_penetration {
+        imprisonment up to 10 years;
+        fine;
+        caning;
+    }
+    /// "in any other case"
+    penalty any_of when not involved_penetration {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "consent obtained by a false representation about a protective measure" {
+        scenario "A intentionally touches B, the touching is sexual, and B consents to it. A fraudulently obtains that consent by a false representation made for that purpose about the use of a sexually protective measure. A knows that the consent was given in consequence of the false representation.";
+        given intentional, touches_b, touching_sexual, b_consents, fraudulently, obtains_consent_by_deception, about_protective_measure, knows_consent_from_deception;
+        expect made_out;
+    }
+    test "A incites B to touch C after a deception about disease risk" {
+        scenario "A intentionally incites B to touch another person, C. The touching is sexual and B consents to it. A fraudulently obtains that consent by a deception practised for that purpose about the risk of B contracting a sexually transmitted disease from the touching. A has reason to believe that the consent was given in consequence of the deception.";
+        given intentional, incites_b, touch_c, touching_sexual, b_consents, fraudulently, obtains_consent_by_deception, about_disease_risk, reason_to_believe_consent_from_deception;
+        expect made_out;
+    }
+    test "the deception is about something else" {
+        scenario "A intentionally touches B, the touching is sexual, and B consents to it. A fraudulently obtains that consent by a deception practised for that purpose, and knows the consent was given in consequence of it. The deception does not relate to a sexually protective measure or to the risk of B contracting a sexually transmitted disease.";
+        given intentional, touches_b, touching_sexual, b_consents, fraudulently, obtains_consent_by_deception, knows_consent_from_deception;
+        without about_protective_measure, about_disease_risk;
+        expect not_made_out;
+    }
+    test "A neither knows nor has reason to believe the deception produced the consent" {
+        scenario "A intentionally touches B, the touching is sexual, and B consents to it. A fraudulently obtains that consent by a false representation made for that purpose about the manner of use of a sexually protective measure. A does not know, and has no reason to believe, that the consent was given in consequence of the false representation.";
+        given intentional, touches_b, touching_sexual, b_consents, fraudulently, obtains_consent_by_deception, about_protective_measure;
+        without knows_consent_from_deception, reason_to_believe_consent_from_deception;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,86 @@
+/// Narrows section 90(a)(ii) for sexual offences. A consent to the act fails for misconception of fact only where the
+/// misconception goes to the sexual nature of the act, its sexual purpose or who is doing it, and the doer knows or has
+/// reason to believe that the consent was given because of it. Where this provision applies, the consent is not a consent.
+/// Where it does not, the misconception does not undo the consent.
+statute 377CB "Consent given under misconception in sexual offences" {
+    definitions {
+        /// this section governs in place of the general rule on misconception
+        despite_section_90 := "Despite section 90(a)(ii)";
+        /// the conditions are the only cases, not examples
+        only_if := "only if it is directly related to";
+        /// subsection (2)
+        sexual := "“sexual” has the meaning given by section 377C(3)";
+        /// subsection (2): offences under the Code or any other written law, not only sections 375 to 377BN
+        sexual_offence := "“sexual offence” means any offence where the physical element of the offence under this Code or any other written law involves an act of a sexual nature and includes but is not limited to any offence under sections 375 to 377BN";
+    }
+    conditions {
+        /// the consent is to an act that is the physical element of a sexual offence
+        condition consent_to_sexual_offence_act := "a consent for the purposes of an act which is the physical element of a sexual offence";
+        /// the person consenting is mistaken about a fact
+        condition under_misconception := "given by a person under a misconception of fact";
+        /// what the misconception is about: paragraphs (a) to (c)
+        any_of {
+            condition nature_of_act := "the nature of the act, namely that it is not of a sexual nature";
+            condition purpose_of_act := "the purpose of the act, namely that it is not for a sexual purpose";
+            condition identity_of_doer := "the identity of the person doing the act";
+        }
+        /// the closing words govern all three paragraphs
+        any_of {
+            condition doer_knows := "the person doing the act knows";
+            condition doer_has_reason_to_believe := "has reason to believe, that the consent was given in consequence of such misconception";
+        }
+    }
+    effects {
+        consequence not_a_consent := "is not a consent";
+    }
+    /// The illustration says A induced the misconception; that A knows the consent was given because of it is left unsaid.
+    illustration a {
+        "A deceives B into allowing him to penetrate her vagina by inducing the misconception that he is extracting an evil spirit from B’s body. B believes A and thinks that what she has consented to is a procedure to extract an evil spirit, not sexual intercourse. B has given her consent under a misconception as to the sexual nature of the act. B’s apparent consent is therefore not a valid consent."
+        given consent_to_sexual_offence_act, under_misconception, nature_of_act;
+        assume doer_knows;
+        expect applies;
+    }
+    illustration b {
+        "A deceives B into believing that he can heal B’s chronic disease by treatment involving sexual penetration. B gives her consent under the misconception that the act is treatment for a health purpose and not for a sexual purpose. B’s apparent consent is therefore not a valid consent."
+        given consent_to_sexual_offence_act, under_misconception, purpose_of_act;
+        assume doer_knows;
+        expect applies;
+    }
+    illustration c {
+        "A deceives B into believing that A is her husband. A is an imposter. B consents to sexual intercourse with A because she believes A is her husband. B’s consent is given under a misconception of the identity of A and is therefore not a valid consent."
+        given consent_to_sexual_offence_act, under_misconception, identity_of_doer;
+        assume doer_knows;
+        expect applies;
+    }
+    /// A misconception about A's attributes: none of paragraphs (a) to (c).
+    illustration d {
+        "A deceives B into believing that A is an influential movie director. A is in fact only an administrative assistant to that movie director. B consents to sexual intercourse with A because she believes A is that movie director. B’s misconception is as to A’s attributes and not of A’s identity. B’s consent is therefore a valid consent."
+        given consent_to_sexual_offence_act, under_misconception;
+        without identity_of_doer;
+        assume not nature_of_act, not purpose_of_act;
+        expect does_not_apply;
+    }
+    test "a misconception about who is doing the act, known to the doer" {
+        scenario "B consents to an act by A that is the physical element of a sexual offence. B does so under a misconception of fact as to the identity of the person doing the act. A knows that B's consent was given in consequence of that misconception.";
+        given consent_to_sexual_offence_act, under_misconception, identity_of_doer, doer_knows;
+        expect applies;
+    }
+    test "a misconception about the sexual purpose, which the doer has reason to believe" {
+        scenario "B consents to an act by A that is the physical element of a sexual offence, under the misconception that the act is not for a sexual purpose. A does not know, but has reason to believe, that B's consent was given in consequence of that misconception.";
+        given consent_to_sexual_offence_act, under_misconception, purpose_of_act, doer_has_reason_to_believe;
+        without doer_knows;
+        expect applies;
+    }
+    test "a misconception about something else" {
+        scenario "B consents to an act by A that is the physical element of a sexual offence. B is under a misconception of fact about A's wealth, which A knows. The misconception is not about the sexual nature of the act, its sexual purpose or the identity of the person doing it.";
+        given consent_to_sexual_offence_act, under_misconception, doer_knows;
+        without nature_of_act, purpose_of_act, identity_of_doer;
+        expect does_not_apply;
+    }
+    test "a misconception the doer neither knows of nor has reason to believe" {
+        scenario "B consents to an act by A that is the physical element of a sexual offence, under a misconception of fact as to the identity of the person doing the act. A does not know, and has no reason to believe, that B's consent was given in consequence of that misconception.";
+        given consent_to_sexual_offence_act, under_misconception, identity_of_doer;
+        without doer_knows, doer_has_reason_to_believe;
+        expect does_not_apply;
+    }
+}

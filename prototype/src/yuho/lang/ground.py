@@ -1,15 +1,19 @@
-"""Check a `.yh` provision against the words of the section it encodes."""
+"""Compare a `.yh` provision with the words of the section it encodes, where it has them."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
 from ..generic_evidence import _FUNCTION
-from ..source import Anchor, Source
+from ..source import Anchor, Source, ingest_source
 from .tree import (
+    SYMBOLS,
     Effect,
     Element,
     Exception_,
+    Factor,
+    Role,
     Group,
     Member,
     Penalty,
@@ -19,6 +23,7 @@ from .tree import (
     Statute,
     Text,
     elements_of,
+    groups_of,
 )
 
 Severity = Literal["error", "warning", "info"]
@@ -37,6 +42,10 @@ _ANNEX = re.compile(
     rb"^[ \t]*(?:Explanation|Illustrations?|Exceptions?)\b", re.M
 )  # after the operative words
 _CONDITION_KINDS = {"actus_reus", "mens_rea", "circumstance", "condition"}
+WORDING = frozenset(  # findings about the Act's words, not about the language
+    {"NOT_IN_STATUTE", "JOINED_OTHERWISE", "PENALTY_NOT_IN_SECTION", "PENALTY_FIGURE"}
+)
+_BLANK = ingest_source("selection", b"")  # stands in where a file has no Act text
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +66,9 @@ class Quote:
     anchors: tuple[Anchor, ...]
     note: str | None = None
     span: Span | None = None
+    section: str | None = (
+        None  # the other section these words are from; then no anchors
+    )
 
 
 @dataclass(slots=True)
@@ -73,10 +85,21 @@ class Grounding:
     taken: bytearray = field(
         default_factory=bytearray
     )  # which bytes of the text this provision quotes
+    has_text: bool = True  # False where there was no Act text to compare with
+    strict: bool = False  # True where wording that is not the Act's is an error
 
     @property
     def ok(self) -> bool:
         return not any(f.severity == "error" for f in self.findings)
+
+    @property
+    def matches(self) -> bool:
+        """Every string was found in the Act's text, and the penalty agrees with it."""
+        return self.has_text and not any(f.code in WORDING for f in self.findings)
+
+    @property
+    def level(self) -> Severity:
+        return "error" if self.strict else "warning"
 
 
 def _fold(text: str) -> str:
@@ -89,6 +112,12 @@ def locate(text: str, phrase: str, start: int = 0) -> tuple[tuple[int, int], ...
     folded, at = _fold(text), start
     for part in filter(None, _GAP.split(phrase.strip())):
         pattern = r"\s+".join(re.escape(token) for token in _fold(part).split())
+        if pattern[
+            :1
+        ].isalnum():  # whole words only: “uses” is not found inside “causes”
+            pattern = r"(?<![^\W_])" + pattern
+        if pattern[-1:].isalnum():
+            pattern += r"(?![^\W_])"
         found = re.compile(pattern).search(folded, at)
         if found is None:
             return ()
@@ -145,17 +174,41 @@ def _figures(penalty: Penalty) -> list[tuple[str, str]]:
             figures.append((punishment.kind, rf"\b{punishment.kind}\b"))
         for amount in {punishment.low, punishment.high} - {None}:
             assert amount is not None
-            if amount.unit == "dollars":
-                shown = f"${amount.value:,}"
-                figures.append((shown, rf"\$\s?{re.escape(f'{amount.value:,}')}\b"))
-            else:
+            if amount.unit in SYMBOLS:
+                symbol = SYMBOLS[amount.unit]
+                shown = f"{symbol}{amount.value:,}"
+                figures.append(
+                    (
+                        shown,
+                        rf"{re.escape(symbol)}\s?{re.escape(f'{amount.value:,}')}\b",
+                    )
+                )
+            else:  # a statute may write the figure as a number or as a word
+                number = rf"(?:{amount.value}|{re.escape(spelled(amount.value))})"
                 figures.append(
                     (
                         f"{amount.value} {amount.unit}",
-                        rf"\b{amount.value}\s+{amount.unit[:-1]}s?\b",
+                        rf"\b{number}\s+{amount.unit[:-1]}s?\b",
                     )
                 )
     return figures
+
+
+_ONES = (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+    "fourteen fifteen sixteen seventeen eighteen nineteen"
+).split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def spelled(number: int) -> str:
+    """A figure as a statute may write it in words: 7 is "seven", 21 is "twenty-one"."""
+    if number < 20:
+        return _ONES[number]
+    if number < 100:
+        tens, ones = divmod(number, 10)
+        return _TENS[tens - 2] + (f"-{_ONES[ones]}" if ones else "")
+    return str(number)  # larger figures are written as numbers
 
 
 def _joined(group: Group, grounding: Grounding) -> None:
@@ -185,7 +238,7 @@ def _joined(group: Group, grounding: Grounding) -> None:
         meaning = "any one is enough" if wanted == "or" else "every one is needed"
         grounding.findings.append(
             Finding(
-                "error",
+                grounding.level,
                 "JOINED_OTHERWISE",
                 f"The statute joins these with “{other}”, but {group.combinator} says {meaning}.",
                 group.span,
@@ -193,25 +246,94 @@ def _joined(group: Group, grounding: Grounding) -> None:
         )
 
 
-def ground(statute: Statute, source: Source) -> Grounding:
-    """Locate every quoted string of one provision in the section's own words."""
-    grounding = Grounding(statute, source)
-    text, cursor = source.text, 0
+def _start(text: str, section: str) -> int:
+    """Where a provision numbered like 26C(2) begins in its section's words: at its “(2)”."""
+    at, folded = 0, _fold(text)
+    for marker in re.findall(r"\([0-9A-Za-z]+\)", section):
+        found = re.compile(rf"(?:^|[\n.-])[ \t]*{re.escape(marker.casefold())}").search(
+            folded, at
+        )
+        if found is None:
+            break
+        at = found.end()
+    return at
+
+
+def ground(
+    statute: Statute,
+    source: Source | None = None,
+    strict: bool = False,
+    texts: Callable[[str], bytes | None] | None = None,
+) -> Grounding:
+    """Locate every string of one provision in the section's own words, where there are any.
+
+    Wording that is not the Act's is a warning, or an error when `strict`. Without a
+    source nothing is compared, and only the language's own rules are checked.
+    `texts` gives another section's words, for a string written `"words" from 255`.
+    """
+    grounding = Grounding(
+        statute, source or _BLANK, has_text=source is not None, strict=strict
+    )
+    text = grounding.source.text
+    start = cursor = _start(text, statute.section)
+    source = grounding.source
+    elsewhere: dict[str, str | None] = {}
+
+    def borrowed(node: object, role: str, name: str, value: Text, note: str | None):
+        section = str(value.source)
+        if section not in elsewhere:
+            raw = texts(section) if texts else None
+            elsewhere[section] = None if raw is None else raw.decode(errors="replace")
+        other = elsewhere[section]
+        if (
+            other is None
+        ):  # nothing to compare with: an error only where the Act's texts are at hand
+            grounding.findings.append(
+                Finding(
+                    "error" if strict and texts else "info",
+                    "NO_SOURCE",
+                    f"Section {section}'s words are not at hand, so “{value.value}” is compared with none.",
+                    value.span,
+                )
+            )
+        elif not locate(other, value.value):
+            near = _nearest(other, value.value)
+            hint = f" It has “{near}”." if near else ""
+            grounding.findings.append(
+                Finding(
+                    grounding.level,
+                    "NOT_IN_STATUTE",
+                    f"“{value.value}” is not the wording of section {section}.{hint}",
+                    value.span,
+                )
+            )
+        else:
+            grounding.quotes[id(node)] = Quote(
+                role, name, value.value, (), note, value.span, section
+            )
 
     def quote(
         node: object, role: str, name: str, value: Text, note: str | None = None
     ) -> None:
         nonlocal cursor
+        if not grounding.has_text:
+            return
+        if value.source is not None:
+            return borrowed(node, role, name, value, note)
         spans = locate(text, value.value, cursor) or locate(text, value.value)
         if not spans:
             near = _nearest(text, value.value)
             hint = f" The statute has “{near}”." if near else ""
+            advice = (
+                "Quote the section, and put your own explanation in a /// comment above the line."
+                if strict
+                else "It is read as your own wording."
+            )
             grounding.findings.append(
                 Finding(
-                    "error",
+                    grounding.level,
                     "NOT_IN_STATUTE",
-                    f"“{value.value}” is not the wording of section {statute.section}.{hint} "
-                    "Quote the section, and put your own explanation in a /// comment above the line.",
+                    f"“{value.value}” is not the wording of section {statute.section}.{hint} {advice}",
                     value.span,
                 )
             )
@@ -234,9 +356,13 @@ def ground(statute: Statute, source: Source) -> Grounding:
             definition, "definition", definition.term, definition.text, definition.note
         )
     members(statute.elements)
-    cursor = 0
+    cursor = start
     for effect in statute.effects:
         quote(effect, effect.force, effect.name, effect.text, effect.note)
+    for factor in statute.factors:
+        quote(factor, "factor", factor.name, factor.text, factor.note)
+    for role in statute.roles:
+        quote(role, "role", role.name, role.text, role.note)
     for number, illustration in enumerate(statute.illustrations, 1):
         quote(
             illustration,
@@ -245,15 +371,17 @@ def ground(statute: Statute, source: Source) -> Grounding:
             illustration.text,
         )
     for exception in statute.exceptions:
-        cursor = 0
+        cursor = start
         if exception.text is not None:
             quote(
                 exception, "exception", exception.label, exception.text, exception.note
             )
         members(exception.trees)
-    owners: list[Element | Effect | Exception_] = [
+    owners: list[Element | Effect | Exception_ | Factor | Role] = [
         *elements_of(statute.elements),
         *statute.effects,
+        *statute.factors,
+        *statute.roles,
         *statute.exceptions,
     ]
     owners += [
@@ -276,23 +404,37 @@ def ground(statute: Statute, source: Source) -> Grounding:
 
     taken = grounding.taken = bytearray(len(text.encode()))
     conditions = {e.name for e in elements_of(statute.elements)}
+    conditions |= {factor.name for factor in statute.factors}
+    conditions |= {g.name for g in groups_of(statute.elements) if g.name}
     for penalty in statute.penalties:
         for punishment in _punishments(penalty.members):
             if punishment.text is not None:  # punishment the figures cannot express
                 quote(punishment, "penalty", "penalty", punishment.text)
-        if penalty.when and penalty.when not in conditions:
+        if penalty.otherwise and not any(p.selectors for p in statute.penalties):
             grounding.findings.append(
                 Finding(
                     "error",
                     "PENALTY_WHEN",
-                    f"“when {penalty.when}” names no element of this statute.",
+                    "“penalty otherwise” follows where no penalty with `when` does, and this statute has none.",
                     penalty.span,
                 )
             )
+        for selector in (o for s in penalty.selectors for o in s.options):
+            if selector.name not in conditions:
+                grounding.findings.append(
+                    Finding(
+                        "error",
+                        "PENALTY_WHEN",
+                        f"“when {selector.name}” names no element, named group or factor of this statute.",
+                        penalty.span,
+                    )
+                )
+        if not grounding.has_text:
+            continue
         if not _PUNISHMENT.search(text):
             grounding.findings.append(
                 Finding(
-                    "error",
+                    grounding.level,
                     "PENALTY_NOT_IN_SECTION",
                     f"Section {statute.section} states no punishment. "
                     "Put the penalty on the section that provides it.",
@@ -304,14 +446,16 @@ def ground(statute: Statute, source: Source) -> Grounding:
             if not re.search(pattern, text, re.I):
                 grounding.findings.append(
                     Finding(
-                        "error",
+                        grounding.level,
                         "PENALTY_FIGURE",
                         f"Section {statute.section} does not mention {shown}.",
                         penalty.span,
                     )
                 )
-    if statute.penalties and not any(
-        f.code.startswith("PENALTY") for f in grounding.findings
+    if (
+        grounding.has_text
+        and statute.penalties
+        and not any(f.code.startswith("PENALTY") for f in grounding.findings)
     ):
         spans = tuple(clause.span() for clause in _SENTENCE.finditer(text))
         grounding.punishment = _anchors(source, spans)
@@ -326,7 +470,7 @@ def ground(statute: Statute, source: Source) -> Grounding:
 
 def coverage(groundings: list[Grounding]) -> Finding | None:
     """How much of the operative text the provisions of one file quote between them."""
-    if not groundings:
+    if not groundings or not groundings[0].has_text:
         return None
     first = groundings[0]
     data = first.source.text.encode()

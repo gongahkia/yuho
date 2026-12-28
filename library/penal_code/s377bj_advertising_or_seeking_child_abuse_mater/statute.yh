@@ -1,0 +1,96 @@
+/// Subsection (1): advertising child abuse material in order to distribute or sell it.
+/// The defences to this offence are in section 377BN(2), (3) and (4). They are encoded there, since this section does not state them.
+/// "child abuse material" is defined in section 377C(1).
+statute 377BJ(1) "Advertising child abuse material" {
+    definitions {
+        /// subsection (4): what advertising includes
+        advertise := "“advertise”, in relation to child abuse material, includes — (a) exhibiting, displaying or supplying any advertising material relating to the material; (b) announcing by any means any offer to sell or distribute the material; or (c) distributing or circulating any advertisement relating to the material";
+    }
+    elements {
+        /// his purpose is to distribute it, sell it or offer it for sale
+        any_of {
+            mens_rea purpose_of_distributing := "for the purposes of distributing";
+            mens_rea purpose_of_selling := "selling";
+            mens_rea purpose_of_offering_for_sale := "offering for sale";
+        }
+        /// what is advertised is child abuse material
+        circumstance child_abuse_material := "any child abuse material";
+        /// he advertises it
+        actus_reus advertises := "advertises the material";
+        /// paragraph (b): he knows, or has reason to believe, that it is child abuse material
+        mens_rea knows_child_abuse_material := "knows or has reason to believe that the material is child abuse material";
+    }
+    /// subsection (3): imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 5 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "advertising for the purpose of selling, with knowledge" {
+        scenario "A advertises material for the purpose of selling it. The material is child abuse material and A knows that it is.";
+        given purpose_of_selling, child_abuse_material, advertises, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "no knowledge or reason to believe" {
+        scenario "A advertises material for the purpose of distributing it. The material is child abuse material. A does not know, and has no reason to believe, that it is child abuse material.";
+        given purpose_of_distributing, child_abuse_material, advertises;
+        without knows_child_abuse_material;
+        expect not_made_out;
+    }
+    test "advertising with none of the three purposes" {
+        scenario "A advertises material that is child abuse material and knows that it is. A does not do so for the purpose of distributing it, selling it or offering it for sale.";
+        given child_abuse_material, advertises, knows_child_abuse_material;
+        without purpose_of_distributing, purpose_of_selling, purpose_of_offering_for_sale;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): making known an offer to acquire, buy or gain access to child abuse material.
+/// The defences to this offence are in section 377BN(2), (3), (4) and (6)(c). They are encoded there, since this section does not state them.
+statute 377BJ(2) "Seeking child abuse material" {
+    elements {
+        any_of {
+            /// he announces the offer
+            actus_reus announces := "announces";
+            /// or makes it known in any other way
+            actus_reus makes_known := "otherwise makes known by any means";
+        }
+        /// what is announced or made known is an offer, or purported offer, to acquire, buy or gain access to child abuse material
+        circumstance offer_to_acquire := "any offer or purported offer to acquire, buy or gain access to any child abuse material";
+        /// paragraph (b): he knows, or has reason to believe, that the material is child abuse material
+        mens_rea knows_child_abuse_material := "knows or has reason to believe that the material is child abuse material";
+    }
+    /// subsection (3): imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 5 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "announcing an offer to buy, with knowledge" {
+        scenario "A announces an offer to buy child abuse material. A knows that the material is child abuse material.";
+        given announces, offer_to_acquire, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "a purported offer made known by other means" {
+        scenario "A makes known, by a means other than an announcement, a purported offer to gain access to child abuse material. A has reason to believe that the material is child abuse material.";
+        given makes_known, offer_to_acquire, knows_child_abuse_material;
+        without announces;
+        expect made_out;
+    }
+    test "no knowledge or reason to believe" {
+        scenario "A announces an offer to acquire child abuse material. A does not know, and has no reason to believe, that the material is child abuse material.";
+        given announces, offer_to_acquire;
+        without knows_child_abuse_material;
+        expect not_made_out;
+    }
+    test "an offer that is not announced or made known" {
+        scenario "A decides to offer to buy child abuse material, knowing that the material is child abuse material. A does not announce the offer or make it known by any means.";
+        given knows_child_abuse_material;
+        without announces, makes_known;
+        expect not_made_out;
+    }
+}

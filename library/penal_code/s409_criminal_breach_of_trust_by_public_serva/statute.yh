@@ -1,0 +1,75 @@
+statute 409 "Criminal breach of trust by public servant, or by banker, merchant, agent, director, officer, partner, key executive or fiduciary" {
+    definitions {
+        /// Subsection (2): who counts as a director of a corporation, whatever the title, including a person whose directions the directors usually follow and an alternate.
+        director := "any person occupying the position of director of a corporation by whatever name called, and includes a person in accordance with whose directions or instructions the directors or the majority of the directors of a corporation are accustomed to act, and an alternate or substitute director";
+        /// Subsection (2): where the members run the corporation, a member is a director too.
+        director_member := "a member of a corporation in the case where the affairs of the corporation are managed by its members, and includes a person in accordance with whose directions or instructions the members or the majority of the members of such corporation are accustomed to act, and an alternate or substitute member";
+        /// Subsection (2): a fiduciary is someone who has undertaken to act for another in a relationship of trust, confidence and loyalty. Trustees of implied, constructive or resulting trusts are left out.
+        fiduciary := "“fiduciary” means a person who has undertaken to act for or on behalf of another person in a matter in circumstances which give rise to a relationship of trust, confidence and loyalty, and includes but is not limited to an executor, an administrator, a liquidator, a receiver and a trustee (other than the trustee of an implied, a constructive or a resulting trust)";
+        /// Subsection (2): a key executive has general control and management of the administration, whether or not he is an employee and whether he acts alone or with others.
+        key_executive := "“key executive” means a person who, whether or not an employee of the corporation, unincorporated association or partnership, and whether acting alone or together with any other person, has general control and management of the administration of that corporation, unincorporated association or partnership";
+        /// Subsection (2): the officers of an unincorporated association that is not a partnership.
+        officer := "“officer”, in relation to an unincorporated association (other than a partnership), means the president, the secretary or any member of the committee of the unincorporated association";
+        /// Subsection (2): a person in a like position is an officer.
+        officer_analogous := "any person holding a position analogous to that of president, secretary or member of a committee of the unincorporated association";
+        /// Subsection (2): so is a person whose directions the officers usually follow.
+        officer_shadow := "a person in accordance with whose directions or instructions the president, secretary or member of a committee of the unincorporated association or a majority of such persons are accustomed to act";
+        /// Subsection (2): so is a person who claims to act as an officer.
+        officer_purporting := "any person purporting to act in any such capacity";
+        /// Subsection (2): a person who claims to act as a partner is a partner.
+        partner := "“partner” includes a person purporting to act as a partner";
+        /// Subsection (2): limited partnerships and limited liability partnerships are partnerships.
+        partnership := "“partnership” includes a limited partnership and a limited liability partnership within the meaning of section 2(1) of the Limited Liability Partnerships Act 2005";
+        /// Subsection (3)(a): being unpaid does not stop a person holding one of these positions.
+        unpaid := "a person may be a director of a corporation, officer of an unincorporated association, partner in a partnership, key executive of a corporation, unincorporated association or partnership even though that person does not receive any salary or other remuneration from that corporation, unincorporated association or partnership, as the case may be";
+        /// Subsection (3)(b): a contract cannot stop a person being a fiduciary by saying so.
+        fiduciary_despite_contract := "a person may be a fiduciary even though it is stated in a contract or an agreement between the parties that a fiduciary relationship does not arise";
+    }
+    elements {
+        all_of {
+            /// The accused holds property, or control over it, on trust.
+            circumstance entrusted := "being in any manner entrusted with property, or with any dominion over property";
+            /// He was entrusted with it in one of these eight capacities.
+            any_of {
+                circumstance as_public_servant := "in his capacity as a public servant";
+                circumstance as_banker_merchant_or_agent := "in the way of his trade, profession or business as a banker, a merchant, a factor, a broker, an attorney or an agent";
+                /// A professional capacity that is not one of the trades in paragraph (b).
+                circumstance in_professional_capacity := "in his professional capacity (other than by way of a trade, profession or business mentioned in paragraph (b))";
+                circumstance as_director := "in his capacity as a director of a corporation";
+                circumstance as_officer := "in his capacity as an officer of an unincorporated association";
+                circumstance as_partner := "in his capacity as a partner in a partnership";
+                circumstance as_key_executive := "in his capacity as a key executive of a corporation, an unincorporated association or a partnership";
+                circumstance as_fiduciary := "in his capacity as a fiduciary";
+            }
+            /// He commits criminal breach of trust (section 405) of that same property.
+            actus_reus commits_criminal_breach_of_trust := "commits criminal breach of trust in respect of that property" refers 405;
+        }
+    }
+    /// The imprisonment is imposed; the court may add a fine.
+    penalty all_of {
+        imprisonment up to 20 years;
+        optional fine;
+    }
+    test "a director moves company money to himself" {
+        scenario "A is a director of a company and in that capacity is entrusted with dominion over its bank account. A commits criminal breach of trust in respect of the money in the account by paying it to himself.";
+        given entrusted, as_director, commits_criminal_breach_of_trust;
+        expect made_out;
+    }
+    test "an executor sells estate property for himself" {
+        scenario "A is the executor of Z's will and so is entrusted, in his capacity as a fiduciary, with Z's jewellery. A commits criminal breach of trust in respect of the jewellery by selling it and keeping the proceeds.";
+        given entrusted, as_fiduciary, commits_criminal_breach_of_trust;
+        expect made_out;
+    }
+    test "a friend entrusted in none of the listed capacities" {
+        scenario "B asks his friend A to keep B's watch while B is abroad, and A commits criminal breach of trust in respect of the watch by pawning it. A was not entrusted with it as a public servant, in the way of any trade, profession or business, in a professional capacity, or as a director, officer, partner, key executive or fiduciary.";
+        given entrusted, commits_criminal_breach_of_trust;
+        without as_public_servant, as_banker_merchant_or_agent, in_professional_capacity, as_director, as_officer, as_partner, as_key_executive, as_fiduciary;
+        expect not_made_out;
+    }
+    test "a public servant who accounts for the property" {
+        scenario "A is a public servant and in that capacity is entrusted with licence fees paid by the public. A pays all of the fees into the Government's account. A commits no criminal breach of trust.";
+        given entrusted, as_public_servant;
+        without commits_criminal_breach_of_trust;
+        expect not_made_out;
+    }
+}

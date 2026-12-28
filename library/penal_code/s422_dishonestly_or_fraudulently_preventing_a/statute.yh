@@ -1,0 +1,43 @@
+/// Keeping a debt or demand that is owed out of the reach of the creditors it should go to pay.
+statute 422 "Dishonestly or fraudulently preventing a debt or demand due to the offender from being made available for his creditors" {
+    elements {
+        all_of {
+            /// the state of mind in which the act is done (sections 24 and 25)
+            any_of {
+                mens_rea dishonestly := "dishonestly" refers 24;
+                mens_rea fraudulently := "fraudulently" refers 25;
+            }
+            /// there is a debt or demand owed to him or to someone else
+            circumstance debt_or_demand_due := "any debt or demand due to himself or to any other person";
+            /// he stops it being used, as the law provides, to pay his debts or that other person's debts
+            actus_reus prevents_availability := "prevents … from being made available according to law for payment of his debts or the debts of such other person";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "telling a customer to pay a relative instead" {
+        scenario "Z owes A money for goods, and A owes money to his own creditors. A dishonestly tells Z to pay the sum to A's cousin instead, and so prevents the debt from being made available according to law to pay A's debts.";
+        given dishonestly, debt_or_demand_due, prevents_availability;
+        expect made_out;
+    }
+    test "hiding a debt owed to an insolvent friend" {
+        scenario "Z owes money to B, who cannot pay his creditors. A fraudulently destroys the only record of Z's debt to B, and so prevents it from being made available according to law for payment of B's debts. A is not acting dishonestly.";
+        given fraudulently, debt_or_demand_due, prevents_availability;
+        without dishonestly;
+        expect made_out;
+    }
+    test "an honest mistake" {
+        scenario "Z owes A money. A, by an honest mistake and neither dishonestly nor fraudulently, writes the debt off, and so prevents it from being made available according to law for payment of A's debts.";
+        given debt_or_demand_due, prevents_availability;
+        without dishonestly, fraudulently;
+        expect not_made_out;
+    }
+    test "the debt stays available" {
+        scenario "Z owes A money. A dishonestly asks Z to delay paying, but Z pays on time and nothing prevents the debt from being made available according to law for payment of A's debts.";
+        given dishonestly, debt_or_demand_due;
+        without prevents_availability;
+        expect not_made_out;
+    }
+}

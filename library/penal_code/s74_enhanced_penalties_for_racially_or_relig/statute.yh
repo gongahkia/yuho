@@ -1,0 +1,113 @@
+/// Subsection (1). A sentencing power, not an offence: the court may double the punishment for a racially or religiously aggravated offence.
+/// The language cannot say "2 times whatever the other section allows", so the power is quoted as a permission.
+/// Subsection (3), on which courts may try these offences and impose the doubled punishment, is procedure and is left out.
+statute 74 "Enhanced penalties for racially or religiously aggravated offences" {
+    conditions {
+        condition convicted := "a person is convicted of an offence";
+        /// the offence is one that subsection (2) lists
+        condition specified_offence := "specified in subsection (2)" refers 74(2);
+        /// aggravation is defined in subsection (4)
+        condition racially_or_religiously_aggravated := "which is racially or religiously aggravated" refers 74(4);
+    }
+    effects {
+        permission twice_the_punishment := "the court may sentence the person to 2 times the amount of punishment to which he would otherwise have been liable for that offence";
+    }
+    test "a Code offence motivated by hostility to a religious group" {
+        scenario "A is convicted of an offence under the Code for damaging a shrine. The offence was motivated partly by hostility towards members of a religious group based on their membership of that group.";
+        given convicted, 74(2).code_offence, 74(4).motivated_by_hostility;
+        expect applies;
+    }
+    test "a specified offence with no aggravation" {
+        scenario "B is convicted of an offence specified in subsection (2). The offence was not racially or religiously aggravated.";
+        given convicted, specified_offence;
+        without racially_or_religiously_aggravated;
+        expect does_not_apply;
+    }
+    test "aggravation alleged but no conviction" {
+        scenario "Z is charged with a specified offence said to be racially aggravated, and is acquitted. Z is not convicted of an offence.";
+        given specified_offence, racially_or_religiously_aggravated;
+        without convicted;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): the offences the power reaches.
+statute 74(2) "Offences that may be racially or religiously aggravated" {
+    conditions {
+        any_of {
+            /// paragraph (a), quoted whole. The saved text joins its two parts with "and"; it is not split here, so no reading of that "and" is chosen.
+            condition code_offence := "an offence under this Code, and an offence which is punishable with death or imprisonment for life";
+            /// paragraph (b): an attempt, abetment or conspiracy aimed at a paragraph (a) offence
+            all_of inchoate_offence {
+                any_of {
+                    condition attempting := "an offence of attempting to commit" refers 511;
+                    condition abetting := "abetting the commission of" refers 107;
+                    condition conspiracy := "being a party to a criminal conspiracy to commit" refers 120A;
+                }
+                condition of_paragraph_a_offence := "any offence under paragraph (a)";
+            }
+        }
+    }
+    effects {
+        consequence specified := "The offence referred to in subsection (1) is as follows";
+    }
+    test "an offence within paragraph (a)" {
+        scenario "A is convicted of an offence that falls within paragraph (a).";
+        given code_offence;
+        expect applies;
+    }
+    test "an attempt to commit a paragraph (a) offence" {
+        scenario "B is convicted of an offence of attempting to commit an offence that falls within paragraph (a). B did not complete that offence.";
+        given attempting, of_paragraph_a_offence;
+        without code_offence;
+        expect applies;
+    }
+    test "an attempt at something outside paragraph (a)" {
+        scenario "Z is convicted, under another Act, of an offence of attempting to commit an offence that does not fall within paragraph (a). The offence Z is convicted of does not fall within paragraph (a) either.";
+        given attempting;
+        without code_offence, of_paragraph_a_offence;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (4): when an offence is racially or religiously aggravated.
+statute 74(4) "Racially or religiously aggravated" {
+    definitions {
+        /// the term this subsection names
+        aggravated := "an offence is racially or religiously aggravated if";
+        /// subsection (5): hostility with mixed causes still counts
+        other_factors_immaterial := "It is immaterial for the purposes of paragraph (a) or (b) of subsection (4) whether or not the offender’s hostility is also based, to any extent, on any other factor not mentioned in that paragraph";
+        /// subsection (6)
+        membership := "“membership”, in relation to a racial or religious group, includes association with members of that group";
+        /// subsection (6): the offender's own belief about the victim is what counts
+        presumed := "“presumed” means presumed by the offender";
+    }
+    conditions {
+        any_of {
+            /// paragraph (a): hostility shown to the victim around the time of the offence
+            all_of hostility_demonstrated {
+                condition at_or_around_the_time := "at the time of committing the offence, or immediately before or after committing such offence";
+                condition demonstrates_hostility := "the offender demonstrates towards the victim of the offence hostility based on the victim’s membership (or presumed membership) of a racial or religious group";
+            }
+            /// paragraph (b): hostility to the group is a motive, even if not the only one
+            condition motivated_by_hostility := "the offence is motivated (wholly or partly) by hostility towards members of a racial or religious group based on their membership of that group";
+        }
+    }
+    test "a racial slur shouted during the assault" {
+        scenario "A punches Z. While doing so A shouts abuse at Z that shows hostility based on Z's membership of a racial group.";
+        given at_or_around_the_time, demonstrates_hostility;
+        expect applies;
+    }
+    test "hostility shown a month later" {
+        scenario "B punches Z in a quarrel over money, and the punch is not motivated by hostility towards any racial or religious group. A month later B shows hostility towards Z based on Z's religion. That is not at the time of the offence or immediately before or after it.";
+        given demonstrates_hostility;
+        without at_or_around_the_time, motivated_by_hostility;
+        expect does_not_apply;
+    }
+    test "an offence partly motivated by hostility to a group" {
+        scenario "A sets fire to Z's shop, partly to settle a debt and partly out of hostility towards members of a racial group based on their membership of it. A says nothing to Z.";
+        given motivated_by_hostility;
+        without demonstrates_hostility;
+        expect applies;
+    }
+}

@@ -1,0 +1,35 @@
+/// The other half of section 102: for any lesser offence the defender may harm the assailant, but not kill him.
+statute 103 "When such right extends to causing any harm other than death" {
+    conditions {
+        all_of {
+            /// There must be a right to defend the body in the first place (section 97).
+            condition right_of_defence_of_body := "the right of private defence of the body" refers 97.defend_body;
+            /// The offence defended against is none of the six kinds of assault listed in section 102.
+            condition not_within_section_102 := "the offence is not of any of the descriptions mentioned in section 102" refers not 102.description;
+            /// The limits of sections 98 and 106A are kept. In the section these words qualify only the right to cause harm short of death.
+            condition within_restrictions := "under the restrictions mentioned in sections 98 and 106A";
+        }
+    }
+    effects {
+        /// The defender may not intentionally kill the assailant.
+        consequence no_right_to_cause_death := "does not extend to the voluntary causing of death to the assailant";
+        /// The defender may intentionally cause any lesser harm.
+        permission cause_harm_short_of_death := "does extend … to the voluntary causing to the assailant of any harm other than death";
+    }
+    test "a slap" {
+        scenario "B slaps A across the face in a queue. A has a right of private defence of his body and keeps within the restrictions of sections 98 and 106A. The assault is not of any of the descriptions in section 102.";
+        given right_of_defence_of_body, within_restrictions, not_within_section_102;
+        expect applies;
+    }
+    test "an assault that the defender reasonably believes will kill" {
+        scenario "B attacks A with a parang on a deserted road. A has a right of private defence of his body and keeps within the restrictions of sections 98 and 106A. A reasonably believes that B's assault will kill him unless he stops it.";
+        given right_of_defence_of_body, within_restrictions, 102.right_of_defence_of_body, 102.within_restrictions, 102.assault_threatening_death;
+        expect does_not_apply;
+    }
+    test "a lesser assault where the restrictions are not kept" {
+        scenario "B pushes A in a queue. A has a right of private defence of his body, and the assault is not of any of the descriptions in section 102. A does not keep within the restrictions of sections 98 and 106A.";
+        given right_of_defence_of_body, not_within_section_102;
+        without within_restrictions;
+        expect does_not_apply;
+    }
+}

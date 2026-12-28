@@ -1,0 +1,64 @@
+/// A scheduled offence that straddles the border is treated as committed in Singapore in three cases.
+/// Subsection (3), the Minister's power to amend the Schedule, is a power to legislate and is left out.
+/// Which offences the Schedule lists is not in this section's text, so "specified offence" is asked as a plain fact.
+statute 4B "Punishment of specified offences with elements occurring in Singapore but others occurring outside Singapore" {
+    definitions {
+        /// subsection (2): the acts and omissions that count
+        relevant_act := "“relevant act”, in relation to a specified offence, means an act or omission (whether occurring wholly or partly in or outside Singapore) which is a physical element of the specified offence";
+        /// subsection (2): the offences the section reaches, with attempts, abetments and conspiracies
+        specified_offence_meaning := "“specified offence” means an offence specified in the Schedule and includes an attempt to commit the offence, an abetment of the offence and a criminal conspiracy to commit the offence";
+        /// paragraph (b) applies wherever the other relevant acts happened
+        other_acts_immaterial := "whether or not other relevant acts of that specified offence occur in Singapore";
+    }
+    conditions {
+        all_of {
+            /// the offence is one the Schedule lists, or an attempt, abetment or conspiracy to commit one
+            condition specified_offence := "A specified offence";
+            any_of {
+                /// paragraph (a): one relevant act here and another abroad
+                all_of acts_in_and_outside {
+                    condition relevant_act_in_singapore := "a relevant act of the specified offence occurs in Singapore";
+                    condition other_relevant_act_outside := "any other relevant act of that specified offence occurs outside Singapore";
+                }
+                /// paragraph (b): a single relevant act that straddles the border
+                condition relevant_act_partly_in_singapore := "a relevant act of the specified offence occurs partly in Singapore and partly outside Singapore";
+                /// paragraph (c): the gain, loss or harm the offence was aimed at is felt in Singapore
+                all_of intended_result_in_singapore {
+                    any_of {
+                        condition intention_to_make_gain := "the specified offence involved an intention to make a gain";
+                        condition intention_to_cause_loss := "cause a loss or exposure to a risk of loss";
+                        condition intention_to_cause_harm := "to cause harm to any person in body, mind, reputation or property";
+                    }
+                    /// "that" gain, loss or harm: the one intended. The language cannot tie this fact to the intention chosen above.
+                    condition result_occurs_in_singapore := "that gain, loss or harm occurs in Singapore";
+                }
+            }
+        }
+    }
+    effects {
+        /// the whole offence is treated as committed in Singapore
+        consequence deemed_committed_in_singapore := "is deemed to have been committed in Singapore";
+    }
+    test "one relevant act in Singapore and another abroad" {
+        scenario "A commits an offence that is listed in the Schedule. One act that is a physical element of it takes place in Singapore, and another act that is a physical element of it takes place in a different country.";
+        given specified_offence, relevant_act_in_singapore, other_relevant_act_outside;
+        expect applies;
+    }
+    test "a single relevant act that straddles the border" {
+        scenario "A commits an offence that is listed in the Schedule. One act that is a physical element of it takes place partly in Singapore and partly in another country.";
+        given specified_offence, relevant_act_partly_in_singapore;
+        expect applies;
+    }
+    test "a loss intended abroad and felt in Singapore" {
+        scenario "A, who is overseas, commits an offence listed in the Schedule that involves an intention to cause a loss to B. Every act is done abroad, but the loss falls on B in Singapore.";
+        given specified_offence, intention_to_cause_loss, result_occurs_in_singapore;
+        without relevant_act_in_singapore, relevant_act_partly_in_singapore;
+        expect applies;
+    }
+    test "everything happens abroad" {
+        scenario "A commits an offence listed in the Schedule that involves an intention to make a gain. No relevant act takes place in Singapore, wholly or partly, and the gain is made abroad and not in Singapore.";
+        given specified_offence, intention_to_make_gain;
+        without relevant_act_in_singapore, relevant_act_partly_in_singapore, result_occurs_in_singapore;
+        expect does_not_apply;
+    }
+}

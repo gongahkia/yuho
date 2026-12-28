@@ -1,0 +1,33 @@
+statute 138 "Abetment of act of insubordination by an officer or a serviceman" {
+    elements {
+        all_of {
+            /// abetting is defined in section 107
+            actus_reus abets := "abets" refers 107;
+            /// he knows that what he abets is an act of insubordination by a member of the Singapore Armed Forces or of visiting forces lawfully here
+            mens_rea knows_insubordination := "what he knows to be an act of insubordination by an officer or any serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore";
+            /// the act must actually follow from his abetment: abetment that comes to nothing is not punished here
+            circumstance committed_in_consequence := "if such act of insubordination be committed in consequence of that abetment";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine;
+    }
+    test "a dare that is taken up" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, by daring him to refuse his officer's order, which A knows would be an act of insubordination. In consequence B refuses the order.";
+        given abets, knows_insubordination, committed_in_consequence;
+        expect made_out;
+    }
+    test "a dare that is ignored" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, by daring him to refuse his officer's order, which A knows would be an act of insubordination. B obeys the order all the same.";
+        given abets, knows_insubordination;
+        without committed_in_consequence;
+        expect not_made_out;
+    }
+    test "abetting without knowing it is insubordination" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, in leaving camp early, and in consequence B does so. A does not know that leaving early is an act of insubordination.";
+        given abets, committed_in_consequence;
+        without knows_insubordination;
+        expect not_made_out;
+    }
+}

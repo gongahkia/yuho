@@ -1,0 +1,45 @@
+/// Extortion need not be completed: the offence is putting, or trying to put, a person in this fear for that purpose.
+statute 387 "Putting person in fear of death or of grievous hurt in order to commit extortion" {
+    elements {
+        /// the purpose. Extortion is defined in section 383; it is the aim here and need not be made out, so this does not `refers` to it
+        mens_rea in_order_to_commit_extortion := "in order to commit extortion";
+        any_of {
+            /// the fear is caused
+            actus_reus puts_in_fear := "puts";
+            /// or only attempted
+            actus_reus attempts_to_put_in_fear := "attempts to put any person";
+        }
+        /// what is feared. It may be to the person put in fear or to anyone else
+        any_of {
+            circumstance fear_of_death := "in fear of death";
+            circumstance fear_of_grievous_hurt := "of grievous hurt to that person or to any other";
+        }
+    }
+    penalty {
+        imprisonment at least 2 years up to 7 years;
+        optional caning;
+    }
+    test "a person is put in fear of death in order to commit extortion" {
+        scenario "In order to commit extortion, A puts B in fear of death to B.";
+        given in_order_to_commit_extortion, puts_in_fear, fear_of_death;
+        expect made_out;
+    }
+    test "an attempt to cause fear of grievous hurt to another" {
+        scenario "In order to commit extortion, A attempts to put B in fear of grievous hurt to Z. B is not put in fear, and the fear attempted is not of death.";
+        given in_order_to_commit_extortion, attempts_to_put_in_fear, fear_of_grievous_hurt;
+        without puts_in_fear, fear_of_death;
+        expect made_out;
+    }
+    test "fear of a lesser harm" {
+        scenario "In order to commit extortion, A puts B in fear of harm to B's property. The fear is not of death or of grievous hurt to anyone.";
+        given in_order_to_commit_extortion, puts_in_fear;
+        without fear_of_death, fear_of_grievous_hurt;
+        expect not_made_out;
+    }
+    test "fear of death caused for another purpose" {
+        scenario "A puts B in fear of death. A does not do so in order to commit extortion.";
+        given puts_in_fear, fear_of_death;
+        without in_order_to_commit_extortion;
+        expect not_made_out;
+    }
+}

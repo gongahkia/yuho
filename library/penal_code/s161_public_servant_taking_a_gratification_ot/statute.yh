@@ -1,0 +1,86 @@
+statute 161 "Public servant taking a gratification, other than legal remuneration, in respect of an official act" {
+    definitions {
+        /// Explanation "Expecting to be a public servant": a person who does not expect office and only pretends he is about to get it is outside this section, though he may be cheating.
+        expecting_to_be_public_servant := "If a person not expecting to be in office obtains a gratification by deceiving others into a belief that he is about to be in office, and that he will then serve them, he may be guilty of cheating, but he is not guilty of the offence defined in this section.";
+        /// Explanation "Gratification": it need not be money or have a money value.
+        gratification_meaning := "The word “gratification” is not restricted to pecuniary gratifications, or to gratifications estimable in money.";
+        /// Explanation "Legal remuneration": whatever the law permits him to accept, not only what he may demand.
+        legal_remuneration_meaning := "The words “legal remuneration” are not restricted to remuneration which a public servant can lawfully demand, but include all remuneration which he is permitted by law to accept.";
+        /// Explanation "A motive or reward for doing": it is no answer that he never meant to do the act, or never did it.
+        motive_or_reward_meaning := "A person who receives a gratification as a motive for doing what he does not intend to do, or as a reward for doing what he has not done, comes within these words.";
+    }
+    elements {
+        all_of {
+            /// Who: a public servant, or a person who expects to become one.
+            any_of {
+                /// Section 21 says who is a public servant.
+                circumstance is_public_servant := "being … a public servant" refers 21;
+                /// He must really expect office: see the first Explanation.
+                circumstance expects_to_be_public_servant := "expecting to be a public servant";
+            }
+            /// The conduct: taking, or agreeing or trying to take.
+            any_of {
+                actus_reus accepts_or_obtains := "accepts or obtains";
+                actus_reus agrees_or_attempts := "agrees to accept or attempts to obtain";
+            }
+            /// What is taken: a gratification of any kind, from anyone. It does not matter whether it is for himself or for someone else.
+            circumstance gratification := "from any person, for himself or for any other person, any gratification whatever";
+            /// It is not pay the law permits him to accept.
+            circumstance not_legal_remuneration := "other than legal remuneration";
+            /// What the gratification is for: any one of three.
+            any_of {
+                /// For doing, or not doing, an official act.
+                mens_rea for_official_act := "as a motive or reward for doing or forbearing to do any official act";
+                /// For favouring or disfavouring someone in his official functions.
+                mens_rea for_favour := "for showing or forbearing to show, in the exercise of his official functions, favour or disfavour to any person";
+                /// For serving or disserving someone with the Government, a Member of Parliament or the Cabinet, or a public servant.
+                mens_rea for_service := "for rendering or attempting to render any service or disservice to any person, with the Government, or with any Member of Parliament or the Cabinet, or with any public servant, as such";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    illustration a {
+        "A, a judge, obtains from Z, a banker, a situation in Z’s bank for A’s brother, as a reward to A for deciding a cause in favour of Z. A has committed the offence defined in this section."
+        given is_public_servant, accepts_or_obtains, gratification, for_official_act;
+        assume not_legal_remuneration;
+        expect made_out;
+    }
+    illustration b {
+        "A, a public servant, induces Z erroneously to believe that A’s influence with another public servant has obtained for Z a contract to do work, and thus induces Z to give A money. A has committed the offence defined in this section."
+        given is_public_servant, accepts_or_obtains, gratification;
+        assume not_legal_remuneration, for_service;
+        expect made_out;
+    }
+    illustration c {
+        "A, a public servant, induces Z erroneously to believe that A’s influence with the Government has obtained a grant of land for Z, and thus induces Z to give A money, as a reward for his service. A has committed the offence defined in this section."
+        given is_public_servant, accepts_or_obtains, gratification, for_service;
+        assume not_legal_remuneration;
+        expect made_out;
+    }
+    test "a licensing officer agrees to take a gift for granting a licence" {
+        scenario "A is a public servant who decides licence applications. B offers A a holiday if A grants B's application, and A agrees to accept it. The holiday is no part of any pay the law permits A to accept.";
+        given is_public_servant, agrees_or_attempts, gratification, not_legal_remuneration, for_official_act;
+        expect made_out;
+    }
+    test "a fee the law permits him to accept" {
+        scenario "A is a public servant. For doing an official act, A accepts from B a fee which the law permits A to accept for that act.";
+        given is_public_servant, accepts_or_obtains, gratification, for_official_act;
+        without not_legal_remuneration;
+        expect not_made_out;
+    }
+    test "a man who only pretends he is about to hold office" {
+        scenario "A is not a public servant and does not expect to become one. A tells B that he is about to be appointed and will then decide in B's favour, and so obtains money from B as a reward for that future official act. The money is not legal remuneration.";
+        given accepts_or_obtains, gratification, not_legal_remuneration, for_official_act;
+        without is_public_servant, expects_to_be_public_servant;
+        expect not_made_out;
+    }
+    test "a gift unconnected with his office" {
+        scenario "A is a public servant. A accepts a birthday present from his neighbour B, which is not legal remuneration. It is not a motive or reward for any official act, for any favour or disfavour in A's official functions, or for any service or disservice with the Government or anyone else.";
+        given is_public_servant, accepts_or_obtains, gratification, not_legal_remuneration;
+        without for_official_act, for_favour, for_service;
+        expect not_made_out;
+    }
+}

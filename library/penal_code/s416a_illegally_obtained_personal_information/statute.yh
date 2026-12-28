@@ -1,0 +1,148 @@
+/// Subsection (1) makes two offences, and subsections (2) to (4) give each its own carve-outs, so each is a provision of its own.
+/// Subsection (5), the punishment for either, is the third.
+statute 416A(1)(a) "Obtaining or retaining personal information obtained without consent" {
+    definitions {
+        /// Subsection (7)(a), for the whole section: what personal information is.
+        personal_information := "personal information is any information, whether true or not, about an individual of a type that is commonly used alone or in combination with other information to identify or purport to identify an individual, including (but not limited to) biometric data, name, address, date of birth, national registration identity card number, passport number, a written, electronic or digital signature, user authentication code, credit card or debit card number, and password";
+        /// Subsection (7)(b), for the whole section: the offences in the carve-outs include this section's own offences.
+        offence_under_code := "a reference to an offence under this Code includes an offence under subsection (1)";
+        /// Subsection (6), for the whole section: the prosecution need not prove who obtained the information or when.
+        particulars_not_needed := "For the purpose of proving under subsection (1) that a person knows or has reason to believe that any personal information of an individual (B) was obtained without B’s consent, it is not necessary for the prosecution to prove the particulars of the obtaining of the personal information, such as who obtained the information and when it took place";
+    }
+    effects {
+        /// What subsection (1) declares. Subsection (5) states the punishment.
+        consequence guilty_of_offence := "A person (A) shall be guilty of an offence";
+    }
+    elements {
+        all_of {
+            /// A's state of mind: he knows, or has reason to believe.
+            any_of {
+                mens_rea knowing := "knowing";
+                mens_rea having_reason_to_believe := "having reason to believe";
+            }
+            /// What A knows or has reason to believe: the information about B, an individual, was obtained without B's consent.
+            mens_rea obtained_without_consent := "that any personal information about another person (B) (being an individual) was obtained without B’s consent";
+            /// A gets the information, or keeps it.
+            any_of {
+                actus_reus obtains := "obtains";
+                actus_reus retains := "retains the personal information";
+            }
+        }
+    }
+    /// Subsection (2): no offence where the purpose was something other than the two listed.
+    /// "Other than (a) or (b)" is a negative, which a condition cannot state, so it is written as an exception that is lost if (a) or (b) is so.
+    exception other_purpose {
+        "It is not an offence under subsection (1)(a) if the person obtained or retained the personal information for a purpose other than"
+        unless {
+            any_of {
+                /// To commit an offence with it, or help one to be committed.
+                condition for_use_in_offence := "for use in committing, or in facilitating the commission of, any offence under this Code or any other written law";
+                /// To pass it on so that it can be used in that way.
+                condition for_supply_for_offence := "for supply, transmission or making available by any means for the personal information to be used in committing, or in facilitating the commission of, any offence under this Code or any other written law";
+            }
+        }
+    }
+    test "keeping a leaked customer list in order to defraud the customers" {
+        scenario "A is sent a file of bank customers' names and card numbers. A knows the information was obtained without the customers' consent. A retains the file. A says his purpose was something else, but in fact he keeps it for use in committing fraud on the customers.";
+        given knowing, obtained_without_consent, retains, other_purpose, for_use_in_offence;
+        expect made_out;
+    }
+    test "a journalist keeps a leaked list to report the leak" {
+        scenario "A, a journalist, is sent a file of bank customers' names and card numbers and has reason to believe it was obtained without their consent. A retains it for the purpose of reporting on the leak. A does not keep it for use in committing or facilitating any offence, or for supplying it to anyone to be used in that way.";
+        given having_reason_to_believe, obtained_without_consent, retains, other_purpose;
+        without for_use_in_offence, for_supply_for_offence;
+        expect excepted;
+    }
+    test "another purpose is claimed and the listed purposes are not yet known" {
+        scenario "A obtains a file of customers' names and passwords, knowing it was obtained without their consent. A says he had a purpose other than offending. Nothing is yet known about whether he meant to use it in an offence or to supply it for that use.";
+        given knowing, obtained_without_consent, obtains, other_purpose;
+        expect undetermined;
+    }
+    test "no knowledge or reason to believe" {
+        scenario "A obtains a mailing list from a marketing company. A does not know that the information on it was obtained without the individuals' consent, and has no reason to believe so.";
+        given obtains;
+        without knowing, having_reason_to_believe;
+        expect not_made_out;
+    }
+}
+
+statute 416A(1)(b) "Supplying or making available personal information obtained without consent" {
+    elements {
+        all_of {
+            /// A's state of mind: he knows, or has reason to believe.
+            any_of {
+                mens_rea knowing := "knowing";
+                mens_rea having_reason_to_believe := "having reason to believe";
+            }
+            /// What A knows or has reason to believe: the information about B, an individual, was obtained without B's consent.
+            mens_rea obtained_without_consent := "that any personal information about another person (B) (being an individual) was obtained without B’s consent";
+            /// A passes the information on in one of four ways, by any means.
+            any_of {
+                actus_reus supplies := "supplies";
+                actus_reus offers_to_supply := "offers to supply";
+                actus_reus transmits := "transmits";
+                actus_reus makes_available := "makes available, by any means, the personal information";
+            }
+        }
+    }
+    /// Subsection (3): "It is not an offence under subsection (1)(b)" where both of these are so.
+    exception innocent_purpose_and_no_knowledge {
+        /// His purpose was not that the information be used for an offence.
+        condition purpose_not_offending := "the person did the act for a purpose other than for the personal information to be used in committing, or in facilitating the commission of, any offence under this Code or any other written law";
+        /// And he neither knew nor had reason to believe it would or was likely to be so used.
+        condition no_knowledge_of_likely_misuse := "the person did not know or have reason to believe that the personal information will be or is likely to be used to commit, or facilitate the commission of, any offence under this Code or any other written law";
+    }
+    /// Subsection (4): a network or carriage provider does not transmit or make available merely by providing its service.
+    /// It limits "transmits" and "makes available" only. The language attaches an exception to the whole provision, so that limit is left out.
+    exception mere_network_provider {
+        "a person does not transmit or make available personal information merely because the person provides, or operates facilities for network access, or provides services relating to, or provides connections for, the transmission or routing of data"
+    }
+    test "selling stolen login details" {
+        scenario "A has a list of people's user names and passwords that he knows was obtained without their consent. A supplies the list to Z for money.";
+        given knowing, obtained_without_consent, supplies;
+        expect made_out;
+    }
+    test "forwarding a leaked list to the police" {
+        scenario "A is sent a list of people's names and card numbers and has reason to believe it was obtained without their consent. A transmits it to the police to report the leak. A's purpose is not that it be used in any offence, and A does not know or have reason to believe that it will or is likely to be so used.";
+        given having_reason_to_believe, obtained_without_consent, transmits, purpose_not_offending, no_knowledge_of_likely_misuse;
+        expect excepted;
+    }
+    test "an innocent purpose, but reason to believe the buyer will misuse it" {
+        scenario "A knows a list of names and passwords was obtained without the individuals' consent and makes it available to Z. A's own purpose is only to be paid, not that the list be used in an offence. A has reason to believe Z is likely to use it to commit fraud.";
+        given knowing, obtained_without_consent, makes_available, purpose_not_offending;
+        without no_knowledge_of_likely_misuse;
+        expect made_out;
+    }
+    test "an internet service provider whose network carries the data" {
+        scenario "Z emails a list of names and passwords over a network operated by A, an internet service provider. A has reason to believe some such data on its network was obtained without consent. A transmits the data only in the sense that it provides the connection over which the data travels.";
+        given having_reason_to_believe, obtained_without_consent, transmits, mere_network_provider;
+        expect excepted;
+    }
+}
+
+statute 416A(5) "Punishment for an offence under subsection (1)" {
+    elements {
+        /// The accused is guilty of either offence in subsection (1).
+        circumstance guilty_under_subsection_1 := "A person who is guilty of an offence under subsection (1)" refers 416A(1)(a) or 416A(1)(b);
+    }
+    /// Imprisonment, a fine, or both.
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine up to $10,000;
+    }
+    test "guilty of an offence under subsection (1)" {
+        scenario "A is guilty of an offence under subsection (1) of section 416A for supplying a list of passwords.";
+        given guilty_under_subsection_1;
+        expect made_out;
+    }
+    test "not guilty of either offence" {
+        scenario "A is not guilty of any offence under subsection (1) of section 416A.";
+        without guilty_under_subsection_1;
+        expect not_made_out;
+    }
+    test "retaining information known to be obtained without consent" {
+        scenario "A is sent a file of people's names and card numbers. A knows it was obtained without their consent, and A retains it.";
+        given 416A(1)(a).knowing, 416A(1)(a).obtained_without_consent, 416A(1)(a).retains;
+        expect made_out;
+    }
+}

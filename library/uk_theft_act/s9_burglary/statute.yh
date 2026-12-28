@@ -1,0 +1,80 @@
+statute 9 "Burglary" {
+    definitions {
+        /// subsection (4): a houseboat or caravan someone lives in counts as a building
+        inhabited_vehicle_or_vessel := "shall apply also to an inhabited vehicle or vessel";
+    }
+    elements {
+        any_of {
+            all_of entry_with_intent {
+                actus_reus enters_as_trespasser := "he enters any building or part of a building as a trespasser";
+                mens_rea intent_to_commit_offence := "with intent to commit any such offence as is mentioned in subsection (2) below" refers 9(2);
+            }
+            all_of offence_after_entry {
+                circumstance having_entered_as_trespasser := "having entered any building or part of a building as a trespasser";
+                any_of {
+                    actus_reus steals := "he steals" refers 1;
+                    actus_reus attempts_to_steal := "attempts to steal anything in the building or that part of it";
+                    actus_reus inflicts_harm := "inflicts";
+                    actus_reus attempts_to_inflict_harm := "attempts to inflict on any person therein any grievous bodily harm";
+                }
+            }
+        }
+    }
+    factors {
+        on_indictment := "on conviction on indictment";
+        /// includes an inhabited vehicle or vessel, whether or not its occupant is there
+        dwelling := "where the offence was committed in respect of a building or part of a building which is a dwelling";
+    }
+    penalty when on_indictment, dwelling {
+        imprisonment up to 14 years;
+    }
+    /// "in any other case"
+    penalty when on_indictment, not dwelling {
+        imprisonment up to 10 years;
+    }
+    test "breaking into a warehouse to steal" {
+        given enters_as_trespasser, 9(2).stealing;
+        expect made_out;
+    }
+    test "a trespasser who decides to steal once inside" {
+        given having_entered_as_trespasser, steals;
+        without enters_as_trespasser;
+        expect made_out;
+    }
+    test "a trespasser sheltering from rain" {
+        given enters_as_trespasser, having_entered_as_trespasser;
+        without intent_to_commit_offence, steals, attempts_to_steal, inflicts_harm, attempts_to_inflict_harm;
+        expect not_made_out;
+    }
+    test "a guest who steals is no burglar" {
+        given steals;
+        without enters_as_trespasser, having_entered_as_trespasser;
+        expect not_made_out;
+    }
+    test "whether it was a dwelling does not decide guilt" {
+        given enters_as_trespasser, intent_to_commit_offence;
+        without dwelling;
+        expect made_out;
+    }
+}
+
+statute 9(2) "The offences a burglar may intend" {
+    conditions {
+        any_of {
+            condition stealing := "stealing anything in the building or part of a building in question";
+            condition inflicting_harm := "inflicting on any person therein any grievous bodily harm";
+            condition unlawful_damage := "doing unlawful damage to the building or anything therein";
+        }
+    }
+    effects {
+        consequence offence_intended := "The offences referred to in subsection (1)(a) above are offences of";
+    }
+    test "an intent to smash the windows" {
+        given unlawful_damage;
+        expect applies;
+    }
+    test "an intent only to sleep there" {
+        without stealing, inflicting_harm, unlawful_damage;
+        expect does_not_apply;
+    }
+}

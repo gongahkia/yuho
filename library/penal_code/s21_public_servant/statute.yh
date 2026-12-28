@@ -1,0 +1,126 @@
+/// Who is a "public servant": a person within any one of ten descriptions, (a) to (j).
+/// Subsection (2) takes one kind of judge out of the term for five named sections; it is the exception below.
+statute 21 "“Public servant”" {
+    definitions {
+        /// the words being defined
+        public_servant_term := "The words “public servant” denote a person falling under any of the following descriptions";
+        /// Explanation 1: who made the appointment does not matter
+        appointment_immaterial := "Persons falling under any of the above descriptions are public servants, whether appointed by the Government or not";
+        /// Explanation 2: a person actually in the post counts, even if the appointment was legally flawed
+        de_facto_holder := "Wherever the words “public servant” occur, they shall be understood of every person who is in actual possession of the situation of a public servant, whatever legal defect there may be in his right to hold that situation";
+    }
+    conditions {
+        any_of {
+            /// (a)
+            condition armed_forces_officer := "every officer in the Singapore Armed Forces";
+            /// (b): "judge" is defined in section 19
+            condition judge := "every judge" refers 19;
+            /// (c): a court officer with one of eight duties, or a person the court authorises to do one of them
+            any_of court_staff {
+                all_of court_officer_with_duty {
+                    condition officer_of_court := "every officer of a court of justice";
+                    any_of court_duty {
+                        condition duty_to_investigate_or_report := "whose duty it is, as such officer, to investigate or report on any matter of law or fact";
+                        condition duty_as_to_documents := "to make, authenticate, or keep any document";
+                        condition duty_as_to_property := "to take charge or dispose of any property";
+                        condition duty_to_execute_process := "to execute any judicial process";
+                        condition duty_to_administer_oath := "to administer any oath";
+                        condition duty_to_interpret := "to interpret";
+                        condition duty_to_preserve_order := "to preserve order in the court";
+                        condition duty_to_mediate := "to conduct mediation or other alternative dispute resolution process under any written law";
+                    }
+                }
+                /// the section's "and" adds a second class of person, not a second requirement
+                condition specially_authorised_by_court := "and every person specially authorised by a court of justice to perform any of such duties";
+            }
+            /// (d)
+            condition assessor := "every assessor assisting a court of justice or public servant";
+            /// (e)
+            condition arbitrator_or_referee := "every arbitrator or other person to whom any cause or matter has been referred for decision or report by any court of justice, or by any other competent public authority";
+            /// (f): for example a prison officer
+            condition empowered_to_confine := "every person who holds any office by virtue of which he is empowered to place or keep any person in confinement";
+            /// (g): an officer of the Government or of a statutory body whose duty is one of the eight listed
+            all_of law_enforcement_officer {
+                any_of {
+                    condition officer_of_government := "every officer of the Government";
+                    /// the section's "and" adds a second class of person, not a second requirement
+                    condition officer_or_employee_of_public_body := "and every officer or employee of a body corporate established by a public Act for the purposes of a public function";
+                }
+                /// "whose duty, as such officer or employee, is any of the following" governs all eight
+                any_of law_enforcement_duty {
+                    condition maintaining_law_and_order := "whose duty, as such officer or employee, is any of the following … maintaining law and order";
+                    condition preserving_public_peace := "preserving the public peace";
+                    condition preventing_and_detecting_offences := "preventing and detecting offences";
+                    condition apprehending_offenders := "apprehending offenders or otherwise bringing offenders to justice";
+                    condition executing_legal_processes := "executing summonses, subpoenas, orders to attend court, warrants, commitments and other legal processes issued by a court or Justice of the Peace";
+                    condition maintaining_order_in_courts := "maintaining order in the premises of the courts of justice";
+                    condition escorting_and_guarding_prisoners := "escorting and guarding prisoners and accused persons in remand";
+                    condition protecting_public_health_or_safety := "protecting the public health or safety or prevention of public inconvenience";
+                }
+            }
+            /// (h): an officer with a duty touching the Government's property or money, or any officer the Government pays
+            any_of revenue_or_paid_officer {
+                all_of officer_with_financial_duty {
+                    condition officer_with_duty := "every officer whose duty it is, as such officer";
+                    any_of financial_duty {
+                        condition duty_as_to_government_property := "to take, receive, keep or expend any property, on behalf of Government";
+                        condition duty_to_survey_assess_or_contract := "to make any survey, assessment, or contract on behalf of Government";
+                        condition duty_to_execute_revenue_process := "to execute any revenue process";
+                        condition duty_to_investigate_pecuniary_interests := "to investigate, or to report on any matter affecting the pecuniary interests of Government";
+                        condition duty_as_to_pecuniary_documents := "to make, authenticate or keep any document relating to the pecuniary interests of Government";
+                        condition duty_to_prevent_infraction := "to prevent the infraction of any law for the protection of the pecuniary interests of Government";
+                    }
+                }
+                /// the section's "and" adds a second class of person, not a second requirement
+                condition officer_in_service_or_pay := "and every officer in the service or pay of Government, or remunerated by fees or commission for the performance of any public duty";
+            }
+            /// (i)
+            condition commission_member := "a member of the Public Service Commission, the Judicial Service Commission or the Legal Service Commission";
+            /// (j): a person outside (g), such as a contractor's employee, engaged to do the work in (g)(i) to (vii), and only while doing it
+            all_of engaged_for_law_enforcement_duties {
+                /// The duties are those of paragraph (g)(i) to (vii), so not (viii). The language cannot point a condition at a group of its own provision.
+                condition employed_for_listed_duties := "every person … who is employed to carry out any of the duties, mentioned in paragraph (g)(i) to (vii), on behalf of the Government or a body corporate established by a public Act for the purposes of a public function";
+                condition not_within_paragraph_g := "other than a person mentioned in paragraph (g)";
+                condition performing_such_duties := "when that person is performing such duties";
+            }
+        }
+    }
+    /// Subsection (2): in sections 175, 178, 179, 180 and 228 the term "does not include" such a judge.
+    /// Which section is using the term is asked as a plain fact: the language has no way to say which provision is asking.
+    exception judge_under_administration_of_justice_act {
+        condition used_in_listed_sections := "the words “public servant” in sections 175, 178, 179, 180 and 228";
+        condition judge_as_defined_in_that_act := "a judge as defined in the Administration of Justice (Protection) Act 2016";
+    }
+    test "a court interpreter" {
+        scenario "A is an officer of a court of justice. A's duty, as such officer, is to interpret what witnesses say.";
+        given officer_of_court, duty_to_interpret;
+        expect applies;
+    }
+    test "a police officer" {
+        scenario "B is an officer of the Government. B's duty as such officer is preventing and detecting offences.";
+        given officer_of_government, preventing_and_detecting_offences;
+        expect applies;
+    }
+    test "a private security guard engaged to escort prisoners, while off duty" {
+        scenario "Z works for a private company and is not an officer or employee of the Government or of a statutory body. Z is employed to escort prisoners on behalf of the Government. At the time in question Z is at home and is not performing those duties, and Z fits none of the other descriptions.";
+        given employed_for_listed_duties, not_within_paragraph_g;
+        without performing_such_duties, armed_forces_officer, judge, officer_of_court, specially_authorised_by_court, assessor, arbitrator_or_referee, empowered_to_confine, officer_of_government, officer_or_employee_of_public_body, officer_with_duty, officer_in_service_or_pay, commission_member;
+        expect does_not_apply;
+    }
+    test "the same guard while escorting a prisoner" {
+        scenario "Z works for a private company and is not an officer or employee of the Government or of a statutory body. Z is employed to escort prisoners on behalf of the Government, and at the time in question Z is escorting a prisoner to court.";
+        given employed_for_listed_duties, not_within_paragraph_g, performing_such_duties;
+        expect applies;
+    }
+    test "a judge, where the charge is under section 228" {
+        scenario "A is a judge, and is a judge as defined in the Administration of Justice (Protection) Act 2016. B is charged under section 228 of the Penal Code with insulting A, and the question is whether A is a “public servant” as that section uses the words.";
+        given judge, used_in_listed_sections, judge_as_defined_in_that_act;
+        expect excepted;
+    }
+    test "a court officer with none of the listed duties" {
+        scenario "B is an officer of a court of justice whose only duty is to maintain the building's air-conditioning. B has none of the eight duties listed for court officers, is not specially authorised by the court to perform any of them, and fits none of the other descriptions.";
+        given officer_of_court;
+        without duty_to_investigate_or_report, duty_as_to_documents, duty_as_to_property, duty_to_execute_process, duty_to_administer_oath, duty_to_interpret, duty_to_preserve_order, duty_to_mediate, specially_authorised_by_court, armed_forces_officer, judge, assessor, arbitrator_or_referee, empowered_to_confine, officer_of_government, officer_or_employee_of_public_body, officer_with_duty, officer_in_service_or_pay, commission_member, employed_for_listed_duties;
+        expect does_not_apply;
+    }
+}

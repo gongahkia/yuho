@@ -1,0 +1,40 @@
+/// A rule of evidence for section 285. It supplies one element of that offence (substantially contributing to the risk of a fire) unless the accused disproves it.
+/// Left out: the language cannot make this presumption decide that element of section 285. A `refers 286` there would treat the element as not met whenever the presumption does not arise.
+statute 286 "Presumption of cause of fire" {
+    conditions {
+        all_of {
+            /// the rule works only in a prosecution under section 285; it does not need that offence to be made out first
+            condition proceedings_under_285 := "In any proceedings for an offence under section 285";
+            /// the person puts down a lit or smouldering thing, or anything else likely to start a fire
+            condition deposits_thing_likely_to_cause_fire := "any person deposits, drops, places or throws a cigarette or part thereof, cigar, match stick, charcoal, incense, any form of embers or any thing that is likely to cause fire in any place";
+            /// a fire breaks out there or nearby
+            condition fire_at_or_near_place := "a fire occurs at that place or in the vicinity of that place";
+            /// no more than an hour after he put the thing down
+            condition within_60_minutes := "within 60 minutes from the time of that act";
+        }
+    }
+    effects {
+        /// what the court then takes as shown
+        consequence presumed_contribution := "that person is … presumed to have substantially contributed to the risk of causing that fire";
+    }
+    /// the presumption gives way once the accused proves he did not contribute
+    exception contrary_proved {
+        "until the contrary is proved"
+    }
+    test "a cigarette dropped in a bin that catches fire half an hour later" {
+        scenario "A is being tried under section 285. He dropped a cigarette end into a litter bin, and thirty minutes later a fire broke out in that bin.";
+        given proceedings_under_285, deposits_thing_likely_to_cause_fire, fire_at_or_near_place, within_60_minutes;
+        expect applies;
+    }
+    test "the fire breaks out three hours later" {
+        scenario "A is being tried under section 285. He threw a match stick onto a grass verge, and a fire broke out on that verge three hours afterwards.";
+        given proceedings_under_285, deposits_thing_likely_to_cause_fire, fire_at_or_near_place;
+        without within_60_minutes;
+        expect does_not_apply;
+    }
+    test "the accused proves the fire had another cause" {
+        scenario "A is being tried under section 285. He left incense burning in a stairwell and a fire broke out there twenty minutes later. A proves that the fire was started by B's faulty wiring and that his incense played no part.";
+        given proceedings_under_285, deposits_thing_likely_to_cause_fire, fire_at_or_near_place, within_60_minutes, contrary_proved;
+        expect excepted;
+    }
+}

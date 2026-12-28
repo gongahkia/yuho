@@ -1,0 +1,42 @@
+statute 283 "Danger or obstruction in a public way or navigation" {
+    elements {
+        all_of {
+            any_of {
+                /// something he does
+                actus_reus does_act := "by doing any act";
+                /// or his failure to deal with property he holds or looks after
+                actus_reus omits_to_take_order := "by omitting to take order with any property in his possession or under his charge";
+            }
+            /// the act or omission must bring about one of these three results to a person
+            actus_reus causes_danger_obstruction_or_injury := "causes danger, obstruction or injury to any person";
+            /// and it must happen on a public road or waterway
+            circumstance public_way := "in any public way or public line of navigation";
+        }
+    }
+    /// the section states no mental element
+    penalty {
+        fine up to $1,000;
+    }
+    test "goods stacked across a public footpath block a passer-by" {
+        scenario "A stacks crates across the public footpath outside his shop. B, walking along the footpath, cannot get past them.";
+        given does_act, causes_danger_obstruction_or_injury, public_way;
+        expect made_out;
+    }
+    test "a moored barge left to drift into a shipping channel" {
+        scenario "A has charge of a barge and does nothing to secure it. It drifts into a public shipping channel, where it puts B's passing boat in danger.";
+        given omits_to_take_order, causes_danger_obstruction_or_injury, public_way;
+        expect made_out;
+    }
+    test "an obstruction on private land" {
+        scenario "A stacks crates across a path inside his own fenced yard, which is not a public way or a public line of navigation. His visitor B cannot get past them.";
+        given does_act, causes_danger_obstruction_or_injury;
+        without public_way;
+        expect not_made_out;
+    }
+    test "an act on a public road that affects nobody" {
+        scenario "A sets a small box down at the edge of a public road. Nobody is endangered, obstructed or injured by it.";
+        given does_act, public_way;
+        without causes_danger_obstruction_or_injury;
+        expect not_made_out;
+    }
+}

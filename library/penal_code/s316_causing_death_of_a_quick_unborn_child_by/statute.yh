@@ -1,0 +1,38 @@
+/// Killing a quick unborn child by an act that would have been culpable homicide had it killed a person.
+statute 316 "Causing death of a quick unborn child by an act amounting to culpable homicide" {
+    elements {
+        all_of {
+            actus_reus does_act := "does any act";
+            /// a supposed case: had the act caused a death, it would have been culpable homicide under section 299. No such death is needed, so this does not refer to section 299 as made out.
+            circumstance would_be_culpable_homicide := "under such circumstances that if he thereby caused death he would be guilty of culpable homicide";
+            actus_reus causes_death_of_quick_unborn_child := "does by such act cause the death of a quick unborn child";
+        }
+    }
+    /// imprisonment, to which a fine may be added
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    illustration {
+        "A, knowing that he is likely to cause the death of a pregnant woman, does an act which, if it caused the death of the woman, would amount to culpable homicide. The woman is injured, but does not die; but the death of an unborn quick child with which she is pregnant is thereby caused. A is guilty of the offence defined in this section."
+        given does_act, would_be_culpable_homicide, causes_death_of_quick_unborn_child;
+        expect made_out;
+    }
+    test "a stabbing that kills the unborn child and not the mother" {
+        scenario "A stabs Z, who is pregnant with a quick child, intending to kill her. Had Z died it would have been culpable homicide. Z survives, and the stabbing causes the death of her quick unborn child.";
+        given does_act, would_be_culpable_homicide, causes_death_of_quick_unborn_child;
+        expect made_out;
+    }
+    test "a careless act that would not have been culpable homicide" {
+        scenario "A carelessly bumps Z, who is pregnant with a quick child, on a staircase. Had Z died it would not have been culpable homicide. The fall causes the death of the quick unborn child.";
+        given does_act, causes_death_of_quick_unborn_child;
+        without would_be_culpable_homicide;
+        expect not_made_out;
+    }
+    test "the unborn child survives" {
+        scenario "A beats Z, who is pregnant with a quick child, in circumstances where it would have been culpable homicide had she died. Z survives and so does the unborn child.";
+        given does_act, would_be_culpable_homicide;
+        without causes_death_of_quick_unborn_child;
+        expect not_made_out;
+    }
+}

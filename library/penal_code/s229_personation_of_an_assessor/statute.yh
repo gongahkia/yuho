@@ -1,0 +1,64 @@
+statute 229 "Personation of an assessor" {
+    definitions {
+        /// the means do not matter: personation is only an example
+        by_any_means := "by personation or otherwise";
+    }
+    elements {
+        any_of {
+            /// first way: getting oneself made an assessor, knowing one is not entitled
+            all_of becomes_assessor {
+                any_of {
+                    all_of brings_it_about {
+                        mens_rea intentionally := "intentionally";
+                        /// he brings it about himself
+                        actus_reus causes_it := "causes";
+                    }
+                    all_of lets_it_happen {
+                        mens_rea knowingly := "knowingly";
+                        /// he lets others do it
+                        actus_reus suffers_it := "suffers";
+                    }
+                }
+                any_of {
+                    /// what is brought about: being returned as an assessor
+                    actus_reus returned := "himself to be returned";
+                    /// or empanelled
+                    actus_reus empanelled := "empanelled";
+                    /// or sworn
+                    actus_reus sworn := "sworn as an assessor";
+                }
+                /// he knows the law does not entitle him to it
+                mens_rea knows_not_entitled := "in any case in which he knows that he is not entitled by law to be so returned, empanelled, or sworn";
+            }
+            /// second way: serving, knowing the appointment was contrary to law
+            all_of serves_as_assessor {
+                /// he knows he was returned, empanelled or sworn against the law
+                mens_rea knows_contrary_to_law := "knowing himself to have been so returned, empanelled, or sworn contrary to law";
+                /// he serves of his own will
+                mens_rea voluntarily := "voluntarily";
+                /// he acts as the assessor
+                actus_reus serves := "serves as such assessor";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "posing as the person summoned and being sworn" {
+        scenario "B is summoned to sit as an assessor. A, who knows he is not entitled by law to sit, turns up pretending to be B and on purpose gets himself sworn as an assessor.";
+        given intentionally, causes_it, sworn, knows_not_entitled;
+        expect made_out;
+    }
+    test "serving after learning the appointment was unlawful" {
+        scenario "A was empanelled as an assessor by a clerk's mistake. Before the hearing A learns that he was empanelled contrary to law. He chooses to sit and serve as the assessor anyway.";
+        given knows_contrary_to_law, voluntarily, serves;
+        expect made_out;
+    }
+    test "an honest belief that he was entitled" {
+        scenario "A intentionally has himself sworn as an assessor. He believes he is entitled by law to be sworn, and does not know otherwise. He never comes to know that he was sworn contrary to law.";
+        given intentionally, causes_it, sworn;
+        without knows_not_entitled, knows_contrary_to_law;
+        expect not_made_out;
+    }
+}

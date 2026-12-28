@@ -1,0 +1,26 @@
+/// The punishment for criminal trespass, which section 441 defines.
+statute 447 "Punishment for criminal trespass" {
+    elements {
+        /// criminal trespass as section 441 defines it
+        actus_reus commits_criminal_trespass := "commits criminal trespass" refers 441;
+    }
+    penalty any_of {
+        imprisonment up to 3 months;
+        fine up to $1,500;
+    }
+    test "criminal trespass is committed" {
+        scenario "A commits criminal trespass by going into Z's garden to insult Z.";
+        given commits_criminal_trespass;
+        expect made_out;
+    }
+    test "no criminal trespass" {
+        scenario "A delivers a parcel to Z's door and leaves. What A did is not criminal trespass.";
+        without commits_criminal_trespass;
+        expect not_made_out;
+    }
+    test "criminal trespass made out under section 441" {
+        scenario "A enters upon Z's building site, which is in Z's possession, with intent to commit an offence there.";
+        given 441.in_possession_of_another, 441.enters, 441.enters_to_commit_offence;
+        expect made_out;
+    }
+}

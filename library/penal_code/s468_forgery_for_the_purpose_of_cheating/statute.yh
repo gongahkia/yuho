@@ -1,0 +1,33 @@
+/// Forgery done so that the forged thing can be used to cheat.
+statute 468 "Forgery for the purpose of cheating" {
+    elements {
+        all_of {
+            /// forgery as section 463 defines it
+            actus_reus commits_forgery := "commits forgery" refers 463;
+            /// the forger's purpose. Cheating is defined in section 415; it need not have happened yet
+            mens_rea intends_use_for_cheating := "intending that the document or electronic record forged shall be used for the purpose of cheating";
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "a forged invoice meant to cheat a buyer" {
+        scenario "A commits forgery by making an invoice in B's name. A means to show the invoice to Z so as to cheat Z into paying A for goods that do not exist.";
+        given commits_forgery, intends_use_for_cheating;
+        expect made_out;
+    }
+    test "a forgery with no thought of cheating" {
+        scenario "A commits forgery by making a false letter in B's name to support A's claim to a title. A does not intend the letter to be used to cheat anyone.";
+        given commits_forgery;
+        without intends_use_for_cheating;
+        expect not_made_out;
+    }
+    test "a plan to cheat but no forgery" {
+        scenario "A plans to cheat Z and writes a genuine letter in his own name to help him do it. He intends the letter to be used for cheating, but he commits no forgery.";
+        given intends_use_for_cheating;
+        without commits_forgery;
+        expect not_made_out;
+    }
+}

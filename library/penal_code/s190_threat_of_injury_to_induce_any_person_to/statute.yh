@@ -1,0 +1,33 @@
+statute 190 "Threat of injury to induce any person to refrain from applying for protection to a public servant" {
+    elements {
+        all_of {
+            /// the accused threatens someone with injury
+            actus_reus holds_out_threat := "holds out any threat of injury to any person";
+            /// the threat is made to stop that person from lawfully asking for protection against an injury, or to make him give up asking
+            mens_rea purpose_of_inducing := "for the purpose of inducing that person to refrain or desist from making a legal application, for protection against any injury";
+            /// the application would be to a public servant who has legal power to protect or to have protection given
+            circumstance to_empowered_public_servant := "to any public servant legally empowered as such to give such protection or to cause such protection to be given";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "a threat to stop a victim going to the police" {
+        scenario "Z means to apply to B, a police officer legally empowered to give protection, for protection against A's violence. A tells Z that Z's shop will be burned if Z goes to B. A says it to make Z refrain from applying.";
+        given holds_out_threat, purpose_of_inducing, to_empowered_public_servant;
+        expect made_out;
+    }
+    test "a threat with a different purpose" {
+        scenario "A threatens to injure Z in order to make Z pay a debt. A does not make the threat for the purpose of inducing Z to refrain or desist from applying for protection. Z could have applied to B, a public servant legally empowered to give protection.";
+        given holds_out_threat, to_empowered_public_servant;
+        without purpose_of_inducing;
+        expect not_made_out;
+    }
+    test "a threat to stop a complaint to someone with no power to protect" {
+        scenario "A threatens to injure Z to make Z refrain from applying for protection against an injury. The person Z meant to apply to is not a public servant legally empowered to give protection or to cause it to be given.";
+        given holds_out_threat, purpose_of_inducing;
+        without to_empowered_public_servant;
+        expect not_made_out;
+    }
+}

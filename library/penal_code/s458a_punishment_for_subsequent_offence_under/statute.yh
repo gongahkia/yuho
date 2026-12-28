@@ -1,0 +1,39 @@
+/// Caning on top of the ordinary punishment for a repeat offender under section 449, 450, 451 or 452.
+/// The section creates no offence of its own. The earlier conviction only adds to the punishment, so it is a factor and not an element.
+statute 458A "Punishment for subsequent offence under section 449, 450, 451 or 452" {
+    elements {
+        /// he commits one of the four aggravated house-breaking offences
+        actus_reus commits_listed_offence := "commits an offence under section 449, 450, 451 or 452" refers 449 or 450 or 451 or 452;
+    }
+    factors {
+        /// he has an earlier conviction for any of the four
+        previously_convicted := "having been convicted of an offence under section 449, 450, 451 or 452";
+    }
+    /// the court may order caning, on top of what section 449, 450, 451 or 452 itself prescribes
+    penalty when previously_convicted {
+        optional caning;
+        other "in addition to the punishment prescribed for that offence";
+    }
+    test "a second house-breaking to steal" {
+        scenario "A was convicted three years ago of an offence under section 451. A now commits an offence under section 451 again, by breaking into Z's flat to steal.";
+        given commits_listed_offence, previously_convicted;
+        expect made_out;
+    }
+    test "a first offender" {
+        scenario "A commits an offence under section 452. A has never before been convicted of an offence under section 449, 450, 451 or 452.";
+        given commits_listed_offence;
+        without previously_convicted;
+        expect made_out;
+    }
+    test "an earlier conviction but no new listed offence" {
+        scenario "A was once convicted of an offence under section 450. A now commits simple house-breaking, which is not an offence under section 449, 450, 451 or 452.";
+        given previously_convicted;
+        without commits_listed_offence;
+        expect not_made_out;
+    }
+    test "the new offence decided through section 451" {
+        scenario "A, who has an earlier conviction under section 449, commits house-breaking at Z's shop in order to commit theft, an offence punishable with imprisonment.";
+        given 451.commits_house_breaking, 451.to_commit_offence_punishable_with_imprisonment, previously_convicted;
+        expect made_out;
+    }
+}

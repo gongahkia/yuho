@@ -1,0 +1,33 @@
+statute 267B "Punishment for committing affray" {
+    elements {
+        all_of {
+            /// defined in section 267A
+            actus_reus commits_affray := "commits an affray" refers 267A;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    test "the accused commits an affray" {
+        scenario "A takes part in what amounts to an affray.";
+        given commits_affray;
+        expect made_out;
+    }
+    test "no affray is committed" {
+        scenario "A is charged with affray, but what he did does not amount to committing an affray.";
+        without commits_affray;
+        expect not_made_out;
+    }
+    test "an affray made out under section 267A is punishable here" {
+        scenario "A and B fight each other in a public car park, a public place, and the public peace is disturbed by it.";
+        given 267A.two_or_more_persons, 267A.fighting, 267A.public_place, 267A.disturbs_public_peace;
+        expect made_out;
+    }
+    test "a fight in a private place is not punishable here" {
+        scenario "A and B fight each other inside B's house, which is not a public place.";
+        given 267A.two_or_more_persons, 267A.fighting;
+        without 267A.public_place;
+        expect not_made_out;
+    }
+}

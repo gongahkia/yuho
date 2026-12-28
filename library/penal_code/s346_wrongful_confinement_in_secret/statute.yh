@@ -1,0 +1,43 @@
+statute 346 "Wrongful confinement in secret" {
+    elements {
+        all_of {
+            /// defined in section 340
+            actus_reus wrongfully_confines := "wrongfully confines any person" refers 340;
+            /// the way the confinement is carried out shows an intention of secrecy of one of two kinds. The section looks to what the manner indicates; it does not ask for the intention to be proved apart from it
+            any_of {
+                /// that the fact of the confinement be kept from anyone interested in the person confined, or from any public servant
+                actus_reus manner_hides_confinement := "in such a manner as to indicate an intention that the confinement of that person may not be known to any person interested in the person so confined, or to any public servant";
+                /// or that the place of it be kept from, or not found by, any such person or public servant
+                actus_reus manner_hides_place := "that the place of such confinement may not be known to or discovered by any such person or public servant as hereinbefore mentioned";
+            }
+        }
+    }
+    /// this term is added to any other punishment for the wrongful confinement itself
+    penalty all_of {
+        imprisonment up to 2 years;
+        other "in addition to any other punishment to which he may be liable for such wrongful confinement";
+    }
+    test "a captive held where his family cannot learn of it" {
+        scenario "A wrongfully confines B in a cellar and takes B's phone, telling B's family that B has gone abroad. The manner of it indicates an intention that B's family, who are interested in B, may not know of the confinement.";
+        given wrongfully_confines, manner_hides_confinement;
+        expect made_out;
+    }
+    test "a captive moved about so the police cannot find the place" {
+        scenario "A wrongfully confines B and moves B from house to house at night. B's family know B is being held, but the manner of it indicates an intention that the place of confinement may not be discovered by them or by the police.";
+        given wrongfully_confines, manner_hides_place;
+        without manner_hides_confinement;
+        expect made_out;
+    }
+    test "an open confinement" {
+        scenario "A wrongfully confines B by locking him in a shop in full view of the street. Nothing in the manner of it indicates an intention to keep the confinement, or its place, from anyone.";
+        given wrongfully_confines;
+        without manner_hides_confinement, manner_hides_place;
+        expect not_made_out;
+    }
+    test "secrecy without a wrongful confinement" {
+        scenario "A hides B in a cellar at B's own request and tells nobody where B is, in a manner indicating that the place is not to be discovered. A does not wrongfully confine B.";
+        given manner_hides_place;
+        without wrongfully_confines;
+        expect not_made_out;
+    }
+}

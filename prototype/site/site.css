@@ -183,7 +183,50 @@ div.box { cursor: default; }
 .box.role-penalty, .box.role-obligation, .box.role-prohibition, .box.role-permission, .box.role-consequence { border-top-color: var(--good); }
 .box.role-penalty .role, .box.role-obligation .role, .box.role-prohibition .role, .box.role-permission .role, .box.role-consequence .role { color: var(--good); }
 
+.box.role-factor { border-top-color: var(--warn); }
+.box.role-factor .role { color: var(--warn); }
+
+/* practice */
+.practice { display: grid; grid-template-columns: 15rem minmax(0, 46rem); gap: 2.5rem; max-width: 66rem; margin: 0 auto; padding: 1.5rem 1.25rem; }
+#practice-nav { position: sticky; top: 4rem; align-self: start; max-height: calc(100vh - 5rem); overflow: auto; font-size: 0.93rem; }
+#practice-nav label { display: grid; gap: 0.2rem; margin-bottom: 0.8rem; font: 600 0.72rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); }
+#practice-nav select { width: 100%; font: 0.9rem var(--sans); padding: 0.3rem; }
+#practice-list { margin: 0; padding-left: 1.4rem; }
+#practice-list a { display: block; padding: 0.15rem 0.3rem; color: var(--ink); text-decoration: none; }
+#practice-list a.here { color: var(--accent); font-weight: 600; }
+#practice-page h1 { font-size: 2rem; margin: 0 0 0.6rem; }
+#practice-page h2 { font-size: 1.25rem; margin: 2rem 0 0.4rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+#practice-page h3 { font: 600 0.72rem var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--soft); margin: 1.2rem 0 0.4rem; }
+.tag.kind { background: #f1ece0; color: var(--soft); margin-right: 0.3rem; }
+.story { margin: 1rem 0; padding: 0.8rem 1rem; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; font: 1.05rem/1.6 var(--serif); }
+.parts { list-style: none; margin: 0; padding: 0; }
+.parts li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; padding: 0.55rem 0.7rem; margin-bottom: 0.4rem; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--cond); border-radius: 4px; }
+.parts li.role-actus_reus { border-left-color: var(--actus); }
+.parts li.role-mens_rea { border-left-color: var(--mens); }
+.parts li.role-circumstance { border-left-color: var(--circ); }
+.parts li.role-exception { border-left-color: var(--exception); }
+.parts li.role-factor { border-left-color: var(--warn); }
+.parts li.right { background: #eef7f0; }
+.parts li.wrong { background: #fbeceb; }
+.parts .what { display: grid; gap: 0.15rem; flex: 1 1 16rem; min-width: 0; }
+.parts .role { font: 600 0.62rem var(--sans); letter-spacing: 0.07em; color: var(--soft); }
+.parts .words { font: 0.98rem/1.45 var(--serif); }
+.parts .note { font-size: 0.82rem; color: var(--soft); }
+.parts .answer { font-size: 0.85rem; font-weight: 600; color: var(--bad); }
+.choice { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.88rem; }
+.choice label { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; white-space: nowrap; }
+.choice.outcome { flex-direction: column; gap: 0.4rem; padding: 0.7rem; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; font-size: 0.95rem; }
+.choice.outcome.right { background: #eef7f0; }
+.choice.outcome.wrong { background: #fbeceb; }
+.verdict { margin: 1.2rem 0; padding: 0.8rem 1rem; border-radius: 4px; border: 1px solid var(--line); }
+.verdict.right { border-left: 4px solid var(--good); }
+.verdict.wrong { border-left: 4px solid var(--bad); }
+.trace { padding: 0.8rem 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow-x: auto; font-size: 0.84rem; }
+.after { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
+
 @media (max-width: 860px) {
+  .practice { grid-template-columns: 1fr; gap: 1rem; }
+  #practice-nav { position: static; max-height: none; }
   .docs { grid-template-columns: 1fr; gap: 1rem; }
   #doc-nav { position: static; max-height: none; border-bottom: 1px solid var(--line); padding-bottom: 0.8rem; }
   #doc-nav ul { display: flex; flex-wrap: wrap; gap: 0 0.3rem; }

@@ -1,0 +1,62 @@
+/// Says when an act or omission that the accused meant to induce is "to a person's prejudice" for section 473B.
+/// The list in subsection (1) is closed ("if, and only if"). Subsection (4) adds the case of a machine made to respond.
+/// Subsection (2) is read as limiting the whole section, the machine case included: "For the purpose of this section".
+statute 473C "Meaning of “prejudice” and “induce”" {
+    definitions {
+        /// the term subsection (1) defines
+        prejudice := "an act or omission intended to be induced is to a person’s prejudice if, and only if, it is one which, if it occurs, will";
+        /// subsection (3): inducing a person includes inducing a machine
+        induce := "The reference in section 473B to inducing a person (B) to accept a false instrument as genuine includes a reference to inducing a machine to respond to an instrument as if it were a genuine instrument";
+        /// subsection (4): what follows in the machine case
+        machine_case_is_prejudice := "shall be treated as an act or omission to a person’s prejudice";
+        /// subsection (5)
+        loss := "“loss” includes a loss by not getting what one might get, as well as a loss by parting with what one has";
+    }
+    conditions {
+        any_of {
+            /// (a) he loses property, for good or for a time
+            condition loss_of_property := "result in his permanent or temporary loss of property";
+            /// (b) he loses a chance to earn pay, or more pay
+            condition loses_chance_to_earn := "result in his being deprived of an opportunity to earn remuneration or greater remuneration";
+            /// (c) he loses a chance of some other financial gain
+            condition loses_chance_of_advantage := "result in his being deprived of an opportunity to gain a financial advantage otherwise than by way of remuneration";
+            /// (d) someone gets a chance to earn pay, or more pay, from him
+            condition another_may_earn_from_him := "result in somebody being given an opportunity to earn remuneration or greater remuneration from him";
+            /// (e) someone gets a chance of some other financial gain from him
+            condition another_may_gain_from_him := "result in somebody being given an opportunity to gain a financial advantage from him otherwise than by way of remuneration";
+            /// (f) it comes of his accepting a false instrument as genuine while doing a duty
+            condition accepted_in_performing_duty := "be the result of his having accepted a false instrument as genuine in connection with his performance of any duty";
+            /// subsection (4): what a machine, induced to respond to the instrument as if genuine, was meant to bring about
+            condition induced_by_machine_responding := "the act or omission intended to be induced by the machine responding to the instrument";
+        }
+    }
+    /// subsection (2): these do not count ("shall be disregarded")
+    exception disregarded {
+        any_of {
+            /// doing what the law could have made him do anyway
+            condition enforceable_duty := "an act which a person has an enforceable duty to do";
+            /// not doing what he had no right to do anyway
+            condition not_entitled := "an omission to do an act which a person is not entitled to do";
+        }
+    }
+    test "handing over goods" {
+        scenario "A means to induce a shopkeeper, B, to hand over a watch against a false cheque. If B does so, it will result in B's permanent loss of property.";
+        given loss_of_property;
+        expect applies;
+    }
+    test "a cash machine made to pay out" {
+        scenario "A means to put a false card into a cash machine so that the machine responds to it as if it were a genuine card and pays out. The paying out is what A intends to be induced by the machine responding to the card.";
+        given induced_by_machine_responding;
+        expect applies;
+    }
+    test "paying a debt that was owed anyway" {
+        scenario "B owes A $500 under a contract and has an enforceable duty to pay it. A means to induce B to pay by showing him a false reminder notice. Paying will result in B's permanent loss of $500.";
+        given loss_of_property, enforceable_duty;
+        expect excepted;
+    }
+    test "a harmless act" {
+        scenario "A means to induce B to smile by showing him a false certificate. Smiling will not cost B any property or any opportunity, will give nobody any opportunity to earn or gain from B, has nothing to do with any duty of B's, and no machine is involved.";
+        without loss_of_property, loses_chance_to_earn, loses_chance_of_advantage, another_may_earn_from_him, another_may_gain_from_him, accepted_in_performing_duty, induced_by_machine_responding;
+        expect does_not_apply;
+    }
+}

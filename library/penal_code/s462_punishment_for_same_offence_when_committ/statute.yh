@@ -1,0 +1,55 @@
+/// The same act as in section 461, done by a person who was entrusted with the receptacle and had no authority to open it.
+statute 462 "Punishment for same offence when committed by person entrusted with custody" {
+    elements {
+        all_of {
+            /// he has been given charge of a closed receptacle
+            circumstance entrusted_with_receptacle := "being entrusted with any closed receptacle";
+            /// the receptacle holds property, or he believes it does
+            any_of {
+                circumstance contains_property := "which contains";
+                mens_rea believes_contains_property := "which he believes to contain property";
+            }
+            /// he has no authority to open it
+            circumstance no_authority_to_open := "without having authority to open the same";
+            /// the state of mind
+            any_of {
+                /// "dishonestly" is defined in section 24
+                mens_rea dishonestly := "dishonestly" refers 24;
+                /// mischief is defined in section 425; it need not be committed
+                mens_rea intent_to_commit_mischief := "with intent to commit mischief";
+            }
+            /// what he does
+            any_of {
+                actus_reus breaks_open := "breaks open";
+                actus_reus unfastens := "unfastens that receptacle";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "a courier who opens a sealed parcel" {
+        scenario "Z entrusts A, a courier, with a sealed parcel, a closed receptacle that contains a watch. A has no authority to open it. A dishonestly breaks it open.";
+        given entrusted_with_receptacle, contains_property, no_authority_to_open, dishonestly, breaks_open;
+        expect made_out;
+    }
+    test "a porter who unlocks a trunk to spoil what he thinks is inside" {
+        scenario "Z entrusts A, a porter, with a locked trunk, a closed receptacle, which A has no authority to open. The trunk is empty, but A believes it to contain property. A unfastens it with intent to commit mischief, and not dishonestly.";
+        given entrusted_with_receptacle, believes_contains_property, no_authority_to_open, intent_to_commit_mischief, unfastens;
+        without contains_property, dishonestly;
+        expect made_out;
+    }
+    test "a bailee allowed to open the box" {
+        scenario "Z entrusts A with a locked box, a closed receptacle that contains documents, and gives A authority to open it. A dishonestly breaks it open.";
+        given entrusted_with_receptacle, contains_property, dishonestly, breaks_open;
+        without no_authority_to_open;
+        expect not_made_out;
+    }
+    test "a stranger who was never entrusted with it" {
+        scenario "A finds Z's locked suitcase, a closed receptacle that contains clothes, at a bus stop. Nobody entrusted A with it and A has no authority to open it. A dishonestly breaks it open.";
+        given contains_property, no_authority_to_open, dishonestly, breaks_open;
+        without entrusted_with_receptacle;
+        expect not_made_out;
+    }
+}

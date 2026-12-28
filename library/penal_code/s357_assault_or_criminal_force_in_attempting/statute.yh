@@ -1,0 +1,40 @@
+statute 357 "Assault or criminal force in attempting wrongfully to confine a person" {
+    elements {
+        all_of {
+            any_of {
+                /// defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                /// defined in section 350
+                actus_reus uses_criminal_force := "uses criminal force to any person" refers 350;
+            }
+            /// the assault or force happens in an attempt to confine the same person wrongfully. Wrongful confinement is defined in section 340; section 511 says what an attempt is, and that the offence attempted is wrongful confinement is for the facts
+            actus_reus in_attempting_to_confine := "in attempting wrongfully to confine that person" refers 511;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine up to $3,000;
+    }
+    test "a man is dragged towards a storeroom to be locked in" {
+        scenario "A uses criminal force to B by dragging him towards a storeroom, in attempting wrongfully to confine B there. B breaks free.";
+        given uses_criminal_force, in_attempting_to_confine;
+        expect made_out;
+    }
+    test "a threatening gesture to drive someone into a room" {
+        scenario "A assaults B by raising a stick at him, in attempting wrongfully to confine B by driving him into a room that A means to lock.";
+        given assaults, in_attempting_to_confine;
+        expect made_out;
+    }
+    test "a shove with no attempt to confine" {
+        scenario "A uses criminal force to B by shoving him in a quarrel. A is not attempting to confine B.";
+        given uses_criminal_force;
+        without in_attempting_to_confine;
+        expect not_made_out;
+    }
+    test "a door quietly locked without any assault or force" {
+        scenario "A tries to lock B in a room by quietly turning the key while B is asleep, attempting wrongfully to confine him. A neither assaults B nor uses criminal force to him.";
+        given in_attempting_to_confine;
+        without assaults, uses_criminal_force;
+        expect not_made_out;
+    }
+}

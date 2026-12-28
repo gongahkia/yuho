@@ -1,0 +1,64 @@
+/// Fraud by a false representation, by keeping back information one must by law disclose, or by abusing a position of financial trust.
+/// It covers only what section 424A does not.
+statute 424B "Fraud by false representation, non-disclosure or abuse of position" {
+    definitions {
+        /// subsection (2): it does not matter whether the act was material. These words widen the offence and add no element.
+        materiality_not_needed := "A person may be guilty of an offence under subsection (1) whether or not the acts in subsection (1)(a), (b) or (c) were material";
+    }
+    elements {
+        all_of {
+            /// the state of mind in which the act is done (sections 25 and 24)
+            any_of {
+                mens_rea fraudulently := "fraudulently" refers 25;
+                mens_rea dishonestly := "dishonestly" refers 24;
+            }
+            any_of {
+                /// paragraph (a). Section 424A(5) defines a false representation for this section too.
+                actus_reus false_representation := "makes a false representation" refers 424A(5);
+                /// paragraph (b)
+                all_of non_disclosure {
+                    actus_reus fails_to_disclose := "fails to disclose to another person information";
+                    circumstance legal_duty_to_disclose := "which he is under a legal duty to disclose";
+                }
+                /// paragraph (c)
+                all_of abuse_of_position {
+                    /// the abuse may be something done or something left undone
+                    actus_reus abuses_position := "abuses, whether by act or omission, a position which he occupies";
+                    /// the position is one of financial trust
+                    circumstance position_of_financial_trust := "in which he is expected to safeguard, or not to act against, the financial interests of another person";
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 20 years;
+        fine;
+    }
+    /// subsection (4): an act that is an offence under section 424A is charged there, not here
+    exception offence_under_424a {
+        condition would_be_424a_offence := "This section does not apply to any act mentioned in subsection (1) which would constitute an offence under section 424A" refers 424A;
+    }
+    test "a lie told in the course of a contract of sale" {
+        scenario "A fraudulently makes a false representation to B about the mileage of a car. The act would not constitute an offence under section 424A, because it is directly connected with A's contract to supply the car to B.";
+        given fraudulently, false_representation;
+        without would_be_424a_offence;
+        expect made_out;
+    }
+    test "an act that section 424A already covers" {
+        scenario "A dishonestly fails to disclose to a bank information that he is under a legal duty to disclose. The act would constitute an offence under section 424A.";
+        given dishonestly, fails_to_disclose, legal_duty_to_disclose, would_be_424a_offence;
+        expect excepted;
+    }
+    test "an abuse of position done without fraud or dishonesty" {
+        scenario "A looks after Z's investments and is expected to safeguard Z's financial interests. A abuses that position by a careless omission. A acts neither fraudulently nor dishonestly.";
+        given abuses_position, position_of_financial_trust;
+        without fraudulently, dishonestly;
+        expect not_made_out;
+    }
+    test "the same facts decided through section 424A" {
+        scenario "A dishonestly tells an insurer that his car was stolen. The statement is untrue and A knows that it is. It is not directly connected with any contract for the supply of goods or services.";
+        given dishonestly, 424A.dishonestly, 424A(5).untrue, 424A(5).knows_it_is;
+        without 424A.connected_with_contract;
+        expect excepted;
+    }
+}

@@ -1,0 +1,47 @@
+statute 268B "Placing or sending thing with intent to cause fear of harm" {
+    definitions {
+        /// subsection (2): A need not have anyone in particular in mind as the person to be made to believe it
+        no_particular_person := "it is not necessary for A to have any particular person or persons in mind as being induced to have the belief mentioned in subsection (1)";
+    }
+    elements {
+        all_of {
+            /// he has no reasonable excuse for what he does
+            circumstance no_reasonable_excuse := "without reasonable excuse";
+            any_of {
+                /// paragraph (a): he puts a thing somewhere, or in a vehicle or other means of transport
+                actus_reus places_thing := "places any thing in any place or location or in any conveyance or means of transportation";
+                /// paragraph (b): or sends a thing from one place to another
+                actus_reus sends_thing := "sends any thing from one place to another place by post, courier or any other means";
+            }
+            /// he means to make one or more other people believe the thing is likely to cause hurt or damage to property
+            mens_rea intends_to_induce_belief := "with the intention (in either case) of inducing in one or more other persons a belief that this thing is likely to cause hurt or damage to property by any means";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine up to $50,000;
+    }
+    test "a fake bomb left at a station" {
+        scenario "A tapes wires and a clock to a cardboard box and leaves it on a train platform. He has no reasonable excuse, and he means commuters to believe it is a bomb likely to cause hurt.";
+        given no_reasonable_excuse, places_thing, intends_to_induce_belief;
+        expect made_out;
+    }
+    test "white powder posted to an office" {
+        scenario "A posts an envelope of flour to an office, with no reasonable excuse. He intends whoever opens it to believe that the powder is likely to cause hurt. He places nothing anywhere himself.";
+        given no_reasonable_excuse, sends_thing, intends_to_induce_belief;
+        without places_thing;
+        expect made_out;
+    }
+    test "a bag left behind with no intention to alarm" {
+        scenario "A leaves his gym bag on a bus seat and forgets it. He has no reasonable excuse for leaving it, but he has no intention of making anyone believe it is likely to cause hurt or damage.";
+        given no_reasonable_excuse, places_thing;
+        without intends_to_induce_belief;
+        expect not_made_out;
+    }
+    test "a dummy device placed for an authorised emergency drill" {
+        scenario "A, a safety officer, places a dummy device in a train carriage for an authorised emergency drill, intending the trainees to believe it is likely to cause hurt. The drill gives him a reasonable excuse.";
+        given places_thing, intends_to_induce_belief;
+        without no_reasonable_excuse;
+        expect not_made_out;
+    }
+}

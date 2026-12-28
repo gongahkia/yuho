@@ -1,0 +1,39 @@
+statute 180 "Refusing to sign statement" {
+    elements {
+        all_of {
+            /// there is a statement the accused himself made
+            circumstance own_statement := "any statement made by him";
+            /// a public servant with the legal power to demand the signature demands it
+            circumstance required_by_competent_public_servant := "when required to sign that statement by a public servant legally competent to require that he shall sign that statement";
+            /// the accused refuses
+            actus_reus refuses_to_sign := "refuses to sign";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 months;
+        fine up to $2,500;
+    }
+    test "a witness refuses to sign his own statement when an empowered officer requires it" {
+        scenario "A gives a statement to B, a public servant. B has the legal power to require A to sign it and tells A to sign. A refuses.";
+        given own_statement, required_by_competent_public_servant, refuses_to_sign;
+        expect made_out;
+    }
+    test "the officer has no power to require a signature" {
+        scenario "A makes a statement to B. B, who has no legal power to require a signature, asks A to sign it. A refuses.";
+        given own_statement, refuses_to_sign;
+        without required_by_competent_public_servant;
+        expect not_made_out;
+    }
+    test "the statement was made by someone else" {
+        scenario "B, a public servant legally competent to require signatures, requires A to sign a statement. The statement was made by Z, not by A. A refuses to sign it.";
+        given required_by_competent_public_servant, refuses_to_sign;
+        without own_statement;
+        expect not_made_out;
+    }
+    test "he signs when required" {
+        scenario "A makes a statement to B, a public servant legally competent to require him to sign it. B requires A to sign and A does not refuse.";
+        given own_statement, required_by_competent_public_servant;
+        without refuses_to_sign;
+        expect not_made_out;
+    }
+}

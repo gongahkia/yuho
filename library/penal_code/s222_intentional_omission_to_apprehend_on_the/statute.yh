@@ -1,0 +1,79 @@
+statute 222 "Intentional omission to apprehend on the part of a public servant bound by law to apprehend person under sentence of a court of justice" {
+    elements {
+        all_of {
+            /// the accused holds public office, as section 21 defines it
+            circumstance public_servant := "being a public servant" refers 21;
+            /// and that office carries a legal duty to arrest or to hold the person
+            circumstance legally_bound := "legally bound as such public servant to apprehend or to keep in confinement any person";
+            any_of {
+                /// the person has been sentenced by a court for an offence
+                circumstance under_sentence := "under sentence of a court of justice for any offence";
+                /// or is lawfully held in custody
+                circumstance committed_to_custody := "lawfully committed to custody";
+            }
+            /// each way of committing the offence must be intentional
+            mens_rea intentional := "intentionally";
+            any_of {
+                /// does not arrest the person
+                actus_reus omits_to_apprehend := "omits to apprehend such person";
+                /// lets the person get away
+                actus_reus suffers_escape := "suffers such person to escape";
+                /// helps the person escape, or try to
+                actus_reus aids_escape := "aids such person in escaping or attempting to escape from such confinement";
+            }
+        }
+    }
+    factors {
+        /// paragraph (a): the person was sentenced to death
+        sentence_of_death := "if the person in confinement, or who ought to have been apprehended, is under sentence of death";
+        /// paragraph (b): the person is serving, by sentence or commutation, 20 years or more
+        sentence_20_years_or_more := "is subject, by a sentence of a court of justice, or by virtue of a commutation of such sentence, to imprisonment for a term of 20 years or upwards";
+        /// paragraph (c), first case: a sentence of under 20 years
+        sentence_under_20_years := "is subject, by a sentence of a court of justice, to imprisonment for a term less than 20 years";
+    }
+    /// paragraph (a)
+    penalty all_of when sentence_of_death {
+        one_of {
+            imprisonment for life;
+            imprisonment up to 20 years;
+        }
+        optional fine;
+    }
+    /// paragraph (b)
+    penalty all_of when sentence_20_years_or_more {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    /// paragraph (c), a sentence of less than 20 years
+    penalty any_of when sentence_under_20_years {
+        imprisonment up to 7 years;
+        fine;
+    }
+    /// paragraph (c), "or if the person was lawfully committed to custody": the same fact as the element
+    penalty any_of when committed_to_custody {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a prison officer deliberately lets a sentenced prisoner walk out" {
+        scenario "A is a prison officer whose job in law is to keep Z confined. Z is serving a sentence passed by a court for an offence. A deliberately leaves a gate unlocked and lets Z escape.";
+        given public_servant, legally_bound, under_sentence, intentional, suffers_escape;
+        expect made_out;
+    }
+    test "a police officer deliberately does not arrest a person committed to custody" {
+        scenario "A is a police officer bound by law to apprehend Z, who has been lawfully committed to custody. A sees Z and, on purpose, does not arrest him.";
+        given public_servant, legally_bound, committed_to_custody, intentional, omits_to_apprehend;
+        expect made_out;
+    }
+    test "the escape was not intended" {
+        scenario "A is a prison officer legally bound to keep Z, a sentenced prisoner, in confinement. Z slips away while A is distracted; A did not mean Z to escape and did nothing to help him.";
+        given public_servant, legally_bound, under_sentence, suffers_escape;
+        without intentional;
+        expect not_made_out;
+    }
+    test "a private person helps a prisoner escape" {
+        scenario "A is a private person with no public office. He intentionally helps Z, who is under sentence of a court for an offence, to escape from prison.";
+        given under_sentence, intentional, aids_escape;
+        without public_servant;
+        expect not_made_out;
+    }
+}

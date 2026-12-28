@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from yuho.lang.playground import library_data
+from yuho.lang.playground import library_data, practice_data
 
 ROOT = Path(__file__).resolve().parents[1]
 PYODIDE = "314.0.8"
@@ -89,11 +89,14 @@ GROUPS = (  # the guide's sections, in the order a reader needs them
         "Learn",
         (
             "Yuho",
+            "Two layers of checking",
             "A provision",
             "Conditions",
             "References between provisions",
+            "Other people",
             "Effects",
             "Penalty",
+            "Factors",
             "Definitions and exceptions",
             "Illustrations",
             "General exceptions",
@@ -119,8 +122,13 @@ EXAMPLES = {  # a real section that shows what a page describes
     "A provision": ("pdpa", "s24_protection_of_personal_data"),
     "Conditions": ("penal_code", "s378_theft"),
     "References between provisions": ("penal_code", "s390_robbery"),
+    "Other people": (
+        "penal_code",
+        "s109_punishment_of_abetment_if_the_act_abette",
+    ),
     "Effects": ("pdpa", "s26d_duty_to_notify_occurrence_of_notifiable"),
     "Penalty": ("penal_code", "s304a_causing_death_by_rash_or_negligent_act"),
+    "Factors": ("uk_theft_act", "s9_burglary"),
     "Definitions and exceptions": (
         "penal_code",
         "s403_dishonest_misappropriation_of_property",
@@ -188,6 +196,39 @@ def docs(library: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def agents(output: Path, library: dict[str, Any]) -> None:
+    """Plain-text pages for an AI assistant: what Yuho is, the whole language, and where the data is."""
+    listed = "\n".join(
+        f"- {act['title']} ({act['id']}): {len(act['files'])} sections, text from {act['source']}"
+        for act in library["acts"]
+    )
+    guide = (ROOT / "docs" / "language.md").read_text(encoding="utf-8")
+    spec = (ROOT / "docs" / "specification.md").read_text(encoding="utf-8")
+    grammar = (ROOT / "docs" / "yuho.ebnf").read_text(encoding="utf-8")
+    (output / "llms.txt").write_text(
+        "# Yuho\n\n"
+        "> Yuho is a small language for writing a criminal statute as rules a compiler can check, "
+        "test and run: elements, exceptions, penalties and the Act's own illustrations. "
+        "A provision is decided as applies, does not apply, excepted or undetermined; a fact "
+        "left out stays unknown.\n\n"
+        "An encoding is one reading of a section. Most were drafted by a language model and none "
+        "is reviewed by a lawyer. Nothing here is legal advice.\n\n"
+        "## For an assistant\n\n"
+        "- [The whole language, its specification and grammar](llms-full.txt)\n"
+        "- [Every encoded section, with the .yh source and the section's words](data/library.json): "
+        "`acts[].files[]` with `id`, `sections`, `title`, `kind`, `yh`, `source`\n"
+        "- [Exercises with answers and traces](data/practice.json)\n"
+        "- To run the rules, use the MCP server: `yuho mcp --library library`. Its tools are "
+        "`list_acts`, `list_sections`, `get_section`, `decide_section`, `assess_facts` and `check`.\n"
+        "- You decide which facts a story states; the rules decide what follows. Never guess a fact.\n\n"
+        f"## Encoded Acts\n\n{listed}\n",
+        encoding="utf-8",
+    )
+    (output / "llms-full.txt").write_text(
+        f"{guide}\n\n{spec}\n\n# Grammar\n\n```\n{grammar}```\n", encoding="utf-8"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=str(__doc__).split("\n")[0])
     parser.add_argument(
@@ -206,10 +247,16 @@ def main() -> None:
     library = library_data(args.library)
     data = args.output / "data"
     data.mkdir()
-    for name, document in (("library.json", library), ("docs.json", docs(library))):
+    documents = (
+        ("library.json", library),
+        ("docs.json", docs(library)),
+        ("practice.json", practice_data(args.library)),
+    )
+    for name, document in documents:
         (data / name).write_text(
             json.dumps(document, ensure_ascii=False), encoding="utf-8"
         )
+    agents(args.output, library)
     pyodide(args.output / "pyodide", cache)
     compiler(args.output / "yuho.zip")
     size = sum(path.stat().st_size for path in args.output.rglob("*") if path.is_file())

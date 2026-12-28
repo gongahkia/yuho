@@ -1,0 +1,34 @@
+/// "Person" is widened to take in bodies as well as individuals.
+/// "Includes" adds to the ordinary meaning: a human being is a person without this section.
+/// The language reads conditions as the only ways in, so "does not apply" here means only that the section adds nothing.
+statute 11 "“Person”" {
+    definitions {
+        /// the word being widened
+        person_term := "The word “person” includes";
+        /// incorporation makes no difference; this widens the word and is not a fact to be proved
+        incorporated_or_not := "whether incorporated or not";
+    }
+    conditions {
+        any_of {
+            condition company := "any company";
+            condition association := "association";
+            condition body_of_persons := "body of persons";
+        }
+    }
+    test "a company" {
+        scenario "A Ltd is a company. It is charged with an offence that a “person” can commit.";
+        given company;
+        expect applies;
+    }
+    test "an unincorporated club" {
+        scenario "B Club is an association of members that has never been incorporated. It is not a company.";
+        given association;
+        without company;
+        expect applies;
+    }
+    test "a thing that is no company, association or body" {
+        scenario "A's delivery robot knocks Z over. The robot is not a company, not an association, and not a body of persons.";
+        without company, association, body_of_persons;
+        expect does_not_apply;
+    }
+}

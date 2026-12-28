@@ -1,15 +1,29 @@
 # The Yuho language
 
-A `.yh` file encodes provisions of a Singapore Act. A provision says: **when these conditions are met, this follows.** What follows may be a duty, a ban, a power, a legal result or a punishment.
+A `.yh` file encodes provisions of a statute. A provision says: **when these conditions are met, this follows.** What follows may be a duty, a ban, a power, a legal result or a punishment.
 
-Every quoted string must be the Act's own wording. `yuho check` looks each one up in the section's text and refuses a file that paraphrases. Your explanation goes in a `///` comment on the line above.
+The language is built for criminal statutes: an offence is its elements, its exceptions, its punishment and the examples the Act gives. Three Acts are encoded with it as proof: Singapore's Penal Code and Personal Data Protection Act, and the Theft Act 1968 of England and Wales.
+
+## Two layers of checking
+
+`yuho check` always applies the language's own rules: the file parses, names are unique, references can be followed, and every test and illustration in it comes out as written. These decide whether a file is correct Yuho.
+
+Where the section's words are beside the file, each string is also looked up in them:
+
+| The file has | A string that is not the Act's wording is |
+|---|---|
+| No Act text | Not compared. `NO_SOURCE` is reported as information |
+| Act text | A warning. The string is read as your own wording |
+| Act text, and the Act is strict | An error. The file is refused |
+
+An Act is strict when its `act.toml` says `strict = true`, or when you pass `--strict`. Every Act in `library/` is strict: each string in it is the Act's own wording, and your explanation goes in a `///` comment on the line above.
 
 ## Layout on disk
 
 ```
 library/
   pdpa/
-    act.toml                      title, source, version, date saved
+    act.toml                      title, source, version, date saved, strict = true
     s24_protection_of_personal_data/
       statute.yh                  the encoding
       source.txt                  the section's words, as saved
@@ -23,8 +37,10 @@ A folder with `act.toml` is one Act. Provisions in the same Act can refer to eac
 /// what this provision is for
 statute 24 "Protection of personal data" {
     definitions { … }
+    roles { … }             // other people the section speaks of
     conditions { … }        // or: elements { … }
     effects { … }
+    factors { … }
     penalty … { … }
     illustration a { "…" }
     exception label { "…" }
@@ -79,11 +95,115 @@ actus_reus commits_theft := "commits theft" refers 378;
 | `refers not 299` | Section 299 does not apply, or an exception to it does |
 | `refers breach 24` | Section 24's obligation or prohibition was broken |
 | `refers 300.intention_to_kill` | Section 300 applies and that element, or named group, of it is met |
+| `refers part 466.description` | That part of section 466 is so, whether or not section 466 applies |
+| `refers not part 22.immovable` | That part is not so. The part may belong to this very provision |
 | `refers breach 24 or breach 25` | Any one of them |
+| `refers not 221 and not 222` | Every one of them. A list is joined by `or` or by `and`, never both |
 
 - A fact stated directly for the condition wins over the reference.
 - A section that is not encoded yet is reported as `REF_NOT_ENCODED` (information, not an error). The condition is then asked as a plain fact.
 - The check refuses a reference to a name the other provision lacks, to a provision with no duty to breach, or back to itself.
+
+**Whole section or part alone.** `refers 300.name` needs section 300 to apply as well. Use `refers part` where the Act points at a description and not at the offence: "a document of the description mentioned in section 466" does not need forgery under section 466 to be made out. Within one provision it lets a condition reuse a group: "except immovable property" is `refers not part 22.immovable`. A condition cannot be decided by a part it sits inside.
+
+### Citing a section that decides nothing
+
+Often a section names another only to say what its words mean, and the other section's outcome must not decide the condition:
+
+- an offence that is intended, attempted or believed in, not committed: "in order to commit extortion", "knowing it to be stolen property", "if he by that act caused death he would be guilty of murder"
+- a defined word inside a state of mind: "with the intention of causing wrongful gain"
+- another person's offence: "knowing that an offence under section 121 has been committed"
+
+Write `cites` for these. The fact is still stated by whoever gives the facts; the citation is a checked link for the reader, the editor and an AI agent.
+
+```
+mens_rea to_extort := "in order to commit extortion" cites 383;
+mens_rea wrongful_gain := "with the intention of causing wrongful gain" cites 23(1).gain, 24;
+```
+
+A factor may cite too. `refers` and `cites` can stand on one condition, `refers` first.
+
+### Words from another section
+
+A string is normally the section's own words. Where the Act puts the words elsewhere (a definition that governs a group of sections, a proviso another section imports, an illustration shared by two sections), say so:
+
+```
+definitions {
+    stamp := "a reference to a Government stamp or stamp includes" from 255;
+}
+```
+
+The string is then compared with section 255's saved text. `from` works on a definition, role, condition, effect, factor, exception or illustration, and changes nothing that is decided.
+
+## Other people
+
+A provision is decided for one person: the one it would apply to. Many sections also speak of someone else. The abettor is liable because of what the person abetted did; the receiver, because of what the taker did. Declare those people in `roles`, each by the section's words, and say `of` which one a reference is decided:
+
+```
+statute 30 "Abetment" {
+    roles {
+        /// the person abetted
+        principal := "any person";
+    }
+
+    elements {
+        actus_reus instigates := "instigates any person";
+        circumstance committed := "the act abetted is committed" refers offence of principal;
+    }
+}
+```
+
+| Form | The condition is met when |
+|---|---|
+| `refers 378 of principal` | Section 378 applies to whoever is the principal, on that person's own facts |
+| `refers offence of principal` | Any offence of the Act is made out against that person |
+| `refers part 378.dishonest_intention of taker` | That part of section 378 is so of the taker |
+| `refers not 378 of taker` | Section 378 does not apply to the taker |
+
+Every form of reference takes `of`. A test says who fills the role and states that person's facts under their name:
+
+```
+test "the abettor answers for the theft" {
+    given A as principal;
+    given instigates;
+    given A: 378.moves_property, 378.dishonest_intention;
+    expect made_out;
+}
+
+test "a child's defence is the child's own" {
+    given A as principal;
+    given instigates;
+    given A: 378.moves_property, 378.dishonest_intention, 82.child_under_ten;
+    expect A: 378 excepted;
+}
+```
+
+- Facts with no name are about the person the test is about. `given A: …` and `without A: …` are about A.
+- `given A as principal;` fills a role of this provision. `given A as 107.principal;` fills a role of section 107, and `given C as principal of A;` says who the principal is for A.
+- `expect A: …` decides for A. One test has one `expect`, so the two tests above differ only in that line: the child is excepted, and on the same facts the abettor is still liable.
+- One person fills a role. A role may be a thing as well as a person, where the Act's condition is about what was done with it.
+
+**The other person's punishment.** Where the Act punishes this person as the other is punished, write it in the penalty:
+
+```
+penalty {
+    refers offence of principal;
+}
+```
+
+With the principal named, the answer lists the penalty of each offence made out against that person, as the Code states it: "Section 379, made out against the principal: imprisonment for up to 3 years, or a fine, or both". An offence the principal is excused from by a general exception still counts, so the abettor of a child is punished as for the theft. With nobody named, the answer gives the punishment in words only. A share of that punishment ("one-fourth part of the longest term") stays `other "…";`.
+
+**When nobody is named.** The condition is then asked as a plain fact, exactly like a condition with no reference: "Is this so: the act abetted is committed?" So a provision with roles still works in `yuho ask` and for an agent that knows only one person's facts. The same happens where following the roles comes back round to the question being decided (A abetted B, who abetted A).
+
+**Saying that someone committed no offence.** `refers offence of principal` is not so only when every offence of the Act is not so for that person. Facts rarely show that. State the condition itself: `without committed;`.
+
+**`refers`, `of` or `cites`?**
+
+| The section's words | Write |
+|---|---|
+| "commits theft": this person's own act | `refers 378` |
+| "the act abetted is committed": another person's act decides this person's liability | `refers offence of principal` |
+| "knowing it to be stolen": a belief about an offence, whoever committed it | `cites 410` |
 
 ## Effects
 
@@ -122,16 +242,47 @@ penalty any_of when rash_act {
 | `any_of` | Any of them, or several together ("or with both") |
 | `one_of` | Exactly one |
 | `optional fine;` | The court may add it ("shall also be liable to fine") |
-| `when limb` | This block applies only where that element is met |
+| `when limb` | This block applies only where that element, named group or factor is so |
+| `when not dwelling` | Only where it is not so |
+| `when on_indictment, not dwelling` | Only where every one of these holds |
+| `when in_lift or victim_below_14` | Where either holds. `or` binds tighter than the comma |
+| `penalty otherwise { … }` | "In any other case": where no penalty with a `when` follows |
 | `imprisonment up to 3 years;` | A maximum |
 | `imprisonment at least 2 years up to 10 years;` | A minimum and a maximum |
 | `imprisonment for life;` `death;` `caning;` `fine;` | No figure |
-| `fine up to $5,000;` `caning at least 6 strokes;` | With a figure |
+| `fine up to $5,000;` `caning at least 6 strokes;` | With a figure. A sum keeps its currency sign: `£5,000` |
 | `other "the section's words";` | Anything else, quoted |
+| `refers 193;` | The punishment section 193 provides ("punished in the same manner as if he gave false evidence") |
+| `refers offence of principal;` | The punishment of whichever offence is made out against that person ("the punishment provided for the offence"). See [Other people](#other-people) |
 
 Groups nest: `one_of { death; all_of { imprisonment for life; optional caning; } }`.
 
-Yuho states the penalty. It does not calculate a sentence.
+Write a figure as a number even where the section spells it out: `imprisonment up to 14 years;` is found in "fourteen years".
+
+Yuho states the penalty. It does not calculate a sentence. A punishment that is a share of another ("one-fourth of the longest term provided for that offence"), is added to another section's, or depends on which offence was abetted stays an `other "…"` string.
+
+## Factors
+
+Some facts do not decide whether an offence is made out. They only decide which punishment follows: the building was a dwelling, it is a second conviction, the trial is on indictment. These are factors:
+
+```
+factors {
+    on_indictment := "on conviction on indictment";
+    /// includes an inhabited vehicle or vessel
+    dwelling := "where the offence was committed in respect of a building or part of a building which is a dwelling";
+}
+penalty when on_indictment, dwelling {
+    imprisonment up to 14 years;
+}
+penalty when on_indictment, not dwelling {
+    imprisonment up to 10 years;
+}
+```
+
+- A factor is stated like any fact: `given dwelling` or `without dwelling`.
+- A factor never changes the outcome. Burglary is made out whether or not the building was a dwelling.
+- While a factor is unknown, every penalty that depends on it is reported as possible. `yuho ask` asks about a factor only once the provision applies.
+- A fact the offence needs is an element, not a factor. Where a limb of the offence carries its own punishment, select on the element: `penalty when rash_act { … }`.
 
 ## Definitions and exceptions
 
@@ -170,6 +321,11 @@ exception finder_in_good_faith {
 ```
 
 An exception that is raised while its proviso is unknown leaves the outcome `undetermined`.
+
+An exception belongs to its whole provision. Where a carve-out limits one limb only, either:
+
+- write the limb as a provision of its own, with the exception in it, and `refers` to it; or
+- where the section words the carve-out as a negative ("not being an equitable interest …"), write that negative as a condition beside the limb, inside an `all_of`.
 
 ## Illustrations
 
@@ -238,14 +394,17 @@ general_exception 94 "Act to which a person is compelled by threats" {
 
 ```
 test "data likely to be disclosed and no effort made" {
+    scenario "A clinic collects a patient's address and plans to pass it to an insurer. Nobody at the clinic checks that the address is current.";
     given organisation, data_collected, likely_disclosed;
     without make_reasonable_effort;
     expect breached;
 }
 ```
 
+- `scenario` is optional: the same facts told as a short story, in your own words. It decides nothing. The site's practice page shows it to a reader, who works out the answer before seeing it.
 - `given` lists what is so and `without` what is not. Anything left out is **unknown**.
 - Write `378.moves_property` for something in another section.
+- `given A: …` states facts about another person, and `given A as role;` says which role that person fills. See [Other people](#other-people).
 - A test runs every time the file is checked. A wrong expectation is an error.
 
 | `expect` | Meaning |
@@ -265,18 +424,19 @@ A test can also expect something narrower or further away than its own outcome:
 | `expect sale;` | The condition, named group or exception `sale` is so |
 | `expect not sale;` | It is not so. Unknown satisfies neither form |
 | `expect not 378.in_possession;` | The same, for a part of section 378 |
+| `expect A: 378 excepted;` | Any of these, decided for the person named A |
 
 A part that is itself named like an outcome needs its section: `expect not 300.applies;`.
 
 ## How a provision is decided
 
 1. Each condition is yes, no or unknown. `all_of` is no if any member is no; `any_of` is yes if any member is yes; otherwise unknown wins.
-2. A condition with `refers` takes the other provision's result, unless a fact is stated for it directly.
+2. A condition with `refers` takes the other provision's result, unless a fact is stated for it directly. With `of` a role, it is the result for whoever fills that role, on that person's facts; with nobody in the role, the condition is a plain fact.
 3. If a needed condition is no, the outcome is `does_not_apply`.
-4. If an exception applies, the outcome is `excepted`. An exception with a proviso applies only if the proviso does not. For an offence, a general exception of the Act that a stated fact raises counts too.
+4. If an exception applies, the outcome is `excepted`. An exception with a proviso applies only if the proviso does not. For an offence, a general exception of the Act that a stated fact raises counts too. Only the facts of the person being decided raise one.
 5. If the conditions are met: `applies`, or `complied` or `breached` once it is known whether each duty was kept.
 6. An exception nobody has raised does not block `applies`. The answer lists it as not known. An exception is raised when a fact of it is stated. One that is raised and cannot yet be decided makes the outcome `undetermined`.
-7. When the provision applies, its penalty follows. A block with `when` follows only if that element is met.
+7. When the provision applies, its penalty follows. A block with `when` follows only if everything it names holds. A factor is looked at only here: it never changes steps 1 to 6.
 8. Provisions that refer to this one are then decided too. This is how a breach reaches the offence that punishes it, and an offence reaches the section that states its punishment.
 
 The [specification](specification.md) states these rules exactly, with the laws they obey and the tests that hold the compiler to them.
@@ -290,22 +450,23 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | Code | Severity | Meaning |
 |---|---|---|
 | `SYNTAX` | error | The file does not parse. The message says what was expected |
-| `NO_SOURCE` | error | No statute text to check against |
-| `NOT_IN_STATUTE` | error | A quoted string is not the section's wording |
-| `JOINED_OTHERWISE` | error | `all_of` over members the section joins with "or", or the reverse |
 | `DUPLICATE_NAME` | error | Two things in one provision share a name |
-| `PENALTY_NOT_IN_SECTION` | error | A penalty on a section that states no punishment |
-| `PENALTY_FIGURE` | error | A figure the section does not mention |
-| `PENALTY_WHEN` | error | `when` names no element |
-| `REF_NAME`, `REF_BREACH`, `REF_SELF`, `REF_CYCLE` | error | A reference that cannot be followed |
+| `PENALTY_WHEN` | error | `when` names no element, named group or factor, or `penalty otherwise` stands with no `when` penalty beside it |
+| `NO_SOURCE` | info, or error when strict | No Act text beside the file, or none for the section a `from` names, so the wording is compared with none |
+| `NOT_IN_STATUTE` | warning, or error when strict | A string is not the section's wording |
+| `JOINED_OTHERWISE` | warning, or error when strict | `all_of` over members the section joins with "or", or the reverse. Where the connective joins two sentences and not two conditions, begin the second quotation with it |
+| `PENALTY_NOT_IN_SECTION` | warning, or error when strict | A penalty on a section that states no punishment |
+| `PENALTY_FIGURE` | warning, or error when strict | A figure the section does not mention |
+| `REF_NAME`, `REF_BREACH`, `REF_SELF`, `REF_CYCLE`, `REF_PENALTY` | error | A reference or citation that cannot be followed |
+| `REF_ROLE` | error | A reference, in a condition or a penalty, is `of` a role the provision does not declare |
 | `REF_NOT_ENCODED` | info | The section referred to is not encoded yet |
-| `TEST_NAME` | error | A test or illustration names a fact, a part or a section that is not there, or states a permission or consequence as a fact |
+| `TEST_NAME` | error | A test or illustration names a fact, a part, a role or a section that is not there, fills one role with two people, or states a permission or consequence as a fact |
 | `TEST_FAILED` | error | A test's expected outcome is not what the facts give |
 | `ILLUSTRATION_FAILED` | error | The section's own illustration reaches one outcome and the encoding another |
 | `ILLUSTRATION_NOT_RUN` | info | Illustrations that are quoted but carry no facts |
 | `NOT_ENCODED` | warning | Operative words of the section that nothing quotes |
 
-**What the check cannot catch.** It proves the quotations, the figures, the references and the tests. It does not prove the structure. A proviso written as a separate exception, or a condition put in the wrong group, quotes the Act perfectly and still passes. Running the section's illustrations catches some of these: in the Penal Code they exposed a finder's exception encoded without its proviso. Most sections have no illustrations, so a person must still read every encoding against its section.
+**What the check cannot catch.** It proves the tests, the references and, for a strict Act, the quotations and the figures. It does not prove the structure. A proviso written as a separate exception, or a condition put in the wrong group, quotes the Act perfectly and still passes. Running the section's illustrations catches some of these: in the Penal Code they exposed a finder's exception encoded without its proviso. Most sections have no illustrations, so a person must still read every encoding against its section.
 
 ## Commands
 
@@ -325,7 +486,9 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `yuho lsp` | Language server on stdio |
 | `yuho mcp --library library` | MCP server on stdio |
 
-`trace`, `ask`, `ladder` and `transpile` take `--section` to pick one provision of a file that holds several. `trace`, `ask` and `ladder` take `--raise 82,94` to raise general exceptions by section. `trace` and `ask` take `--json`. `transpile` prints unless given `--output`.
+Every command that takes a file takes `--strict`, which makes wording that is not the Act's an error whatever `act.toml` says.
+
+`trace`, `ask`, `ladder` and `transpile` take `--section` to pick one provision of a file that holds several. `trace`, `ask` and `ladder` take `--raise 82,94` to raise general exceptions by section, and `--about "A as principal: 378.moves_property, not 378.consent"` to name another person, the role they fill and what is so of them; repeat it for each person. `trace` and `ask` take `--json`. `transpile` prints unless given `--output`.
 
 ## This site
 
@@ -337,6 +500,7 @@ python3 -m http.server --directory out/site 8788
 ```
 
 - **Docs** are this guide, one page a section, with the specification and the grammar.
+- **Practice** sets exercises from the library: each illustration of an Act, and each test that has a `scenario`. A reader marks which parts of the section the facts show, picks the outcome, and sees how the rules decide it.
 - **Playground** holds a `.yh` file and the section's words. As you type it shows the check, the tests and illustrations, plain English, the ladder, JSON, Mermaid text and the standard layout.
 - **Examples** are the encoded sections in `library/`.
 
@@ -348,17 +512,28 @@ The language server gives diagnostics as you type, the statute's words on hover,
 
 ## For AI agents
 
-The MCP server exposes five tools.
+Yuho splits the work with an assistant: the assistant reads a story and says which facts it states, and the rules decide what follows. The assistant never decides liability, and a fact nobody stated stays unknown.
+
+The MCP server exposes six tools.
 
 | Tool | Returns |
 |---|---|
 | `list_acts` | The encoded Acts and where their text came from |
-| `list_sections` | An Act's provisions: kind, whether each passes its check, tests and illustrations run |
+| `list_sections` | An Act's provisions: kind, whether each passes its check, tests and illustrations run. `search` keeps those whose number, title or quoted words match |
+| `assess_facts` | A checklist across the Act: every offence the facts bear on, made out first, each with the facts still missing |
 | `get_section` | Conditions, effects, penalties, exceptions, illustrations and tests with the quoted words, plus the provision in plain English |
 | `decide_section` | The outcome, liability, penalty, what follows, `next_question`, and the general exceptions not yet raised |
-| `check` | Findings for a drafted `.yh` file against a section's text |
+| `check` | Findings for a drafted `.yh` file, by the language's rules and, with the section's text, against its words |
 
-An agent calls `decide_section`, asks the user `next_question` in the statute's words, adds the answer to `given` or `without`, and calls again until `settled` is true.
+An agent calls `decide_section`, asks the user `next_question` in the statute's words, adds the answer to `given` or `without`, and calls again until `settled` is true. Where a section speaks of someone else, `get_section` lists its `roles`, and the agent passes that person in `others`: `{"A": {"as": ["principal"], "given": ["378.moves_property"]}}`. To start from a story with no section in mind, it calls `assess_facts` with the facts it can name.
+
+To add the server to Claude Code, from the repository:
+
+```
+claude mcp add yuho -- uv run --project prototype --extra mcp yuho mcp --library library
+```
+
+The site also serves [`llms.txt`](https://gabrielongzm.com/yuho/llms.txt): this guide, the specification and the grammar as one plain-text file, and the library as JSON, for an assistant that cannot run the server.
 
 ## Beside L4
 

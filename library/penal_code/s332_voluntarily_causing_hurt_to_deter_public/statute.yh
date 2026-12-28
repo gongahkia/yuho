@@ -1,0 +1,67 @@
+statute 332 "Voluntarily causing hurt to deter public servant from his duty" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// the person hurt is a public servant: "that person" in the limbs below is this person
+            circumstance victim_public_servant := "to any person being a public servant";
+            /// the hurt is tied to a public servant's duty in one of three ways
+            any_of {
+                /// the victim is doing his duty at the time
+                circumstance in_discharge_of_duty := "in the discharge of his duty as such public servant";
+                /// the aim is to stop or put off the victim, or any other public servant, from doing his duty
+                mens_rea intent_to_prevent_or_deter := "with intent to prevent or deter that person or any other public servant from discharging his duty as such public servant";
+                /// the hurt is caused because of something the victim lawfully did, or tried to do, as a public servant
+                circumstance in_consequence_of_duty_done := "in consequence of anything done or attempted to be done by that person in the lawful discharge of his duty as such public servant";
+            }
+        }
+    }
+    factors {
+        /// the proviso: this only changes the punishment, never whether the offence is made out
+        exceptional_circumstances := "in exceptional circumstances";
+    }
+    /// the ordinary case: imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of when not exceptional_circumstances {
+        imprisonment up to 7 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    /// "provided that in exceptional circumstances imprisonment need not be imposed"
+    penalty all_of when exceptional_circumstances {
+        optional imprisonment up to 7 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "an officer is punched while making an arrest" {
+        scenario "B is a police officer, a public servant, and is arresting a suspect in the discharge of his duty. A voluntarily causes hurt to B by punching him.";
+        given voluntarily_causes_hurt, victim_public_servant, in_discharge_of_duty;
+        expect made_out;
+    }
+    test "an off-duty inspector is hurt to scare his colleague off an inspection" {
+        scenario "B is a public servant and is off duty. A voluntarily causes hurt to B with intent to deter Z, another public servant, from discharging his duty of inspecting A's shop.";
+        given voluntarily_causes_hurt, victim_public_servant, intent_to_prevent_or_deter;
+        without in_discharge_of_duty;
+        expect made_out;
+    }
+    test "an off-duty officer is hurt over a private quarrel" {
+        scenario "A voluntarily causes hurt to B, a police officer who is off duty, in a quarrel over a parking space. A has no intent to prevent or deter any public servant from his duty, and the hurt is not in consequence of anything B did or tried to do in his duty.";
+        given voluntarily_causes_hurt, victim_public_servant;
+        without in_discharge_of_duty, intent_to_prevent_or_deter, in_consequence_of_duty_done;
+        expect not_made_out;
+    }
+    test "the person hurt is not a public servant" {
+        scenario "A voluntarily causes hurt to Z, a shopkeeper who is not a public servant, with intent to deter B, a public servant, from discharging his duty.";
+        given voluntarily_causes_hurt, intent_to_prevent_or_deter;
+        without victim_public_servant;
+        expect not_made_out;
+    }
+    test "exceptional circumstances do not decide guilt" {
+        scenario "A voluntarily causes hurt to B, a public servant, in consequence of a summons B lawfully served on A the week before. The circumstances are exceptional.";
+        given voluntarily_causes_hurt, victim_public_servant, in_consequence_of_duty_done, exceptional_circumstances;
+        expect made_out;
+    }
+}

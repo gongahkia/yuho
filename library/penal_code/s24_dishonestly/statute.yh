@@ -1,0 +1,49 @@
+/// Two ways an act is done "dishonestly": with intent to cause wrongful gain or loss, or by the ordinary standards of honest people.
+/// "Wrongful gain" and "wrongful loss" are defined in section 23. No `refers` is written: what matters here is that A
+/// intends the gain or loss, not that one came about, and a reference would be met only where section 23 itself applies.
+statute 24 "“Dishonestly”" {
+    definitions {
+        /// the term this section names
+        dishonestly_term := "A person (A) is said to do an act dishonestly";
+        /// under limb (a) it does not matter how long the gain or loss is meant to last
+        temporary_or_permanent := "regardless of whether such gain or loss is temporary or permanent";
+    }
+    conditions {
+        any_of {
+            /// limb (a): the aim of the act
+            any_of intention_limb {
+                condition intends_wrongful_gain := "A does that act with the intention of causing wrongful gain to A or another person";
+                /// "with the intention of causing" governs this alternative too
+                condition intends_wrongful_loss := "wrongful loss to another person";
+            }
+            /// limb (b): the act is dishonest by ordinary standards and A knows it
+            all_of ordinary_standards_limb {
+                condition dishonest_by_ordinary_standards := "that act done by A is dishonest by the ordinary standards of reasonable and honest persons";
+                condition knows_dishonest_by_those_standards := "A knows that that act is dishonest by such standards";
+            }
+        }
+    }
+    test "taking a bicycle to sell it" {
+        scenario "A takes B's bicycle from a rack, meaning to sell it and keep the money. A does the act with the intention of gaining for himself property he is not entitled to, by unlawful means.";
+        given intends_wrongful_gain;
+        expect applies;
+    }
+    test "hiding a rival's tools out of spite" {
+        scenario "A hides Z's tools so that Z cannot work for a week, meaning that Z should be wrongfully kept out of them. A does not intend any gain for himself or anyone else.";
+        given intends_wrongful_loss;
+        without intends_wrongful_gain;
+        expect applies;
+    }
+    test "dishonest by ordinary standards, and A knows it" {
+        scenario "A uses a staff discount card that he knows was issued to someone else. A intends no wrongful gain or loss. Reasonable and honest people would regard what A does as dishonest, and A knows that they would.";
+        given dishonest_by_ordinary_standards, knows_dishonest_by_those_standards;
+        without intends_wrongful_gain, intends_wrongful_loss;
+        expect applies;
+    }
+    test "dishonest by ordinary standards, but A does not know it" {
+        scenario "B, newly arrived from a country with different customs, does an act that reasonable and honest people here would regard as dishonest. B does not know that the act is dishonest by those standards, and B intends no wrongful gain or loss to anyone.";
+        given dishonest_by_ordinary_standards;
+        without knows_dishonest_by_those_standards, intends_wrongful_gain, intends_wrongful_loss;
+        expect does_not_apply;
+    }
+}

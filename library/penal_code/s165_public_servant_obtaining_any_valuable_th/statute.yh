@@ -1,0 +1,86 @@
+/// No bargain for an official act is needed here: it is enough that a public servant takes something of value, free or too cheaply, from a person he knows has dealings before him.
+statute 165 "Public servant obtaining any valuable thing, without consideration, from person concerned in any proceeding or business transacted by such public servant" {
+    elements {
+        all_of {
+            /// The accused is a public servant. Section 21 says who is one.
+            circumstance public_servant := "being a public servant" refers 21;
+            /// The conduct: taking, or agreeing or trying to take.
+            any_of {
+                actus_reus accepts_or_obtains := "accepts or obtains";
+                actus_reus agrees_or_attempts := "agrees to accept or attempts to obtain";
+            }
+            /// What is taken: any valuable thing. It does not matter whether it is for himself or for someone else.
+            circumstance valuable_thing := "for himself or for any other person, any valuable thing";
+            /// He gives nothing for it, or gives what he knows is too little.
+            any_of without_adequate_consideration {
+                circumstance no_consideration := "without consideration";
+                all_of {
+                    /// He gives something in return.
+                    circumstance for_consideration := "for a consideration";
+                    /// And knows it is not enough.
+                    mens_rea knows_inadequate := "which he knows to be inadequate";
+                }
+            }
+            /// Whom it comes from: a person he knows to be concerned in his official business, or one he knows to be close to such a person.
+            any_of {
+                all_of {
+                    /// He knows the giver was, is or is likely to be concerned in some proceedings or business.
+                    mens_rea knows_concerned := "from any person whom he knows to have been, or to be, or to be likely to be concerned in any proceedings or business";
+                    /// The proceedings or business are his own official work, or connected with his functions or his superior's.
+                    any_of {
+                        circumstance transacted_by_him := "transacted, or about to be transacted, by such public servant";
+                        circumstance connected_with_functions := "having any connection with the official functions of himself or of any public servant to whom he is subordinate";
+                    }
+                }
+                /// Or he knows the giver has an interest in, or is related to, a person so concerned.
+                mens_rea knows_interested_or_related := "from any person whom he knows to be interested in or related to the person so concerned";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// Each illustration concludes only that a valuable thing was obtained without adequate consideration, so each is run against that part. None says in words that A knew the price was inadequate.
+    illustration a {
+        "A, a judge, hires a house of Z, who has a case pending before him. It is agreed that A shall pay $50 a month, the house being such that, if the bargain were made in good faith, A would be required to pay $200 a month. A has obtained a valuable thing from Z without adequate consideration."
+        given public_servant, accepts_or_obtains, valuable_thing, for_consideration, transacted_by_him;
+        assume knows_inadequate;
+        expect without_adequate_consideration;
+    }
+    illustration b {
+        "A, a judge, buys of Z, who has a cause pending in A’s court, Government promissory notes at a discount, when they are selling in the market at a premium. A has obtained a valuable thing from Z without adequate consideration."
+        given public_servant, accepts_or_obtains, valuable_thing, for_consideration, transacted_by_him;
+        assume knows_inadequate;
+        expect without_adequate_consideration;
+    }
+    illustration c {
+        "Z’s brother is apprehended and taken before A, a Magistrate, on a charge of perjury. A sells to Z shares in a bank at a premium, when they are selling in the market at a discount. Z pays A for the shares accordingly. The money so obtained by A is a valuable thing obtained by him without adequate consideration."
+        given public_servant, accepts_or_obtains, valuable_thing, for_consideration;
+        assume knows_inadequate;
+        expect without_adequate_consideration;
+    }
+    test "a free gift from a litigant" {
+        scenario "A is a judge. Z has a case pending before A, as A knows. Z gives A a watch and A accepts it, giving nothing in return.";
+        given public_servant, accepts_or_obtains, valuable_thing, no_consideration, knows_concerned, transacted_by_him;
+        expect made_out;
+    }
+    test "a cheap sale from the brother of a man on trial" {
+        scenario "A is a Magistrate. A buys a car from Z for a price that A knows is far below its worth. A knows that Z is the brother of a man whose case A is about to hear.";
+        given public_servant, accepts_or_obtains, valuable_thing, for_consideration, knows_inadequate, knows_interested_or_related;
+        without no_consideration;
+        expect made_out;
+    }
+    test "a fair price paid" {
+        scenario "A is a public servant. A buys a car from Z, whom A knows to be concerned in business A is transacting officially. A pays a price that A does not know to be inadequate, and it is not a gift.";
+        given public_servant, accepts_or_obtains, valuable_thing, for_consideration, knows_concerned, transacted_by_him;
+        without no_consideration, knows_inadequate;
+        expect not_made_out;
+    }
+    test "a gift from a stranger to his work" {
+        scenario "A is a public servant. A accepts a painting from Z for nothing. A does not know Z to be concerned in any proceedings or business, or to be interested in or related to anyone who is.";
+        given public_servant, accepts_or_obtains, valuable_thing, no_consideration;
+        without knows_concerned, knows_interested_or_related;
+        expect not_made_out;
+    }
+}

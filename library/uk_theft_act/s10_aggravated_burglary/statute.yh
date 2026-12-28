@@ -1,0 +1,35 @@
+statute 10 "Aggravated burglary" {
+    definitions {
+        firearm := "“firearm” includes an airgun or air pistol";
+        imitation_firearm := "“imitation firearm” means anything which has the appearance of being a firearm, whether capable of being discharged or not";
+        weapon_of_offence := "“weapon of offence” means any article made or adapted for use for causing injury to or incapacitating a person, or intended by the person having it with him for such use";
+        explosive := "“explosive” means any article manufactured for the purpose of producing a practical effect by explosion, or intended by the person having it with him for that purpose";
+    }
+    elements {
+        actus_reus commits_burglary := "he commits any burglary" refers 9;
+        any_of armed {
+            circumstance has_firearm := "at the time has with him any firearm or imitation firearm";
+            circumstance has_weapon := "any weapon of offence";
+            circumstance has_explosive := "any explosive";
+        }
+    }
+    factors {
+        on_indictment := "on conviction on indictment";
+    }
+    penalty when on_indictment {
+        imprisonment for life;
+    }
+    test "a burglar carrying a cosh" {
+        given commits_burglary, has_weapon;
+        expect made_out;
+    }
+    test "an unarmed burglar" {
+        given commits_burglary;
+        without has_firearm, has_weapon, has_explosive;
+        expect not_made_out;
+    }
+    test "burglary through section 9, with a replica pistol" {
+        given 9.enters_as_trespasser, 9(2).stealing, has_firearm;
+        expect made_out;
+    }
+}

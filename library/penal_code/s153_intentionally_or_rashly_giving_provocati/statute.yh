@@ -1,0 +1,55 @@
+statute 153 "Intentionally or rashly giving provocation, with intent to cause riot" {
+    elements {
+        all_of {
+            any_of {
+                mens_rea intentionally := "intentionally";
+                mens_rea rashly := "rashly";
+            }
+            /// the provocation is given by doing something illegal
+            actus_reus illegal_act := "by doing anything which is illegal";
+            actus_reus gives_provocation := "gives provocation to any person";
+            any_of {
+                /// he means the provocation to lead to rioting (defined in section 146)
+                mens_rea intends_rioting := "intending … that such provocation will cause the offence of rioting to be committed";
+                /// or knows that it is likely to
+                mens_rea knows_rioting_likely := "knowing it to be likely";
+            }
+        }
+    }
+    factors {
+        /// whether a riot in fact follows only sets the punishment: the offence is complete without it
+        rioting_committed := "if the offence of rioting is committed in consequence of such provocation";
+    }
+    penalty any_of when rioting_committed {
+        imprisonment up to 3 years;
+        fine;
+    }
+    /// "and if the offence of rioting is not committed"
+    penalty any_of when not rioting_committed {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "smashing a rival group's banner to start a riot, and one follows" {
+        scenario "A deliberately provokes a rival group by tearing down and smashing their banner, which is an illegal act. A means this to set off a riot, and a riot is committed in consequence.";
+        given intentionally, illegal_act, gives_provocation, intends_rioting, rioting_committed;
+        expect made_out;
+    }
+    test "rash provocation that leads to nothing" {
+        scenario "A rashly provokes a crowd by illegally throwing stones at their hall, knowing that this is likely to cause a riot though not aiming at one. The crowd keeps its temper and no riot is committed.";
+        given rashly, illegal_act, gives_provocation, knows_rioting_likely;
+        without intentionally, intends_rioting, rioting_committed;
+        expect made_out;
+    }
+    test "provocation by a lawful act" {
+        scenario "A deliberately provokes a rival group by holding a lawful meeting next to theirs, knowing a riot is likely to follow. A does nothing illegal.";
+        given intentionally, gives_provocation, knows_rioting_likely;
+        without illegal_act;
+        expect not_made_out;
+    }
+    test "an illegal act with no thought of a riot" {
+        scenario "A intentionally provokes Z by illegally tearing down Z's fence. A does not intend a riot to follow and does not know that one is likely.";
+        given intentionally, illegal_act, gives_provocation;
+        without intends_rioting, knows_rioting_likely;
+        expect not_made_out;
+    }
+}

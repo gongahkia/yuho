@@ -1,0 +1,44 @@
+statute 169 "Public servant unlawfully buying or bidding for property" {
+    definitions {
+        /// These words widen the offence: it is the same whether he acts in his own name, through another, or together with others.
+        in_any_name := "either in his own name or in the name of another, or jointly or in shares with others";
+    }
+    elements {
+        all_of {
+            /// The accused is a public servant. Section 21 says who is one.
+            circumstance public_servant := "being a public servant" refers 21;
+            /// The law forbids him, as a public servant, to buy or bid for the property. Section 43 says what "legally bound" means.
+            circumstance bound_not_to_purchase := "being legally bound as such public servant not to purchase or bid for certain property";
+            /// The conduct: he buys it, or bids for it.
+            any_of {
+                actus_reus purchases := "purchases";
+                actus_reus bids := "bids for that property";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// Added only where he bought the property, not where he only bid.
+    penalty when purchases {
+        other "the property, if purchased, shall be confiscated";
+    }
+    test "an auctioneer of seized goods buys a lot through his cousin" {
+        scenario "A is a public servant who conducts sales of seized goods and is legally bound not to purchase or bid for them. A has his cousin buy a seized car at the sale on A's behalf.";
+        given public_servant, bound_not_to_purchase, purchases;
+        expect made_out;
+    }
+    test "a bid that fails" {
+        scenario "A is a public servant legally bound, as such, not to bid for certain land. A bids for it at auction and is outbid, so he never purchases it.";
+        given public_servant, bound_not_to_purchase, bids;
+        without purchases;
+        expect made_out;
+    }
+    test "property he is free to buy" {
+        scenario "A is a public servant. A buys a house at a public auction. Nothing in the law binds A, as a public servant, not to purchase or bid for that house.";
+        given public_servant, purchases;
+        without bound_not_to_purchase;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,39 @@
+statute 386 "Extortion by putting a person in fear of death or grievous hurt" {
+    elements {
+        /// extortion as section 383 defines it
+        actus_reus commits_extortion := "commits extortion" refers 383;
+        /// how it is committed. The death or grievous hurt feared may be to the person put in fear or to anyone else
+        any_of {
+            actus_reus by_fear_of_death := "by putting any person in fear of death";
+            actus_reus by_fear_of_grievous_hurt := "of grievous hurt to that person or to any other";
+        }
+    }
+    /// caning is imposed, not merely available
+    penalty {
+        imprisonment at least 2 years up to 10 years;
+        caning;
+    }
+    test "extortion by fear of death" {
+        scenario "A commits extortion against B. A does so by putting B in fear of death to B.";
+        given commits_extortion, by_fear_of_death;
+        expect made_out;
+    }
+    test "extortion by fear of grievous hurt to another" {
+        scenario "A commits extortion against B. A does so by putting B in fear, not of death, but of grievous hurt to Z.";
+        given commits_extortion, by_fear_of_grievous_hurt;
+        without by_fear_of_death;
+        expect made_out;
+    }
+    test "extortion by fear of a lesser harm" {
+        scenario "A commits extortion against B by putting B in fear of harm to B's reputation. B is not put in fear of death or of grievous hurt to anyone.";
+        given commits_extortion;
+        without by_fear_of_death, by_fear_of_grievous_hurt;
+        expect not_made_out;
+    }
+    test "fear of death without extortion" {
+        scenario "A puts B in fear of death. A does not commit extortion.";
+        given by_fear_of_death;
+        without commits_extortion;
+        expect not_made_out;
+    }
+}

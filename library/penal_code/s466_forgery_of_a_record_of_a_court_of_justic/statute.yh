@@ -1,0 +1,46 @@
+/// Forgery of court records, public registers, official certificates and authorities to act: a graver kind of forgery.
+statute 466 "Forgery of a record of a court of justice, or a public register of births, etc." {
+    elements {
+        all_of {
+            /// forgery as section 463 defines it
+            actus_reus forges := "forges a document or an electronic record" refers 463;
+            /// what the forged thing claims to be
+            any_of description {
+                circumstance court_record := "purporting to be a record or proceeding of or before a court of justice";
+                circumstance register_of_birth_etc := "a register of birth, baptism, marriage or burial";
+                circumstance public_register := "a register kept by a public servant as such";
+                circumstance official_certificate := "a certificate or document or an electronic record, purporting to be made by a public servant in his official capacity";
+                /// an authority to sue, defend, take steps in a suit or admit judgment
+                circumstance authority_for_suit := "an authority to institute or defend a suit, or to take any proceedings therein, or to confess judgment";
+                circumstance power_of_attorney := "a power of attorney";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "a forged court order" {
+        scenario "A forges a document that looks like an order of a court of justice, meaning B to believe the court made it and to hand over property because of it.";
+        given forges, court_record;
+        expect made_out;
+    }
+    test "a forged power of attorney" {
+        scenario "A forges a power of attorney in Z's name so that a bank will let A deal with Z's account.";
+        given forges, power_of_attorney;
+        expect made_out;
+    }
+    test "a forged private letter" {
+        scenario "A forges a letter of thanks in B's name. The letter does not claim to be a court record, a register of birth, baptism, marriage or burial, a register kept by a public servant, a certificate made by a public servant, an authority to sue or admit judgment, or a power of attorney.";
+        given forges;
+        without court_record, register_of_birth_etc, public_register, official_certificate, authority_for_suit, power_of_attorney;
+        expect not_made_out;
+    }
+    test "a genuine certificate" {
+        scenario "A, a public servant, issues a true certificate in his official capacity. Nothing in it is forged.";
+        given official_certificate;
+        without forges;
+        expect not_made_out;
+    }
+}

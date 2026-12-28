@@ -1,0 +1,71 @@
+/// Subsection (1): an act is done intentionally when it is done deliberately.
+/// The Explanation (intention is not motive or desire) speaks to this subsection too; it is quoted once, under subsection (2).
+statute 26C(1) "Doing an act intentionally" {
+    definitions {
+        /// the term this subsection names
+        act_intentionally_term := "A person is said to do an act intentionally";
+    }
+    conditions {
+        condition does_act_deliberately := "where that person does an act deliberately";
+    }
+    test "a deliberate push" {
+        scenario "A, angry with Z, deliberately pushes Z in the chest.";
+        given does_act_deliberately;
+        expect applies;
+    }
+    test "a reflex movement" {
+        scenario "B is startled by a loud bang and his arm jerks, striking Z. B did not do the act deliberately.";
+        without does_act_deliberately;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): an effect is caused intentionally when it is the person's purpose, or the person knows it is virtually certain.
+/// Subsections (3) and (4) and the Explanation say what does and does not count; they are quoted as definitions.
+statute 26C(2) "Causing an effect intentionally" {
+    definitions {
+        /// the term this subsection names
+        effect_intentionally_term := "A person is said to cause an effect intentionally";
+        /// subsection (3): a natural and probable consequence is not, for that reason alone, intended or foreseen
+        natural_and_probable_consequence := "a person does not intend or foresee a result of his acts by reason only of it being a natural and probable consequence of those acts";
+        /// subsection (4): a court may still infer intention from foresight that the effect was probable
+        inference_from_foresight := "nothing in this section prevents a court from relying on a person’s foresight that a certain effect was a probable consequence of his act as a basis to draw an inference that the person caused that effect intentionally";
+        /// the Explanation: motive and desire are beside the point
+        not_motive_or_desire := "Intention is distinct from motive or desire, and a person may do an act or cause an effect intentionally even if doing so was not his motive or he had no desire to do so";
+    }
+    conditions {
+        all_of {
+            /// the person's conduct brings the effect about
+            condition causes_effect := "where that person does anything that causes an effect";
+            any_of {
+                /// direct intention
+                condition purpose_of_causing_effect := "with the purpose of causing that effect";
+                /// oblique intention
+                condition knows_effect_virtually_certain := "knowing that that effect would be virtually certain (barring an unforeseen intervention) to result";
+            }
+        }
+    }
+    test "a shot fired to kill" {
+        scenario "A shoots Z in the chest with the purpose of killing Z. Z dies of the wound.";
+        given causes_effect, purpose_of_causing_effect;
+        expect applies;
+    }
+    test "a bomb on a plane to destroy cargo" {
+        scenario "B plants a bomb on a cargo plane in order to destroy the cargo and claim on insurance. B has no wish to hurt the pilot, Z, and it is not B's purpose that Z should die, but B knows that Z's death is virtually certain to result, barring some unforeseen intervention. The bomb explodes in flight and Z dies.";
+        given causes_effect, knows_effect_virtually_certain;
+        without purpose_of_causing_effect;
+        expect applies;
+    }
+    test "an effect that was only probable" {
+        scenario "A throws a punch at Z in a crowded bar and Z falls, breaking a wrist. It was not A's purpose to break Z's wrist, and A did not know that a broken wrist was virtually certain to result, though it was a natural and probable consequence of the punch.";
+        given causes_effect;
+        without purpose_of_causing_effect, knows_effect_virtually_certain;
+        expect does_not_apply;
+    }
+    test "a purpose that is not achieved" {
+        scenario "A fires at Z with the purpose of killing Z. The shot misses, and nothing A does causes Z's death.";
+        given purpose_of_causing_effect;
+        without causes_effect;
+        expect does_not_apply;
+    }
+}

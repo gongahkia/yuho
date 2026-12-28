@@ -1,0 +1,50 @@
+statute 183 "Resistance to taking of property by lawful authority of public servant" {
+    elements {
+        all_of {
+            /// the accused resists property being taken
+            actus_reus offers_resistance := "offers any resistance to the taking of any property";
+            /// the taking is under a public servant's lawful authority
+            circumstance by_lawful_authority := "by the lawful authority of any public servant";
+            /// he knows, or has reason to believe, that the person is that public servant
+            any_of {
+                mens_rea knows_public_servant := "knowing";
+                mens_rea reason_to_believe_public_servant := "having reason to believe that the person is such public servant";
+            }
+        }
+    }
+    factors {
+        /// a natural person, as against a company or other body
+        individual := "in the case of an individual";
+    }
+    penalty any_of when individual {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    /// "in any other case"
+    penalty when not individual {
+        fine up to $10,000;
+    }
+    test "a debtor blocks a bailiff he knows to be one" {
+        scenario "B, a public servant, comes with lawful authority to take A's car. A knows B is that public servant and stands in the way to stop the car being taken.";
+        given offers_resistance, by_lawful_authority, knows_public_servant;
+        expect made_out;
+    }
+    test "resistance to a stranger with nothing to show who he is" {
+        scenario "B, a public servant acting with lawful authority, starts to take A's car. A resists. A does not know B is a public servant and has no reason to believe it.";
+        given offers_resistance, by_lawful_authority;
+        without knows_public_servant, reason_to_believe_public_servant;
+        expect not_made_out;
+    }
+    test "the taking has no lawful authority behind it" {
+        scenario "B, whom A knows to be a public servant, tries to take A's car. The taking is not by the lawful authority of any public servant. A resists.";
+        given offers_resistance, knows_public_servant;
+        without by_lawful_authority;
+        expect not_made_out;
+    }
+    test "a company resists a lawful taking" {
+        scenario "A, a company, has its staff resist the taking of its goods by the lawful authority of B, a public servant. A has reason to believe B is that public servant. A is not an individual.";
+        given offers_resistance, by_lawful_authority, reason_to_believe_public_servant;
+        without individual;
+        expect made_out;
+    }
+}

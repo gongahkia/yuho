@@ -1,0 +1,98 @@
+general_exception 89 "Act done in good faith for the benefit of child or person of unsound mind, by or by consent of guardian" {
+    definitions {
+        /// The harm covered: harm the act causes, is meant to cause, or is known to be likely to cause, to the person benefited.
+        harm_covered := "any harm which it may cause, or be intended by the doer to cause, or be known by the doer to be likely to cause, to that person";
+    }
+    conditions {
+        all_of {
+            /// Only an offence that consists in the harm to that person. An act that is an offence apart from that harm is outside (section 91).
+            condition offence_by_reason_of_harm := "is an offence by reason of any harm";
+            /// Good faith needs due care and attention (section 26B).
+            condition good_faith := "done in good faith";
+            /// Mere pecuniary benefit is not benefit (Explanation to section 92).
+            condition for_benefit := "for the benefit of a person";
+            /// The person benefited is a young child or of unsound mind.
+            any_of {
+                condition below_12 := "below 12 years of age";
+                condition of_unsound_mind := "of unsound mind";
+            }
+            /// The guardian does the act, or agrees to it. The person's own consent is not needed.
+            any_of {
+                condition done_by_guardian := "by … the guardian or other person having lawful charge of that person";
+                condition done_by_consent_of_guardian := "by consent, either express or implied, of the guardian or other person having lawful charge of that person";
+            }
+        }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing … is an offence";
+    }
+    /// Proviso (a): the defence never covers killing on purpose, or trying to.
+    exception causing_death {
+        any_of {
+            condition intentional_causing_of_death := "the intentional causing of death";
+            condition attempt_to_cause_death := "the attempting to cause death";
+        }
+    }
+    /// Proviso (b): an act known to be likely to kill is covered only if done to prevent death or grievous hurt, or to cure a grievous disease or infirmity.
+    exception known_likely_to_cause_death {
+        condition knows_likely_to_cause_death := "the doing of anything which the person doing it knows to be likely to cause death";
+        condition other_purpose := "for any purpose other than the preventing of death or grievous hurt, or the curing of any grievous disease or infirmity";
+    }
+    /// Proviso (c): grievous hurt is covered only if caused for one of the same purposes.
+    exception grievous_hurt {
+        any_of {
+            condition voluntary_grievous_hurt := "the voluntary causing of grievous hurt" refers 322;
+            condition attempt_grievous_hurt := "the attempting to cause grievous hurt";
+        }
+        unless {
+            condition preventive_or_curative_purpose := "unless it be for the purpose of preventing death or grievous hurt, or the curing of any grievous disease or infirmity";
+        }
+    }
+    /// Proviso (d): abetting an offence the defence would not cover is not covered either.
+    exception abetment {
+        condition abets_offence := "the abetment of any offence" refers 107;
+        condition offence_outside_exception := "to the committing of which offence it would not extend";
+    }
+    illustration a {
+        "A, in good faith, for the benefit of his child, being below 12 years of age, without his child’s consent, has his child cut for the stone by a surgeon, knowing it to be likely that the operation will cause the child’s death, but not intending to cause the child’s death. A is within the exception, inasmuch as his object was the cure of the child."
+        given good_faith, for_benefit, below_12, done_by_consent_of_guardian, knows_likely_to_cause_death;
+        without intentional_causing_of_death, other_purpose;
+        /// An attempt to cause death needs the intention the illustration rules out.
+        assume offence_by_reason_of_harm, not attempt_to_cause_death;
+        expect applies;
+    }
+    test "a parent consents to a risky operation to cure a child" {
+        scenario "B is 8 years old and has a grievous disease. A, B's father, in good faith and for B's benefit, consents to a surgeon operating on B. A and the surgeon know the operation is likely to cause B's death, but neither intends it, and its only purpose is to cure the disease. The surgeon is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, good_faith, for_benefit, below_12, done_by_consent_of_guardian, knows_likely_to_cause_death;
+        without intentional_causing_of_death, attempt_to_cause_death, other_purpose;
+        expect applies;
+    }
+    test "a guardian acts himself for a person of unsound mind" {
+        scenario "B is an adult of unsound mind and A is his lawful guardian. A, in good faith and for B's benefit, holds B down so that a nurse can give him an injection he needs. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, good_faith, for_benefit, of_unsound_mind, done_by_guardian;
+        expect applies;
+    }
+    test "no guardian did or agreed to the act" {
+        scenario "B is 8 years old. A, a stranger, in good faith and for B's benefit, pulls out B's loose and painful tooth. A is not B's guardian or in lawful charge of him, and nobody who is has consented. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, good_faith, for_benefit, below_12;
+        without done_by_guardian, done_by_consent_of_guardian;
+        expect does_not_apply;
+    }
+    test "death was intended" {
+        scenario "B is 8 years old and in great pain from an incurable illness. A, B's father, in good faith and believing it to be for B's benefit, gives B a fatal dose of medicine, intending to cause B's death. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, good_faith, for_benefit, below_12, done_by_guardian, intentional_causing_of_death;
+        expect excepted;
+    }
+    test "grievous hurt caused to prevent death" {
+        scenario "B is 8 years old and his leg is trapped under a fallen beam in a burning house. A, B's mother, in good faith and for B's benefit, voluntarily causes him grievous hurt by breaking the leg to free him. Her purpose is to prevent B's death. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, good_faith, for_benefit, below_12, done_by_guardian, voluntary_grievous_hurt, preventive_or_curative_purpose;
+        expect applies;
+    }
+    test "grievous hurt caused as a punishment" {
+        scenario "B is 8 years old. A, B's father, in good faith and believing it to be for B's benefit, voluntarily causes B grievous hurt by breaking his arm to teach him a lesson. It is not done to prevent death or grievous hurt or to cure any disease or infirmity. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, good_faith, for_benefit, below_12, done_by_guardian, voluntary_grievous_hurt;
+        without preventive_or_curative_purpose;
+        expect excepted;
+    }
+}

@@ -1,0 +1,66 @@
+/// Subsection (1): what happens once the intoxication defence of section 85 succeeds.
+statute 86(1) "Effect of defence of intoxication when established" {
+    definitions {
+        /// subsection (3): drugs count as intoxication, here and in section 85
+        intoxication := "“intoxication” shall be deemed to include a state produced by narcotics or drugs";
+        /// What follows instead of a plain acquittal where the intoxication made the person of unsound mind.
+        /// The language has no place for a result that follows from an exception, so the words are kept here.
+        unsound_mind_regime := "section 84 of this Code and sections 251 and 252 of the Criminal Procedure Code 2010 will apply";
+    }
+    conditions {
+        /// The defence of section 85 is made out.
+        condition defence_established := "the defence under section 85 is established" refers 85;
+    }
+    effects {
+        /// The court's result, not a fact about the accused.
+        consequence acquitted := "the accused person must be acquitted";
+    }
+    /// The defence succeeded through section 85(3): the person is dealt with as of unsound mind, not simply acquitted.
+    exception unsound_mind {
+        condition unsound_by_intoxication := "except that if the person was of unsound mind by reason of intoxication" refers 85.unsound_mind;
+    }
+    test "a spiked drink and no knowledge of what he was doing" {
+        scenario "B secretly puts a drug in A's drink. By reason of the intoxication A does not know what he is doing and strikes a stranger. The intoxication was caused without A's knowledge. A was not of unsound mind.";
+        given 85.intoxication, 85.did_not_know_what_doing, 85.involuntary_intoxication;
+        without 85.unsound_mind;
+        expect applies;
+    }
+    test "intoxication that made the person of unsound mind" {
+        scenario "A drinks heavily for weeks and by reason of the intoxication becomes of unsound mind, as section 84 defines it. In that state he strikes a stranger. The defence under section 85 is established on that ground.";
+        given defence_established, unsound_by_intoxication;
+        expect excepted;
+    }
+    test "the defence of intoxication fails" {
+        scenario "A chooses to get drunk at a party and strikes a stranger. He knew what he was doing and was not of unsound mind, so the defence under section 85 is not established.";
+        without defence_established;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): intoxication that is no defence can still show the accused never formed the state of mind the offence needs.
+statute 86(2) "Intoxication and proof of intention, knowledge or belief" {
+    conditions {
+        /// The offence charged needs an intention, knowledge or belief.
+        condition state_of_mind_needed := "any intention or had any knowledge or belief, specific or otherwise, in the absence of which he would not be guilty of the offence";
+    }
+    effects {
+        /// A duty on whoever decides the case. Named after the act: the intoxication was taken into account.
+        obligation intoxication_taken_into_account := "Intoxication shall be taken into account for the purpose of determining whether the person charged had formed";
+    }
+    test "the court weighs the drinking when deciding intention" {
+        scenario "A, very drunk, stabs B and is charged with an offence that needs an intention to cause death. In deciding whether A had formed that intention, the court takes his intoxication into account.";
+        given state_of_mind_needed, intoxication_taken_into_account;
+        expect complied;
+    }
+    test "the court refuses to look at the drinking" {
+        scenario "A, very drunk, stabs B and is charged with an offence that needs an intention to cause death. The court decides whether A had formed that intention without taking his intoxication into account at all.";
+        given state_of_mind_needed;
+        without intoxication_taken_into_account;
+        expect breached;
+    }
+    test "an offence that needs no intention, knowledge or belief" {
+        scenario "A, very drunk, is charged with an offence of strict liability. A is guilty of that offence whatever he intended, knew or believed.";
+        without state_of_mind_needed;
+        expect does_not_apply;
+    }
+}

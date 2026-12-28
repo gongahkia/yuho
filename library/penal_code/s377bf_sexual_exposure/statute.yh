@@ -1,0 +1,84 @@
+/// Two offences with one punishment: subsection (1) is exposing A's own genitals, subsection (2) is distributing to B an image of genitals.
+/// They are written as two named limbs of one provision, so that each limb's words are found in its own subsection.
+statute 377BF "Sexual exposure" {
+    elements {
+        any_of {
+            /// subsection (1)
+            all_of exposure_limb {
+                /// A's purpose is one of two
+                any_of {
+                    mens_rea exposure_for_sexual_gratification := "for the purpose of obtaining sexual gratification";
+                    mens_rea exposure_to_cause_distress := "of causing another person (B) humiliation, alarm or distress";
+                }
+                /// the exposing is intentional
+                mens_rea exposes_intentionally := "intentionally";
+                /// A exposes A's own genitals
+                actus_reus exposes_genitals := "exposes A’s genitals";
+                /// A means B to see them
+                mens_rea intends_b_will_see_exposure := "intends that B will see A’s genitals";
+                /// B did not consent
+                circumstance exposure_without_consent := "does so without B’s consent";
+            }
+            /// subsection (2)
+            all_of image_limb {
+                /// A's purpose is one of two
+                any_of {
+                    mens_rea image_for_sexual_gratification := "for the purpose of obtaining sexual gratification";
+                    mens_rea image_to_cause_distress := "of causing another person (B) humiliation, alarm or distress";
+                }
+                /// the distributing is intentional
+                mens_rea distributes_intentionally := "intentionally";
+                /// A distributes to B an image of genitals, A's own or anyone else's
+                actus_reus distributes_image := "distributes to B an image of A’s or any other person’s genitals";
+                /// A means B to see them
+                mens_rea intends_b_will_see_image := "intends that B will see A’s or the other person’s genitals";
+                /// B did not consent
+                circumstance image_without_consent := "does so without B’s consent";
+            }
+        }
+    }
+    factors {
+        /// subsection (4): B is below 14
+        victim_below_14 := "against a person (B) who is below 14 years of age";
+    }
+    /// subsection (3), which is subject to subsection (4)
+    penalty any_of when not victim_below_14 {
+        imprisonment up to 1 year;
+        fine;
+    }
+    /// subsection (4): imprisonment, to which the court may add either a fine or caning
+    penalty when victim_below_14 {
+        imprisonment up to 2 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "intentional exposure to cause distress, without consent" {
+        scenario "A intentionally exposes A's genitals for the purpose of causing another person, B, alarm. A intends that B will see them. B does not consent.";
+        given exposure_to_cause_distress, exposes_intentionally, exposes_genitals, intends_b_will_see_exposure, exposure_without_consent;
+        expect made_out;
+    }
+    test "an image distributed to B for sexual gratification, without consent" {
+        scenario "A intentionally distributes to another person, B, an image of A's genitals, for the purpose of obtaining sexual gratification. A intends that B will see them. B does not consent.";
+        given image_for_sexual_gratification, distributes_intentionally, distributes_image, intends_b_will_see_image, image_without_consent;
+        expect made_out;
+    }
+    test "B consents to the exposure" {
+        scenario "A intentionally exposes A's genitals for the purpose of obtaining sexual gratification, intending that another person, B, will see them. B consents. A distributes no image to B.";
+        given exposure_for_sexual_gratification, exposes_intentionally, exposes_genitals, intends_b_will_see_exposure;
+        without exposure_without_consent, distributes_image;
+        expect not_made_out;
+    }
+    test "exposure with neither purpose" {
+        scenario "A intentionally exposes A's genitals and intends that another person, B, will see them. B does not consent. A does not act for the purpose of obtaining sexual gratification or of causing B humiliation, alarm or distress. A distributes no image to B.";
+        given exposes_intentionally, exposes_genitals, intends_b_will_see_exposure, exposure_without_consent;
+        without exposure_for_sexual_gratification, exposure_to_cause_distress, distributes_image;
+        expect not_made_out;
+    }
+    test "B is below 14 years of age" {
+        scenario "A intentionally distributes to another person, B, who is below 14 years of age, an image of a third person's genitals, for the purpose of causing B distress. A intends that B will see them. B does not consent.";
+        given image_to_cause_distress, distributes_intentionally, distributes_image, intends_b_will_see_image, image_without_consent, victim_below_14;
+        expect made_out;
+    }
+}

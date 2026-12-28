@@ -1,0 +1,52 @@
+statute 273 "Sale of noxious food or drink" {
+    elements {
+        all_of {
+            any_of {
+                /// he sells the article
+                actus_reus sells := "sells";
+                /// or puts it up or sets it out for sale
+                actus_reus offers_or_exposes_for_sale := "offers or exposes for sale";
+            }
+            /// it is sold or offered as something to eat or drink
+            circumstance as_food_or_drink := "as food or drink";
+            any_of {
+                /// the article has been made, or has turned, harmful
+                circumstance noxious := "any article which has been rendered or has become noxious";
+                /// or is unfit to eat or drink
+                circumstance unfit := "is in a state unfit for food or drink";
+            }
+            /// he is aware, or ought to be, that it is harmful as food or drink
+            any_of {
+                mens_rea knows_noxious := "knowing";
+                mens_rea reason_to_believe_noxious := "having reason to believe that the same is noxious as food or drink";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "selling meat he knows has gone bad" {
+        scenario "A, a butcher, sells Z minced meat as food. The meat has become noxious through spoiling, and A knows it is noxious as food.";
+        given sells, as_food_or_drink, noxious, knows_noxious;
+        expect made_out;
+    }
+    test "displaying tins long past their date" {
+        scenario "A sets out on his shop shelf, for sale as food, tins that are in a state unfit for food. The tins are bulging and years out of date, which gives A reason to believe they are noxious as food, though he does not know it. None has been sold.";
+        given offers_or_exposes_for_sale, as_food_or_drink, unfit, reason_to_believe_noxious;
+        without sells, knows_noxious;
+        expect made_out;
+    }
+    test "a grocer with no reason to suspect" {
+        scenario "A, a grocer, sells Z a sealed carton of juice as drink. The juice had become noxious through a fault at the factory. A neither knows nor has any reason to believe that it is noxious.";
+        given sells, as_food_or_drink, noxious;
+        without knows_noxious, reason_to_believe_noxious;
+        expect not_made_out;
+    }
+    test "spoiled grain sold as fertiliser" {
+        scenario "A sells Z a sack of grain that has become noxious, and A knows it. He sells it openly as compost material, not as food or drink.";
+        given sells, noxious, knows_noxious;
+        without as_food_or_drink;
+        expect not_made_out;
+    }
+}

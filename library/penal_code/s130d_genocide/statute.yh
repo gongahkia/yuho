@@ -1,0 +1,47 @@
+statute 130D "Genocide" {
+    definitions {
+        /// the section names the offence
+        genocide := "A person commits genocide who";
+    }
+    elements {
+        all_of {
+            /// the aim is to destroy the group as such, wholly or partly
+            mens_rea intent_to_destroy_group := "with intent to destroy, in whole or in part, a national, an ethnical, a racial or a religious group";
+            any_of {
+                /// paragraph (a)
+                actus_reus killing := "killing members of the group";
+                /// paragraph (b)
+                actus_reus serious_harm := "causing serious bodily or mental harm to members of the group";
+                /// paragraph (c)
+                actus_reus conditions_of_life := "deliberately inflicting on the group conditions of life calculated to bring about its physical destruction in whole or in part";
+                /// paragraph (d)
+                actus_reus preventing_births := "imposing measures intended to prevent births within the group";
+                /// paragraph (e)
+                actus_reus transferring_children := "forcibly transferring children of the group to another group";
+            }
+        }
+    }
+    test "killing members of a religious group to destroy it" {
+        scenario "A orders his men to kill the members of a religious group living in a district. A's aim is to destroy that group in the district.";
+        given intent_to_destroy_group, killing;
+        expect made_out;
+    }
+    test "taking a group's children away by force" {
+        scenario "A, meaning to destroy an ethnic group in part, has its children taken by force and placed with families of another group. A kills nobody.";
+        given intent_to_destroy_group, transferring_children;
+        without killing;
+        expect made_out;
+    }
+    test "killings with no intent to destroy a group" {
+        scenario "A kills several people in a robbery. They happen to belong to the same national group, but A has no intent to destroy that group in whole or in part.";
+        given killing;
+        without intent_to_destroy_group;
+        expect not_made_out;
+    }
+    test "the intent with none of the listed acts" {
+        scenario "A wishes a racial group destroyed and says so. A does none of the acts listed in the section.";
+        given intent_to_destroy_group;
+        without killing, serious_harm, conditions_of_life, preventing_births, transferring_children;
+        expect not_made_out;
+    }
+}

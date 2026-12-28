@@ -1,0 +1,85 @@
+/// A public servant who hides a plan to commit an offence he is bound to prevent, or lies about it, so as to help the offence along. The offence is complete whether or not the planned offence follows: that, and how grave the planned offence is, only set the punishment.
+statute 119 "A public servant concealing a design to commit an offence which it is his duty to prevent" {
+    elements {
+        all_of {
+            circumstance public_servant := "being a public servant";
+            /// his state of mind towards the planned offence is one of these
+            any_of {
+                mens_rea intends_to_facilitate := "intending to facilitate";
+                mens_rea knows_likely_to_facilitate := "knowing it to be likely that he will thereby facilitate";
+            }
+            /// the planned offence is one his office obliges him to prevent
+            circumstance duty_to_prevent := "the commission of an offence, the commission of which it is his duty as such public servant to prevent";
+            /// he does one of these two things
+            any_of {
+                /// he hides the plan, by doing something or by an omission that is illegal
+                all_of concealment {
+                    mens_rea voluntarily := "voluntarily";
+                    actus_reus conceals_design := "conceals, by any act or illegal omission, the existence of a design to commit such offence";
+                }
+                /// he says something about the plan that he knows is untrue
+                all_of false_representation {
+                    actus_reus makes_representation := "makes any representation … respecting such design";
+                    mens_rea knows_false := "which he knows to be false";
+                }
+            }
+        }
+    }
+    factors {
+        /// whether the planned offence is in the end committed
+        offence_committed := "if the offence is committed";
+        /// whether the planned offence carries death or imprisonment for life
+        death_or_life := "if the offence is punishable with death or imprisonment for life";
+    }
+    /// the offence is committed, and does not carry death or life: up to half its longest term, or its fine, or both
+    penalty any_of when offence_committed, not death_or_life {
+        other "imprisonment for a term which may extend to one‑half of the longest term provided for that offence";
+        other "such fine as is provided for that offence";
+    }
+    /// the offence is committed, and carries death or life
+    penalty when offence_committed, death_or_life {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    /// "if the offence is not committed", and it does not carry death or life: up to a quarter of its longest term, or its fine, or both
+    penalty any_of when not offence_committed, not death_or_life {
+        other "imprisonment for a term which may extend to one‑fourth part of the longest term provided for that offence";
+        other "such fine as is provided for that offence";
+    }
+    /// "if the offence not committed is punishable with death or imprisonment for life"
+    penalty when not offence_committed, death_or_life {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// The illustration states a duty to report designs to commit robbery, not in terms a duty to prevent robbery, and does not say the omission was voluntary. Both are assumed.
+    illustration a {
+        "A, an officer of police, being legally bound to give information of all designs to commit robbery which may come to his knowledge, and knowing that B designs to commit robbery, omits to give such information, with intent to facilitate the commission of that offence. Here A has by an illegal omission concealed the existence of B’s design, and is liable to punishment according to this section."
+        given public_servant, intends_to_facilitate, conceals_design;
+        assume duty_to_prevent, voluntarily;
+        expect made_out;
+    }
+    test "a customs officer who keeps quiet about a smuggling plan" {
+        scenario "A is a customs officer whose duty is to prevent smuggling. A learns that B plans to smuggle goods and, wanting B to succeed, deliberately leaves the plan out of the report he is bound by law to make. B brings the goods in. Smuggling is not punishable with death or imprisonment for life.";
+        given public_servant, intends_to_facilitate, duty_to_prevent, voluntarily, conceals_design, offence_committed;
+        without death_or_life;
+        expect made_out;
+    }
+    test "a police officer who lies about a planned murder that is foiled" {
+        scenario "A is a police officer whose duty is to prevent murder, an offence punishable with death. A knows B plans to kill Z and, knowing it is likely to help B, tells his superior that B has left the country, which A knows is untrue. B is stopped before he can act.";
+        given public_servant, knows_likely_to_facilitate, duty_to_prevent, makes_representation, knows_false, death_or_life;
+        without offence_committed;
+        expect made_out;
+    }
+    test "a private citizen who hides the plan" {
+        scenario "A, a shopkeeper who holds no public office, learns that B plans to smuggle goods. Wanting B to succeed, A deliberately hides what he knows.";
+        given intends_to_facilitate, voluntarily, conceals_design;
+        without public_servant;
+        expect not_made_out;
+    }
+    test "an offence outside the officer's duty" {
+        scenario "A is a customs officer. A learns that B plans to cheat a business partner and, wanting B to succeed, deliberately hides what he knows. Preventing cheating is no part of A's duty as a customs officer.";
+        given public_servant, intends_to_facilitate, voluntarily, conceals_design;
+        without duty_to_prevent;
+        expect not_made_out;
+    }
+}

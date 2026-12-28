@@ -1,0 +1,21 @@
+/// A rule of reading: "punishable with imprisonment for X or upwards" takes in an offence whose maximum is exactly X.
+statute 41 "Offence with specified term of imprisonment" {
+    definitions {
+        /// the description this section explains
+        described_by_term_or_upwards := "An offence described in this Code or in any written law for the time being in force as being punishable with imprisonment for a specified term or upwards includes";
+    }
+    conditions {
+        /// the most the offence can carry is the term named in the description
+        condition specified_term_is_maximum := "an offence for which the specified term is the maximum term of imprisonment";
+    }
+    test "a maximum of exactly seven years" {
+        scenario "A provision speaks of offences punishable with imprisonment for 7 years or upwards. A is charged with an offence whose maximum term of imprisonment is 7 years.";
+        given specified_term_is_maximum;
+        expect applies;
+    }
+    test "a maximum below the specified term" {
+        scenario "A provision speaks of offences punishable with imprisonment for 7 years or upwards. B is charged with an offence whose maximum term of imprisonment is 3 years, so the specified term is not its maximum.";
+        without specified_term_is_maximum;
+        expect does_not_apply;
+    }
+}

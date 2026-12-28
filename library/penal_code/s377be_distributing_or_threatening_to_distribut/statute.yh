@@ -1,0 +1,193 @@
+/// Subsection (1): distributing an intimate image or recording of another person.
+/// The defence to this offence is in section 377BM(2). It is encoded there, since this section does not state it.
+/// "distribute" is defined in section 377C(1).
+statute 377BE(1) "Distributing intimate image or recording" {
+    elements {
+        any_of {
+            /// the distributing is intentional
+            mens_rea intentionally := "intentionally";
+            /// or done knowingly
+            mens_rea knowingly := "knowingly";
+        }
+        /// A distributes it
+        actus_reus distributes := "distributes";
+        /// what is distributed is an intimate image or recording of another person B, as subsection (5) defines that
+        circumstance intimate_image_of_b := "an intimate image or recording of another person (B)" refers 377BE(5);
+        /// B did not consent to the distribution
+        circumstance without_consent := "without B’s consent to the distribution";
+        /// A knows, or has reason to believe, that the distribution will or is likely to cause B humiliation, alarm or distress
+        mens_rea knows_likely_distress := "knows or has reason to believe that the distribution will or is likely to cause B humiliation, alarm or distress";
+    }
+    factors {
+        /// subsection (4): B is below 14
+        victim_below_14 := "against a person (B) who is below 14 years of age";
+    }
+    /// subsection (3), which is subject to subsection (4): any one, or any combination
+    penalty any_of when not victim_below_14 {
+        imprisonment up to 5 years;
+        fine;
+        caning;
+    }
+    /// subsection (4): imprisonment, to which the court may add either a fine or caning
+    penalty when victim_below_14 {
+        imprisonment up to 5 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "intentional distribution without consent, knowing distress is likely" {
+        scenario "A intentionally distributes an intimate image of another person, B. B does not consent to the distribution. A knows that the distribution is likely to cause B distress.";
+        given intentionally, distributes, intimate_image_of_b, without_consent, knows_likely_distress;
+        expect made_out;
+    }
+    test "B consents to the distribution" {
+        scenario "A knowingly distributes an intimate recording of another person, B. B consents to the distribution.";
+        given knowingly, distributes, intimate_image_of_b;
+        without without_consent;
+        expect not_made_out;
+    }
+    test "what is distributed is not an intimate image" {
+        scenario "A intentionally distributes an image of another person, B, without B's consent to the distribution, knowing that it is likely to cause B distress. The image is not an intimate image of B.";
+        given intentionally, distributes, without_consent, knows_likely_distress;
+        without intimate_image_of_b;
+        expect not_made_out;
+    }
+    test "the image shows B doing a private act" {
+        scenario "A intentionally distributes a recording of another person, B, that shows B doing a private act. B does not consent to the distribution. A knows that the distribution is likely to cause B humiliation.";
+        given intentionally, distributes, 377BE(5).private_act, without_consent, knows_likely_distress;
+        expect made_out;
+    }
+    test "a generated image that no reasonable person would believe depicts B" {
+        scenario "A intentionally distributes an image generated to appear to show another person, B, doing a private act. No reasonable person would believe that it depicts B. B does not consent to the distribution, and A knows that the distribution is likely to cause B distress.";
+        given intentionally, distributes, 377BE(5).altered_to_appear, 377BE(5).no_reasonable_person_would_believe, without_consent, knows_likely_distress;
+        expect not_made_out;
+    }
+    test "B is below 14 years of age" {
+        scenario "A knowingly distributes an intimate image of another person, B, who is below 14 years of age. B does not consent to the distribution. A has reason to believe that the distribution is likely to cause B humiliation.";
+        given knowingly, distributes, intimate_image_of_b, without_consent, knows_likely_distress, victim_below_14;
+        expect made_out;
+    }
+}
+
+/// Subsection (2): threatening to distribute an intimate image or recording of another person.
+statute 377BE(2) "Threatening to distribute intimate image or recording" {
+    definitions {
+        /// subsection (6)(a): the image or recording named in the threat need not be shown to exist
+        need_not_exist := "it is not necessary for the prosecution to prove — (a) that the image or recording mentioned in the threat exists";
+        /// subsection (6)(b): and, if it exists, it need not be shown to be an intimate image or recording
+        need_not_be_intimate := "if the image or recording mentioned in the threat exists, that it is in fact an intimate image or recording";
+    }
+    elements {
+        /// the threat is made knowingly
+        mens_rea knowingly := "knowingly threatens";
+        /// A threatens the distribution of an intimate image or recording of B.
+        /// Under subsection (6) the image or recording need not exist or in fact be intimate, so that is not a separate fact here.
+        actus_reus threatens_distribution := "threatens the distribution of an intimate image or recording of another person (B)";
+        /// B did not consent to the distribution
+        circumstance without_consent := "without B’s consent to the distribution";
+        /// A knows, or has reason to believe, that the threat will or is likely to cause B humiliation, alarm or distress
+        mens_rea knows_likely_distress := "knows or has reason to believe that the threat will or is likely to cause B humiliation, alarm or distress";
+    }
+    factors {
+        /// subsection (4): B is below 14
+        victim_below_14 := "against a person (B) who is below 14 years of age";
+    }
+    /// subsection (3), which is subject to subsection (4): any one, or any combination
+    penalty any_of when not victim_below_14 {
+        imprisonment up to 5 years;
+        fine;
+        caning;
+    }
+    /// subsection (4): imprisonment, to which the court may add either a fine or caning
+    penalty when victim_below_14 {
+        imprisonment up to 5 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "a knowing threat without consent, knowing distress is likely" {
+        scenario "A knowingly threatens the distribution of an intimate image of another person, B. B does not consent to the distribution. A knows that the threat is likely to cause B alarm.";
+        given knowingly, threatens_distribution, without_consent, knows_likely_distress;
+        expect made_out;
+    }
+    test "no knowledge or reason to believe that the threat is likely to cause distress" {
+        scenario "A knowingly threatens the distribution of an intimate recording of another person, B, without B's consent to the distribution. A does not know, and has no reason to believe, that the threat will or is likely to cause B humiliation, alarm or distress.";
+        given knowingly, threatens_distribution, without_consent;
+        without knows_likely_distress;
+        expect not_made_out;
+    }
+    test "no threat is made" {
+        scenario "A has an intimate image of another person, B. B does not consent to its distribution. A does not threaten the distribution of the image.";
+        given without_consent;
+        without threatens_distribution;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (5): what an intimate image or recording of a person B is.
+/// "image" and "private act" are defined in section 377C.
+statute 377BE(5) "Meaning of intimate image or recording" {
+    definitions {
+        /// the term this subsection defines
+        intimate_image_or_recording := "“intimate image or recording”, in relation to a person (B) — (a) means an image or recording";
+    }
+    conditions {
+        any_of {
+            /// paragraph (a): an image or recording of one of three things
+            any_of shows_listed_thing {
+                /// (i) B's genital or anal region. "whether bare or covered by underwear" widens this
+                condition genital_or_anal_region := "of B’s genital or anal region, whether bare or covered by underwear";
+                /// (ii) B's breasts, where B is female
+                all_of {
+                    condition breasts := "of B’s breasts … whether bare or covered by underwear";
+                    condition b_is_female := "if B is female";
+                }
+                /// (iii) B doing a private act
+                condition private_act := "of B doing a private act";
+            }
+            /// paragraph (b): one altered or generated so that it appears to show any of those things
+            /// The section joins (a) "means" and (b) "includes" with "and": either kind of image is an intimate image, so the quotation begins with that "and".
+            condition altered_to_appear := "and (b) includes an image or recording, in any form, that has been altered or generated to appear to show any of the things mentioned in paragraph (a)";
+        }
+    }
+    /// The closing words of paragraph (b) take out an altered or generated image that nobody reasonable would take for B.
+    /// They qualify paragraph (b) only; an exception belongs to the whole provision, but this one can only be so for an altered or generated image.
+    exception not_believable {
+        condition no_reasonable_person_would_believe := "but excludes an image so altered or generated that no reasonable person would believe that it depicts B";
+    }
+    illustration a {
+        "A copies, crops, and pastes an image of B’s face onto the image of a body of a person who is engaging in a sexual act. This image has been altered to appear to show that B actually engaged in a sexual act. This is an intimate image."
+        given altered_to_appear;
+        expect applies;
+    }
+    illustration b {
+        "A pastes an image of B’s face on a cartoon depicting B performing a sexual act on C. No reasonable person would believe that B was performing the sexual act depicted on C. This is not an intimate image."
+        given altered_to_appear, no_reasonable_person_would_believe;
+        expect excepted;
+    }
+    test "an image of B doing a private act" {
+        scenario "A recording shows B doing a private act. It has not been altered or generated.";
+        given private_act;
+        without altered_to_appear;
+        expect applies;
+    }
+    test "an image of the breasts of a person who is not female" {
+        scenario "An image shows the breasts of B. B is not female. The image does not show B's genital or anal region or B doing a private act, and it has not been altered or generated to appear to show any of those things.";
+        given breasts;
+        without b_is_female, genital_or_anal_region, private_act, altered_to_appear;
+        expect does_not_apply;
+    }
+    test "a generated image that a reasonable person would believe depicts B" {
+        scenario "An image has been generated to appear to show B's genital region. It is not the case that no reasonable person would believe that it depicts B.";
+        given altered_to_appear;
+        without no_reasonable_person_would_believe;
+        expect applies;
+    }
+    test "an image showing none of the listed things" {
+        scenario "An image shows B's face only. It does not show B's genital or anal region, B's breasts or B doing a private act, and it has not been altered or generated to appear to show any of those things.";
+        without genital_or_anal_region, breasts, private_act, altered_to_appear;
+        expect does_not_apply;
+    }
+}

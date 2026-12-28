@@ -1,0 +1,82 @@
+/// Subsection (1): when a whole offence is one of strict liability.
+statute 26H(1) "Offence of strict liability" {
+    definitions {
+        /// the term this subsection names
+        strict_liability_offence := "An offence of strict liability under this Code or any written law is one where";
+        /// subsection (3): the label need not appear in the written law
+        need_not_be_described := "an offence may be a strict liability offence even though it is not so expressly described by any written law";
+    }
+    conditions {
+        /// no physical element of the offence has a fault element matching it
+        condition no_fault_element_for_every_physical_element := "for every physical element of the offence, there is no corresponding fault element";
+    }
+    test "an offence with no fault element at all" {
+        scenario "A is charged under a written law that punishes selling food past its expiry date. The offence has two physical elements, and the law attaches no intention, knowledge, rashness or negligence to either of them.";
+        given no_fault_element_for_every_physical_element;
+        expect applies;
+    }
+    test "one physical element carries a fault element" {
+        scenario "B is charged with an offence that has two physical elements. The law requires knowledge for one of them and nothing for the other, so not every physical element is without a fault element.";
+        without no_fault_element_for_every_physical_element;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): strict liability can attach to one physical element of an offence that is not otherwise strict.
+statute 26H(2) "Strict liability applying to a physical element" {
+    definitions {
+        /// the phrase this subsection names
+        strict_liability_applies := "Strict liability is said to apply to a particular physical element of an offence";
+        /// it does not matter whether the offence as a whole is one of strict liability
+        whole_offence_immaterial := "regardless of whether or not the offence is one of strict liability";
+        /// subsection (3): the label need not appear in the written law
+        need_not_be_described := "strict liability may apply to a particular physical element of any offence even though it is not so expressly described in any written law";
+    }
+    conditions {
+        /// that one physical element has no fault element matching it
+        condition no_fault_element_for_that_element := "where there is no corresponding fault element for that physical element";
+    }
+    test "one element without a fault element in an offence that is not strict" {
+        scenario "A is charged with an offence that requires knowledge of one physical element. For a second physical element, the victim's age, the law requires no state of mind at all.";
+        given no_fault_element_for_that_element;
+        expect applies;
+    }
+    test "the element has its own fault element" {
+        scenario "B is charged with an offence in which the physical element in question must be done intentionally. That element therefore has a fault element that corresponds to it.";
+        without no_fault_element_for_that_element;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (4): reasonable care is a defence to a strict liability offence.
+/// The words "to prove" put the burden on the person charged; the language has no way to say who must prove a fact.
+statute 26H(4) "Defence of reasonable care" {
+    conditions {
+        condition charged := "any person charged with";
+        /// the offence charged is one of strict liability within subsection (1)
+        condition strict_liability_offence := "a strict liability offence" refers 26H(1);
+        /// reasonable care was taken in every act or omission that is a physical element
+        condition exercised_reasonable_care := "in committing all the acts or omissions that are physical elements of the offence, he exercised reasonable care";
+    }
+    effects {
+        /// what follows: the person charged has a defence
+        consequence defence := "It is a defence";
+    }
+    test "reasonable care taken throughout a strict liability offence" {
+        scenario "A is charged with a strict liability offence of selling a mislabelled product. A checked every label against the supplier's certificate before each sale, which was reasonable care in each act that is a physical element.";
+        given charged, strict_liability_offence, exercised_reasonable_care;
+        expect applies;
+    }
+    test "no reasonable care" {
+        scenario "B is charged with a strict liability offence. B made no checks of any kind before doing the acts that are its physical elements, and so did not exercise reasonable care.";
+        given charged, strict_liability_offence;
+        without exercised_reasonable_care;
+        expect does_not_apply;
+    }
+    test "the offence charged is not one of strict liability" {
+        scenario "Z is charged with an offence in which one physical element must be done knowingly, so not every physical element is without a fault element. Z took reasonable care in everything Z did.";
+        given charged, exercised_reasonable_care;
+        without 26H(1).no_fault_element_for_every_physical_element;
+        expect does_not_apply;
+    }
+}

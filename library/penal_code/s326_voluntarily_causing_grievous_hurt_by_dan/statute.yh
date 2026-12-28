@@ -1,0 +1,60 @@
+/// Grievous hurt voluntarily caused with a weapon or by one of the listed dangerous means.
+statute 326 "Voluntarily causing grievous hurt by dangerous weapons or means" {
+    elements {
+        all_of {
+            /// defined in section 322
+            actus_reus voluntarily_causes_grievous_hurt := "voluntarily causes grievous hurt" refers 322;
+            /// the grievous hurt is caused by any one of these means
+            any_of dangerous_means {
+                actus_reus shooting_stabbing_or_cutting_instrument := "by means of any instrument for shooting, stabbing or cutting";
+                actus_reus weapon_likely_to_cause_death := "any instrument which, used as a weapon of offence, is likely to cause death";
+                actus_reus fire_or_heated_substance := "by means of fire or any heated substance";
+                actus_reus poison_or_corrosive_substance := "by means of any poison or any corrosive substance";
+                actus_reus explosive_substance := "by means of any explosive substance";
+                actus_reus harmful_substance := "by means of any substance which it is harmful to the human body to inhale, to swallow, or to receive into the blood";
+                actus_reus animal := "by means of any animal";
+            }
+        }
+    }
+    /// life imprisonment with possible caning; or up to 15 years with possible caning or, as he is then not sentenced to life, a possible fine
+    penalty one_of {
+        all_of {
+            imprisonment for life;
+            optional caning;
+        }
+        all_of {
+            imprisonment up to 15 years;
+            /// "liable to caning or … liable to fine" is read as one or the other; the section does not say "or to both"
+            optional one_of {
+                caning;
+                fine;
+            }
+        }
+    }
+    /// grievous hurt caused on grave and sudden provocation is punished under section 335 and not here
+    exception grave_and_sudden_provocation {
+        condition section_335_case := "except in the case provided for by section 335" refers 335;
+    }
+    test "acid thrown in the face" {
+        scenario "A voluntarily causes grievous hurt to Z by throwing acid, a corrosive substance, at Z's face, which is permanently disfigured.";
+        given voluntarily_causes_grievous_hurt, poison_or_corrosive_substance;
+        expect made_out;
+    }
+    test "a dog set on the victim" {
+        scenario "A voluntarily causes grievous hurt to Z by setting a fierce dog on him. The dog's bite fractures Z's wrist. No instrument or substance is used.";
+        given voluntarily_causes_grievous_hurt, animal;
+        without shooting_stabbing_or_cutting_instrument, weapon_likely_to_cause_death;
+        expect made_out;
+    }
+    test "a broken jaw from a bare fist" {
+        scenario "A voluntarily causes grievous hurt to Z by breaking Z's jaw with a punch. A uses no instrument, fire, heated substance, poison, corrosive, explosive or harmful substance, and no animal.";
+        given voluntarily_causes_grievous_hurt;
+        without shooting_stabbing_or_cutting_instrument, weapon_likely_to_cause_death, fire_or_heated_substance, poison_or_corrosive_substance, explosive_substance, harmful_substance, animal;
+        expect not_made_out;
+    }
+    test "a chopper used on grave and sudden provocation" {
+        scenario "Z gravely and suddenly provokes A. A at once voluntarily causes grievous hurt to Z with a chopper, an instrument for cutting. The case is one provided for by section 335.";
+        given voluntarily_causes_grievous_hurt, shooting_stabbing_or_cutting_instrument, section_335_case;
+        expect excepted;
+    }
+}

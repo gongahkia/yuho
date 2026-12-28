@@ -1,0 +1,53 @@
+/// The defences to this offence are in section 377BN(2), (3), (4) and (6)(b). They are encoded there, since this section does not state them.
+/// "distribute" and "child abuse material" are defined in section 377C(1).
+statute 377BI "Distributing or selling child abuse material" {
+    elements {
+        /// what is dealt in or held is child abuse material
+        circumstance child_abuse_material := "child abuse material";
+        any_of {
+            /// he distributes it
+            actus_reus distributes := "distributes";
+            /// or sells it
+            actus_reus sells := "sells";
+            /// or offers it for sale
+            actus_reus offers_for_sale := "offers for sale";
+            /// or has it in order to do one of those things
+            all_of possession_limb {
+                actus_reus has_possession := "has in the person’s possession child abuse material";
+                mens_rea purpose_of_dealing := "for the purpose of such distribution, sale or offer for sale";
+            }
+        }
+        /// paragraph (b): he knows, or has reason to believe, that it is child abuse material
+        mens_rea knows_child_abuse_material := "knows or has reason to believe that the material is child abuse material";
+    }
+    /// imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 7 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "selling with knowledge" {
+        scenario "A sells material to B. The material is child abuse material and A knows that it is.";
+        given child_abuse_material, sells, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "possession for the purpose of distribution" {
+        scenario "A has child abuse material in A's possession for the purpose of distributing it. A has reason to believe that it is child abuse material.";
+        given child_abuse_material, has_possession, purpose_of_dealing, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "possession without the purpose of distribution, sale or offer for sale" {
+        scenario "A has child abuse material in A's possession and knows that it is child abuse material. A does not hold it for the purpose of distribution, sale or offer for sale, and does not distribute it, sell it or offer it for sale.";
+        given child_abuse_material, has_possession, knows_child_abuse_material;
+        without purpose_of_dealing, distributes, sells, offers_for_sale;
+        expect not_made_out;
+    }
+    test "distribution without knowledge or reason to believe" {
+        scenario "A distributes material that is child abuse material. A does not know, and has no reason to believe, that it is child abuse material.";
+        given child_abuse_material, distributes;
+        without knows_child_abuse_material;
+        expect not_made_out;
+    }
+}

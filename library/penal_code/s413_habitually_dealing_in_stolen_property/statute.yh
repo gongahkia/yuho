@@ -1,0 +1,50 @@
+statute 413 "Habitually dealing in stolen property" {
+    elements {
+        all_of {
+            /// The accused does one of these as a habit. "habitually" governs both.
+            any_of {
+                actus_reus habitually_receives := "habitually receives";
+                actus_reus habitually_deals := "habitually … deals in property";
+            }
+            /// His state of mind about the property: he knows, or has reason to believe.
+            any_of {
+                mens_rea knows := "which he knows";
+                mens_rea has_reason_to_believe := "has reason to believe";
+            }
+            /// What he knows or has reason to believe the property to be. The section's words make this the content of his state of mind.
+            any_of {
+                /// Stolen property, as section 410 defines it. The reference decides this from whether the property is in fact stolen property.
+                mens_rea to_be_stolen_property := "to be stolen property" refers 410;
+                /// Property got, wholly or partly, through a fraud or dishonesty offence.
+                mens_rea to_be_obtained_by_fraud := "property obtained in whole or in part through any criminal offence involving fraud or dishonesty";
+            }
+        }
+    }
+    /// The imprisonment is imposed; the court may add a fine.
+    penalty all_of {
+        imprisonment up to 20 years;
+        optional fine;
+    }
+    test "a shopkeeper who regularly buys stolen phones" {
+        scenario "A runs a second-hand shop. Week after week A buys phones from pickpockets, so A habitually receives them. A knows the phones to be stolen property.";
+        given habitually_receives, knows, to_be_stolen_property;
+        expect made_out;
+    }
+    test "a trader who habitually resells goods he has reason to think came from fraud" {
+        scenario "A habitually deals in gift cards that he resells online. A has reason to believe the cards were obtained through criminal offences involving fraud.";
+        given habitually_deals, has_reason_to_believe, to_be_obtained_by_fraud;
+        expect made_out;
+    }
+    test "a single purchase" {
+        scenario "A once buys a phone that he knows to be stolen property. A does not habitually receive or deal in such property.";
+        given knows, to_be_stolen_property;
+        without habitually_receives, habitually_deals;
+        expect not_made_out;
+    }
+    test "a regular dealer with no knowledge or reason to believe" {
+        scenario "A habitually deals in second-hand phones bought from the public. A does not know that any of them is stolen property or was obtained through fraud or dishonesty, and has no reason to believe so.";
+        given habitually_deals;
+        without knows, has_reason_to_believe;
+        expect not_made_out;
+    }
+}

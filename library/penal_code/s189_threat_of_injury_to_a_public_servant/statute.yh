@@ -1,0 +1,47 @@
+statute 189 "Threat of injury to a public servant" {
+    elements {
+        all_of {
+            /// the accused threatens injury
+            actus_reus holds_out_threat := "holds out any threat of injury";
+            /// the threat is aimed at a public servant, or at someone the accused believes that public servant cares about
+            any_of {
+                circumstance to_public_servant := "to any public servant";
+                mens_rea to_person_believed_of_interest := "to any person in whom he believes that public servant to be interested";
+            }
+            /// the threat is made to get the public servant to act, or to hold back or delay
+            mens_rea purpose_of_inducing := "for the purpose of inducing that public servant";
+            any_of {
+                mens_rea to_do_act := "to do any act";
+                mens_rea to_forbear_or_delay := "to forbear or delay to do any act";
+            }
+            /// the act is tied to the public servant's public functions
+            circumstance connected_with_public_functions := "connected with the exercise of the public functions of such public servant";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a threat to an inspector to make him drop a report" {
+        scenario "B is a public servant who is about to file an inspection report as part of his public functions. A tells B he will be beaten if he files it. A says this to make B hold back from filing.";
+        given holds_out_threat, to_public_servant, purpose_of_inducing, to_forbear_or_delay, connected_with_public_functions;
+        expect made_out;
+    }
+    test "a threat against an officer's brother to make the officer grant a licence" {
+        scenario "B is a public servant who decides licence applications. A threatens to injure Z, whom A believes to be a person B cares about, in order to induce B to grant A a licence. Granting it would be an act connected with B's public functions.";
+        given holds_out_threat, to_person_believed_of_interest, purpose_of_inducing, to_do_act, connected_with_public_functions;
+        expect made_out;
+    }
+    test "a threat to an officer over a private debt" {
+        scenario "B, a public servant, owes A money privately. A threatens to injure B in order to induce B to repay it. Repaying the debt has no connection with the exercise of B's public functions.";
+        given holds_out_threat, to_public_servant, purpose_of_inducing, to_do_act;
+        without connected_with_public_functions;
+        expect not_made_out;
+    }
+    test "a threat made in anger with no aim of influencing the officer" {
+        scenario "A threatens to injure B, a public servant, out of anger at a fine already imposed. A does not make the threat for the purpose of inducing B to do, forbear or delay anything.";
+        given holds_out_threat, to_public_servant;
+        without purpose_of_inducing;
+        expect not_made_out;
+    }
+}

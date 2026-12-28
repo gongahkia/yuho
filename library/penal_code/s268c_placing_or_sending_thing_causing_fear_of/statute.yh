@@ -1,0 +1,43 @@
+statute 268C "Placing or sending thing causing fear of harm" {
+    definitions {
+        /// subsection (2): the accused need not have anyone in particular in mind as being at risk of believing it
+        no_particular_person := "it is not necessary for the accused person to have any particular person or persons in mind as being at risk of having the belief mentioned in subsection (1)";
+    }
+    elements {
+        all_of {
+            /// the placing or sending is deliberate
+            mens_rea intentional := "intentionally";
+            /// he has no reasonable excuse for it
+            circumstance no_reasonable_excuse := "without reasonable excuse";
+            any_of {
+                /// paragraph (a): he puts a thing somewhere, or in a vehicle or other means of transport
+                actus_reus places_thing := "places any thing in any place or location or in any conveyance or means of transportation";
+                /// paragraph (b): or sends a thing from one place to another
+                actus_reus sends_thing := "sends any thing from one place to another place by post, courier or any other means";
+            }
+            /// he knows there is a real risk that someone would believe the thing is likely to cause hurt or damage to property
+            mens_rea knows_real_risk := "knowing that there is a real risk (in either case) that one or more persons would believe that this thing is likely to cause hurt or damage to property by any means";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    test "a prank package left in a lift lobby" {
+        scenario "A deliberately leaves a ticking box wrapped in tape in a lift lobby as a prank on a friend. He has no reasonable excuse, and he knows there is a real risk that people passing would believe it is likely to cause hurt.";
+        given intentional, no_reasonable_excuse, places_thing, knows_real_risk;
+        expect made_out;
+    }
+    test "sending a suspicious parcel by courier" {
+        scenario "A deliberately sends by courier, with no reasonable excuse, a parcel with wires sticking out of it. He knows there is a real risk that those handling it would believe it is likely to cause hurt or damage to property. He places nothing anywhere himself.";
+        given intentional, no_reasonable_excuse, sends_thing, knows_real_risk;
+        without places_thing;
+        expect made_out;
+    }
+    test "he does not know of any risk of alarm" {
+        scenario "A deliberately leaves a sealed box of old clothes outside a charity shop after closing time, with no reasonable excuse for leaving it there. He does not know of any real risk that anyone would believe the box is likely to cause hurt or damage.";
+        given intentional, no_reasonable_excuse, places_thing;
+        without knows_real_risk;
+        expect not_made_out;
+    }
+}

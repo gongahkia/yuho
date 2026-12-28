@@ -1,0 +1,52 @@
+/// Making or keeping equipment for making instruments, meaning a false instrument to be made with it and passed off to someone's prejudice.
+/// Unlike section 473A, the equipment need only be designed for making an instrument, false or not; the intent supplies the wrong.
+statute 473B "Making or possessing equipment for making a false instrument with intent to induce prejudice" {
+    elements {
+        all_of {
+            /// paragraph (a)
+            any_of {
+                actus_reus makes := "makes";
+                actus_reus has_in_custody := "has in his custody";
+                actus_reus has_under_control := "under his control";
+            }
+            circumstance equipment := "a machine or implement, or paper or other material";
+            circumstance designed_for_instrument := "which is or has been specifically designed or adapted for the making of any instrument";
+            /// paragraph (b): both things must be intended
+            all_of intention {
+                /// (i) that he or someone else makes a false instrument with it, to get B to accept it as genuine
+                mens_rea intends_false_instrument := "intends that … he or another person makes a false instrument using the machine or implement, or paper or other material in order to induce another person (B) to accept it as genuine";
+                /// (ii) that B, because he accepts it, acts or fails to act
+                mens_rea intends_act_or_omission := "by reason of so accepting it, B does or does not do some act";
+                /// and that the act or omission is to someone's prejudice: section 473C says when it is
+                mens_rea to_prejudice := "to B’s or any other person’s prejudice" refers 473C;
+            }
+        }
+    }
+    /// "or with fine, or with both"
+    penalty any_of {
+        imprisonment up to 10 years;
+        fine;
+    }
+    test "a card printer kept to make false staff passes" {
+        scenario "A has in his custody a machine specifically designed for making identity cards. He intends to make a false staff pass with it so that a guard, B, will accept the pass as genuine. He intends that B, because he accepts it, will let A into a warehouse, and that this will be to the warehouse owner's prejudice.";
+        given has_in_custody, equipment, designed_for_instrument, intends_false_instrument, intends_act_or_omission, to_prejudice;
+        expect made_out;
+    }
+    test "the intended act would cost the victim property" {
+        scenario "A makes cheque paper, a material specifically designed for making cheques. He intends that C will make a false cheque with it to induce a shopkeeper, B, to accept it as genuine, and that B, because he accepts it, will hand over goods. Handing over the goods would result in B's permanent loss of property.";
+        given makes, equipment, designed_for_instrument, intends_false_instrument, intends_act_or_omission, 473C.loss_of_property;
+        expect made_out;
+    }
+    test "a printer of genuine cards" {
+        scenario "A has under his control a machine specifically designed for making membership cards. He uses it only to print genuine cards for his club and does not intend that he or anyone else makes a false instrument with it.";
+        given has_under_control, equipment, designed_for_instrument;
+        without intends_false_instrument;
+        expect not_made_out;
+    }
+    test "a false instrument meant only as a prank" {
+        scenario "A has in his custody a machine specifically designed for making certificates. He intends to make a false certificate with it to induce his friend B to accept it as genuine, and that B, because he accepts it, will congratulate him. A does not intend B to do or not do anything to B's or anyone else's prejudice.";
+        given has_in_custody, equipment, designed_for_instrument, intends_false_instrument, intends_act_or_omission;
+        without to_prejudice;
+        expect not_made_out;
+    }
+}

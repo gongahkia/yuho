@@ -1,8 +1,8 @@
 statute 97 "Right of private defence of the body and of property" {
     conditions {
         all_of {
-            /// The right is lost where section 98 or 106A takes it away. Neither is encoded yet, so this is asked as a fact.
-            condition within_restrictions := "subject to the restrictions contained in sections 98 and 106A";
+            /// The right is lost where section 98 or 106A takes it away.
+            condition within_restrictions := "subject to the restrictions contained in sections 98 and 106A" refers not 98(1) and not 98(2) and not 106A;
             any_of {
                 all_of {
                     /// Defence of one's own body or another person's body.

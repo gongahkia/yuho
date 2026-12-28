@@ -1,0 +1,33 @@
+statute 168 "Public servant unlawfully engaging in trade" {
+    elements {
+        all_of {
+            /// The accused is a public servant. Section 21 says who is one.
+            circumstance public_servant := "being a public servant" refers 21;
+            /// The law forbids him, as a public servant, to trade. Section 43 says what "legally bound" means.
+            circumstance bound_not_to_trade := "being legally bound as such public servant not to engage in trade";
+            /// He trades all the same.
+            actus_reus engages_in_trade := "engages in trade";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "an officer barred from trading runs a business" {
+        scenario "A is a government officer. The rules of his service forbid him to engage in trade. A opens a shop and sells goods from it for profit.";
+        given public_servant, bound_not_to_trade, engages_in_trade;
+        expect made_out;
+    }
+    test "a public servant under no such bar" {
+        scenario "A is a public servant. Nothing in the law forbids A, as a public servant, to engage in trade. A runs a market stall at weekends.";
+        given public_servant, engages_in_trade;
+        without bound_not_to_trade;
+        expect not_made_out;
+    }
+    test "a barred officer who does not trade" {
+        scenario "A is a public servant who is legally bound not to engage in trade. A gives a friend some old furniture for nothing and never buys or sells anything as a business.";
+        given public_servant, bound_not_to_trade;
+        without engages_in_trade;
+        expect not_made_out;
+    }
+}

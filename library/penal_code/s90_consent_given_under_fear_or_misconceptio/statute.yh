@@ -1,0 +1,65 @@
+/// Says when a consent does not count, wherever the Penal Code speaks of consent. Any one of limbs (a), (b) and (c) is enough.
+statute 90 "Consent given under fear or misconception, by person of unsound mind, etc., and by child" {
+    conditions {
+        any_of {
+            /// Limb (a): consent given out of fear or a mistake of fact, where the doer knows or has reason to believe that is why it was given.
+            all_of fear_or_misconception {
+                any_of {
+                    condition under_fear := "under fear of injury or wrongful restraint to the person or to some other person";
+                    condition under_misconception := "under a misconception of fact";
+                }
+                /// The closing words of limb (a) govern both (i) and (ii).
+                any_of {
+                    condition doer_knows := "the person doing the act knows";
+                    condition doer_has_reason_to_believe := "has reason to believe, that the consent was given in consequence of such fear or misconception";
+                }
+            }
+            /// Limb (b): the person consenting cannot understand what he is consenting to, for one of the listed causes.
+            all_of unable_to_understand {
+                any_of {
+                    condition unsoundness_of_mind := "unsoundness of mind";
+                    condition mental_incapacity := "mental incapacity";
+                    condition intoxication := "intoxication";
+                    condition drug_or_substance := "the influence of any drug or other substance";
+                }
+                condition cannot_understand := "is unable to understand the nature and consequence of that to which he gives his consent";
+            }
+            /// Limb (c): a child below 12, unless the section using the word "consent" shows otherwise.
+            all_of child {
+                condition given_by_child_below_12 := "the consent is given by a person who is below 12 years of age";
+                /// The carve-out limits limb (c) only, so it sits beside it. State it when the context shows nothing to the contrary.
+                condition no_contrary_context := "unless the contrary appears from the context";
+            }
+        }
+    }
+    effects {
+        consequence not_a_consent := "A consent is not such a consent as is intended by any section of this Code";
+    }
+    test "consent given under threat, known to the doer" {
+        scenario "A tells B that he will break her arm unless she lets him cut off her hair. B agrees only because she fears the injury, and A knows that this is why she agrees.";
+        given under_fear, doer_knows;
+        expect applies;
+    }
+    test "consent given under a misconception the doer had no reason to suspect" {
+        scenario "B, an adult who understands what a tattoo is, lets A, a tattooist, tattoo her arm because she wrongly thinks the ink will wash off in a week. B was not in fear. A does not know that B thinks this and has no reason to believe that her consent was given because of that mistake.";
+        given under_misconception;
+        without under_fear, doer_knows, doer_has_reason_to_believe, cannot_understand, given_by_child_below_12;
+        expect does_not_apply;
+    }
+    test "a drunk person who cannot understand what he is agreeing to" {
+        scenario "B is so intoxicated that he is unable to understand the nature and consequence of what he is agreeing to. In that state he tells A that A may shave his head.";
+        given intoxication, cannot_understand;
+        expect applies;
+    }
+    test "an intoxicated adult who still understands" {
+        scenario "B, an adult, has had two drinks and is intoxicated, but understands perfectly well the nature and consequence of what he agrees to. He was not in fear or under any misconception of fact. He tells A that A may shave his head.";
+        given intoxication;
+        without cannot_understand, under_fear, under_misconception, given_by_child_below_12;
+        expect does_not_apply;
+    }
+    test "a child of ten" {
+        scenario "B is 10 years old. She tells A, an adult neighbour, that he may pierce her ears. Nothing in the section under which A is charged shows that a child's consent was meant to count.";
+        given given_by_child_below_12, no_contrary_context;
+        expect applies;
+    }
+}

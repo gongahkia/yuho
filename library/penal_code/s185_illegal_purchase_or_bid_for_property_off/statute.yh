@@ -1,0 +1,58 @@
+statute 185 "Illegal purchase or bid for property offered for sale by authority of public servant" {
+    elements {
+        all_of {
+            /// the sale is one held under a public servant's lawful authority, acting as a public servant
+            circumstance at_lawful_sale := "at any sale of property held by the lawful authority of a public servant as such";
+            any_of {
+                /// first way: buying or bidding for someone known to be barred from buying at that sale
+                all_of incapacity_limb {
+                    any_of {
+                        actus_reus purchases := "purchases";
+                        actus_reus bids_on_account := "bids for any property";
+                    }
+                    /// the buyer or bidder acts for himself or for another, and knows that the one he acts for is legally barred from buying that property at that sale
+                    mens_rea knows_incapacity := "on account of the person or another person, whom the person knows to be under a legal incapacity to purchase that property at that sale";
+                }
+                /// second way: bidding with no intention of honouring the bid
+                all_of sham_bid_limb {
+                    actus_reus bids := "bids for such property";
+                    mens_rea not_intending_to_perform := "not intending to perform the obligations under which the person lays himself by such bidding";
+                }
+            }
+        }
+    }
+    factors {
+        /// a natural person, as against a company or other body
+        individual := "in the case of an individual";
+    }
+    penalty any_of when individual {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    /// "in any other case"
+    penalty when not individual {
+        fine up to $10,000;
+    }
+    test "bidding at a public servant's sale for a person known to be barred" {
+        scenario "B, a public servant, lawfully holds a sale of seized goods in that capacity. Z is under a legal incapacity to purchase at that sale. A, who knows this, bids for a lot on Z's account.";
+        given at_lawful_sale, bids_on_account, knows_incapacity;
+        expect made_out;
+    }
+    test "a bid with no intention of paying" {
+        scenario "At a sale of property held by the lawful authority of B, a public servant acting as such, A bids for a lot. A does not intend to perform the obligations his bid puts him under.";
+        given at_lawful_sale, bids, not_intending_to_perform;
+        expect made_out;
+    }
+    test "an honest bid for a person not known to be barred" {
+        scenario "At a sale held by the lawful authority of B, a public servant acting as such, A bids for a lot on Z's account and intends to honour the bid. A does not know of any legal incapacity on Z's part or his own.";
+        given at_lawful_sale, bids_on_account, bids;
+        without knows_incapacity, not_intending_to_perform;
+        expect not_made_out;
+    }
+    test "a sham bid at a private auction" {
+        scenario "Z holds a private auction with no public servant's authority behind it. A bids for a lot, not intending to perform the obligations of the bid.";
+        given bids, not_intending_to_perform;
+        without at_lawful_sale;
+        expect not_made_out;
+    }
+}

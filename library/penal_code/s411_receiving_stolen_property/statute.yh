@@ -1,0 +1,81 @@
+statute 411 "Receiving stolen property" {
+    definitions {
+        /// Subsection (3) puts the burden on the accused: he must prove both parts of the defence.
+        defence_for_accused_to_prove := "It is a defence for a person charged with an offence under subsection (1) to prove that";
+    }
+    elements {
+        all_of {
+            /// The accused takes the property in, or keeps it.
+            any_of {
+                actus_reus receives := "receives";
+                actus_reus retains := "retains any property";
+            }
+            /// His state of mind about the property: he knows, or has reason to believe.
+            any_of {
+                mens_rea knowing := "knowing";
+                mens_rea having_reason_to_believe := "having reason to believe";
+            }
+            /// What he knows or has reason to believe the property to be. The section's words make this the content of his state of mind.
+            any_of {
+                /// Stolen property, as section 410 defines it. The reference decides this from whether the property is in fact stolen property.
+                mens_rea to_be_stolen_property := "the property to be stolen property" refers 410;
+                /// Property got, wholly or partly, through a fraud or dishonesty offence.
+                mens_rea to_be_obtained_by_fraud := "property obtained in whole or in part through an offence involving fraud or dishonesty";
+            }
+        }
+    }
+    factors {
+        /// Subsection (2): the property is a motor vehicle or a part of one. This only changes the punishment.
+        motor_vehicle := "If the stolen property is a motor vehicle or any component part of a motor vehicle as defined in section 379A(3)";
+    }
+    /// Subsection (1): imprisonment, a fine, or both.
+    penalty any_of when not motor_vehicle {
+        imprisonment up to 5 years;
+        fine;
+    }
+    /// Subsection (2): imprisonment is imposed; the court may add a fine and a driving disqualification.
+    penalty all_of when motor_vehicle {
+        imprisonment up to 5 years;
+        optional fine;
+        optional other "may be disqualified for such period as the court may order from the date of his release from imprisonment from holding or obtaining a driving licence under the Road Traffic Act 1961";
+    }
+    /// Subsection (3): the defence of reasonable excuse and reasonable care. Both parts are needed.
+    exception reasonable_excuse_and_care {
+        condition has_reasonable_excuse := "he has a reasonable excuse to receive or retain the property";
+        condition exercised_reasonable_care := "he exercised reasonable care as soon as practicable after having the knowledge or reason to believe mentioned in that subsection";
+    }
+    /// The illustration's last sentence states both parts of the defence, so they are listed as stated.
+    illustration {
+        "A large sum of money is credited into A’s bank account through a fund transfer. A later discovers the funds on checking his bank statement and has reason to believe that the funds were obtained in whole or in part through a criminal offence involving fraud or dishonesty. As soon as practicable after this discovery, A makes a report of the funds to the bank management and expresses his belief of the origins of the funds. A has a reasonable excuse for receiving and retaining the funds in his bank account while the report is being processed and has exercised reasonable care."
+        given receives, retains, having_reason_to_believe, to_be_obtained_by_fraud, has_reasonable_excuse, exercised_reasonable_care;
+        expect excepted;
+    }
+    test "buying a phone known to be stolen" {
+        scenario "Z offers A a new phone for a tenth of its price and tells A he took it from a shop. A buys it, so A receives the phone, knowing it to be stolen property. The phone is not a motor vehicle or a part of one.";
+        given receives, knowing, to_be_stolen_property;
+        without motor_vehicle;
+        expect made_out;
+    }
+    test "keeping money one has reason to believe came from a scam" {
+        scenario "A lets Z use his bank account. Large sums arrive from strangers and A keeps them in the account. A has reason to believe the money was obtained through an offence involving fraud.";
+        given retains, having_reason_to_believe, to_be_obtained_by_fraud;
+        expect made_out;
+    }
+    test "an innocent buyer" {
+        scenario "A buys a second-hand phone from a shop at the usual price and receives it. A does not know that it is stolen property or property obtained through fraud or dishonesty, and has no reason to believe so.";
+        given receives;
+        without knowing, having_reason_to_believe;
+        expect not_made_out;
+    }
+    test "the defence of reasonable excuse and reasonable care" {
+        scenario "A parcel of watches is delivered to A's shop by mistake, so A receives it. On opening it A has reason to believe the watches are stolen property. A has a reasonable excuse for holding them until collection, and as soon as practicable A exercises reasonable care by reporting them to the police.";
+        given receives, having_reason_to_believe, to_be_stolen_property, has_reasonable_excuse, exercised_reasonable_care;
+        expect excepted;
+    }
+    test "a reasonable excuse but no reasonable care" {
+        scenario "A parcel of watches is delivered to A's shop by mistake, so A receives it. On opening it A has reason to believe the watches are stolen property. A has a reasonable excuse for having received them, but A does not exercise reasonable care: he leaves them on a shelf for months and tells nobody.";
+        given receives, having_reason_to_believe, to_be_stolen_property, has_reasonable_excuse;
+        without exercised_reasonable_care;
+        expect made_out;
+    }
+}

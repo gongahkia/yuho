@@ -1,0 +1,48 @@
+statute 137 "Deserter concealed on board merchant vessel through negligence of master" {
+    definitions {
+        /// not knowing of the concealment is no answer: the offence does not need knowledge
+        ignorance_no_answer := "though ignorant of such concealment";
+    }
+    elements {
+        all_of {
+            /// only the master or the person in charge of the vessel can commit this offence
+            circumstance master_or_person_in_charge := "The master or person in charge of a merchant vessel";
+            /// a deserter is hidden on that vessel
+            circumstance deserter_concealed_on_board := "on board of which any deserter from the Singapore Armed Forces or any visiting forces lawfully present in Singapore is concealed";
+            /// he could have found out about it
+            mens_rea might_have_known := "if he might have known of such concealment";
+            any_of {
+                /// what kept him from knowing was his own neglect of duty
+                circumstance neglect_of_duty := "but for some neglect of his duty as such master or person in charge";
+                /// or slack discipline on the vessel
+                circumstance want_of_discipline := "but for some want of discipline on board of the vessel";
+            }
+        }
+    }
+    penalty {
+        fine up to $1,500;
+    }
+    test "a master who never has the holds checked" {
+        scenario "A is the master of a merchant vessel. A deserter from the Singapore Armed Forces is hidden in the hold. A does not know it, but he might have known had he not neglected his duty to have the holds inspected before sailing.";
+        given master_or_person_in_charge, deserter_concealed_on_board, might_have_known, neglect_of_duty;
+        expect made_out;
+    }
+    test "a crew that ignores its orders" {
+        scenario "A is the person in charge of a merchant vessel on which a deserter from the Singapore Armed Forces is concealed. A did his own duty, but he might have known of the concealment had discipline on board not been so slack that the watch let strangers come and go.";
+        given master_or_person_in_charge, deserter_concealed_on_board, might_have_known, want_of_discipline;
+        without neglect_of_duty;
+        expect made_out;
+    }
+    test "a stowaway nobody could have found" {
+        scenario "A is the master of a merchant vessel on which a deserter from the Singapore Armed Forces is concealed. A did his duty and discipline on board was good, and A could not have known of the concealment.";
+        given master_or_person_in_charge, deserter_concealed_on_board;
+        without might_have_known, neglect_of_duty, want_of_discipline;
+        expect not_made_out;
+    }
+    test "a passenger on the vessel" {
+        scenario "A is a passenger on a merchant vessel on which a deserter from the Singapore Armed Forces is concealed. A is not its master and is not in charge of it.";
+        given deserter_concealed_on_board;
+        without master_or_person_in_charge;
+        expect not_made_out;
+    }
+}

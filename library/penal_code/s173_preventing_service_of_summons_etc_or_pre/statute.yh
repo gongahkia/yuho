@@ -1,0 +1,83 @@
+/// Subsection (2) creates no second offence. It raises the punishment where the process is one to attend or produce before a court, so it is a factor here.
+statute 173 "Preventing service of summons, etc., or preventing publication thereof" {
+    definitions {
+        /// These words widen the offence: how he does it does not matter.
+        in_any_manner := "in any manner";
+    }
+    elements {
+        all_of {
+            /// Every form of the conduct must be intentional. The section writes the word four times, once before each; it is quoted once here.
+            mens_rea intentionally := "intentionally";
+            any_of {
+                /// Paragraphs (a) and (b): a summons, notice or order.
+                all_of summons_limb {
+                    any_of {
+                        /// (a) Stopping it being served, on himself or on anyone else.
+                        actus_reus prevents_service := "prevents the serving on himself, or on any other person, of any summons, notice or order";
+                        /// (b) Stopping it being lawfully put up at a place.
+                        actus_reus prevents_affixing := "prevents the lawful affixing to any place of any such summons, notice or order";
+                        /// (b) Taking it down from where it was lawfully put up.
+                        actus_reus removes := "removes any such summons, notice or order from any place to which it is lawfully affixed";
+                    }
+                    /// It comes from a public servant. Section 21 says who is one.
+                    circumstance from_public_servant := "proceeding from any public servant" refers 21;
+                    /// Who has, in that office, the legal power to issue it.
+                    circumstance competent_to_issue := "legally competent, as such public servant, to issue such summons, notice or order";
+                }
+                /// Paragraph (c): a proclamation.
+                all_of proclamation_limb {
+                    /// Stopping it being lawfully made.
+                    actus_reus prevents_proclamation := "prevents the lawful making of any proclamation";
+                    /// It is made under a public servant's authority. Section 21 says who is one.
+                    circumstance under_public_servant := "under the authority of any public servant" refers 21;
+                    /// Who has, in that office, the legal power to direct it.
+                    circumstance competent_to_direct := "legally competent, as such public servant, to direct such proclamation to be made";
+                }
+            }
+        }
+    }
+    factors {
+        /// The accused is a human being and not, say, a company.
+        individual := "in the case of an individual";
+        /// Subsection (2): the process requires attendance, or a document or electronic record, before a court.
+        court_process := "If the summons, notice, order, or proclamation is to attend in person or by agent before a court, or to produce a document or an electronic record before a court";
+    }
+    penalty any_of when individual, not court_process {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    /// "in any other case"
+    penalty when not individual, not court_process {
+        fine up to $10,000;
+    }
+    penalty any_of when individual, court_process {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    /// "in any other case"
+    penalty when not individual, court_process {
+        fine up to $10,000;
+    }
+    test "tearing down a posted notice" {
+        scenario "A public servant who is legally competent to issue it has a notice lawfully affixed to the door of A's shop. A, an individual, deliberately tears it down. The notice does not require anyone to attend or produce anything before a court.";
+        given intentionally, removes, from_public_servant, competent_to_issue, individual;
+        without court_process;
+        expect made_out;
+    }
+    test "blocking the process server at the door" {
+        scenario "A court officer comes to serve B with a summons to attend court, issued by a judge with power to issue it. A, an individual and B's brother, deliberately bars the door and sends the officer away so that B is not served.";
+        given intentionally, prevents_service, from_public_servant, competent_to_issue, individual, court_process;
+        expect made_out;
+    }
+    test "shouting down a proclamation" {
+        scenario "An officer is lawfully reading out a proclamation which a public servant, legally competent to direct it, has ordered to be made. A deliberately drowns him out with a loudhailer so that it cannot be made.";
+        given intentionally, prevents_proclamation, under_public_servant, competent_to_direct;
+        expect made_out;
+    }
+    test "a notice knocked down by accident" {
+        scenario "A lawfully affixed notice from a competent public servant hangs on a fence. A backs his van into the fence without meaning to and the notice falls off and is lost.";
+        given removes, from_public_servant, competent_to_issue;
+        without intentionally;
+        expect not_made_out;
+    }
+}

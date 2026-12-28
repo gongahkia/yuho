@@ -1,0 +1,56 @@
+/// Intentionally destroying a child that could have been born alive, before or just after its birth.
+statute 315 "Child destruction before, at or immediately after birth" {
+    definitions {
+        /// subsection (2): a rule of evidence. Proof of 28 weeks of pregnancy is prima facie proof that the child was capable of being born alive. The language has no way to state a presumption, so it is recorded here only.
+        prima_facie_evidence := "evidence that a woman had at any material time been pregnant for a period of 28 weeks or more shall be prima facie evidence that she was at that time pregnant of a child capable of being born alive";
+    }
+    elements {
+        all_of {
+            /// he means to end the child's life
+            mens_rea intent_to_destroy_life := "with intent to destroy the life of a child";
+            /// the child is one that could have been born alive; read here as a fact to be shown, since subsection (2) provides how it may be proved
+            circumstance capable_of_being_born_alive := "capable of being born alive";
+            /// the act that kills is itself intentional
+            mens_rea intentional_act := "by any intentional act";
+            /// the child dies in one of two ways
+            any_of {
+                actus_reus dies_before_independent_existence := "causes a child to die before it has an existence independent of its mother";
+                actus_reus dies_after_birth := "by such act causes the child to die after its birth";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 10 years;
+        fine;
+    }
+    /// The section gives way to the Termination of Pregnancy Act 1974, which is not encoded here.
+    exception termination_of_pregnancy_act {
+        "Subject to the provisions of the Termination of Pregnancy Act 1974"
+    }
+    /// saving the mother's life excuses the act
+    exception necessary_to_save_mother {
+        "unless such act is immediately necessary to save the life of the mother"
+    }
+    test "a blow aimed at a child about to be born" {
+        scenario "Z is thirty-four weeks pregnant with a child capable of being born alive. A, intending to destroy the child's life, intentionally strikes Z's abdomen. The child dies before it has an existence independent of Z.";
+        given intent_to_destroy_life, capable_of_being_born_alive, intentional_act, dies_before_independent_existence;
+        expect made_out;
+    }
+    test "the child is born and then dies of the injury" {
+        scenario "Z is carrying a child capable of being born alive. A, intending to destroy the child's life, intentionally injures it in the womb. The child is born alive and dies of the injury an hour after its birth.";
+        given intent_to_destroy_life, capable_of_being_born_alive, intentional_act, dies_after_birth;
+        without dies_before_independent_existence;
+        expect made_out;
+    }
+    test "an operation to save the mother" {
+        scenario "Z is in labour with a child capable of being born alive, and will die unless the child is destroyed at once. A, a surgeon, intentionally destroys the child, meaning to do so, and the child dies before it has an existence independent of Z. The act was immediately necessary to save Z's life.";
+        given intent_to_destroy_life, capable_of_being_born_alive, intentional_act, dies_before_independent_existence, necessary_to_save_mother;
+        expect excepted;
+    }
+    test "no intent to destroy the child's life" {
+        scenario "A intentionally pushes Z, who is carrying a child capable of being born alive, in a quarrel. The child dies before it has an existence independent of Z. A did not intend to destroy the child's life.";
+        given capable_of_being_born_alive, intentional_act, dies_before_independent_existence;
+        without intent_to_destroy_life;
+        expect not_made_out;
+    }
+}

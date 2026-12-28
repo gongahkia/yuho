@@ -1,0 +1,61 @@
+statute 224 "Resistance or obstruction by a person to his lawful apprehension" {
+    elements {
+        any_of {
+            all_of resists_own_apprehension {
+                /// the resistance or obstruction must be meant
+                mens_rea intentional := "intentionally";
+                /// he resists, or unlawfully obstructs
+                actus_reus offers_resistance := "offers any resistance or illegal obstruction";
+                /// what is resisted is his own lawful arrest
+                circumstance lawful_apprehension := "to the lawful apprehension of himself";
+                any_of {
+                    /// the arrest is for an offence he is charged with
+                    circumstance charged := "for any offence with which he is charged";
+                    /// or one he has been convicted of
+                    circumstance convicted := "of which he has been convicted";
+                }
+            }
+            all_of escapes_own_custody {
+                any_of {
+                    /// he gets away
+                    actus_reus escapes := "escapes";
+                    /// or tries to
+                    actus_reus attempts_to_escape := "attempts to escape";
+                }
+                /// from lawful custody for an offence he is charged with or convicted of
+                circumstance lawful_custody := "from any custody in which he is lawfully detained for any such offence";
+            }
+        }
+    }
+    effects {
+        /// the Explanation: this punishment is added to the punishment for the original offence
+        consequence punishment_is_additional := "The punishment in this section is in addition to the punishment for which the person to be apprehended or detained in custody was liable for the offence with which he was charged or of which he was convicted";
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a charged man fights off the officers arresting him" {
+        scenario "A has been charged with an offence. Police officers come to arrest him lawfully for it. A deliberately struggles and pushes them away to stop the arrest.";
+        given intentional, offers_resistance, lawful_apprehension, charged;
+        expect made_out;
+    }
+    test "a convicted man tries to climb out of the lock-up" {
+        scenario "A has been convicted of an offence and is lawfully detained in custody for it. He tries to climb out through a window but is caught before he gets away.";
+        given attempts_to_escape, lawful_custody;
+        without escapes;
+        expect made_out;
+    }
+    test "the arrest resisted was not lawful" {
+        scenario "A is charged with an offence. Men who have no lawful authority to arrest him try to seize him, and A deliberately resists them. A is not in any custody and makes no escape.";
+        given intentional, offers_resistance, charged;
+        without lawful_apprehension, escapes, attempts_to_escape;
+        expect not_made_out;
+    }
+    test "an accidental collision with the arresting officer" {
+        scenario "A, who is charged with an offence, is being lawfully arrested for it. He trips and falls against the officer without meaning to resist or obstruct. He is not yet in custody and does not escape or try to.";
+        given offers_resistance, lawful_apprehension, charged;
+        without intentional, escapes, attempts_to_escape;
+        expect not_made_out;
+    }
+}

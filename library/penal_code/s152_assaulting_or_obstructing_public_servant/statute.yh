@@ -1,0 +1,54 @@
+statute 152 "Assaulting or obstructing public servant when suppressing riot, etc." {
+    elements {
+        all_of {
+            any_of {
+                /// assault is defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                actus_reus threatens_to_assault := "threatens to assault";
+                actus_reus obstructs := "obstructs";
+                actus_reus attempts_to_obstruct := "attempts to obstruct";
+                /// criminal force is defined in section 350
+                actus_reus uses_criminal_force := "uses … criminal force to such public servant" refers 350;
+                actus_reus threatens_or_attempts_criminal_force := "threatens or attempts to use";
+            }
+            /// the person on the receiving end is a public servant doing his duty as one
+            circumstance public_servant_in_duty := "any public servant in the discharge of his duty as such public servant in endeavouring";
+            /// and that duty is one of these three. The riot or affray is other people's, so those are plain facts here
+            any_of {
+                /// unlawful assembly is defined in section 141
+                circumstance dispersing_unlawful_assembly := "to disperse an unlawful assembly";
+                /// rioting is defined in section 146
+                circumstance suppressing_riot := "to suppress a riot";
+                /// affray is defined in section 267A
+                circumstance suppressing_affray := "an affray";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 8 years;
+        fine;
+    }
+    test "pushing an officer who is breaking up a mob" {
+        scenario "Z, a police officer and so a public servant, is doing his duty in trying to disperse an unlawful assembly. A shoves Z in the chest, using criminal force to him.";
+        given uses_criminal_force, public_servant_in_duty, dispersing_unlawful_assembly;
+        expect made_out;
+    }
+    test "blocking officers on their way to stop a riot" {
+        scenario "Z, a police officer, is doing his duty in trying to suppress a riot. A parks a lorry across the road to obstruct Z. A does not touch or threaten Z.";
+        given obstructs, public_servant_in_duty, suppressing_riot;
+        without assaults, threatens_to_assault, uses_criminal_force;
+        expect made_out;
+    }
+    test "an officer on other duty" {
+        scenario "Z, a police officer, is directing traffic. A obstructs him. Z is not then trying to disperse an unlawful assembly or to suppress a riot or an affray.";
+        given obstructs;
+        without public_servant_in_duty, dispersing_unlawful_assembly, suppressing_riot, suppressing_affray;
+        expect not_made_out;
+    }
+    test "a bystander who keeps out of the way" {
+        scenario "Z, a police officer, is doing his duty in trying to suppress an affray. A stands and watches. A does not assault, threaten or obstruct Z, uses no criminal force to him, and does not attempt or threaten to.";
+        given public_servant_in_duty, suppressing_affray;
+        without assaults, threatens_to_assault, obstructs, attempts_to_obstruct, uses_criminal_force, threatens_or_attempts_criminal_force;
+        expect not_made_out;
+    }
+}

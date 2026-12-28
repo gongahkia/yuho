@@ -1,0 +1,56 @@
+/// Defines criminal trespass: going onto another's property, or staying on after a lawful entry, with intent to commit an offence or to intimidate, insult or annoy.
+statute 441 "Criminal trespass" {
+    definitions {
+        /// the term this section names
+        criminal_trespass := "is said to commit “criminal trespass”";
+    }
+    elements {
+        all_of {
+            /// the property is in someone else's possession. Both limbs speak of the same property.
+            circumstance in_possession_of_another := "in the possession of another";
+            any_of {
+                /// first limb: an entry made with the intent
+                all_of trespass_by_entry {
+                    actus_reus enters := "enters into or upon property";
+                    any_of {
+                        mens_rea enters_to_commit_offence := "with intent to commit an offence";
+                        mens_rea enters_to_intimidate_insult_or_annoy := "to intimidate, insult or annoy any person in possession of such property";
+                    }
+                }
+                /// second limb: a lawful entry, then an unlawful staying on with the intent
+                all_of trespass_by_remaining {
+                    circumstance lawfully_entered := "having lawfully entered into or upon such property";
+                    actus_reus unlawfully_remains := "unlawfully remains there";
+                    any_of {
+                        mens_rea remains_to_intimidate_insult_or_annoy := "with intent thereby to intimidate, insult or annoy any such person";
+                        /// the section's second "with intent to commit an offence", for the one who stays on
+                        mens_rea remains_to_commit_offence := "or with intent to commit an offence";
+                    }
+                }
+            }
+        }
+    }
+    test "climbing into a yard to steal" {
+        scenario "A climbs over the fence into Z's yard, which is in Z's possession, with intent to commit an offence there: he means to steal Z's bicycle.";
+        given in_possession_of_another, enters, enters_to_commit_offence;
+        expect made_out;
+    }
+    test "a customer who will not leave" {
+        scenario "A walks into Z's shop, which is in Z's possession, during opening hours, so his entry is lawful and made with no bad intent. At closing time Z tells A to go. A unlawfully remains there with intent thereby to annoy Z.";
+        given in_possession_of_another, lawfully_entered, unlawfully_remains, remains_to_intimidate_insult_or_annoy;
+        without enters_to_commit_offence, enters_to_intimidate_insult_or_annoy;
+        expect made_out;
+    }
+    test "a short cut across a field" {
+        scenario "A walks into and across Z's field, which is in Z's possession, to save time. A has no intent to commit an offence, or to intimidate, insult or annoy anyone, and does not remain there.";
+        given in_possession_of_another, enters;
+        without enters_to_commit_offence, enters_to_intimidate_insult_or_annoy, unlawfully_remains;
+        expect not_made_out;
+    }
+    test "entering land that nobody else possesses" {
+        scenario "A enters upon a plot with intent to annoy a passer-by. The plot is A's own and is not in the possession of another.";
+        given enters;
+        without in_possession_of_another;
+        expect not_made_out;
+    }
+}

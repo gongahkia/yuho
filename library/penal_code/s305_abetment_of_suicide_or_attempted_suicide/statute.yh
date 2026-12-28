@@ -1,0 +1,82 @@
+/// Abetting the suicide, or attempted suicide, of a minor or of a person who cannot understand what suicide means.
+statute 305 "Abetment of suicide or attempted suicide of minor or person who lacks mental capacity" {
+    definitions {
+        /// subsection (2)
+        minor := "“minor” means a person below 18 years of age";
+        /// subsection (2): the incapacity is to understand the consequences of suicide, and must come from one of the listed causes
+        person_who_lacks_capacity := "“person who lacks capacity” means a person who lacks capacity to understand the consequences of attempting or committing suicide, as the case may be, from unsoundness of mind, mental incapacity, intoxication, or the influence of any drug or other substance";
+    }
+    elements {
+        all_of {
+            /// the person who dies, or tries to die, is one of these
+            any_of {
+                circumstance is_minor := "any minor";
+                circumstance lacks_capacity := "other person who lacks capacity";
+            }
+            any_of {
+                /// paragraph (a): the suicide is carried out
+                all_of suicide_committed {
+                    circumstance commits_suicide := "commits suicide";
+                    /// abetting is instigating, conspiring or intentionally aiding, as section 107 defines it
+                    actus_reus abets_suicide := "abets the commission of the suicide" refers 107;
+                    mens_rea knew_of_suicide_victim := "knew or ought reasonably to have known that the person who committed suicide was a minor or a person who lacks capacity";
+                }
+                /// paragraphs (b) and (c): the suicide is attempted
+                all_of suicide_attempted {
+                    circumstance attempts_suicide := "attempts suicide";
+                    actus_reus abets_attempt := "abets the attempted suicide" refers 107;
+                    mens_rea knew_of_attempt_victim := "knew or ought reasonably to have known that the person who attempted suicide was a minor or a person who lacks capacity";
+                }
+            }
+        }
+    }
+    factors {
+        /// paragraph (c): someone, not necessarily the person attempting, is hurt in the attempt
+        hurt_caused := "hurt is caused to any person in the course of the attempted suicide";
+    }
+    /// paragraph (a): death, or life imprisonment, or up to 20 years to which a fine may be added
+    penalty one_of when commits_suicide {
+        death;
+        imprisonment for life;
+        all_of {
+            imprisonment up to 20 years;
+            optional fine;
+        }
+    }
+    /// paragraph (b). The paragraph does not say "where no hurt is caused"; it is read here as the case paragraph (c) does not cover.
+    penalty all_of when attempts_suicide, not hurt_caused {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    /// paragraph (c): life imprisonment, or up to 20 years to which a fine may be added
+    penalty one_of when attempts_suicide, hurt_caused {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 20 years;
+            optional fine;
+        }
+    }
+    test "urging a sixteen-year-old who then takes her own life" {
+        scenario "Z is sixteen years old, and A knows it. A abets Z in taking her own life, and Z commits suicide.";
+        given is_minor, commits_suicide, abets_suicide, knew_of_suicide_victim;
+        expect made_out;
+    }
+    test "supplying pills to a man too intoxicated to understand, who survives" {
+        scenario "Z is so intoxicated that he lacks capacity to understand the consequences of attempting suicide, as A ought reasonably to have known. A abets Z's attempt on his own life. Z attempts suicide and survives. Nobody is hurt in the attempt.";
+        given lacks_capacity, attempts_suicide, abets_attempt, knew_of_attempt_victim;
+        without commits_suicide, hurt_caused;
+        expect made_out;
+    }
+    test "the abettor had no means of knowing the person was a minor" {
+        scenario "Z is seventeen but looks and lives as an adult. A abets Z's suicide and Z commits suicide. A did not know, and could not reasonably have known, that Z was a minor or lacked capacity.";
+        given is_minor, commits_suicide, abets_suicide;
+        without knew_of_suicide_victim, attempts_suicide;
+        expect not_made_out;
+    }
+    test "an adult of full capacity" {
+        scenario "Z is forty years old and understands fully what suicide means. A abets Z's suicide, and Z commits suicide.";
+        given commits_suicide, abets_suicide;
+        without is_minor, lacks_capacity;
+        expect not_made_out;
+    }
+}

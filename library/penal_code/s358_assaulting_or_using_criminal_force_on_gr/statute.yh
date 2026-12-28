@@ -1,0 +1,45 @@
+/// the lighter punishment for an assault under provocation; section 352 does not reach it
+statute 358 "Assaulting or using criminal force on grave and sudden provocation" {
+    elements {
+        all_of {
+            any_of {
+                /// defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                /// defined in section 350
+                actus_reus uses_criminal_force := "uses criminal force to any person" refers 350;
+            }
+            /// he acts under provocation, both grave and sudden, given by the victim
+            circumstance on_provocation := "on grave and sudden provocation given by that person";
+            /// the Explanation brings in the Explanation to section 352: the provocation counts only if the offender did not seek it as an excuse, did not know or have reason to believe it came from something done in obedience to the law or by a public servant lawfully using his powers, and it did not come from lawful private defence
+            /// those three cases are section 352's words and cannot be quoted here, so this one condition is so when none of them is so
+            circumstance provocation_allowed_by_section_352_explanation := "This section is subject to the same explanation as section 352";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 month;
+        fine up to $1,000;
+    }
+    test "a slap after a grave and sudden insult" {
+        scenario "B gravely and suddenly provokes A. On that provocation A uses criminal force to B by slapping him. None of the cases in the Explanation to section 352 is so: A did not seek the provocation, and it did not come from any lawful act or from private defence.";
+        given uses_criminal_force, on_provocation, provocation_allowed_by_section_352_explanation;
+        expect made_out;
+    }
+    test "a man who sought the insult as his excuse" {
+        scenario "A taunts B so that B will insult him and give A an excuse to hit B. B gravely and suddenly insults A, and on that provocation A uses criminal force to B. Because A sought the provocation as an excuse, the Explanation to section 352 does not allow it to count.";
+        given uses_criminal_force, on_provocation;
+        without provocation_allowed_by_section_352_explanation;
+        expect not_made_out;
+    }
+    test "a shove with no provocation" {
+        scenario "A uses criminal force to B by shoving him in a queue. B had done nothing to provoke A.";
+        given uses_criminal_force;
+        without on_provocation;
+        expect not_made_out;
+    }
+    test "provoked, but neither an assault nor criminal force" {
+        scenario "B gravely and suddenly provokes A. A shouts back at B from across the road, but neither assaults B nor uses criminal force to him.";
+        given on_provocation;
+        without assaults, uses_criminal_force;
+        expect not_made_out;
+    }
+}

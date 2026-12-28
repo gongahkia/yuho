@@ -1,0 +1,49 @@
+/// Doing something that tends to interfere with the course of justice, knowing that it is likely to, or meaning it to.
+statute 204A "Obstructing, preventing, perverting or defeating course of justice" {
+    definitions {
+        /// Explanation 2: a sentenced prisoner who unlawfully leaves, or tries to leave, Singapore to avoid the sentence has done such an act
+        leaving_singapore := "A person sentenced to imprisonment who leaves or attempts to leave Singapore unlawfully to avoid serving that person’s sentence has done an act which has a tendency to obstruct and defeat the course of justice";
+    }
+    elements {
+        all_of {
+            /// the act is of a kind that tends to interfere with the course of justice
+            actus_reus act_with_tendency := "does an act that has a tendency to obstruct, prevent, pervert or defeat the course of justice";
+            any_of {
+                /// paragraph (a): knowledge that the act is likely to do so
+                mens_rea knows_likely := "knowing that the act is likely to obstruct, prevent, pervert or defeat the course of justice";
+                /// paragraph (b): intention to do so
+                mens_rea intends := "intending to obstruct, prevent, pervert or defeat the course of justice";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    /// Explanation 1 takes one case out: a bare warning about perjury is no offence
+    exception mere_warning {
+        "A mere warning to a witness that he may be prosecuted for perjury if he gives false evidence is insufficient to constitute an offence"
+    }
+    test "hiding a witness so that a trial collapses" {
+        scenario "A sends a prosecution witness abroad on the eve of a trial, which is an act that tends to defeat the course of justice. A does it intending to defeat the course of justice.";
+        given act_with_tendency, intends;
+        expect made_out;
+    }
+    test "knowledge without intention" {
+        scenario "A wipes a phone that the police are looking for, which is an act that tends to obstruct the course of justice. A does not intend to obstruct justice, but he knows that the act is likely to.";
+        given act_with_tendency, knows_likely;
+        without intends;
+        expect made_out;
+    }
+    test "neither knowledge nor intention" {
+        scenario "A throws away a letter, which turns out to be an act that tends to obstruct the course of justice. A does not know that it is likely to do so and does not intend that it should.";
+        given act_with_tendency;
+        without knows_likely, intends;
+        expect not_made_out;
+    }
+    test "a mere warning about perjury" {
+        scenario "A tells B, a witness, that B may be prosecuted for perjury if B gives false evidence. A says nothing more. The warning tends to keep B from testifying, and A knows that it is likely to.";
+        given act_with_tendency, knows_likely, mere_warning;
+        expect excepted;
+    }
+}

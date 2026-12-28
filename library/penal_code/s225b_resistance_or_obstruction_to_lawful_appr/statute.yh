@@ -1,0 +1,71 @@
+statute 225B "Resistance or obstruction to lawful apprehension, or escape, or rescue, in cases not otherwise provided for" {
+    elements {
+        all_of {
+            /// a residual offence: the case must fall outside sections 224 and 225 and outside every other law
+            all_of not_provided_for_elsewhere {
+                /// section 224 does not cover the case
+                circumstance not_under_224 := "in any case not provided for in section 224" refers not 224;
+                /// nor does section 225
+                circumstance not_under_225 := "not provided for in section … 225" refers not 225;
+                /// nor does any other law in force
+                circumstance not_under_other_law := "or in any other law for the time being in force";
+            }
+            any_of {
+                all_of resists_apprehension {
+                    /// the resistance or obstruction must be meant
+                    mens_rea intentional := "intentionally";
+                    /// he resists, or unlawfully obstructs
+                    actus_reus offers_resistance := "offers any resistance or illegal obstruction";
+                    /// a lawful arrest, his own or another's
+                    circumstance lawful_apprehension := "to the lawful apprehension of himself or of any other person";
+                }
+                all_of escapes_own_custody {
+                    any_of {
+                        /// he gets away
+                        actus_reus escapes := "escapes";
+                        /// or tries to
+                        actus_reus attempts_to_escape := "attempts to escape";
+                    }
+                    /// from custody in which he is lawfully held
+                    circumstance own_lawful_custody := "from any custody in which he is lawfully detained";
+                }
+                all_of rescues_another {
+                    any_of {
+                        /// he frees another person
+                        actus_reus rescues := "rescues";
+                        /// or tries to
+                        actus_reus attempts_to_rescue := "attempts to rescue any other person";
+                    }
+                    /// from custody in which that person is lawfully held
+                    circumstance others_lawful_custody := "from any custody in which that person is lawfully detained";
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "a man lawfully detained otherwise than for an offence slips away" {
+        scenario "A is lawfully detained in custody under a civil order, not for any offence, so sections 224 and 225 do not provide for his case and no other law does. He slips out of the custody and gets away.";
+        given not_under_224, not_under_225, not_under_other_law, escapes, own_lawful_custody;
+        expect made_out;
+    }
+    test "obstructing a lawful arrest that is not for an offence" {
+        scenario "Officers are lawfully apprehending B under a civil warrant. The case is not provided for in section 224 or 225 or any other law. A deliberately bars their way to stop them taking B.";
+        given not_under_224, not_under_225, not_under_other_law, intentional, offers_resistance, lawful_apprehension;
+        expect made_out;
+    }
+    test "a rescue that section 225 already covers" {
+        scenario "B is lawfully detained in custody for an offence. A rescues B from that custody. The case is one section 225 provides for.";
+        given rescues, others_lawful_custody;
+        without not_under_225;
+        expect not_made_out;
+    }
+    test "the custody was not lawful" {
+        scenario "A is being held by people with no lawful authority to detain him, in a case no section or other law provides for. He escapes from them. He resisted no arrest and rescued nobody.";
+        given not_under_224, not_under_225, not_under_other_law, escapes;
+        without own_lawful_custody, offers_resistance, rescues, attempts_to_rescue;
+        expect not_made_out;
+    }
+}

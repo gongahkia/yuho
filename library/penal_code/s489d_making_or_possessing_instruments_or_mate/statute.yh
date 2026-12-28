@@ -1,0 +1,51 @@
+/// Making, mending, trading in or holding the tools or materials for forging or counterfeiting currency or bank notes.
+statute 489D "Making or possessing instruments or materials for forging or counterfeiting currency or bank notes" {
+    elements {
+        all_of {
+            any_of {
+                /// doing part of the making or mending is enough
+                actus_reus makes_or_mends := "makes, mends or performs any part of the process of making or mending";
+                actus_reus buys_sells_or_disposes := "buys, sells or disposes of";
+                actus_reus possesses := "has in his possession";
+            }
+            circumstance instrument_or_material := "any die, machinery, instrument or material";
+            /// state of mind about its use for forging or counterfeiting currency or bank notes: any one of three
+            any_of {
+                /// he acts so that it be used for that
+                mens_rea for_purpose_of_use := "for the purpose of being used … for forging or counterfeiting any currency or bank note";
+                /// or he knows it is meant to be so used
+                mens_rea knows_intended_use := "knowing … that it is intended to be used";
+                /// or he has reason to believe so: section 26
+                mens_rea has_reason_to_believe_intended_use := "having reason to believe" refers 26;
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 20 years;
+        optional fine;
+    }
+    test "a die cut for striking false coins" {
+        scenario "A makes a die for the purpose of its being used to counterfeit one-dollar coins.";
+        given makes_or_mends, instrument_or_material, for_purpose_of_use;
+        expect made_out;
+    }
+    test "selling note paper to a known counterfeiter" {
+        scenario "A sells B a stock of paper with security threads, a material. A does not himself act for the purpose of counterfeiting, but he knows that the paper is intended to be used for counterfeiting bank notes.";
+        given buys_sells_or_disposes, instrument_or_material, knows_intended_use;
+        without for_purpose_of_use;
+        expect made_out;
+    }
+    test "storing a press with reason to suspect its use" {
+        scenario "A has in his possession a printing press, a piece of machinery, that Z asked him to store. A does not hold it for the purpose of counterfeiting and does not know what it is for, but what Z has told him gives him reason to believe that it is intended to be used for counterfeiting currency.";
+        given possesses, instrument_or_material, has_reason_to_believe_intended_use;
+        without for_purpose_of_use, knows_intended_use;
+        expect made_out;
+    }
+    test "an ordinary printer's press" {
+        scenario "A has in his possession a printing press, a piece of machinery, that he uses to print wedding invitations. He does not hold it for the purpose of its being used for forging or counterfeiting currency or bank notes, and he neither knows nor has reason to believe that it is intended to be so used.";
+        given possesses, instrument_or_material;
+        without for_purpose_of_use, knows_intended_use, has_reason_to_believe_intended_use;
+        expect not_made_out;
+    }
+}

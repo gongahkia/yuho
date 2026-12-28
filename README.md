@@ -2,9 +2,9 @@
 
 <p align="center"><img src="./assets/logo/yuho_mascot.png" width="40%" height="40%" alt="Yuho mascot"></p>
 
-<p align="center"><em>A language for Singapore statutes, where every rule quotes the Act</em></p>
+<p align="center"><em>A language for criminal statutes: write a section as rules, then check, test and run it</em></p>
 
-<p align="center"><a href="https://gabrielongzm.com/yuho/"><strong>Documentation and playground</strong></a>: read the language and try it in your browser</p>
+<p align="center"><a href="https://gabrielongzm.com/yuho/"><strong>Documentation, playground and practice</strong></a>: read the language and try it in your browser</p>
 
 <p align="center">
   <a href="https://github.com/gongahkia/yuho/actions/workflows/ci.yml"><img src="https://github.com/gongahkia/yuho/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -13,9 +13,16 @@
 
 ## What is Yuho?
 
-`Yuho` is a small language for writing a Singapore statute as rules: **when these conditions are met, this follows.** What follows can be a duty, a ban, a power, a legal result or a punishment.
+`Yuho` is a small language for writing a statute as rules: **when these conditions are met, this follows.** What follows can be a duty, a ban, a power, a legal result or a punishment.
 
-It aims to do for Singapore statutes what [L4](https://legalese.com/l4) does for contracts and regulation, with one rule of its own. **Every rule must quote the Act.** The compiler finds each quotation in the section's text and refuses a file that paraphrases, so an encoding cannot drift from the law it encodes. Your own explanation goes in a comment beside it.
+It is built for criminal law. An offence is written as a student is taught to read one: its elements (actus reus, mens rea, circumstances), its exceptions and their provisos, the general exceptions of its Act, its punishment and the facts that grade it, and the illustrations the Act itself gives. [L4](https://legalese.com/l4) is its reference point for what a rules-as-code language should offer; the shape is criminal law's own.
+
+The compiler checks a file in two layers:
+
+1. **The language's own rules, always.** The file parses, names are unique, every reference can be followed, and every test and illustration in it comes out as written. A fact nobody stated stays unknown, so an answer can be "undetermined".
+2. **The Act's wording, where you ask for it.** With the section's text beside the file, each quoted string is looked up in it. In a strict Act a paraphrase is refused, so an encoding cannot drift from the words it encodes. Every Act in this repository is strict.
+
+Three Acts are encoded as proof that the language is enough: Singapore's Penal Code 1871 and Personal Data Protection Act 2012, and the Theft Act 1968 of England and Wales, which is built differently and needed no rule of its own.
 
 A duty from the Personal Data Protection Act 2012:
 
@@ -62,19 +69,22 @@ statute 379 "Punishment for theft" {
 
 From files like these Yuho gives you:
 
-- **A check against the Act.** `yuho check` locates every quotation, reports operative words nobody quoted, refuses a penalty figure the section does not state, refuses `all_of` where the section says "or", and follows every reference.
+- **A check against the Act.** In a strict Act, `yuho check` locates every quotation, reports operative words nobody quoted, refuses a penalty figure the section does not state, refuses `all_of` where the section says "or", and follows every reference.
+- **Penalties that are graded.** A `factor` such as a dwelling, a second conviction or trial on indictment selects the punishment and never changes whether the offence is made out.
 - **Tests in the source.** A `test` states facts and the outcome you expect. A fact the test does not mention stays unknown, so the answer can be "undetermined".
 - **The Act's own illustrations, run.** Give an `illustration` the facts it states and the outcome it reaches, and the check runs it against your encoding. An illustration the encoding decides differently is an error.
 - **General exceptions.** A `general_exception` such as infancy or duress is weighed for every offence in its Act. Theft by a child of nine comes out excepted; murder under duress does not, because section 94 excludes murder.
+- **More than one person.** A section can name the other people it speaks of (`roles`) and decide a condition on their facts: `"the act abetted is committed" refers offence of principal`. A test states each person's facts under their name. A child set to steal is excepted; on the same facts the person who set the child to it is liable, and is punished as for the theft.
 - **An answer in three values.** Applies, does not apply or undetermined; for a duty, complied or breached; for an offence, liability and the penalty in words.
 - **Questions, not forms.** `yuho ask` asks only for the facts that can still change the answer, in the Act's words, and stop when it is settled.
+- **Practice for students.** [The practice page](https://gabrielongzm.com/yuho/#/practice) sets the Act's illustrations and story problems as exercises: mark which parts of the section the facts show, pick the outcome, then see how the rules decide it.
 - **A site to learn and try it.** [The documentation and playground](https://gabrielongzm.com/yuho/) run the real compiler in your browser: type a `.yh` file beside a section's words and see the check, the illustrations and tests, plain English, the ladder and JSON as you type. Nothing you type leaves the page.
 - **A stated meaning.** [The specification](./prototype/docs/specification.md) gives the grammar and the rules that decide a provision. The compiler is tested against both: the parser against the grammar on generated and damaged files, the evaluator against a second, plain implementation of the rules on the encoded Acts and on random ones.
 - **Rules that reach each other.** A breach of a duty carries through to the regulator's powers; an offence carries through to the section that punishes it.
 - **A ladder diagram.** `all_of` runs in series and `any_of` in parallel. Every box opens the words of the Act it quotes.
 - **Other forms of the same rule.** `yuho transpile` writes a provision as plain English with the Act's words in quotation marks, as JSON, or as Mermaid.
 - **Editor support.** A language server underlines a paraphrase as you type, shows the Act's words on hover, and jumps from `refers 378` to section 378.
-- **Rules for AI agents.** An MCP server lets an agent read a provision with its quoted words and decide a fact pattern one question at a time.
+- **Rules for AI agents.** An MCP server lets an agent search an Act, read a provision with its quoted words, decide a fact pattern one question at a time, and get a checklist of every offence a set of facts bears on with what each still needs. The agent says which facts a story states; the rules decide what follows.
 - **Model drafting, human validation.** `yuho draft` has a model write a section, checks it, and sends the findings back until it passes. A passing draft is still unreviewed.
 
 ```mermaid
@@ -103,8 +113,9 @@ Green is established by the stated facts, red is not so, dashed is unknown. This
 
 ## Who it is for
 
-- **Law students.** Break a section into its conditions, exceptions and consequence, then test your reading against fact patterns. The check stops you writing what the section does not say.
-- **People who must apply an Act.** Answer a few questions and see which duty applies, whether it was kept, and what follows, with the words of the Act beside each step.
+- **Law students and their teachers.** Work the Act's own illustrations as exercises, or break a section into its elements, exceptions and punishment yourself and test your reading against fact patterns. In a strict Act the check stops you writing what the section does not say.
+- **Lawyers and legal-tech builders.** Give facts and get every offence they bear on, which elements are met, which are missing and which defence is open, each step tied to the words of the Act. Use it as a checklist behind an intake form or an assistant, not as advice.
+- **People who must apply an Act.** Answer a few questions and see which duty applies, whether it was kept, and what follows.
 - **Developers and AI agents.** Use the encoded rules through the command line, JSON or MCP, instead of asking a model to read legislation unaided.
 
 ## Rationale
@@ -117,7 +128,7 @@ Criminal Law is often a [foundational module](https://law.smu.edu.sg/programmes/
 
 Students are taught to break a provision into its conditions, its exceptions and what follows: for an offence, actus reus, mens rea, exceptions and punishment. `Yuho` makes that breakdown something you can write, check, run and draw. Because every rule is the Act's own words, a student reading an encoding is still reading the Act, and an encoding that says something the section does not say will not compile.
 
-The Penal Code is where `Yuho` started. The same language now encodes any Act, and the Personal Data Protection Act is here to show it.
+The Penal Code is where `Yuho` started. The same language encodes a regulatory Act, the Personal Data Protection Act, and a criminal statute of another country, the Theft Act 1968.
 
 ## Decide a fact pattern
 
@@ -179,22 +190,28 @@ statute.yh:7:31: error NOT_IN_STATUTE: “must protect personal data by taking s
 
 ## Encoded Acts
 
-Two Acts of different kinds, to show the language is not tied to one. Both were saved from Singapore Statutes Online on 25 December 2026 and every section passes the check.
+Three Acts of different kinds, to show the language is not tied to one. The two Singapore Acts were saved from Singapore Statutes Online on 25 December 2026, the Theft Act from legislation.gov.uk. Every section passes the check.
 
 | Act | Kind | Sections | Provisions | Tests in source | Illustrations run | Operative words quoted |
 |---|---|---|---|---|---|---|
-| [Penal Code 1871](./library/penal_code) | Offences, general exceptions, punishments | 41 | 42 | 157 | 103 of 105 | 74% |
-| [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 18 | 60 | 157 | The sections have none | 61% |
+| [Penal Code 1871](./library/penal_code) | Offences, general exceptions, punishments. The whole Code | 523 | 617 | 2,232 | 269 of 283 | 85% |
+| [Personal Data Protection Act 2012](./library/pdpa) | Duties, powers, offences | 18 | 60 | 157 | The sections have none | 62% |
+| [Theft Act 1968](./library/uk_theft_act) (England and Wales) | Offences built on defined terms | 10 | 18 | 52 | The Act has none | 76% |
 
-How they were made, and what that shows:
+The Penal Code is in two parts, and they deserve different trust:
 
-- **Drafted by a model.** `yuho draft` with Claude Sonnet drafted 56 of the 59 sections. Section 415 of the Penal Code was written by hand, and sections 4 and 48C of the PDPA were written during the audit below. Every draft passed the check within three requests, most on the first.
-- **Then read by hand.** Reading each draft against its section found 11 Penal Code and 13 PDPA drafts that passed the check and still needed correcting. Examples: a proviso drafted as an exception, two limbs' punishments merged, "subject to subsection (3)" drafted as an exception, a duty that quoted only the tail of its sentence, a test that stated a power as if it were a fact. The last is now refused by the check.
-- **Then the Act's illustrations were run.** Claude agents gave the Penal Code's illustrations the facts each states, under a rule never to pick facts to make one pass. 103 of 105 now run, and all 103 agree with the encodings. Doing it exposed two encodings that passed the check and were wrong: section 403's finder exception had lost its proviso, and section 99 listed its result as a condition. Both are corrected. 57 run on the facts the illustration states alone; the other 46 also need a fact it leaves unsaid, which sits apart on an `assume` line. The agents who sorted stated from assumed facts were not equally strict.
-- **Then audited against Singapore sources.** Six Claude agents compared the encodings with case law, the Commission's guidelines and committee reports found by web search, and reported 101 findings. The fixes they had tried on copies are applied. Among the encodings that passed every check and were wrong: duress without its proviso, consent excusing theft, robbery made out with no theft, and PDPA duties binding employees and data intermediaries that section 4 excludes. Findings they marked as open questions are left for a lawyer.
-- **References were added by hand.** Drafts rarely link provisions. Murder to culpable homicide, punishment sections to their offences, and the PDPA's enforcement powers to its duties were written in afterwards.
+- **41 sections were drafted, read, run and audited.** `yuho draft` with Claude Sonnet drafted them; Claude read each against its text and corrected eleven; six Claude agents then audited them and the PDPA against Singapore case law and reports found by web search, and the fixes are applied. Among encodings that passed every check and were still wrong: duress without its proviso, consent excusing theft, robbery made out with no theft.
+- **482 sections were drafted and checked, and nothing more.** Twenty Claude agents drafted the rest of the Code in batches. Each file passes the check and its own tests. None has been read against its section by anyone else. Treat them as first drafts: reading the first 41 found 11 that passed every check and were still wrong.
 
-**Limits.** The readers and auditors were Claude, not lawyers. No section has been reviewed by a qualified person, and the auditors read many judgments through summaries, so their paragraph references need checking. Only part of each Act is encoded, and about a third of the operative words of the encoded sections are quoted by nothing. The text may not be the law in force: check [Singapore Statutes Online](https://sso.agc.gov.sg/). See the notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./library/pdpa/README.md).
+What drafting the whole Code showed about the language:
+
+- **It needed six additions, none tied to a section.** References joined by `and`; a reference to a named part alone (`refers part`); a link that decides nothing (`cites`); words quoted from another section (`from`); a punishment that is another section's (`refers` in a penalty); and other people (`roles`, `refers … of role`), for liability that turns on what someone else did. Five sections use the last so far: 109, 149, 212, 396 and 410. Each was added because several unrelated sections needed it, and each is in the grammar, the specification and the random-Act tests.
+- **The illustrations run.** 269 of the Code's 283 illustrations run against the encodings on every check, and all 269 agree. 134 run on the facts the illustration states alone; the others also need a fact it leaves unsaid, which sits apart on an `assume` line.
+- **What it could not say** is listed under [limits in the specification](./prototype/docs/specification.md): several people in one role, a state of mind about one circumstance and not another, presumptions and the burden of proof, time, and a share of another punishment.
+
+The PDPA and the Theft Act were drafted the same way and read by Claude. The Theft Act needed no change to the language.
+
+**Limits.** The readers and auditors were Claude, not lawyers. No section has been reviewed by a qualified person, and the auditors read many judgments through summaries, so their paragraph references need checking. Only part of the PDPA and the Theft Act is encoded. Between 15% and 38% of each Act's operative words are quoted by nothing. The text may not be the law in force: check [Singapore Statutes Online](https://sso.agc.gov.sg/). See the notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./library/pdpa/README.md).
 
 ## Use it
 
@@ -209,7 +226,7 @@ $ alias yuho='uv run --project prototype --locked --extra lsp --extra mcp yuho'
 
 | Command | What it does |
 |---|---|
-| `yuho check FILE.yh` or `yuho check ACT_FOLDER` | Check against the Act's text and run the tests |
+| `yuho check FILE.yh` or `yuho check ACT_FOLDER` | Check by the language's rules, against the Act's text where there is one, and run the tests. `--strict` refuses wording that is not the Act's |
 | `yuho test FILE.yh` | Run the tests and print each trace |
 | `yuho trace FILE.yh --given a,b --without c` | Decide one fact pattern |
 | `yuho ask FILE.yh` | Answer questions, then get the answer |
@@ -233,7 +250,7 @@ An MCP client such as Claude Code:
 { "mcpServers": { "yuho": { "command": "uv", "args": ["run", "--project", "/path/to/yuho/prototype", "--locked", "--extra", "mcp", "yuho", "mcp", "--library", "/path/to/yuho/library"] } } }
 ```
 
-An agent calls `decide_section`, asks the user the `next_question` it returns, and calls again with the answer until `settled` is true.
+An agent calls `assess_facts` to see every offence a set of facts bears on, or `decide_section` to go through one: it asks the user the `next_question` it returns, and calls again with the answer until `settled` is true. An assistant with no MCP client can read [`llms.txt`](https://gabrielongzm.com/yuho/llms.txt) instead.
 
 To encode another Act, see [adding an Act](./prototype/docs/language.md#adding-an-act).
 
@@ -250,7 +267,7 @@ Yuho also has an older compiler that reads statutory English without a `.yh` fil
 
 ## Licence
 
-Yuho's code and original documentation are under the [Apache License 2.0](./LICENSE). Singapore statutory text is not covered by that grant: see [NOTICE](./NOTICE).
+Yuho's code and original documentation are under the [Apache License 2.0](./LICENSE). Statutory text is not covered by that grant: Singapore legislation is Singapore Government copyright, and the Theft Act 1968 is Crown copyright under the Open Government Licence v3.0. See [NOTICE](./NOTICE).
 
 ## References
 

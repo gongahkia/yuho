@@ -1,0 +1,68 @@
+/// Helping another person to commit an offence under section 376C by arranging travel or transporting that person, or spreading information that promotes or assists such conduct.
+statute 376D "Tour outside Singapore for commercial sex with minor below 18 years of age" {
+    definitions {
+        /// subsection (1)(a) and (b): the offence under section 376C need not be committed
+        offence_need_not_be_committed := "whether or not such an offence is actually committed by that other person";
+        /// subsection (2): what publication covers for subsection (1)(c)
+        publication_of_information := "the publication of information means publication of information by any means, whether by written, electronic, or other form of communication";
+    }
+    elements {
+        any_of {
+            /// subsection (1)(a) and (b) share the same intention
+            all_of facilitating {
+                any_of {
+                    /// (a): travel arrangements for the other person
+                    all_of travel_arrangements {
+                        any_of {
+                            actus_reus makes_arrangements := "makes";
+                            actus_reus organises_arrangements := "organises";
+                        }
+                        circumstance arrangements_for_other := "any travel arrangements for or on behalf of any other person";
+                    }
+                    /// (b): taking the other person abroad
+                    actus_reus transports_abroad := "transports any other person to a place outside Singapore";
+                }
+                mens_rea intends_to_facilitate := "with the intention of facilitating the commission by that other person of an offence under section 376C";
+            }
+            /// subsection (1)(c)
+            all_of promoting {
+                any_of {
+                    actus_reus prints := "prints";
+                    actus_reus publishes := "publishes";
+                    actus_reus distributes := "distributes";
+                }
+                /// what the information is meant to do
+                any_of {
+                    mens_rea intended_to_promote := "any information that is intended to promote conduct that would constitute an offence under section 376C";
+                    mens_rea intended_to_assist := "to assist any other person to engage in such conduct";
+                }
+            }
+        }
+    }
+    /// subsection (3): imprisonment, a fine, or both
+    penalty any_of {
+        imprisonment up to 10 years;
+        fine;
+    }
+    test "organising travel with the intention of facilitating the offence" {
+        scenario "A organises travel arrangements on behalf of B. A does so with the intention of facilitating the commission by B of an offence under section 376C. B does not go on to commit the offence.";
+        given organises_arrangements, arrangements_for_other, intends_to_facilitate;
+        expect made_out;
+    }
+    test "transporting a person abroad with that intention" {
+        scenario "A transports B to a place outside Singapore. A does so with the intention of facilitating the commission by B of an offence under section 376C.";
+        given transports_abroad, intends_to_facilitate;
+        expect made_out;
+    }
+    test "distributing information intended to promote such conduct" {
+        scenario "A distributes information. The information is intended to promote conduct that would constitute an offence under section 376C.";
+        given distributes, intended_to_promote;
+        expect made_out;
+    }
+    test "travel arranged without that intention" {
+        scenario "A makes travel arrangements for B. A does not intend to facilitate the commission by B of an offence under section 376C. A does not print, publish or distribute any information.";
+        given makes_arrangements, arrangements_for_other;
+        without intends_to_facilitate, prints, publishes, distributes;
+        expect not_made_out;
+    }
+}

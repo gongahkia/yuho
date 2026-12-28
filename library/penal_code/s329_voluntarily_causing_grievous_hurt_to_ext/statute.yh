@@ -1,0 +1,56 @@
+statute 329 "Voluntarily causing grievous hurt to extort property, or to constrain to an illegal act" {
+    elements {
+        all_of {
+            /// defined in section 322
+            actus_reus voluntarily_causes_grievous_hurt := "voluntarily causes grievous hurt" refers 322;
+            /// the hurt is caused for one of two purposes
+            any_of {
+                /// to get property or a valuable security out of the victim, or out of someone who cares about the victim
+                mens_rea purpose_of_extorting := "for the purpose of extorting from the sufferer, or from any person interested in the sufferer, any property or valuable security";
+                /// to force the victim, or someone who cares about the victim, to do a thing of one of two kinds
+                all_of purpose_of_constraining {
+                    mens_rea constraining := "of constraining the sufferer, or any person interested in such sufferer, to do anything";
+                    any_of {
+                        /// the thing to be done is itself illegal
+                        mens_rea thing_illegal := "which is illegal";
+                        /// or it may help an offence to be committed
+                        mens_rea thing_may_facilitate_offence := "which may facilitate the commission of an offence";
+                    }
+                }
+            }
+        }
+    }
+    /// life, or a term of up to 10 years; the court may add a fine or caning
+    penalty all_of {
+        one_of {
+            imprisonment for life;
+            imprisonment up to 10 years;
+        }
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "a leg is broken to make the victim hand over money" {
+        scenario "A voluntarily causes grievous hurt to B by breaking B's leg. A does it for the purpose of extorting B's savings from B.";
+        given voluntarily_causes_grievous_hurt, purpose_of_extorting;
+        expect made_out;
+    }
+    test "grievous hurt to force the victim's brother to do something illegal" {
+        scenario "A voluntarily causes grievous hurt to B. A does it to constrain B's brother Z, who is interested in B, to do something, and the thing A wants done is illegal.";
+        given voluntarily_causes_grievous_hurt, constraining, thing_illegal;
+        expect made_out;
+    }
+    test "grievous hurt to force a lawful act that helps no offence" {
+        scenario "A voluntarily causes grievous hurt to B to constrain B to do something. The thing is not illegal and could not facilitate the commission of any offence, and A is not trying to extort any property or valuable security.";
+        given voluntarily_causes_grievous_hurt, constraining;
+        without purpose_of_extorting, thing_illegal, thing_may_facilitate_offence;
+        expect not_made_out;
+    }
+    test "the purpose is there but no grievous hurt is voluntarily caused" {
+        scenario "A wants to extort money from B and pushes him, but A does not voluntarily cause grievous hurt to B.";
+        given purpose_of_extorting;
+        without voluntarily_causes_grievous_hurt;
+        expect not_made_out;
+    }
+}

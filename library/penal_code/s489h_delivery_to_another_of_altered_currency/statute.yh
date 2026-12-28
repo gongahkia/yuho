@@ -1,0 +1,63 @@
+/// Passing on, or trying to pass on, currency he knows or has reason to believe was tampered with in a way section 489F or 489G describes.
+statute 489H "Delivery to another of altered currency" {
+    elements {
+        all_of {
+            /// two ways of committing it: delivering the currency, or trying to get someone to take it
+            any_of {
+                all_of delivery {
+                    actus_reus delivers := "delivers to any other person";
+                    /// what he delivers it as: either will do
+                    any_of {
+                        circumstance delivered_as_genuine := "as genuine";
+                        circumstance delivered_as_different_currency := "as currency of a different description from what it is";
+                    }
+                }
+                all_of inducement {
+                    actus_reus attempts_to_induce := "attempts to induce any person to receive";
+                    /// what he offers it as: either will do
+                    any_of {
+                        circumstance offered_as_genuine := "as genuine";
+                        circumstance offered_as_different_currency := "as a currency of a different description from what it is";
+                    }
+                }
+            }
+            /// the thing passed is currency
+            circumstance currency := "any currency";
+            /// his state of mind about the currency: either will do.
+            /// The section asks what he knows or has reason to believe, and does not say separately that the operation must in fact have been performed.
+            any_of {
+                /// the operations are those of section 489F (lightening a coin or altering its composition) and section 489G (altering the appearance of currency)
+                mens_rea knows_operation_performed := "he knows … that any operation mentioned in section 489F or 489G has been performed";
+                /// reason to believe the same thing; "reason to believe" is defined in section 26
+                mens_rea has_reason_to_believe := "has reason to believe" refers 26;
+            }
+        }
+    }
+    /// imprisonment, to which the court may add a fine
+    penalty {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "paying with a coin he knows was hollowed out" {
+        scenario "A hands B a gold coin in payment for a watch, as a genuine coin. The coin is currency. A knows that its middle was drilled out and filled with lead, an operation of the kind section 489F mentions.";
+        given delivers, delivered_as_genuine, currency, knows_operation_performed;
+        expect made_out;
+    }
+    test "trying to get a shopkeeper to take a gilded coin as a gold one" {
+        scenario "A offers B, a shopkeeper, a coin and urges him to take it as a gold coin, which it is not. The coin is currency. A has reason to believe that it was gilded to pass as currency of a different description, an operation section 489G mentions. B refuses it.";
+        given attempts_to_induce, offered_as_different_currency, currency, has_reason_to_believe;
+        expect made_out;
+    }
+    test "passing on a coin with no knowledge or reason to believe" {
+        scenario "A receives a coin in his change and later hands it to B as a genuine coin. The coin is currency. A does not know, and has no reason to believe, that any operation had been performed on it.";
+        given delivers, delivered_as_genuine, currency;
+        without knows_operation_performed, has_reason_to_believe;
+        expect not_made_out;
+    }
+    test "selling a clipped coin as what it is" {
+        scenario "A sells B a coin that A knows was clipped to make it lighter, an operation section 489F mentions. The coin is currency. A hands it over as a clipped curiosity: he delivers it neither as genuine nor as currency of a different description, and does not try to induce anyone to receive it.";
+        given delivers, currency, knows_operation_performed;
+        without delivered_as_genuine, delivered_as_different_currency, attempts_to_induce;
+        expect not_made_out;
+    }
+}

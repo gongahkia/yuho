@@ -1,0 +1,35 @@
+/// Lists the kinds of punishment the Code can impose. It punishes nothing itself, so it has no penalty block.
+statute 53 "Punishments" {
+    definitions {
+        /// what the list is a list of
+        punishments := "The punishments to which offenders are liable under the provisions of this Code are";
+        /// Explanation: how caning is carried out
+        caning_with_rattan := "Caning shall be with a rattan";
+    }
+    conditions {
+        /// a punishment under the Code is one of these five
+        any_of {
+            condition death := "death";
+            condition imprisonment := "imprisonment";
+            condition forfeiture_of_property := "forfeiture of property";
+            condition fine := "fine";
+            condition caning := "caning";
+        }
+    }
+    test "a sentence of caning" {
+        scenario "A is convicted under the Code and the court orders caning.";
+        given caning;
+        expect applies;
+    }
+    test "an order forfeiting property" {
+        scenario "B is convicted under the Code and the court orders forfeiture of B's property. The court orders no death sentence, imprisonment, fine or caning.";
+        given forfeiture_of_property;
+        without death, imprisonment, fine, caning;
+        expect applies;
+    }
+    test "an order that is none of the five" {
+        scenario "Z is ordered to write a letter of apology. That is not death, imprisonment, forfeiture of property, fine or caning.";
+        without death, imprisonment, forfeiture_of_property, fine, caning;
+        expect does_not_apply;
+    }
+}

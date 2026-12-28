@@ -1,0 +1,93 @@
+/// Section 107 says when a person abets the doing of a thing. This section says when that abetting is the abetting of an offence. Sections 109 to 117 punish it.
+statute 108 "Abettor" {
+    definitions {
+        /// the section names the abettor of an offence by this phrase
+        abets_an_offence := "A person abets an offence";
+        /// Explanation 1: abetting an illegal omission can be an offence though the abettor had no duty to do the act himself.
+        illegal_omission := "The abetment of the illegal omission of an act may amount to an offence, although the abettor may not himself be bound to do that act";
+        /// Explanation 2: the act abetted need not be done, and its effect need not follow.
+        act_need_not_be_committed := "To constitute the offence of abetment, it is not necessary that the act abetted should be committed, or that the effect requisite to constitute the offence should be caused";
+        /// Explanation 3: the person abetted need not be capable of an offence, nor share the abettor's guilty mind.
+        person_abetted_need_not_be_capable := "It is not necessary that the person abetted should be capable by law of committing an offence, or that he should have the same guilty intention or knowledge as that of the abettor, or any guilty intention or knowledge";
+        /// Explanation 4: abetting an abetment is itself an offence.
+        abetment_of_abetment := "The abetment of an offence being an offence, the abetment of such an abetment is also an offence";
+        /// Explanation 5: an abettor by conspiracy need not plan the offence with the person who commits it.
+        conspiracy_without_concert := "It is not necessary to the commission of the offence of abetment by conspiracy that the abettor should concert the offence with the person who commits it. It is sufficient if he engages in the conspiracy in pursuance of which the offence is committed";
+    }
+    elements {
+        all_of {
+            /// he abets, in one of the three ways of section 107: instigation, conspiracy or intentional aid
+            actus_reus abets := "who abets" refers 107;
+            /// what he abets is one of these two things
+            any_of {
+                /// an offence
+                circumstance commission_of_offence := "the commission of an offence";
+                /// an act that would be an offence if done by someone capable of committing one, with the abettor's own intention or knowledge
+                circumstance act_would_be_offence := "the commission of an act which would be an offence, if committed by a person capable by law of committing an offence with the same intention or knowledge as that of the abettor";
+            }
+        }
+    }
+    illustration explanation_2_a {
+        "A instigates B to murder C. B refuses to do so. A is guilty of abetting B to commit murder."
+        given 107.instigation, commission_of_offence;
+        expect made_out;
+    }
+    illustration explanation_2_b {
+        "A instigates B to murder D. B, in pursuance of the instigation, stabs D. D recovers from the wound. A is guilty of instigating B to commit murder."
+        given 107.instigation, commission_of_offence;
+        expect made_out;
+    }
+    illustration explanation_3_a {
+        "A, with a guilty intention, abets a child or a person of unsound mind to commit an act which would be an offence if committed by a person capable by law of committing an offence, and having the same intention as A. Here A, whether the act is committed or not, is guilty of abetting an offence."
+        given abets, act_would_be_offence;
+        expect made_out;
+    }
+    illustration explanation_3_b {
+        "A, with the intention of murdering Z, instigates B, a child below 7 years of age, to do an act which causes Z’s death. B, in consequence of the abetment, does the act, and thereby causes Z’s death. Here, though B was not capable by law of committing an offence, A is liable to be punished in the same manner as if B had been capable by law of committing an offence and had committed murder, and he is therefore subject to the punishment of death."
+        given 107.instigation, act_would_be_offence;
+        expect made_out;
+    }
+    illustration explanation_3_c {
+        "A instigates B to set fire to a dwelling house. B, in consequence of the unsoundness of his mind, being incapable of knowing the nature of the act, or that he is doing what is wrong or contrary to law, sets fire to the house in consequence of A’s instigation. B has committed no offence, but A is guilty of abetting the offence of setting fire to a dwelling house, and is liable to the punishment provided for that offence."
+        given 107.instigation, act_would_be_offence;
+        expect made_out;
+    }
+    illustration explanation_3_d {
+        "A, intending to cause a theft to be committed, instigates B to take property belonging to Z out of Z’s possession. A induces B to believe that the property belongs to A. B takes the property out of Z’s possession, in good faith believing it to be A’s property. B, acting under this misconception, does not take dishonestly, and therefore does not commit theft. But A is guilty of abetting theft, and is liable to the same punishment as if B had committed theft."
+        given 107.instigation, act_would_be_offence;
+        expect made_out;
+    }
+    illustration explanation_4 {
+        "A instigates B to instigate C to murder Z. B accordingly instigates C to murder Z, and C commits that offence in consequence of B’s instigation. B is liable to be punished for his offence with the punishment for murder; and as A instigated B to commit the offence A is also liable to the same punishment."
+        given 107.instigation, commission_of_offence;
+        expect made_out;
+    }
+    illustration explanation_5 {
+        "A concerts with B a plan for poisoning Z. It is agreed that A shall administer the poison. B then explains the plan to C, mentioning that a third person is to administer the poison, but without mentioning A’s name. C agrees to procure the poison, and procures and delivers it to B for the purpose of its being used in the manner explained. A administers the poison; Z dies in consequence. Here, though A and C have not conspired together, yet C has been engaged in the conspiracy in pursuance of which Z has been murdered. C has therefore committed the offence defined in this section, and is liable to the punishment for murder."
+        given 107.conspiracy, 107.act_in_pursuance, commission_of_offence;
+        expect made_out;
+    }
+    test "urging a theft that never happens" {
+        scenario "A urges B to steal Z's laptop from the office. What A urges B to do is an offence. B thinks it over and does nothing.";
+        given abets, commission_of_offence;
+        expect made_out;
+    }
+    test "sending a small child to take a neighbour's watch" {
+        scenario "A, meaning to get Z's watch for himself, tells B, a five-year-old, to fetch it from Z's table. B is too young to commit an offence, but taking the watch would be theft if done by a person who can commit one and who has A's intention. So what A urges is not itself an offence in B's hands.";
+        given abets, act_would_be_offence;
+        without commission_of_offence;
+        expect made_out;
+    }
+    test "encouraging something lawful" {
+        scenario "A urges B to open a stall selling drinks, and helps him set it up. Selling drinks is no offence, and would be none whoever did it and whatever A had in mind.";
+        given abets;
+        without commission_of_offence, act_would_be_offence;
+        expect not_made_out;
+    }
+    test "a bystander who does nothing to bring the offence about" {
+        scenario "A sees B break into Z's car, which is an offence. A did not instigate B, was in no conspiracy with him and gave him no help.";
+        given commission_of_offence;
+        without abets;
+        expect not_made_out;
+    }
+}

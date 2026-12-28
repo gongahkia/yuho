@@ -1,0 +1,36 @@
+statute 129 "Public servant negligently suffering prisoner of State or war in his custody to escape" {
+    elements {
+        all_of {
+            /// only a public servant can commit this offence
+            circumstance public_servant := "being a public servant";
+            /// the prisoner is in his keeping
+            circumstance has_custody := "having the custody of any prisoner of State or prisoner of war";
+            /// carelessness is enough: he need not mean the escape to happen
+            mens_rea negligently := "negligently";
+            /// the prisoner gets out of the place where he is held
+            actus_reus suffers_escape := "suffers such prisoner to escape from any place of confinement in which such prisoner is confined";
+        }
+    }
+    /// imprisonment, to which the court may add a fine
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "a guard who leaves the cell unlocked" {
+        scenario "A is a public servant with custody of Z, a prisoner of war. A carelessly forgets to lock Z's cell at night, and Z walks out of the place where he is confined.";
+        given public_servant, has_custody, negligently, suffers_escape;
+        expect made_out;
+    }
+    test "an escape despite every care" {
+        scenario "A is a public servant with custody of Z, a prisoner of State. A takes every proper care, but Z tunnels out of the place where he is confined. A was not negligent.";
+        given public_servant, has_custody, suffers_escape;
+        without negligently;
+        expect not_made_out;
+    }
+    test "a careless guard but no escape" {
+        scenario "A is a public servant with custody of Z, a prisoner of war. A carelessly leaves the cell unlocked, but Z stays where he is and does not escape.";
+        given public_servant, has_custody, negligently;
+        without suffers_escape;
+        expect not_made_out;
+    }
+}

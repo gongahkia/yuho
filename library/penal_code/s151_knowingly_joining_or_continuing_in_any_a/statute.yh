@@ -1,0 +1,46 @@
+statute 151 "Knowingly joining or continuing in any assembly of 5 or more persons after it has been commanded to disperse" {
+    definitions {
+        /// Explanation: where the assembly is an unlawful assembly, section 145 is the section that punishes
+        unlawful_assembly_case := "If the assembly is an unlawful assembly within the meaning of section 141, the offender will be punishable under section 145.";
+    }
+    elements {
+        all_of {
+            mens_rea knowingly := "knowingly";
+            any_of {
+                actus_reus joins := "joins";
+                actus_reus continues := "continues in";
+            }
+            /// the assembly need not be an unlawful assembly: five or more persons likely to disturb the public peace is enough
+            circumstance assembly_likely_to_disturb_peace := "any assembly of 5 or more persons likely to cause a disturbance of the public peace";
+            /// the joining or staying comes after a lawful order to break up
+            circumstance after_command_to_disperse := "after such assembly has been lawfully commanded to disperse";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "staying in a rowdy crowd after the order" {
+        scenario "Twenty football supporters gather outside a stadium, a crowd likely to cause a disturbance of the public peace. A police officer lawfully commands them to disperse. A, knowing this, stays with the crowd.";
+        given knowingly, continues, assembly_likely_to_disturb_peace, after_command_to_disperse;
+        expect made_out;
+    }
+    test "joining before any order is given" {
+        scenario "A knowingly joins a crowd of twenty people that is likely to cause a disturbance of the public peace. No command to disperse has been given.";
+        given knowingly, joins, assembly_likely_to_disturb_peace;
+        without after_command_to_disperse;
+        expect not_made_out;
+    }
+    test "a quiet gathering that is told to move on" {
+        scenario "Ten people stand quietly waiting for a bus. An officer lawfully commands them to disperse, and A knowingly stays. The gathering is not likely to cause a disturbance of the public peace.";
+        given knowingly, continues, after_command_to_disperse;
+        without assembly_likely_to_disturb_peace;
+        expect not_made_out;
+    }
+    test "a man who does not know he is in the crowd that was ordered away" {
+        scenario "A crowd likely to cause a disturbance of the public peace is lawfully commanded to disperse. A walks into the crowd afterwards without knowing what it is or that it has been ordered away, so he does not join it knowingly.";
+        given joins, assembly_likely_to_disturb_peace, after_command_to_disperse;
+        without knowingly;
+        expect not_made_out;
+    }
+}

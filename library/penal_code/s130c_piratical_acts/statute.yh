@@ -1,0 +1,61 @@
+statute 130C "Piratical acts" {
+    definitions {
+        /// the offence can be committed anywhere: being in Singapore is not required
+        anywhere := "while in or out of Singapore";
+    }
+    elements {
+        any_of {
+            all_of ship_theft {
+                /// paragraph (a). "steals" is read as theft, which section 378 defines
+                actus_reus steals_ship := "steals" refers 378;
+                circumstance singapore_ship := "a Singapore ship";
+            }
+            all_of cargo_interference {
+                /// paragraph (b)
+                any_of {
+                    /// "steals" is read as theft, which section 378 defines
+                    actus_reus steals_cargo := "steals" refers 378;
+                    all_of {
+                        /// lawful authority matters only for throwing overboard, damaging or destroying
+                        circumstance without_lawful_authority := "without lawful authority";
+                        actus_reus throws_damages_or_destroys := "throws overboard, damages or destroys";
+                    }
+                }
+                /// the thing is part of the cargo, supplies or fittings of a Singapore ship
+                circumstance part_of_ship := "anything that is part of the cargo, supplies or fittings in a Singapore ship";
+            }
+            /// paragraph (c): the attempt is itself the offence
+            actus_reus mutinous_act := "does or attempts to do a mutinous act on a Singapore ship";
+            /// paragraph (d): advising or getting another to do any of the above
+            actus_reus counsels_or_procures := "counsels or procures a person to do anything mentioned in paragraph (a), (b) or (c)";
+        }
+    }
+    /// imprisonment, to which the court may add caning
+    penalty {
+        imprisonment up to 15 years;
+        optional caning;
+    }
+    test "sailing off with a Singapore ship" {
+        scenario "A, in a foreign port, steals a ship that is a Singapore ship by sailing it away from its owner.";
+        given steals_ship, singapore_ship;
+        expect made_out;
+    }
+    test "dumping cargo without authority" {
+        scenario "A, a deckhand on a Singapore ship, throws crates of the ship's cargo overboard out of spite. A has no lawful authority to do so and steals nothing.";
+        given without_lawful_authority, throws_damages_or_destroys, part_of_ship;
+        without steals_cargo;
+        expect made_out;
+    }
+    test "the master jettisons cargo in a storm with authority" {
+        scenario "A, the master of a Singapore ship, throws part of the cargo overboard in a storm to save the ship, as he has lawful authority to do. A steals nothing, does no mutinous act and counsels nobody.";
+        given throws_damages_or_destroys, part_of_ship;
+        without without_lawful_authority, steals_cargo, steals_ship, mutinous_act, counsels_or_procures;
+        expect not_made_out;
+    }
+    test "procuring a mutiny" {
+        scenario "A, on shore, procures B, a sailor, to do a mutinous act on a Singapore ship. A does none of the acts himself.";
+        given counsels_or_procures;
+        without steals_ship, steals_cargo, throws_damages_or_destroys, mutinous_act;
+        expect made_out;
+    }
+}

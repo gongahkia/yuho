@@ -1,0 +1,63 @@
+statute 396 "Gang-robbery with murder" {
+    roles {
+        /// the one of them who commits murder; it need not be the accused
+        killer := "any one of 5 or more persons";
+    }
+    elements {
+        all_of {
+            /// Five or more persons are together committing gang-robbery, as section 391 defines it.
+            circumstance conjointly_committing_gang_robbery := "5 or more persons who are conjointly committing gang‑robbery" refers 391;
+            /// One of them commits murder, as section 300 defines it, decided on that person's facts.
+            actus_reus one_commits_murder := "any one of … commits murder" refers 300 of killer;
+            /// The murder is committed in the course of that gang-robbery.
+            circumstance in_the_gang_robbery := "in so committing gang-robbery";
+            /// The accused is one of the persons committing the gang-robbery.
+            circumstance one_of_those_persons := "every one of those persons";
+        }
+    }
+    /// Death, or else imprisonment for life with caning.
+    penalty one_of {
+        death;
+        /// "if he is not sentenced to death, shall also be punished with caning"
+        all_of {
+            imprisonment for life;
+            caning at least 12 strokes;
+        }
+    }
+    test "a member of the gang kills during the gang-robbery" {
+        scenario "A, B and four others are together committing gang-robbery at a shop. In the course of it B commits murder by stabbing the shopkeeper. A is one of the six.";
+        given conjointly_committing_gang_robbery, one_commits_murder, in_the_gang_robbery, one_of_those_persons;
+        expect made_out;
+    }
+    test "the murder is another member's, shown on that member's facts" {
+        scenario "A, B and four others are together committing gang-robbery at a shop. In the course of it B stabs the shopkeeper, intending to kill him, and the shopkeeper dies. A is one of the six.";
+        given B as killer;
+        given conjointly_committing_gang_robbery, in_the_gang_robbery, one_of_those_persons;
+        given B: 299.causes_death, 299.intention_death, 300.act_causing_death, 300.intention_to_kill;
+        expect made_out;
+    }
+    test "what the accused did is not what the killer did" {
+        scenario "A and five others are together committing gang-robbery at a shop, and A is one of them. A himself stabs a passer-by a week earlier, intending to kill him, and the passer-by dies. Nothing is said of what the others did during the gang-robbery.";
+        given conjointly_committing_gang_robbery, in_the_gang_robbery, one_of_those_persons;
+        given 299.causes_death, 299.intention_death, 300.act_causing_death, 300.intention_to_kill;
+        expect undetermined;
+    }
+    test "a gang-robbery in which nobody is murdered" {
+        scenario "A and five others are together committing gang-robbery at a shop, and A is one of them. None of them commits murder.";
+        given conjointly_committing_gang_robbery, one_of_those_persons;
+        without one_commits_murder;
+        expect not_made_out;
+    }
+    test "a murder by a gang member that is no part of the gang-robbery" {
+        scenario "A and five others are together committing gang-robbery at a shop, and A is one of them. A week later one of the six commits murder in a private quarrel, not in committing the gang-robbery.";
+        given conjointly_committing_gang_robbery, one_commits_murder, one_of_those_persons;
+        without in_the_gang_robbery;
+        expect not_made_out;
+    }
+    test "a bystander who is not one of the gang" {
+        scenario "Six people are together committing gang-robbery at a shop and one of them commits murder in doing so. A is a customer in the shop and is not one of the six.";
+        given conjointly_committing_gang_robbery, one_commits_murder, in_the_gang_robbery;
+        without one_of_those_persons;
+        expect not_made_out;
+    }
+}

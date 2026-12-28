@@ -1,0 +1,29 @@
+statute 363A "Punishment for abduction" {
+    elements {
+        all_of {
+            /// defined in section 362
+            actus_reus abducts := "abducts any person" refers 362;
+        }
+    }
+    /// any one of these, or any combination of them
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+        caning;
+    }
+    test "the accused abducts someone" {
+        scenario "A abducts B.";
+        given abducts;
+        expect made_out;
+    }
+    test "abduction made out under section 362 is punishable here" {
+        scenario "A grabs B in a car park and by force compels B to go from the car park into A's van.";
+        given 362.compels_by_force, 362.to_go_from_any_place;
+        expect made_out;
+    }
+    test "no abduction" {
+        scenario "A truthfully invites B to come with him and B freely does. A does not abduct B.";
+        without abducts;
+        expect not_made_out;
+    }
+}

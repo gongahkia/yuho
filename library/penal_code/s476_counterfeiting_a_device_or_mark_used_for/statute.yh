@@ -1,0 +1,44 @@
+/// Counterfeiting, on or in a material, a mark that authenticates documents or electronic records other than those section 467 covers, or holding material so marked.
+statute 476 "Counterfeiting a device or mark used for authenticating documents or electronic records other than those described in section 467, or possessing counterfeit marked material" {
+    elements {
+        any_of {
+            /// first limb: counterfeiting the mark
+            all_of counterfeiting {
+                /// section 28 says what it is to counterfeit
+                actus_reus counterfeits_mark := "counterfeits upon or in the substance of any material any device or mark" refers 28;
+                /// the mark is one used to show that a document or electronic record, not being a section 467 document, is authentic
+                circumstance authenticating_mark := "used for the purpose of authenticating any document or electronic record other than the documents described in section 467";
+                /// he means the mark to make a forged document or record look authentic, whether forged already or later
+                mens_rea intends_appearance_of_authenticity := "intending that such device or mark shall be used for the purpose of giving the appearance of authenticity to any document or electronic record then forged or thereafter to be forged on such material";
+            }
+            /// second limb: holding material that bears such a counterfeit mark
+            all_of possession {
+                /// the same intent as in the first limb
+                mens_rea possesses_with_such_intent := "with such intent";
+                actus_reus possesses_marked_material := "has in his possession any material upon or in the substance of which any such device or mark has been counterfeited";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "a school crest embossed on blank certificate paper" {
+        scenario "A counterfeits, upon blank paper, the embossed crest that a school uses to authenticate its certificates. The certificates are not documents described in section 467. He intends the crest to give the appearance of authenticity to certificates that will later be forged on that paper.";
+        given counterfeits_mark, authenticating_mark, intends_appearance_of_authenticity;
+        expect made_out;
+    }
+    test "holding the embossed paper for the forger" {
+        scenario "A did not counterfeit anything. He has in his possession paper upon which the crest used to authenticate a school's certificates has been counterfeited. He holds it with the intent that the crest give the appearance of authenticity to certificates to be forged on it.";
+        given possesses_with_such_intent, possesses_marked_material;
+        without counterfeits_mark;
+        expect made_out;
+    }
+    test "a crest copied for a stage prop" {
+        scenario "A counterfeits upon paper the crest that a school uses to authenticate its certificates, which are not documents described in section 467. He does so to make a prop for a play and does not intend the crest to make any forged document look authentic. He holds no marked material with any such intent.";
+        given counterfeits_mark, authenticating_mark;
+        without intends_appearance_of_authenticity, possesses_with_such_intent;
+        expect not_made_out;
+    }
+}

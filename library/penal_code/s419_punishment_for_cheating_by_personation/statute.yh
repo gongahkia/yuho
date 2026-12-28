@@ -1,0 +1,26 @@
+statute 419 "Punishment for cheating by personation" {
+    elements {
+        /// The accused cheats by personation, as section 416 defines it.
+        actus_reus cheats_by_personation := "cheats by personation" refers 416;
+    }
+    /// Imprisonment, a fine, or both.
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "cheating by personation" {
+        scenario "A obtains a loan from B by pretending to be a rich banker of the same name. What A did was cheating by personation.";
+        given cheats_by_personation;
+        expect made_out;
+    }
+    test "no cheating by personation" {
+        scenario "A obtains a loan from B in his own name and repays it. A did not cheat by personation.";
+        without cheats_by_personation;
+        expect not_made_out;
+    }
+    test "cheating by personation built from section 416" {
+        scenario "A cheats B out of a loan. He does it by pretending to be some other person, a rich banker.";
+        given 416.cheats, 416.pretends_to_be_another;
+        expect made_out;
+    }
+}

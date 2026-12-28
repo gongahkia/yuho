@@ -1,0 +1,44 @@
+/// Concealing or confining a person known to have been kidnapped or abducted. The punishment follows the kidnapping or abduction offence that matches the offender's own intention, knowledge or purpose.
+statute 368 "Wrongfully concealing or keeping in confinement a kidnapped person" {
+    elements {
+        all_of {
+            /// he knows of the earlier kidnapping (sections 360 and 361) or abduction (section 362)
+            any_of {
+                mens_rea knows_kidnapped := "knowing that any person has been kidnapped";
+                mens_rea knows_abducted := "has been abducted";
+            }
+            /// read here as governing both the concealing and the keeping in confinement
+            circumstance wrongfully := "wrongfully";
+            any_of {
+                actus_reus conceals := "conceals";
+                actus_reus keeps_in_confinement := "keeps such person in confinement";
+            }
+        }
+    }
+    /// the punishment is that of the kidnapping or abduction offence with the same intention, knowledge or purpose; this section states no figure of its own
+    penalty {
+        other "in the same manner as if he had kidnapped or abducted such person with the same intention or knowledge or for the same purpose as that with or for which he conceals or detains such person in confinement";
+    }
+    test "confining a person known to have been kidnapped" {
+        scenario "B has been kidnapped. A, knowing that B has been kidnapped, wrongfully keeps B in confinement.";
+        given knows_kidnapped, wrongfully, keeps_in_confinement;
+        expect made_out;
+    }
+    test "concealing a person known to have been abducted" {
+        scenario "B has been abducted. A, knowing that B has been abducted, wrongfully conceals B.";
+        given knows_abducted, wrongfully, conceals;
+        expect made_out;
+    }
+    test "no knowledge of the kidnapping or abduction" {
+        scenario "A wrongfully keeps B in confinement. A does not know that B has been kidnapped or abducted.";
+        given wrongfully, keeps_in_confinement;
+        without knows_kidnapped, knows_abducted;
+        expect not_made_out;
+    }
+    test "knowledge but neither concealing nor confining" {
+        scenario "A knows that B has been kidnapped. A neither conceals B nor keeps B in confinement.";
+        given knows_kidnapped;
+        without conceals, keeps_in_confinement;
+        expect not_made_out;
+    }
+}

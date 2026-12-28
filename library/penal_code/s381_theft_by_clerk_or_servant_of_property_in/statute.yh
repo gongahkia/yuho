@@ -1,0 +1,40 @@
+statute 381 "Theft by clerk or servant of property in possession of master" {
+    elements {
+        /// who the offender is
+        any_of {
+            circumstance clerk_or_servant := "being a clerk or servant";
+            circumstance employed_as_clerk_or_servant := "being employed in the capacity of a clerk or servant";
+        }
+        /// theft as section 378 defines it
+        actus_reus commits_theft := "commits theft" refers 378;
+        /// whose possession the property is in
+        circumstance property_of_master_or_employer := "in respect of any property in the possession of his master or employer";
+    }
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "a servant steals property in his master's possession" {
+        scenario "A is B's servant. A commits theft in respect of property that is in B's possession.";
+        given clerk_or_servant, commits_theft, property_of_master_or_employer;
+        expect made_out;
+    }
+    test "a person employed in the capacity of a clerk" {
+        scenario "A is not a clerk or servant by title but is employed by B in the capacity of a clerk. A commits theft in respect of property in the possession of B, his employer.";
+        given employed_as_clerk_or_servant, commits_theft, property_of_master_or_employer;
+        without clerk_or_servant;
+        expect made_out;
+    }
+    test "a servant steals property not in his master's possession" {
+        scenario "A is B's servant. A commits theft in respect of property in the possession of Z, who is not A's master or employer.";
+        given clerk_or_servant, commits_theft;
+        without property_of_master_or_employer;
+        expect not_made_out;
+    }
+    test "the thief is not a clerk or servant" {
+        scenario "A is neither a clerk or servant nor employed in that capacity. A commits theft in respect of property in B's possession.";
+        given commits_theft;
+        without clerk_or_servant, employed_as_clerk_or_servant;
+        expect not_made_out;
+    }
+}

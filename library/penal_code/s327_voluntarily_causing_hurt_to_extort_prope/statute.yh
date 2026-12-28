@@ -1,0 +1,47 @@
+/// Hurt voluntarily caused in order to extort property, or to force someone into an illegal act.
+statute 327 "Voluntarily causing hurt to extort property or to constrain to an illegal act" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// the hurt is caused for one of two purposes; the purpose need not be achieved
+            any_of {
+                /// to extort from the person hurt, or from someone who cares what happens to him
+                mens_rea purpose_of_extorting := "for the purpose of extorting from the sufferer, or from any person interested in the sufferer, any property or valuable security";
+                /// to force either of them to do something illegal, or something that may help an offence along
+                mens_rea purpose_of_constraining := "of constraining the sufferer, or any person interested in such sufferer, to do anything which is illegal or which may facilitate the commission of an offence";
+            }
+        }
+    }
+    /// imprisonment, to which a fine or caning may be added
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "a beating to make the victim's father pay" {
+        scenario "A voluntarily causes hurt to Z by beating him, for the purpose of extorting money from Z's father, who is interested in Z.";
+        given voluntarily_causes_hurt, purpose_of_extorting;
+        expect made_out;
+    }
+    test "a beating to force a clerk to hand over the keys for a burglary" {
+        scenario "A voluntarily causes hurt to Z, a clerk, for the purpose of constraining Z to leave a warehouse door unlocked, which may facilitate the commission of a burglary. A is not trying to extort any property from anyone.";
+        given voluntarily_causes_hurt, purpose_of_constraining;
+        without purpose_of_extorting;
+        expect made_out;
+    }
+    test "a beating out of anger" {
+        scenario "A voluntarily causes hurt to Z in a fit of anger. A has no purpose of extorting anything or of constraining anyone to do anything.";
+        given voluntarily_causes_hurt;
+        without purpose_of_extorting, purpose_of_constraining;
+        expect not_made_out;
+    }
+    test "a threat with no hurt caused" {
+        scenario "A threatens Z for the purpose of extorting Z's watch. A does not voluntarily cause hurt to Z.";
+        given purpose_of_extorting;
+        without voluntarily_causes_hurt;
+        expect not_made_out;
+    }
+}

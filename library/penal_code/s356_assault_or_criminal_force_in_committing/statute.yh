@@ -1,0 +1,49 @@
+statute 356 "Assault or criminal force in committing or attempting to commit theft of property carried by a person" {
+    elements {
+        all_of {
+            any_of {
+                /// defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                /// defined in section 350
+                actus_reus uses_criminal_force := "uses criminal force on any person" refers 350;
+            }
+            /// the assault or force happens in the course of a theft, or of an attempt at one
+            any_of {
+                /// theft is defined in section 378
+                actus_reus in_committing_theft := "in committing … theft" refers 378;
+                /// section 511 says what an attempt is; that the offence attempted is theft is for the facts
+                actus_reus in_attempting_theft := "attempting to commit theft" refers 511;
+            }
+            /// what is stolen, or meant to be, is on the victim's person at the time
+            circumstance property_worn_or_carried := "of any property which that person is then wearing or carrying";
+        }
+    }
+    /// imprisonment of at least one year is mandatory; the court may add caning
+    penalty all_of {
+        imprisonment at least 1 year up to 7 years;
+        optional caning;
+    }
+    test "a necklace is snatched from a woman's neck" {
+        scenario "A uses criminal force on B by yanking a necklace from her neck, and in doing so commits theft of the necklace, which B was then wearing.";
+        given uses_criminal_force, in_committing_theft, property_worn_or_carried;
+        expect made_out;
+    }
+    test "a failed grab at a handbag" {
+        scenario "A uses criminal force on B by tugging at the handbag B is carrying, in attempting to commit theft of it. B holds on and A runs off with nothing.";
+        given uses_criminal_force, in_attempting_theft, property_worn_or_carried;
+        without in_committing_theft;
+        expect made_out;
+    }
+    test "a shove while stealing a bicycle parked nearby" {
+        scenario "A uses criminal force on B by shoving him aside, in committing theft of B's bicycle, which is chained to a railing. B was not then wearing or carrying the bicycle.";
+        given uses_criminal_force, in_committing_theft;
+        without property_worn_or_carried;
+        expect not_made_out;
+    }
+    test "a wallet lifted without any assault or force" {
+        scenario "A commits theft of a wallet B is carrying by slipping it out of B's open bag unnoticed. A neither assaults B nor uses criminal force on him.";
+        given in_committing_theft, property_worn_or_carried;
+        without assaults, uses_criminal_force;
+        expect not_made_out;
+    }
+}

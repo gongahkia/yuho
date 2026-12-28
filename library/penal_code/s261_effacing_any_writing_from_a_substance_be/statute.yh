@@ -1,0 +1,47 @@
+/// "stamp" here includes a stamp certificate under the Stamp Duties Act 1929: section 255(2)
+statute 261 "Effacing any writing from a substance bearing a Government stamp, or removing from a document a stamp used for it, with intent to cause loss to Government" {
+    elements {
+        all_of {
+            any_of {
+                /// he acts fraudulently, as section 25 defines it
+                mens_rea fraudulently := "fraudulently" refers 25;
+                /// or means the Government to lose by it
+                mens_rea intent_to_cause_loss := "with intent to cause loss to the Government";
+            }
+            any_of {
+                /// he takes the writing off stamped material, leaving the stamp
+                actus_reus removes_writing := "removes or effaces from any substance bearing any stamp issued by the Government for the purpose of revenue, any writing or document for which such stamp has been used";
+                /// or takes the used stamp off the document
+                actus_reus removes_stamp := "removes from any writing or document a stamp which has been used for such writing or document";
+            }
+            /// his purpose is that the stamp can serve a different document
+            mens_rea for_reuse := "in order that such stamp may be used for a different writing or document";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "washing the writing off stamped paper to reuse the stamp" {
+        scenario "A has a sheet of paper bearing an impressed Government revenue stamp, on which an old agreement is written. Meaning to cheat the Government of the duty, he washes the writing off so that the stamp can be used for a new agreement.";
+        given intent_to_cause_loss, removes_writing, for_reuse;
+        expect made_out;
+    }
+    test "peeling a used stamp off a receipt to stick on another" {
+        scenario "A fraudulently peels a used revenue stamp off an old receipt. He does it so that the stamp may be used for a different document.";
+        given fraudulently, removes_stamp, for_reuse;
+        expect made_out;
+    }
+    test "removing a used stamp for a collection" {
+        scenario "A soaks a used revenue stamp off an old deed to put it in his stamp album. He does not act fraudulently and has no intention of causing loss to the Government.";
+        given removes_stamp;
+        without fraudulently, intent_to_cause_loss;
+        expect not_made_out;
+    }
+    test "no purpose of reusing the stamp" {
+        scenario "A, intending to cause loss to the Government in another way, removes a used stamp from a document and destroys it. He does not remove it in order that it may be used for a different document.";
+        given intent_to_cause_loss, removes_stamp;
+        without for_reuse;
+        expect not_made_out;
+    }
+}

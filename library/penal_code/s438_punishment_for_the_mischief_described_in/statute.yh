@@ -1,0 +1,48 @@
+/// The mischief to a vessel that section 437 describes, committed or attempted by fire or explosive.
+statute 438 "Punishment for the mischief described in section 437 when committed by fire or any explosive substance" {
+    elements {
+        all_of {
+            any_of {
+                /// he commits the mischief section 437 describes
+                actus_reus commits_437_mischief := "commits … such mischief as is described in section 437" refers 437;
+                /// or he tries to. The attempt is itself the offence here, so section 511 is not needed.
+                actus_reus attempts_437_mischief := "attempts to commit";
+            }
+            /// the means used
+            any_of {
+                circumstance by_fire := "by fire";
+                circumstance by_explosive_substance := "any explosive substance";
+            }
+        }
+    }
+    /// life imprisonment, or a term of up to 10 years to which the court may add a fine
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 10 years;
+            optional fine;
+        }
+    }
+    test "burning a ship at its moorings" {
+        scenario "A commits the mischief that section 437 describes: he destroys a decked ship, intending to destroy it. A does it by fire.";
+        given commits_437_mischief, by_fire;
+        expect made_out;
+    }
+    test "a bomb that fails to go off" {
+        scenario "A attempts to commit the mischief that section 437 describes by planting an explosive substance in the hold of a decked ship. The device fails, so the mischief is not committed. A uses no fire.";
+        given attempts_437_mischief, by_explosive_substance;
+        without commits_437_mischief, by_fire;
+        expect made_out;
+    }
+    test "scuttling a ship by opening its valves" {
+        scenario "A commits the mischief that section 437 describes by opening a decked ship's sea valves so that it sinks. A uses neither fire nor any explosive substance.";
+        given commits_437_mischief;
+        without by_fire, by_explosive_substance;
+        expect not_made_out;
+    }
+    test "the mischief decided through sections 437 and 425" {
+        scenario "A sets fire to a decked ship, which causes its destruction. A does this with intent to cause wrongful loss to its owner and intending to destroy the ship.";
+        given 425.intends_loss_or_damage, 425.causes_destruction, 437.decked_vessel, 437.intends_to_destroy_or_make_unsafe, by_fire;
+        expect made_out;
+    }
+}

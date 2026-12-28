@@ -1,0 +1,36 @@
+statute 400 "Punishment for belonging to gang-robbers" {
+    elements {
+        all_of {
+            /// The accused is a member of a gang.
+            actus_reus belongs_to_gang := "shall belong to a gang of persons";
+            /// The gang exists to commit gang-robbery (defined in section 391) as a habit. No gang-robbery need be proved against the accused.
+            /// Left out: a reference to section 391, because `refers 391` would need a completed gang-robbery.
+            circumstance associated_for_habitual_gang_robbery := "associated for the purpose of habitually committing gang‑robbery";
+        }
+    }
+    /// Imprisonment for life or for up to 10 years; the court may add caning.
+    penalty all_of {
+        one_of {
+            imprisonment for life;
+            imprisonment up to 10 years;
+        }
+        optional caning;
+    }
+    test "a member of a gang of habitual gang-robbers" {
+        scenario "A belongs to a gang of eight persons. The gang is associated for the purpose of habitually committing gang-robbery.";
+        given belongs_to_gang, associated_for_habitual_gang_robbery;
+        expect made_out;
+    }
+    test "a member of a gang with a different purpose" {
+        scenario "A belongs to a gang of eight persons. The gang is associated for the purpose of racing motorcycles, not for habitually committing gang-robbery.";
+        given belongs_to_gang;
+        without associated_for_habitual_gang_robbery;
+        expect not_made_out;
+    }
+    test "a person who is not a member" {
+        scenario "A knows a gang that is associated for the purpose of habitually committing gang-robbery. A does not belong to it.";
+        given associated_for_habitual_gang_robbery;
+        without belongs_to_gang;
+        expect not_made_out;
+    }
+}

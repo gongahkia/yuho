@@ -17,7 +17,7 @@ general_exception 87 "Act not intended and not known to be likely to cause death
                 all_of {
                     /// First way: harm that the act may cause or that the doer intends, where the adult consented to suffer it.
                     condition harm_caused_or_intended := "any harm which it may cause, or be intended by the doer to cause";
-                    /// Section 90, not encoded here, says when a consent is no consent: fear or misconception known to the doer, inability to understand, or a person under 12.
+                    /// Section 90 says when a consent is no consent: fear or misconception known to the doer, inability to understand, or a person under 12.
                     condition consent_to_suffer := "who has given consent";
                 }
                 all_of {

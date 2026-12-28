@@ -1,0 +1,40 @@
+/// a definition: section 363A gives the punishment
+statute 362 "Abduction" {
+    definitions {
+        /// the term this section defines
+        abduct := "is said to abduct that person";
+    }
+    elements {
+        all_of {
+            /// the means: force, or deceit
+            any_of {
+                actus_reus compels_by_force := "by force compels";
+                actus_reus induces_by_deceitful_means := "by any deceitful means induces";
+            }
+            /// what the person is compelled or induced to do: go from where he is
+            actus_reus to_go_from_any_place := "any person to go from any place";
+        }
+    }
+    test "a man is dragged out of a coffee shop" {
+        scenario "A seizes B by the arm in a coffee shop and by force compels B to go from the coffee shop to a car outside.";
+        given compels_by_force, to_go_from_any_place;
+        expect made_out;
+    }
+    test "a woman is tricked into leaving her home" {
+        scenario "A tells B, falsely, that her son is in hospital, and by that deceitful means induces B to leave her home and go with him.";
+        given induces_by_deceitful_means, to_go_from_any_place;
+        without compels_by_force;
+        expect made_out;
+    }
+    test "an honest invitation freely accepted" {
+        scenario "A truthfully invites B to dinner and B goes with him from her office. A uses no force and no deceitful means.";
+        given to_go_from_any_place;
+        without compels_by_force, induces_by_deceitful_means;
+        expect not_made_out;
+    }
+    test "a lie that does not move its target" {
+        scenario "A uses no force. He tells B a lie to get her to leave her home, but B does not believe him and stays where she is, so B does not go from any place.";
+        without compels_by_force, to_go_from_any_place;
+        expect not_made_out;
+    }
+}

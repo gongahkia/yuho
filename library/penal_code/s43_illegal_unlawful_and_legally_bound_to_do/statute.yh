@@ -1,0 +1,46 @@
+/// Defines "illegal" or "unlawful", and from it "legally bound to do".
+/// The section has no subsections, so both terms sit in one provision as named groups; another section can refer to 43.illegal or 43.legally_bound_to_do.
+statute 43 "“Illegal”, “unlawful” and “legally bound to do”" {
+    definitions {
+        /// the first term
+        illegal_or_unlawful := "The word “illegal” or “unlawful” is applicable to";
+        /// the second term
+        legally_bound := "a person is said to be “legally bound to do”";
+    }
+    conditions {
+        any_of {
+            /// a thing is illegal or unlawful on any one of three grounds
+            any_of illegal {
+                condition is_an_offence := "every thing which is an offence";
+                condition prohibited_by_law := "which is prohibited by law";
+                /// a civil wrong is enough
+                condition ground_for_civil_action := "which furnishes ground for a civil action";
+            }
+            /// a person is legally bound to do what it would be illegal or unlawful for him to leave undone
+            all_of legally_bound_to_do {
+                condition omission_is_illegal := "whatever it is illegal or unlawful in him to omit";
+            }
+        }
+    }
+    test "a thing a regulation forbids" {
+        scenario "A parks where a regulation prohibits parking. Doing so is prohibited by law.";
+        given prohibited_by_law;
+        expect illegal;
+    }
+    test "a breach of contract" {
+        scenario "B fails to deliver goods that B contracted to deliver to Z. That is not an offence and no law prohibits it, but it gives Z ground for a civil action.";
+        given ground_for_civil_action;
+        without is_an_offence, prohibited_by_law;
+        expect illegal;
+    }
+    test "a jailor's duty to feed a prisoner" {
+        scenario "A is a jailor in charge of Z. It would be illegal for A to omit to give Z food.";
+        given omission_is_illegal;
+        expect legally_bound_to_do;
+    }
+    test "a thing that is none of these" {
+        scenario "A declines to lend B a book. That is not an offence, is not prohibited by law and gives no ground for a civil action, and A omits nothing that it would be illegal or unlawful to omit.";
+        without is_an_offence, prohibited_by_law, ground_for_civil_action, omission_is_illegal;
+        expect does_not_apply;
+    }
+}

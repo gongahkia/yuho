@@ -1,0 +1,40 @@
+statute 278 "Making atmosphere noxious to health" {
+    elements {
+        all_of {
+            /// he does it voluntarily, as section 39 uses the word
+            mens_rea voluntarily := "voluntarily";
+            /// he spoils the air in a place
+            actus_reus vitiates_atmosphere := "vitiates the atmosphere in any place";
+            /// with the result that it harms the health of people generally
+            actus_reus makes_noxious_to_health := "so as to make it noxious to the health of persons in general";
+            /// the people affected are of one of two kinds
+            any_of {
+                /// those who live or work nearby
+                circumstance dwelling_or_business_nearby := "dwelling or carrying on business in the neighbourhood";
+                /// or those passing on a public way
+                circumstance passing_on_public_way := "passing along a public way";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "burning chemical waste beside a housing estate" {
+        scenario "A deliberately burns drums of chemical waste on a vacant lot. The smoke makes the air harmful to the health of the people in general who live in the housing estate next to it.";
+        given voluntarily, vitiates_atmosphere, makes_noxious_to_health, dwelling_or_business_nearby;
+        expect made_out;
+    }
+    test "fumes drifting over a public road" {
+        scenario "A deliberately vents solvent fumes from his workshop onto the public road outside. The air there becomes harmful to the health of people in general passing along the road. Nobody lives or carries on business nearby.";
+        given voluntarily, vitiates_atmosphere, makes_noxious_to_health, passing_on_public_way;
+        without dwelling_or_business_nearby;
+        expect made_out;
+    }
+    test "an unpleasant smell that harms nobody's health" {
+        scenario "A deliberately cooks strong-smelling food in his yard every evening. The smell spoils the air for the neighbours who live nearby but does not make it noxious to anyone's health.";
+        given voluntarily, vitiates_atmosphere, dwelling_or_business_nearby;
+        without makes_noxious_to_health;
+        expect not_made_out;
+    }
+}

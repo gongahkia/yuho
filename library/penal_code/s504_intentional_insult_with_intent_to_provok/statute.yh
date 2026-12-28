@@ -1,0 +1,50 @@
+/// Insulting a person on purpose so as to provoke him, meaning or knowing it likely that he will then break the peace or commit an offence.
+statute 504 "Intentional insult with intent to provoke a breach of the peace" {
+    elements {
+        all_of {
+            /// the insult is intended; "intentionally" is defined in section 26C
+            mens_rea intentionally := "intentionally" refers 26C(1);
+            /// he insults a person
+            actus_reus insults := "insults";
+            /// and the insult provokes that person
+            actus_reus gives_provocation := "and thereby gives provocation to any person";
+            /// his state of mind about what the provocation will lead to: either will do
+            any_of {
+                mens_rea intending := "intending";
+                mens_rea knowing_it_likely := "knowing it to be likely";
+            }
+            /// what he intends, or knows to be likely, that the provoked person will do: either will do
+            any_of {
+                mens_rea will_break_public_peace := "that such provocation will cause him to break the public peace";
+                mens_rea will_commit_other_offence := "or to commit any other offence";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "taunting a man in a coffee shop to start a fight" {
+        scenario "A intentionally insults B in a crowded coffee shop by calling him a coward in front of his friends. B is provoked by it. A intends that the provocation will cause B to break the public peace by fighting him there.";
+        given intentionally, insults, gives_provocation, intending, will_break_public_peace;
+        expect made_out;
+    }
+    test "an insult he knows is likely to lead to an offence" {
+        scenario "A intentionally insults B, who is holding a glass bottle and is known for his temper, and B is provoked. A does not intend it, but he knows it to be likely that the provocation will cause B to commit an offence by striking someone with the bottle.";
+        given intentionally, insults, gives_provocation, knowing_it_likely, will_commit_other_offence;
+        without intending;
+        expect made_out;
+    }
+    test "an insult that provokes nobody" {
+        scenario "A intentionally insults B, intending that B will be provoked into breaking the public peace. B laughs and walks away: the insult gives him no provocation.";
+        given intentionally, insults, intending, will_break_public_peace;
+        without gives_provocation;
+        expect not_made_out;
+    }
+    test "an insult with no thought of what it may lead to" {
+        scenario "A intentionally insults B in a private letter, and B is provoked by it. A neither intends nor knows it to be likely that the provocation will cause B to break the public peace or to commit any offence.";
+        given intentionally, insults, gives_provocation;
+        without intending, knowing_it_likely;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,34 @@
+statute 130E "Punishment for genocide" {
+    elements {
+        /// genocide is defined in section 130D
+        actus_reus commits_genocide := "commits genocide" refers 130D;
+    }
+    factors {
+        /// paragraph (a): the genocide was committed by killing. This only selects the punishment
+        consists_of_killing := "if the offence consists of the killing of any person";
+    }
+    penalty when consists_of_killing {
+        death;
+    }
+    /// paragraph (b): "in any other case"
+    penalty one_of when not consists_of_killing {
+        imprisonment for life;
+        imprisonment up to 20 years;
+    }
+    test "genocide by killing" {
+        scenario "A commits genocide. The offence consists of the killing of members of the group.";
+        given commits_genocide, consists_of_killing;
+        expect made_out;
+    }
+    test "genocide by forcibly transferring children" {
+        scenario "A, with intent to destroy an ethnic group in part, forcibly transfers the group's children to another group. Nobody is killed.";
+        given 130D.intent_to_destroy_group, 130D.transferring_children;
+        without consists_of_killing;
+        expect made_out;
+    }
+    test "no genocide" {
+        scenario "A kills a person in a quarrel. A commits no genocide.";
+        without commits_genocide;
+        expect not_made_out;
+    }
+}

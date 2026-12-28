@@ -1,0 +1,33 @@
+statute 402 "Assembling for purpose of committing gang-robbery" {
+    elements {
+        all_of {
+            /// The accused is one of at least five persons who have gathered.
+            actus_reus one_of_five_assembled := "shall be one of 5 or more persons assembled";
+            /// They have gathered in order to commit gang-robbery (defined in section 391). No gang-robbery need follow.
+            /// Left out: a reference to section 391, because `refers 391` would need a completed gang-robbery.
+            mens_rea for_gang_robbery := "for the purpose of committing gang‑robbery";
+        }
+    }
+    /// The imprisonment is imposed; the court may add caning.
+    penalty all_of {
+        imprisonment up to 7 years;
+        optional caning;
+    }
+    test "six people gathered to rob a shop" {
+        scenario "A and five others gather behind a jewellery shop. They have assembled for the purpose of committing gang-robbery there.";
+        given one_of_five_assembled, for_gang_robbery;
+        expect made_out;
+    }
+    test "six people gathered for a football game" {
+        scenario "A and five others gather at a field. They have assembled to play football, not for the purpose of committing gang-robbery.";
+        given one_of_five_assembled;
+        without for_gang_robbery;
+        expect not_made_out;
+    }
+    test "only three people gathered" {
+        scenario "A and two others gather behind a jewellery shop for the purpose of robbing it. A is not one of 5 or more persons assembled.";
+        given for_gang_robbery;
+        without one_of_five_assembled;
+        expect not_made_out;
+    }
+}

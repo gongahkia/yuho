@@ -1,0 +1,95 @@
+/// Subsection (1): the ordinary meaning of "offence" in the Code.
+statute 40(1) "“Offence” in general" {
+    definitions {
+        /// the term this section names
+        offence := "“offence” denotes";
+    }
+    conditions {
+        /// the Code itself punishes the thing
+        condition punishable_by_this_code := "a thing made punishable by this Code";
+    }
+    /// in the provisions listed in subsections (2) and (3) the word has a wider meaning, given there
+    exception other_chapters_and_sections {
+        "Except in the Chapters and sections mentioned in subsections (2) and (3)"
+    }
+    test "a thing the Code punishes" {
+        scenario "A does something that a section of the Penal Code makes punishable.";
+        given punishable_by_this_code;
+        expect applies;
+    }
+    test "the word is read in a section that subsection (2) lists" {
+        scenario "A does something that the Penal Code makes punishable. The question is what the word means in section 187, which is one of the sections mentioned in subsection (2).";
+        given punishable_by_this_code, other_chapters_and_sections;
+        expect excepted;
+    }
+    test "a thing punishable only under another law" {
+        scenario "B does something that only the Road Traffic Act makes punishable. The Penal Code does not punish it.";
+        without punishable_by_this_code;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): in the listed Chapters and sections, "offence" also covers things punishable under any other written law.
+statute 40(2) "“Offence” in the listed Chapters and sections" {
+    definitions {
+        /// the term, in its wider meaning
+        offence_wider := "“offence” denotes a thing punishable";
+    }
+    conditions {
+        /// the word is being read in one of these provisions
+        condition in_listed_chapters_and_sections := "In Chapters 4, 4A, 5 and 5A, and in sections 4, 187, 194, 195, 203, 204B, 211, 213, 214, 221, 222, 223, 224, 225, 327, 328, 329, 330, 331, 347, 348, 388 and 389";
+        /// the thing is punishable under either source of law
+        any_of {
+            condition punishable_under_this_code := "under this Code";
+            condition punishable_under_other_written_law := "under any other written law for the time being in force";
+        }
+    }
+    test "a thing punishable under another written law, read in Chapter 5" {
+        scenario "A abets B in doing something that only the Misuse of Drugs Act makes punishable. The question is whether that thing is an offence for Chapter 5 of the Penal Code.";
+        given in_listed_chapters_and_sections, punishable_under_other_written_law;
+        without punishable_under_this_code;
+        expect applies;
+    }
+    test "a thing no written law punishes" {
+        scenario "A helps B to do something that neither the Penal Code nor any other written law makes punishable. The question arises under Chapter 5.";
+        given in_listed_chapters_and_sections;
+        without punishable_under_this_code, punishable_under_other_written_law;
+        expect does_not_apply;
+    }
+    test "the word is read in a section that is not listed" {
+        scenario "B does something that only the Road Traffic Act makes punishable. The question is what the word means in section 378, which is not among the Chapters and sections listed.";
+        given punishable_under_other_written_law;
+        without in_listed_chapters_and_sections;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (3): in these sections a thing punishable under another law is an "offence" only if that law punishes it with 6 months' imprisonment or more.
+/// "has the same meaning" points back to subsection (2), so a thing punishable under the Code is an offence in these sections too.
+/// The subsection has no words of its own for that limb, so it is not a condition here.
+statute 40(3) "“Offence” in sections where the other law must carry 6 months or more" {
+    definitions {
+        /// the term takes the wider meaning of subsection (2)
+        same_meaning := "“offence” has the same meaning";
+        /// a fine alongside the imprisonment makes no difference
+        fine_immaterial := "whether with or without fine";
+    }
+    conditions {
+        /// the word is being read in one of these sections
+        condition in_listed_sections := "In sections 141, 176, 177, 201, 202, 212, 216 and 441";
+        condition punishable_under_other_law := "the thing punishable under any other law for the time being in force";
+        /// that other law sets imprisonment of at least 6 months for it
+        condition six_months_or_upwards := "is punishable under such law with imprisonment for a term of 6 months or upwards";
+    }
+    test "another law punishes the thing with a year's imprisonment" {
+        scenario "A hides B, who has done something that another law punishes with imprisonment for one year. The question is whether that thing is an offence for section 212 of the Penal Code.";
+        given in_listed_sections, punishable_under_other_law, six_months_or_upwards;
+        expect applies;
+    }
+    test "another law punishes the thing with a fine only" {
+        scenario "A hides B, who has done something that another law punishes with a fine and no imprisonment. The question arises under section 212 of the Penal Code.";
+        given in_listed_sections, punishable_under_other_law;
+        without six_months_or_upwards;
+        expect does_not_apply;
+    }
+}

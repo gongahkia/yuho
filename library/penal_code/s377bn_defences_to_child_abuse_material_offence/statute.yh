@@ -1,0 +1,359 @@
+/// Subsection (1): possession or access that was not intentional and was ended promptly.
+/// Each defence in this section answers a charge under another section. Each is written as a provision of its own that applies when the defence is made out; the language has no way to attach it to the offence's section as an exception, because that section does not state it.
+statute 377BN(1) "Defence of unintentional possession of or access to child abuse material" {
+    definitions {
+        /// the accused must prove the defence. The language has no way to say who must prove a fact.
+        burden_on_accused := "for the accused person to prove that the accused person";
+    }
+    conditions {
+        /// the charge is under section 377BK
+        condition charged_under_377bk := "a charge for an offence of having possession of or gaining access to child abuse material under section 377BK" refers 377BK;
+        /// paragraph (a): the accused did not mean to come into possession or gain access
+        condition not_intentional := "did not intentionally come into possession of or gain access to child abuse material";
+        /// paragraph (b): once aware, the accused took all reasonable steps, as soon as practicable, to end the possession or access
+        condition took_reasonable_steps := "on becoming aware of having come into possession of or gaining access to child abuse material, as soon as it was practicable to do so, took all reasonable steps in the circumstances to cease possession of or access to the material";
+    }
+    effects {
+        consequence defence := "It is a defence";
+    }
+    test "unintended possession ended as soon as practicable" {
+        scenario "A is charged under section 377BK with having possession of child abuse material. A did not intentionally come into possession of it. On becoming aware of having it, A took all reasonable steps in the circumstances, as soon as it was practicable, to cease possession of it.";
+        given charged_under_377bk, not_intentional, took_reasonable_steps;
+        expect applies;
+    }
+    test "unintended access, but no steps taken to end it" {
+        scenario "A is charged under section 377BK with having gained access to child abuse material. A did not intentionally gain access to it. On becoming aware of the access, A took no steps to cease it.";
+        given charged_under_377bk, not_intentional;
+        without took_reasonable_steps;
+        expect does_not_apply;
+    }
+    test "possession that was intentional" {
+        scenario "A is charged under section 377BK with having possession of child abuse material. A intentionally came into possession of it. A later took all reasonable steps, as soon as it was practicable, to cease possession of it.";
+        given charged_under_377bk, took_reasonable_steps;
+        without not_intentional;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): an act done for a listed purpose, with reasonable cause and without intent to injure.
+statute 377BN(2) "Defence of act done for certain purposes" {
+    conditions {
+        /// the charge is under any of sections 377BH to 377BK
+        condition charged_under_377bh_to_377bk := "a charge for an offence under sections 377BH to 377BK" refers 377BH or 377BI or 377BJ(1) or 377BJ(2) or 377BK;
+        /// paragraph (a): the act charged was done for one of three purposes
+        any_of purpose {
+            condition purpose_relating_to_offence := "the act that is alleged to constitute the offence was done for any of the following purposes … the prevention, detection, investigation or punishment of any offence";
+            condition purpose_of_proceedings := "the conduct of contemplated or pending proceedings in any court or tribunal or to obtain evidence for the purpose of contemplating such proceedings";
+            condition purpose_of_safety := "safety or national security";
+        }
+        /// there was no intent to injure the person depicted
+        condition no_intent_to_injure := "without intent to cause injury to the person depicted in the child abuse material";
+        /// and there was reasonable cause
+        condition reasonable_cause := "with reasonable cause";
+        /// paragraph (b): the material was kept no longer than the purpose needed
+        condition not_kept_longer_than_necessary := "the child abuse material was not kept for a period longer than what was reasonably necessary or required for the purposes mentioned in paragraph (a)";
+    }
+    effects {
+        consequence defence := "It is a defence";
+    }
+    test "material held for the investigation of an offence and no longer" {
+        scenario "A is charged under section 377BK with having possession of child abuse material. A had the material for the investigation of an offence, with reasonable cause and without intent to cause injury to the person depicted in it. A did not keep it for longer than was reasonably necessary for that purpose.";
+        given charged_under_377bh_to_377bk, purpose_relating_to_offence, no_intent_to_injure, reasonable_cause, not_kept_longer_than_necessary;
+        expect applies;
+    }
+    test "the material is kept for longer than the purpose required" {
+        scenario "A is charged under section 377BK with having possession of child abuse material. A had the material to obtain evidence for contemplated proceedings in a court, with reasonable cause and without intent to cause injury to the person depicted in it. A kept it for a period longer than was reasonably necessary or required for that purpose.";
+        given charged_under_377bh_to_377bk, purpose_of_proceedings, no_intent_to_injure, reasonable_cause;
+        without not_kept_longer_than_necessary;
+        expect does_not_apply;
+    }
+    test "none of the listed purposes" {
+        scenario "A is charged under section 377BI. A did the act with reasonable cause and without intent to cause injury to the person depicted in the material, but not for the prevention, detection, investigation or punishment of any offence, not for any proceedings or to obtain evidence for them, and not for safety or national security.";
+        given charged_under_377bh_to_377bk, no_intent_to_injure, reasonable_cause;
+        without purpose_relating_to_offence, purpose_of_proceedings, purpose_of_safety;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (3): an act with a legitimate purpose that posed no undue risk to anyone below 16.
+statute 377BN(3) "Defence of legitimate purpose" {
+    definitions {
+        /// Explanation: when a purpose related to art is legitimate
+        legitimate_purpose_related_to_art := "An act has a legitimate purpose related to art which reasonable persons would regard as art";
+    }
+    conditions {
+        /// the charge is under any of sections 377BH to 377BK
+        condition charged_under_377bh_to_377bk := "a charge for an offence under sections 377BH to 377BK if the act that is alleged to constitute the offence" refers 377BH or 377BI or 377BJ(1) or 377BJ(2) or 377BK;
+        /// paragraph (a): the act had a legitimate purpose related to science, medicine, education or art
+        condition legitimate_purpose := "has a legitimate purpose related to science, medicine, education or art";
+        /// paragraph (b): the act posed no undue risk of harm to anyone below 16
+        condition no_undue_risk := "did not pose an undue risk of harm to any person below 16 years of age";
+    }
+    effects {
+        consequence defence := "It is a defence";
+    }
+    /// Each illustration concludes only that the act "has a legitimate purpose", which is the condition legitimate_purpose itself.
+    /// The encoding has no finer fact to state for it, so the two are quoted and not run.
+    illustration a {
+        "A university researcher has child abuse material in his possession for the purposes of studying the psychological effects of exposure to such material. The researcher’s possession of the child abuse material has a legitimate purpose."
+    }
+    illustration b {
+        "A is a photo-journalist in a war zone. A takes a photo of a child victim of torture and submits this together with an article on the plight of such children to a news organisation for publication. The taking and sending of the photo has a legitimate purpose."
+    }
+    test "a legitimate purpose and no undue risk" {
+        scenario "A is charged under section 377BK. The act charged had a legitimate purpose related to medicine. It did not pose an undue risk of harm to any person below 16 years of age.";
+        given charged_under_377bh_to_377bk, legitimate_purpose, no_undue_risk;
+        expect applies;
+    }
+    test "a legitimate purpose, but an undue risk of harm" {
+        scenario "A is charged under section 377BH. The act charged had a legitimate purpose related to education. It posed an undue risk of harm to a person below 16 years of age.";
+        given charged_under_377bh_to_377bk, legitimate_purpose;
+        without no_undue_risk;
+        expect does_not_apply;
+    }
+    test "no legitimate purpose" {
+        scenario "A is charged under section 377BI. The act charged had no legitimate purpose related to science, medicine, education or art. It did not pose an undue risk of harm to any person below 16 years of age.";
+        given charged_under_377bh_to_377bk, no_undue_risk;
+        without legitimate_purpose;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (4): the accused is below 16 and the material is an image of the accused alone.
+statute 377BN(4) "Defence of accused below 16 years of age and image of accused alone" {
+    conditions {
+        /// the charge is under any of sections 377BH to 377BK
+        condition charged_under_377bh_to_377bk := "a charge for an offence under sections 377BH to 377BK" refers 377BH or 377BI or 377BJ(1) or 377BJ(2) or 377BK;
+        /// paragraph (a): the accused is below 16
+        condition accused_below_16 := "the accused person (A) is below 16 years of age";
+        /// paragraph (b): the material charged is an image of the accused alone
+        condition image_of_accused_alone := "the child abuse material that is alleged to constitute the offence is an image of A alone";
+    }
+    effects {
+        consequence defence := "It is a defence";
+    }
+    illustration {
+        "A is 15 years old and takes a photo of herself alone posing in the nude. A stores the photo in her mobile phone. A has not committed the offence of producing or possessing child abuse material."
+        given accused_below_16, image_of_accused_alone;
+        assume charged_under_377bh_to_377bk;
+        expect applies;
+    }
+    test "an accused below 16 and an image of the accused alone" {
+        scenario "A is charged under section 377BK. A is below 16 years of age. The child abuse material alleged to constitute the offence is an image of A alone.";
+        given charged_under_377bh_to_377bk, accused_below_16, image_of_accused_alone;
+        expect applies;
+    }
+    test "the image is not of the accused alone" {
+        scenario "A is charged under section 377BH. A is below 16 years of age. The child abuse material alleged to constitute the offence is an image of A and B together.";
+        given charged_under_377bh_to_377bk, accused_below_16;
+        without image_of_accused_alone;
+        expect does_not_apply;
+    }
+    test "the accused is not below 16 years of age" {
+        scenario "A is charged under section 377BK. A is 17 years of age. The child abuse material alleged to constitute the offence is an image of A alone.";
+        given charged_under_377bh_to_377bk, image_of_accused_alone;
+        without accused_below_16;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (5): a mistaken belief that the material would not be regarded as offensive is no defence.
+statute 377BN(5) "Mistaken belief that material not offensive is not a defence" {
+    conditions {
+        /// the charge is under any of sections 377BG to 377BL
+        condition charged_under_377bg_to_377bl := "a charge for an offence relating to child abuse material or abusive material (as the case may be) under sections 377BG to 377BL" refers 377BG or 377BH or 377BI or 377BJ(1) or 377BJ(2) or 377BK or 377BL(2) or 377BL(3) or 377BL(4);
+        /// the accused honestly and reasonably, but wrongly, believed that reasonable persons would not regard the material as offensive in the circumstances
+        condition mistaken_belief := "at the time of the conduct constituting the offence, the accused was under a mistaken but honest and reasonable belief that reasonable persons would not regard the child abuse material or abusive material (as the case may be) as being, in the circumstances, offensive";
+    }
+    effects {
+        consequence not_a_defence := "it is not a defence";
+    }
+    test "an honest and reasonable but mistaken belief" {
+        scenario "A is charged under section 377BK. At the time of the conduct, A was under a mistaken but honest and reasonable belief that reasonable persons would not regard the child abuse material as being, in the circumstances, offensive.";
+        given charged_under_377bg_to_377bl, mistaken_belief;
+        expect applies;
+    }
+    test "no such belief" {
+        scenario "A is charged under section 377BL. At the time of the conduct, A held no belief that reasonable persons would not regard the abusive material as being offensive.";
+        given charged_under_377bg_to_377bl;
+        without mistaken_belief;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (6)(a): a married couple, and material produced between them.
+/// "if A is below 16 years of age" is read as qualifying "A only" and not the two cases before it.
+statute 377BN(6)(a) "Defence for married persons: production" {
+    conditions {
+        /// A and B are married, and B is below 16
+        condition married := "the offender (A) and the person below 16 years of age (B) are married";
+        /// the charge is under section 377BG(1) or 377BH(1)
+        condition charged_with_production := "an offence under section 377BG(1) or 377BH(1)" refers 377BG or 377BH;
+        /// (i) nobody but A and B is involved in producing the material
+        condition only_a_and_b_in_production := "if the child abuse material — (i) involves only A and B in its production";
+        /// (ii) who the material depicts
+        any_of depiction {
+            condition depicts_b_only := "depicts B only";
+            condition depicts_a_and_b_only := "A and B only";
+            all_of {
+                condition depicts_a_only := "A only";
+                condition a_below_16 := "if A is below 16 years of age";
+            }
+        }
+        /// (iii) B consented to the production
+        condition produced_with_consent := "was produced with B’s consent";
+    }
+    effects {
+        consequence defence := "It is a defence to a charge for the following offences";
+    }
+    test "material of B only, produced by A and B alone with B's consent" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BH(1). The material involves only A and B in its production, depicts B only and was produced with B's consent.";
+        given married, charged_with_production, only_a_and_b_in_production, depicts_b_only, produced_with_consent;
+        expect applies;
+    }
+    test "B does not consent to the production" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BG(1). The material involves only A and B in its production and depicts A and B only. It was produced without B's consent.";
+        given married, charged_with_production, only_a_and_b_in_production, depicts_a_and_b_only;
+        without produced_with_consent;
+        expect does_not_apply;
+    }
+    test "material of A only, where A is not below 16" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BH(1). The material involves only A and B in its production, depicts A only and was produced with B's consent. A is not below 16 years of age.";
+        given married, charged_with_production, only_a_and_b_in_production, depicts_a_only, produced_with_consent;
+        without a_below_16, depicts_b_only, depicts_a_and_b_only;
+        expect does_not_apply;
+    }
+    test "A and B are not married" {
+        scenario "A is charged under section 377BH(1). The material involves only A and B in its production, depicts B only and was produced with B's consent. A and B are not married.";
+        given charged_with_production, only_a_and_b_in_production, depicts_b_only, produced_with_consent;
+        without married;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (6)(b): a married couple, and distribution between them.
+/// "if A is below 16 years of age" is read as qualifying "A only" and not the two cases before it.
+statute 377BN(6)(b) "Defence for married persons: distribution" {
+    conditions {
+        /// A and B are married, and B is below 16
+        condition married := "the offender (A) and the person below 16 years of age (B) are married";
+        /// the charge is under section 377BI
+        condition charged_with_distribution := "an offence under section 377BI" refers 377BI;
+        /// (i) the distribution is between A and B and nobody else
+        condition distribution_between_a_and_b_only := "if the distribution of the child abuse material — (i) occurs between A and B only";
+        /// (ii) who the material depicts
+        any_of depiction {
+            condition depicts_b_only := "involves material depicting B only";
+            condition depicts_a_and_b_only := "A and B only";
+            all_of {
+                condition depicts_a_only := "A only";
+                condition a_below_16 := "if A is below 16 years of age";
+            }
+        }
+        /// (iii) B consented to the distribution
+        condition distributed_with_consent := "was distributed with B’s consent";
+    }
+    effects {
+        consequence defence := "It is a defence to a charge for the following offences";
+    }
+    test "distribution between A and B only, of material of both, with B's consent" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BI. The distribution occurs between A and B only, involves material depicting A and B only, and was with B's consent.";
+        given married, charged_with_distribution, distribution_between_a_and_b_only, depicts_a_and_b_only, distributed_with_consent;
+        expect applies;
+    }
+    test "distribution to a third person" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BI. The material depicts B only and was distributed with B's consent. The distribution does not occur between A and B only.";
+        given married, charged_with_distribution, depicts_b_only, distributed_with_consent;
+        without distribution_between_a_and_b_only;
+        expect does_not_apply;
+    }
+    test "B does not consent to the distribution" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BI. The distribution occurs between A and B only and involves material depicting B only. It was without B's consent.";
+        given married, charged_with_distribution, distribution_between_a_and_b_only, depicts_b_only;
+        without distributed_with_consent;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (6)(c): a married couple, and an offer between them to acquire, buy or gain access to material.
+/// "if A is below 16 years of age" is read as qualifying "A only" and not the two cases before it.
+statute 377BN(6)(c) "Defence for married persons: offer to acquire" {
+    conditions {
+        /// A and B are married, and B is below 16
+        condition married := "the offender (A) and the person below 16 years of age (B) are married";
+        /// the charge is under section 377BJ(2)
+        condition charged_with_seeking := "an offence under section 377BJ(2)" refers 377BJ(2);
+        /// (i) the offer is between A and B and nobody else
+        condition offer_between_a_and_b_only := "if the offer to acquire, buy, or gain access to the child abuse material — (i) occurs between A and B only";
+        /// (ii) who the material depicts
+        any_of depiction {
+            condition depicts_b_only := "involves material depicting B only";
+            condition depicts_a_and_b_only := "A and B only";
+            all_of {
+                condition depicts_a_only := "A only";
+                condition a_below_16 := "if A is below 16 years of age";
+            }
+        }
+    }
+    effects {
+        consequence defence := "It is a defence to a charge for the following offences";
+    }
+    test "an offer between A and B only, for material of B only" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BJ(2). The offer to gain access to the material occurs between A and B only and involves material depicting B only.";
+        given married, charged_with_seeking, offer_between_a_and_b_only, depicts_b_only;
+        expect applies;
+    }
+    test "an offer made known to other persons" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BJ(2). The offer involves material depicting B only. The offer does not occur between A and B only.";
+        given married, charged_with_seeking, depicts_b_only;
+        without offer_between_a_and_b_only;
+        expect does_not_apply;
+    }
+    test "material of A only, where A is below 16" {
+        scenario "A is married to B, and both are below 16 years of age. A is charged under section 377BJ(2). The offer occurs between A and B only and involves material depicting A only.";
+        given married, charged_with_seeking, offer_between_a_and_b_only, depicts_a_only, a_below_16;
+        expect applies;
+    }
+}
+
+/// Subsection (6)(d): a married couple, and possession with B's consent.
+/// "if A is below 16 years of age" is read as qualifying "A only" and not the two cases before it.
+statute 377BN(6)(d) "Defence for married persons: possession" {
+    conditions {
+        /// A and B are married, and B is below 16
+        condition married := "the offender (A) and the person below 16 years of age (B) are married";
+        /// the charge is under section 377BK(1)
+        condition charged_with_possession := "an offence under section 377BK(1)" refers 377BK;
+        /// B consented to the possession
+        condition possession_with_consent := "if the possession of the child abuse material was with B’s consent";
+        /// who the material depicts
+        any_of depiction {
+            condition depicts_b_only := "the material depicts B only";
+            condition depicts_a_and_b_only := "A and B only";
+            all_of {
+                condition depicts_a_only := "A only";
+                condition a_below_16 := "if A is below 16 years of age";
+            }
+        }
+    }
+    effects {
+        consequence defence := "It is a defence to a charge for the following offences";
+    }
+    test "possession with B's consent of material of B only" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BK(1). The possession of the material was with B's consent, and the material depicts B only.";
+        given married, charged_with_possession, possession_with_consent, depicts_b_only;
+        expect applies;
+    }
+    test "possession without B's consent" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BK(1). The material depicts A and B only. The possession was not with B's consent.";
+        given married, charged_with_possession, depicts_a_and_b_only;
+        without possession_with_consent;
+        expect does_not_apply;
+    }
+    test "material that also depicts a third person" {
+        scenario "A is married to B, who is below 16 years of age. A is charged under section 377BK(1). The possession was with B's consent. The material depicts B and a third person, so it does not depict B only, A and B only, or A only.";
+        given married, charged_with_possession, possession_with_consent;
+        without depicts_b_only, depicts_a_and_b_only, depicts_a_only;
+        expect does_not_apply;
+    }
+}

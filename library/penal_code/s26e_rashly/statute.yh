@@ -1,0 +1,110 @@
+/// Subsection (1): rashness as to a circumstance.
+statute 26E(1) "Doing an act rashly in respect of a circumstance" {
+    definitions {
+        /// the term this subsection names
+        rashly_as_to_circumstance := "is said to do that act rashly in respect of that particular circumstance";
+    }
+    conditions {
+        all_of {
+            condition does_act := "does any act";
+            /// the person actually knows of the risk
+            condition knows_real_risk_of_circumstance := "knowing that there is a real risk that a particular circumstance exists or will exist";
+            /// judged objectively: the risk was not one it was reasonable to run
+            condition unreasonable_to_take_risk := "if it would have been unreasonable to have taken that risk";
+        }
+    }
+    test "buying goods one knows may well be stolen" {
+        scenario "A buys a sealed new phone from Z in an alley for a tenth of its price. A knows there is a real risk that the phone is stolen. Nothing made it reasonable for A to take that risk.";
+        given does_act, knows_real_risk_of_circumstance, unreasonable_to_take_risk;
+        expect applies;
+    }
+    test "a known risk that it was reasonable to take" {
+        scenario "B, a surgeon, operates on Z in an emergency knowing there is a real risk that Z has an undiagnosed allergy to the anaesthetic. With Z's life at stake and no time to test, it was not unreasonable to take that risk.";
+        given does_act, knows_real_risk_of_circumstance;
+        without unreasonable_to_take_risk;
+        expect does_not_apply;
+    }
+    test "a risk the person did not know of" {
+        scenario "A buys a used phone from a shop at the usual price. The phone is stolen, but A does not know that there is any real risk of that.";
+        given does_act;
+        without knows_real_risk_of_circumstance;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): rashness as to an effect.
+statute 26E(2) "Doing an act rashly in respect of an effect" {
+    definitions {
+        /// the term this subsection names
+        rashly_as_to_effect := "is said to do that act rashly in respect of that effect";
+    }
+    conditions {
+        all_of {
+            condition does_act := "does any act";
+            /// the person actually knows of the risk
+            condition knows_real_risk_of_effect := "knowing that there is a real risk that an effect will be caused";
+            /// judged objectively: the risk was not one it was reasonable to run
+            condition unreasonable_to_take_risk := "if it would have been unreasonable to have taken that risk";
+        }
+    }
+    test "racing through a crowded street" {
+        scenario "A drives at high speed through a crowded market street, knowing there is a real risk that someone will be hurt. A is merely showing off, and it was unreasonable to take that risk.";
+        given does_act, knows_real_risk_of_effect, unreasonable_to_take_risk;
+        expect applies;
+    }
+    test "an ambulance driver on an emergency call" {
+        scenario "B drives an ambulance fast through traffic to reach a dying patient, knowing there is a real risk that a collision will be caused. In the circumstances it was not unreasonable to take that risk.";
+        given does_act, knows_real_risk_of_effect;
+        without unreasonable_to_take_risk;
+        expect does_not_apply;
+    }
+    test "a risk that never crossed the person's mind" {
+        scenario "A reverses out of his driveway without looking and hits Z. A did not know there was any real risk that someone would be hurt, because the thought never occurred to him.";
+        given does_act;
+        without knows_real_risk_of_effect;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (3): where an offence requires rashness, intention or knowledge will also do.
+/// The section does not say whether "done intentionally" means section 26C(1) or 26C(2), so the reference names both.
+/// The intention or knowledge must be as to the same circumstance or effect; the language cannot say "the same".
+statute 26E(3) "Rashness also established by intention or knowledge" {
+    conditions {
+        all_of {
+            /// the offence charged requires that the act be done rashly
+            condition rashly_is_fault_element := "Where doing an act rashly is a fault element of an offence";
+            any_of {
+                condition done_intentionally := "where that act is done intentionally" refers 26C(1) or 26C(2);
+                condition done_knowingly := "knowingly" refers 26D(1) or 26D(2);
+            }
+        }
+    }
+    effects {
+        /// the requirement of rashness is satisfied
+        consequence fault_element_established := "that fault element is also established";
+    }
+    test "an offence of rashness, committed with knowledge" {
+        scenario "A is charged with an offence whose fault element is doing an act rashly. A did the act knowingly, though not intentionally.";
+        given rashly_is_fault_element, done_knowingly;
+        without done_intentionally;
+        expect applies;
+    }
+    test "an offence of rashness, committed on purpose" {
+        scenario "B is charged with an offence whose fault element is doing an act rashly. B did the act intentionally.";
+        given rashly_is_fault_element, done_intentionally;
+        expect applies;
+    }
+    test "an offence of rashness, and mere negligence" {
+        scenario "Z is charged with an offence whose fault element is doing an act rashly. Z was negligent, but did not do the act intentionally or knowingly.";
+        given rashly_is_fault_element;
+        without done_intentionally, done_knowingly;
+        expect does_not_apply;
+    }
+    test "an offence that does not require rashness" {
+        scenario "A is charged with an offence of strict liability, so doing an act rashly is not a fault element of it. A did the act knowingly.";
+        given done_knowingly;
+        without rashly_is_fault_element;
+        expect does_not_apply;
+    }
+}

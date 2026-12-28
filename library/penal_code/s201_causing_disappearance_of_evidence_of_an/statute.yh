@@ -1,0 +1,77 @@
+statute 201 "Causing disappearance of evidence of an offence committed, or giving false information touching it, to screen the offender" {
+    elements {
+        all_of {
+            /// he knows, or has reason to believe, that an offence has been committed
+            any_of {
+                mens_rea knows_offence_committed := "knowing";
+                mens_rea reason_to_believe_offence_committed := "having reason to believe that an offence has been committed";
+            }
+            /// his aim is to shield the offender from legal punishment. It is needed for either way of committing the offence: the second says "with that intention"
+            mens_rea intention_of_screening := "with the intention of screening the offender from legal punishment";
+            any_of {
+                /// first way: he makes evidence of the offence disappear
+                actus_reus causes_evidence_to_disappear := "causes any evidence of the commission of that offence to disappear";
+                /// second way: he gives information about the offence that he knows or believes to be false
+                all_of false_information {
+                    actus_reus gives_information := "gives any information respecting the offence";
+                    any_of {
+                        mens_rea knows_information_false := "which he knows";
+                        mens_rea believes_information_false := "believes to be false";
+                    }
+                }
+            }
+        }
+    }
+    factors {
+        /// the offence he knows or believes was committed carries death
+        punishable_with_death := "if the offence which he knows or believes to have been committed is punishable with death";
+        /// it carries life imprisonment, or imprisonment of up to 20 years
+        punishable_with_life_or_20_years := "if the offence is punishable with imprisonment for life or with imprisonment which may extend to 20 years";
+        /// it carries imprisonment for some term short of 20 years
+        punishable_with_less_than_20_years := "if the offence is punishable with imprisonment for any term not extending to 20 years";
+    }
+    /// paragraph (a)
+    penalty all_of when punishable_with_death {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    /// paragraph (b)
+    penalty all_of when punishable_with_life_or_20_years {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// paragraph (c): up to a quarter of the longest term for the offence screened. The language has no way to state a term as a fraction of another offence's term, so the words are quoted.
+    penalty any_of when punishable_with_less_than_20_years {
+        other "imprisonment for a term which may extend to one‑fourth part of the longest term of the imprisonment provided for the offence";
+        fine;
+    }
+    /// the illustration concludes what A is liable to, not only that the offence is made out. That murder is punishable with death is left unsaid.
+    illustration {
+        "A, knowing that B has murdered Z, assists B to hide the body with the intention of screening B from punishment. A is liable to imprisonment for 10 years, and also to fine."
+        given knows_offence_committed, causes_evidence_to_disappear, intention_of_screening;
+        assume punishable_with_death;
+        expect made_out;
+    }
+    test "a friend burns the stolen goods' packaging to protect a thief" {
+        scenario "A knows that B has committed theft. A burns the boxes the stolen goods came in so that they cannot be used as evidence. A does it to screen B from legal punishment. Theft is punishable with imprisonment for a term short of 20 years.";
+        given knows_offence_committed, causes_evidence_to_disappear, intention_of_screening, punishable_with_less_than_20_years;
+        expect made_out;
+    }
+    test "a false alibi given to the police to protect an offender" {
+        scenario "A has reason to believe that B has committed an offence. To screen B from legal punishment, A tells the police that B was with him all night, which A knows to be false.";
+        given reason_to_believe_offence_committed, intention_of_screening, gives_information, knows_information_false;
+        expect made_out;
+    }
+    test "evidence destroyed for a reason other than screening the offender" {
+        scenario "A knows that an offence has been committed in his shop. He scrubs away the bloodstains because he wants to reopen for business. He has no intention of screening the offender from legal punishment.";
+        given knows_offence_committed, causes_evidence_to_disappear;
+        without intention_of_screening;
+        expect not_made_out;
+    }
+    test "mistaken information given in good faith" {
+        scenario "A knows that B has committed an offence and wishes to screen B from punishment. A tells the police where he last saw B. The information is wrong, but A neither knows nor believes it to be false. A causes no evidence to disappear.";
+        given knows_offence_committed, intention_of_screening, gives_information;
+        without knows_information_false, believes_information_false, causes_evidence_to_disappear;
+        expect not_made_out;
+    }
+}

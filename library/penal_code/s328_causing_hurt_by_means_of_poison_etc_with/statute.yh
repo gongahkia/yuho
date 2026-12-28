@@ -1,0 +1,55 @@
+/// Giving someone a poison, drug or harmful substance, meaning to hurt them or to commit an offence, or knowing hurt is likely. Despite the marginal note, the section does not require that hurt result.
+statute 328 "Causing hurt by means of poison, etc., with intent to commit an offence" {
+    elements {
+        all_of {
+            /// he gives it himself, or brings it about that the person takes it
+            any_of {
+                actus_reus administers := "administers to";
+                actus_reus causes_to_be_taken := "causes to be taken by, any person";
+            }
+            /// what is given is one of these
+            any_of substance {
+                circumstance poison := "any poison";
+                circumstance stupefying_or_intoxicating_substance := "any stupefying or intoxicating substance";
+                circumstance harmful_substance := "any substance which is harmful to the human body to inhale, swallow or receive into the blood";
+            }
+            /// and he has one of these states of mind
+            any_of {
+                mens_rea intent_to_cause_hurt := "with intent to cause hurt to such person";
+                mens_rea intent_to_commit_or_facilitate_offence := "with intent to commit or to facilitate the commission of an offence";
+                mens_rea knows_hurt_likely := "knowing it to be likely that he will thereby cause hurt";
+            }
+        }
+    }
+    /// imprisonment, to which a fine or caning may be added
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "a sedative slipped into a drink in order to steal" {
+        scenario "A puts a stupefying drug into Z's drink and so causes Z to take it, intending to facilitate stealing Z's wallet once Z is asleep. A does not intend to hurt Z.";
+        given causes_to_be_taken, stupefying_or_intoxicating_substance, intent_to_commit_or_facilitate_offence;
+        without intent_to_cause_hurt;
+        expect made_out;
+    }
+    test "poison given to make a rival ill" {
+        scenario "A administers poison to Z by injecting it, with intent to cause hurt to Z.";
+        given administers, poison, intent_to_cause_hurt;
+        expect made_out;
+    }
+    test "a nurse who gives the wrong medicine by mistake" {
+        scenario "A, a nurse, administers to Z a substance that is harmful to swallow, believing it to be Z's medicine. A has no intent to cause hurt or to commit or facilitate any offence, and does not know that hurt is likely.";
+        given administers, harmful_substance;
+        without intent_to_cause_hurt, intent_to_commit_or_facilitate_offence, knows_hurt_likely;
+        expect not_made_out;
+    }
+    test "a harmless substance" {
+        scenario "A, with intent to cause hurt to Z, administers to Z a powder that A believes is poison. The powder is sugar: it is not a poison, not stupefying or intoxicating, and not harmful to the body.";
+        given administers, intent_to_cause_hurt;
+        without poison, stupefying_or_intoxicating_substance, harmful_substance;
+        expect not_made_out;
+    }
+}

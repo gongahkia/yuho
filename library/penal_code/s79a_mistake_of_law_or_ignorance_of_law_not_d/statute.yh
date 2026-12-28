@@ -1,0 +1,61 @@
+/// Subsection (1): not knowing the law, or getting it wrong, is no defence.
+statute 79A(1) "Mistake of law or ignorance of law not defence" {
+    conditions {
+        any_of {
+            /// The person got the law wrong.
+            condition mistake_of_law := "A person’s mistake of law";
+            /// Or did not know the law at all.
+            condition ignorance_of_law := "ignorance of the law";
+        }
+    }
+    effects {
+        consequence not_a_defence := "is not a defence to a charge for an offence";
+    }
+    /// Another written law may make a mistake of law a defence.
+    exception otherwise_provided {
+        "unless it is otherwise provided by written law"
+    }
+    test "a person who did not know the act was an offence" {
+        scenario "A brings chewing gum into Singapore to sell. He did not know that any law forbade this. He is charged with an offence.";
+        given ignorance_of_law;
+        expect applies;
+    }
+    test "a person who misread the law" {
+        scenario "A reads a statute and wrongly concludes that it allows him to keep a wild bird as a pet. He is charged with an offence for keeping the bird. He was not ignorant of the law; he was mistaken about what it meant.";
+        given mistake_of_law;
+        without ignorance_of_law;
+        expect applies;
+    }
+    test "a mistake about the facts only" {
+        scenario "A takes B's umbrella from a stand, believing it to be his own. A knew the law of theft perfectly well and made no mistake about it.";
+        without mistake_of_law, ignorance_of_law;
+        expect does_not_apply;
+    }
+    test "a written law makes the mistake a defence" {
+        scenario "A is charged with an offence and says he was mistaken about the law. The written law creating the offence provides that such a mistake is a defence to the charge.";
+        given mistake_of_law, otherwise_provided;
+        expect excepted;
+    }
+}
+
+/// Subsection (2): a mistake of law can still matter where it means the fault element is missing.
+/// "must prove" is a burden of proof, not a duty that can be breached, so it is written as a consequence.
+statute 79A(2) "Mistake of law that may negate the fault element" {
+    conditions {
+        /// The mistake or ignorance alleged is one that may show the person lacked the state of mind the offence needs.
+        condition alleges_mistake_negating_fault := "a person alleges a mistake of law or ignorance of the law that may negate the fault element of the offence that the person is charged with";
+    }
+    effects {
+        consequence prosecution_proves_fault := "the prosecution must prove the fault element in order to establish liability under the offence";
+    }
+    test "a claim of right that would negate dishonesty" {
+        scenario "A is charged with theft of a bicycle. He says he believed, because he misunderstood the law of lost property, that the bicycle had become his. If true, this may mean he was not dishonest, and dishonesty is the fault element of theft.";
+        given alleges_mistake_negating_fault;
+        expect applies;
+    }
+    test "a mistake of law that has nothing to do with the fault element" {
+        scenario "A is charged with an offence. He alleges no mistake of law or ignorance of the law that could bear on the fault element of the offence; he says only that he thought the penalty was lighter.";
+        without alleges_mistake_negating_fault;
+        expect does_not_apply;
+    }
+}

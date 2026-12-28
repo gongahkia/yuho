@@ -1,0 +1,37 @@
+statute 126 "Committing depredation on the territories of any power in alliance or at peace with Singapore" {
+    elements {
+        all_of {
+            any_of {
+                /// he plunders
+                actus_reus commits_depredation := "commits depredation";
+                /// or gets ready to plunder
+                actus_reus makes_preparations := "makes preparations to commit depredation";
+            }
+            /// the place plundered belongs to a foreign power that is an ally of, or at peace with, Singapore's Government
+            circumstance friendly_territory := "on the territories of any power in alliance or at peace with the Government";
+        }
+    }
+    /// imprisonment, to which the court may add a fine; the property used, meant to be used, or gained is forfeited
+    penalty {
+        imprisonment up to 10 years;
+        optional fine;
+        other "any property used, or intended to be used, in committing such depredation, or acquired by such depredation, shall be forfeited";
+    }
+    test "a raid on a friendly state's coast" {
+        scenario "A lands with a band of men on the coast of a state at peace with the Government and plunders the villages there.";
+        given commits_depredation, friendly_territory;
+        expect made_out;
+    }
+    test "fitting out boats for a raid" {
+        scenario "A commits no depredation yet. A buys boats and hires men so as to plunder the territory of a state in alliance with the Government.";
+        given makes_preparations, friendly_territory;
+        without commits_depredation;
+        expect made_out;
+    }
+    test "plunder of a place that belongs to no friendly power" {
+        scenario "A plunders a settlement. The settlement is not on the territory of any power in alliance or at peace with the Government.";
+        given commits_depredation;
+        without friendly_territory;
+        expect not_made_out;
+    }
+}

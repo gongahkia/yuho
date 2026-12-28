@@ -1,0 +1,61 @@
+statute 404 "Dishonest misappropriation of property possessed by a deceased person at the time of his death" {
+    elements {
+        all_of {
+            /// The accused acts dishonestly.
+            mens_rea dishonestly := "dishonestly";
+            /// He takes the property for himself in either of these ways.
+            any_of {
+                actus_reus misappropriates := "misappropriates";
+                actus_reus converts_to_own_use := "converts to his own use property";
+            }
+            /// He knows the dead person had the property when he died.
+            mens_rea knows_deceased_possessed := "knowing that such property was in the possession of a deceased person at the time of that person’s decease";
+            /// He also knows that nobody with a legal right to possess it has had it since.
+            mens_rea knows_not_since_possessed := "and has not since been in the possession of any person legally entitled to such possession";
+        }
+    }
+    factors {
+        /// The accused was the dead person's clerk or servant when he died. This only raises the maximum imprisonment.
+        clerk_or_servant := "if the offender at the time of such person’s decease was employed by him as a clerk or servant";
+    }
+    /// The imprisonment is imposed; the court may add a fine.
+    penalty all_of when not clerk_or_servant {
+        imprisonment up to 3 years;
+        optional fine;
+    }
+    /// For a clerk or servant only the term changes: "the imprisonment may extend to 7 years".
+    penalty all_of when clerk_or_servant {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    illustration {
+        "Z dies in possession of furniture and money. His servant A, before the money comes into the possession of any person entitled to such possession, dishonestly misappropriates it. A has committed the offence defined in this section."
+        given dishonestly, misappropriates, clerk_or_servant;
+        assume knows_deceased_possessed, knows_not_since_possessed;
+        expect made_out;
+    }
+    test "a neighbour pockets a dead man's watch before the executor arrives" {
+        scenario "Z dies at home wearing a gold watch. A, a neighbour who was never employed by Z, knows the watch was in Z's possession when he died and that no person legally entitled to it has had it since. A dishonestly converts the watch to his own use.";
+        given dishonestly, converts_to_own_use, knows_deceased_possessed, knows_not_since_possessed;
+        without clerk_or_servant;
+        expect made_out;
+    }
+    test "the accused does not know the property was a dead person's" {
+        scenario "A dishonestly misappropriates a wallet he picks up in a corridor. A does not know that the wallet was in the possession of a person who had just died there.";
+        given dishonestly, misappropriates;
+        without knows_deceased_possessed;
+        expect not_made_out;
+    }
+    test "the accused knows the executor has already taken possession" {
+        scenario "Z dies in possession of a painting. A knows the painting was in Z's possession when he died. A also knows that Z's executor, who is legally entitled to possess it, has since taken possession of it. A then dishonestly misappropriates the painting.";
+        given dishonestly, misappropriates, knows_deceased_possessed;
+        without knows_not_since_possessed;
+        expect not_made_out;
+    }
+    test "a servant takes the property honestly" {
+        scenario "Z dies in possession of money. A was employed by Z as a servant at the time of his death. A knows the money was Z's when he died and that no person legally entitled to it has had it since. A moves the money to a locked drawer to keep it safe for Z's family, and does not act dishonestly.";
+        given knows_deceased_possessed, knows_not_since_possessed, clerk_or_servant;
+        without dishonestly;
+        expect not_made_out;
+    }
+}

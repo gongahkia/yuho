@@ -1,0 +1,48 @@
+statute 223 "Escape from confinement negligently suffered by a public servant" {
+    elements {
+        all_of {
+            /// the accused holds public office, as section 21 defines it
+            circumstance public_servant := "being a public servant" refers 21;
+            /// and that office carries a legal duty to hold the person
+            circumstance legally_bound := "legally bound as such public servant to keep in confinement any person";
+            any_of {
+                /// the person held stands charged with an offence
+                circumstance charged := "charged with";
+                /// or has been convicted of one
+                circumstance convicted := "convicted of any offence";
+                /// or is lawfully held in custody
+                circumstance committed_to_custody := "lawfully committed to custody";
+            }
+            /// carelessness is enough; an intentional escape from sentence or custody is section 222
+            mens_rea negligent := "negligently";
+            /// the person gets away
+            actus_reus suffers_escape := "suffers such person to escape from confinement";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a careless warder lets a convicted prisoner slip away" {
+        scenario "A is a prison warder, a public servant whose duty in law is to keep Z confined. Z has been convicted of an offence. A carelessly leaves a cell unlocked and Z escapes from confinement.";
+        given public_servant, legally_bound, convicted, negligent, suffers_escape;
+        expect made_out;
+    }
+    test "a careless officer loses a person awaiting trial" {
+        scenario "A is a police officer, a public servant legally bound to keep Z in the lock-up. Z has been charged with an offence. A dozes off through carelessness and Z walks out of confinement.";
+        given public_servant, legally_bound, charged, negligent, suffers_escape;
+        expect made_out;
+    }
+    test "the prisoner escapes though the officer took proper care" {
+        scenario "A is a prison warder, a public servant legally bound to keep Z, a convicted prisoner, confined. Z escapes from confinement by cutting through a wall at night. A had taken all proper care and was not careless.";
+        given public_servant, legally_bound, convicted, suffers_escape;
+        without negligent;
+        expect not_made_out;
+    }
+    test "no legal duty to keep the person confined" {
+        scenario "A is a clerk in a government office, a public servant, but nothing in law binds him to keep anyone in confinement. Z, who is charged with an offence, runs past A's desk and out of the building while A is carelessly looking away.";
+        given public_servant, charged, negligent, suffers_escape;
+        without legally_bound;
+        expect not_made_out;
+    }
+}

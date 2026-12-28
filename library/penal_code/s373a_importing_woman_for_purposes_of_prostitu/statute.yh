@@ -1,0 +1,65 @@
+/// Bringing a woman into Singapore for prostitution by deceit, or so that she may be sold or bought for prostitution; or selling or buying a woman for prostitution.
+statute 373A "Importing woman for purposes of prostitution, etc." {
+    elements {
+        any_of {
+            /// paragraphs (a) and (b) share their conduct: bringing, or helping to bring, a woman into Singapore
+            all_of bringing_into_singapore {
+                any_of {
+                    actus_reus brings := "brings";
+                    actus_reus assists_in_bringing := "assists in bringing";
+                }
+                circumstance woman_into_singapore := "into Singapore any woman";
+                any_of {
+                    /// paragraph (a): by deceit, intending her to be used for prostitution
+                    all_of limb_a {
+                        any_of {
+                            actus_reus false_pretence := "by any false pretence";
+                            actus_reus false_representation := "false representation";
+                            actus_reus fraudulent_or_deceitful_means := "fraudulent or deceitful means";
+                        }
+                        mens_rea intends_employed_or_used := "with intent that such woman may be employed or used for the purpose of prostitution";
+                    }
+                    /// paragraph (b): intending her to be sold or bought for prostitution. No deceit is needed
+                    mens_rea intends_sold_or_bought := "with intent that such woman may be sold or bought for the purpose of prostitution";
+                }
+            }
+            /// paragraph (c): selling or buying a woman for prostitution
+            all_of limb_c {
+                any_of {
+                    actus_reus sells := "sells";
+                    actus_reus buys := "buys";
+                }
+                circumstance woman_sold_or_bought := "any woman";
+                mens_rea purpose_of_prostitution := "for the purpose of prostitution";
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "bringing a woman in by a false pretence, intending prostitution" {
+        scenario "A brings B, a woman, into Singapore by a false pretence. A intends that B may be employed or used for the purpose of prostitution.";
+        given brings, woman_into_singapore, false_pretence, intends_employed_or_used;
+        expect made_out;
+    }
+    test "assisting in bringing a woman in so that she may be sold" {
+        scenario "A assists in bringing B, a woman, into Singapore. A intends that B may be sold or bought for the purpose of prostitution. A uses no false pretence, false representation, or fraudulent or deceitful means.";
+        given assists_in_bringing, woman_into_singapore, intends_sold_or_bought;
+        without false_pretence, false_representation, fraudulent_or_deceitful_means;
+        expect made_out;
+    }
+    test "buying a woman for the purpose of prostitution" {
+        scenario "A buys B, a woman, for the purpose of prostitution. A neither brings B into Singapore nor assists in bringing her in.";
+        given buys, woman_sold_or_bought, purpose_of_prostitution;
+        without brings, assists_in_bringing;
+        expect made_out;
+    }
+    test "bringing in with intent of use for prostitution, but without deceit" {
+        scenario "A brings B, a woman, into Singapore, intending that B may be employed or used for the purpose of prostitution. A uses no false pretence, false representation, or fraudulent or deceitful means, does not intend that B be sold or bought, and neither sells nor buys B.";
+        given brings, woman_into_singapore, intends_employed_or_used;
+        without false_pretence, false_representation, fraudulent_or_deceitful_means, intends_sold_or_bought, sells, buys;
+        expect not_made_out;
+    }
+}

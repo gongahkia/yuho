@@ -1,0 +1,43 @@
+/// Note: the Exception at the end of section 292 (religious use) covers sections 292 and 292B only, so it is not an exception here.
+statute 293 "Sale, etc., of obscene objects to young person" {
+    elements {
+        all_of {
+            any_of {
+                /// the dealing itself
+                actus_reus deals_in_object := "sells, lets to hire, distributes, exhibits or circulates";
+                /// or an offer or attempt at it
+                actus_reus offers_or_attempts := "offers or attempts to do so";
+            }
+            /// the recipient is under 21. The section states no mental element as to age
+            circumstance to_person_below_21 := "to any person below 21 years of age";
+            /// section 292(2) and (3) say what is and is not an obscene object
+            circumstance obscene_object := "any obscene object as defined in section 292(2)" refers 292(2);
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "an obscene comic sold to a seventeen-year-old" {
+        scenario "A sells a comic book to B, who is 17 years old. The comic is an obscene object.";
+        given deals_in_object, to_person_below_21, obscene_object;
+        expect made_out;
+    }
+    test "an offer to lend an obscene film to a nineteen-year-old" {
+        scenario "A offers to let B, who is 19 years old, hire a film from him. The film is obscene and is not one that any written law authorises dealing in.";
+        given offers_or_attempts, to_person_below_21, 292(2).other_obscene_object;
+        without 292(2).authorised_by_written_law;
+        expect made_out;
+    }
+    test "the buyer is thirty" {
+        scenario "A sells a magazine, which is an obscene object, to B, who is 30 years old.";
+        given deals_in_object, obscene_object;
+        without to_person_below_21;
+        expect not_made_out;
+    }
+    test "a film a written law authorises, shown to a sixteen-year-old" {
+        scenario "A exhibits a film to B, who is 16 years old. The film would otherwise be an obscene object, but its exhibition is authorised under a written law.";
+        given deals_in_object, to_person_below_21, 292(2).other_obscene_object, 292(2).authorised_by_written_law;
+        expect not_made_out;
+    }
+}

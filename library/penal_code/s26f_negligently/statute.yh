@@ -1,0 +1,71 @@
+/// Subsection (1): negligence is falling short of what a reasonable person would do, by omission or by act.
+statute 26F(1) "Doing or omitting to do an act negligently" {
+    definitions {
+        /// the term this subsection names
+        negligently_term := "is said to do so negligently";
+    }
+    conditions {
+        any_of {
+            condition omits_what_reasonable_person_would_do := "omits to do an act which a reasonable person would do";
+            condition does_what_reasonable_person_would_not_do := "does any act which a reasonable person would not do";
+        }
+    }
+    test "a lifeguard who does not watch the pool" {
+        scenario "A is the lifeguard on duty at a pool. A spends an hour looking at his phone and does not watch the swimmers, which a reasonable person in his place would do.";
+        given omits_what_reasonable_person_would_do;
+        expect applies;
+    }
+    test "a driver who overtakes on a blind bend" {
+        scenario "B overtakes a lorry on a blind bend. A reasonable person would not do that.";
+        given does_what_reasonable_person_would_not_do;
+        expect applies;
+    }
+    test "conduct a reasonable person would also have chosen" {
+        scenario "Z drives at the speed limit, keeps a proper lookout and brakes as soon as a child runs out. Z leaves nothing undone that a reasonable person would do and does nothing a reasonable person would not do.";
+        without omits_what_reasonable_person_would_do, does_what_reasonable_person_would_not_do;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): where an offence requires negligence, intention, knowledge or rashness will also do.
+/// The section does not say whether "done intentionally" means section 26C(1) or 26C(2), so the reference names both.
+statute 26F(2) "Negligence also established by intention, knowledge or rashness" {
+    conditions {
+        all_of {
+            /// the offence charged requires that the act be done negligently
+            condition negligently_is_fault_element := "Where doing an act negligently is a fault element of an offence";
+            any_of {
+                condition done_intentionally := "where that act is done intentionally" refers 26C(1) or 26C(2);
+                condition done_knowingly := "knowingly" refers 26D(1) or 26D(2);
+                condition done_rashly := "rashly" refers 26E(1) or 26E(2);
+            }
+        }
+    }
+    effects {
+        /// the requirement of negligence is satisfied
+        consequence fault_element_established := "that fault element is also established";
+    }
+    test "an offence of negligence, committed rashly" {
+        scenario "A is charged with an offence whose fault element is doing an act negligently. A did the act rashly, though not intentionally or knowingly.";
+        given negligently_is_fault_element, done_rashly;
+        without done_intentionally, done_knowingly;
+        expect applies;
+    }
+    test "an offence of negligence, committed on purpose" {
+        scenario "B is charged with an offence whose fault element is doing an act negligently. B did the act intentionally.";
+        given negligently_is_fault_element, done_intentionally;
+        expect applies;
+    }
+    test "an offence of negligence, and no higher fault" {
+        scenario "Z is charged with an offence whose fault element is doing an act negligently. Z did not do the act intentionally, knowingly or rashly.";
+        given negligently_is_fault_element;
+        without done_intentionally, done_knowingly, done_rashly;
+        expect does_not_apply;
+    }
+    test "an offence that does not require negligence" {
+        scenario "A is charged with an offence whose only fault element is intention, so doing an act negligently is not a fault element of it. A did the act rashly.";
+        given done_rashly;
+        without negligently_is_fault_element;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,52 @@
+/// Telling a falsehood about an offence that the teller knows, or has reason to believe, was committed.
+statute 203 "Giving false information respecting an offence committed" {
+    definitions {
+        /// the Explanations: for sections 201, 202 and 203, "offence" also covers these acts done outside Singapore
+        offence_abroad := "“offence” includes any act committed at any place out of Singapore which if committed in Singapore would be punishable under any of the following sections, namely, 302, 304, 382, 392, 393, 394, 395, 396, 397, 399, 402, 435, 436, 449, 450, 459 and 460";
+    }
+    elements {
+        all_of {
+            /// what the accused knows or ought to see: that an offence has been committed
+            any_of {
+                /// actual knowledge that an offence has been committed
+                mens_rea knows_offence_committed := "knowing";
+                /// grounds on which a reasonable person would believe it
+                mens_rea reason_to_believe_offence_committed := "having reason to believe that an offence has been committed";
+            }
+            /// the accused gives information about that offence
+            actus_reus gives_information := "gives any information respecting that offence";
+            /// the accused's own view of that information: he knows it is false, or believes it is
+            any_of {
+                mens_rea knows_false := "which he knows";
+                mens_rea believes_false := "believes to be false";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a witness to a robbery names a man he knows was not there" {
+        scenario "A knows that a robbery has been committed. A tells the police that B did it. A knows that this is false.";
+        given knows_offence_committed, gives_information, knows_false;
+        expect made_out;
+    }
+    test "reason to believe an offence was committed, and information believed false" {
+        scenario "A finds a forced door and an empty safe, which give him reason to believe that an offence has been committed. A tells the investigating officer that he saw a stranger run off, although A believes that to be untrue.";
+        given reason_to_believe_offence_committed, gives_information, believes_false;
+        without knows_offence_committed, knows_false;
+        expect made_out;
+    }
+    test "information the giver thinks is true" {
+        scenario "A knows that an offence has been committed and tells the police what he thinks he saw. A neither knows nor believes that what he says is false.";
+        given knows_offence_committed, gives_information;
+        without knows_false, believes_false;
+        expect not_made_out;
+    }
+    test "no knowledge of or reason to believe in any offence" {
+        scenario "A tells B a story that A knows is false. A does not know that any offence has been committed and has no reason to believe that one has.";
+        given gives_information, knows_false;
+        without knows_offence_committed, reason_to_believe_offence_committed;
+        expect not_made_out;
+    }
+}

@@ -1,8 +1,8 @@
 # Yuho
 
-Yuho is a small language for writing a section of a Singapore Act as rules a computer can check, test and explain. It is modelled on [L4](https://github.com/smucclaw/l4-ide), with the vocabulary of criminal law built in: elements, actus reus, mens rea, exceptions, penalties and illustrations.
+Yuho is a small language for writing a section of a statute as rules a computer can check, test and explain. It is built for criminal law: elements, actus reus, mens rea, exceptions, penalties and the Act's own illustrations. [L4](https://github.com/smucclaw/l4-ide) is its reference point.
 
-A `.yh` file says: **when these conditions are met, this follows.** Every quoted string must be the Act's own wording, and the compiler refuses a file that paraphrases.
+A `.yh` file says: **when these conditions are met, this follows.** The compiler always applies the language's own rules and runs the file's tests. Where an Act is strict, every quoted string must also be the Act's own wording, and a file that paraphrases is refused.
 
 ```
 statute 378 "Theft" {
@@ -27,7 +27,7 @@ statute 378 "Theft" {
 
 | Output | What it is |
 |---|---|
-| A check | Each quotation is found in the section's text. `all_of` and `any_of` are compared with the Act's "and" and "or". Penalty figures are looked up |
+| A check | Names, references and tests are checked. In a strict Act each quotation is found in the section's text, `all_of` and `any_of` are compared with the Act's "and" and "or", and penalty figures are looked up |
 | Tests | Tests written in the file run on every check. So do the Act's own illustrations, once given facts |
 | Plain English | The provision as sentences, with the Act's words in quotation marks |
 | A ladder diagram | Conditions in a row are all needed; conditions stacked are alternatives. Every box opens the words behind it |
@@ -37,8 +37,9 @@ All of these run in the [playground](#/play), in your browser.
 
 ## Where to start
 
+- **Practise.** The [practice page](#/practice) sets the Act's illustrations and story problems as exercises: mark what the facts show, pick the outcome, then see how the rules decide it.
 - **Try it.** The [playground](#/play) opens on a made-up section you can change.
-- **Read real sections.** The [examples](#/examples) are sections of the Penal Code 1871 and the Personal Data Protection Act 2012.
+- **Read real sections.** The [examples](#/examples) are sections of Singapore's Penal Code 1871 and Personal Data Protection Act 2012, and the Theft Act 1968 of England and Wales.
 - **Learn the language.** Start with [A provision](#/docs/a-provision).
 - **Look something up.** The [specification](#/docs/specification) says exactly how a provision is decided, and the [grammar](#/docs/grammar) is the syntax in full.
 
@@ -46,4 +47,4 @@ All of these run in the [playground](#/play), in your browser.
 
 - It does not say what the law is. An encoding is one reading of a section. The check proves its quotations and tests, not that the reading is right.
 - It decides so, not so and unknown. It does no arithmetic on amounts, dates or periods.
-- The encoded sections were drafted with a language model and read by a law student, not reviewed by a practising lawyer.
+- The encoded sections were drafted with a language model. Some were then read against the Act and audited; most were not, and none is reviewed by a practising lawyer.

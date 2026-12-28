@@ -1,0 +1,42 @@
+/// A person in Singapore who abets the counterfeiting of currency abroad is punished as if the counterfeiting abetted were to be done in Singapore.
+statute 489E "Abetting in Singapore counterfeiting of currency out of Singapore" {
+    elements {
+        all_of {
+            /// the abettor is in Singapore when he abets
+            circumstance within_singapore := "being within Singapore";
+            /// he abets, in one of the three ways of section 107
+            actus_reus abets := "abets" refers 107;
+            /// what he abets is the counterfeiting of currency, the act section 489A punishes
+            circumstance counterfeiting_of_currency := "the counterfeiting of any currency";
+            /// the counterfeiting is to be done outside Singapore
+            circumstance out_of_singapore := "out of Singapore";
+        }
+    }
+    /// no figure of its own: the punishment is that for abetting the same counterfeiting in Singapore
+    penalty {
+        other "in the same manner as if he abetted the counterfeiting of such currency within Singapore";
+    }
+    test "supplying plates from Singapore for a press abroad" {
+        scenario "A, while in Singapore, intentionally helps B to print false banknotes by sending him printing plates, which is abetting. What B is doing is counterfeiting currency. B's press is in Batam, outside Singapore.";
+        given within_singapore, abets, counterfeiting_of_currency, out_of_singapore;
+        expect made_out;
+    }
+    test "the abettor is himself abroad" {
+        scenario "A, while living in Batam, urges B to counterfeit banknotes there, which is abetting the counterfeiting of currency. The counterfeiting is done in Batam, outside Singapore. A was not in Singapore at any time.";
+        given abets, counterfeiting_of_currency, out_of_singapore;
+        without within_singapore;
+        expect not_made_out;
+    }
+    test "the counterfeiting is done in Singapore" {
+        scenario "A, in Singapore, urges B to counterfeit banknotes, which is abetting the counterfeiting of currency. B prints the notes in a flat in Singapore, not outside it.";
+        given within_singapore, abets, counterfeiting_of_currency;
+        without out_of_singapore;
+        expect not_made_out;
+    }
+    test "what is abetted abroad is not counterfeiting of currency" {
+        scenario "A, in Singapore, urges B in Batam to forge a concert ticket there, which is abetting. A concert ticket is not currency, so what B does outside Singapore is not the counterfeiting of currency.";
+        given within_singapore, abets, out_of_singapore;
+        without counterfeiting_of_currency;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,70 @@
+/// Hiding a plan to commit one of the gravest offences, or lying about it, so as to help the offence along. The offence is complete whether or not the planned offence follows: that only sets the punishment.
+statute 118 "Concealing a design to commit an offence punishable with death or imprisonment for life" {
+    elements {
+        all_of {
+            /// his state of mind towards the planned offence is one of these
+            any_of {
+                mens_rea intends_to_facilitate := "intending to facilitate";
+                mens_rea knows_likely_to_facilitate := "knowing it to be likely that he will thereby facilitate";
+            }
+            /// the planned offence carries death or imprisonment for life
+            circumstance offence_death_or_life := "the commission of an offence punishable with death or imprisonment for life";
+            /// he does one of these two things
+            any_of {
+                /// he hides the plan, by doing something or by an omission that is illegal
+                all_of concealment {
+                    mens_rea voluntarily := "voluntarily";
+                    actus_reus conceals_design := "conceals, by any act or illegal omission, the existence of a design to commit such offence";
+                }
+                /// he says something about the plan that he knows is untrue
+                all_of false_representation {
+                    actus_reus makes_representation := "makes any representation … respecting such design";
+                    mens_rea knows_false := "which he knows to be false";
+                }
+            }
+        }
+    }
+    factors {
+        /// whether the planned offence is in the end committed
+        offence_committed := "if that offence is committed";
+    }
+    penalty when offence_committed {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// "if the offence is not committed"
+    penalty when not offence_committed {
+        imprisonment up to 3 years;
+        optional fine;
+    }
+    /// The illustration takes gang-robbery to be punishable with death or imprisonment for life, and does not say so. Section 395 as it now stands punishes gang-robbery with at most 20 years, so that fact is assumed here and is not true of the Code today.
+    illustration a {
+        "A, knowing that a gang-robbery is about to be committed at B, falsely informs the police that a gang‑robbery is about to be committed at C, a place in an opposite direction, and thereby misleads the police with intent to facilitate the commission of the offence. The gang‑robbery is committed at B in pursuance of the design. A is punishable under this section."
+        given intends_to_facilitate, makes_representation, knows_false, offence_committed;
+        assume offence_death_or_life;
+        expect made_out;
+    }
+    test "a lie to the police about a planned murder" {
+        scenario "A knows that B plans to murder Z, an offence punishable with death, and wants the plan to succeed. When the police ask, A tells them that B has gone abroad, which A knows is untrue. B kills Z.";
+        given intends_to_facilitate, offence_death_or_life, makes_representation, knows_false, offence_committed;
+        expect made_out;
+    }
+    test "hiding the plan, though the murder never happens" {
+        scenario "A knows that B plans to murder Z, an offence punishable with death. Knowing it is likely to help B, A deliberately burns a letter that sets out the plan. B is arrested before he can act, and Z is never harmed.";
+        given knows_likely_to_facilitate, offence_death_or_life, voluntarily, conceals_design;
+        without offence_committed;
+        expect made_out;
+    }
+    test "a statement the maker believes to be true" {
+        scenario "A wants B's plan to murder Z, an offence punishable with death, to succeed. A tells the police that B has gone abroad, and A believes that to be true. A hides nothing about the plan.";
+        given intends_to_facilitate, offence_death_or_life, makes_representation;
+        without knows_false, conceals_design;
+        expect not_made_out;
+    }
+    test "a plan for a lesser offence" {
+        scenario "A knows that B plans to steal Z's bicycle and wants him to succeed. A deliberately hides the plan from Z. Theft is not punishable with death or with imprisonment for life.";
+        given intends_to_facilitate, voluntarily, conceals_design;
+        without offence_death_or_life;
+        expect not_made_out;
+    }
+}

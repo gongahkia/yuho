@@ -1,0 +1,34 @@
+/// Where the person abetted acts with a different state of mind from the abettor, the abettor is punished for the offence his own state of mind would have made of the act.
+statute 110 "Punishment of abetment if the person abetted does the act with a different intention from that of the abettor" {
+    elements {
+        all_of {
+            /// he abets an offence, as sections 108, 108A and 108B define that
+            actus_reus abets_offence := "abets the commission of an offence" refers 108 or 108A or 108B;
+            /// the person abetted does the act
+            circumstance does_the_act := "if the person abetted does the act";
+            /// but with an intention or knowledge that is not the abettor's
+            circumstance different_intention_or_knowledge := "with a different intention or knowledge from that of the abettor";
+        }
+    }
+    /// the abettor's own intention or knowledge fixes which offence he is punished for
+    penalty {
+        other "the punishment provided for the offence which would have been committed if the act had been done with the intention or knowledge of the abettor and with no other";
+    }
+    test "the abettor means death, the person abetted means only to hurt" {
+        scenario "A, meaning Z to die, urges B to give Z a drink that A knows is poisoned, which is abetting an offence. B gives Z the drink, believing it will only make Z sick. So B does the act with a different intention from A's.";
+        given abets_offence, does_the_act, different_intention_or_knowledge;
+        expect made_out;
+    }
+    test "both have the same intention" {
+        scenario "A urges B to beat Z, which is abetting an offence. B beats Z, with exactly the intention A had.";
+        given abets_offence, does_the_act;
+        without different_intention_or_knowledge;
+        expect not_made_out;
+    }
+    test "the person abetted never does the act" {
+        scenario "A urges B to beat Z, which is abetting an offence. B does not do it.";
+        given abets_offence;
+        without does_the_act;
+        expect not_made_out;
+    }
+}

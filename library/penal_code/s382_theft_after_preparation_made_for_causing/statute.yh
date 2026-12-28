@@ -1,0 +1,55 @@
+statute 382 "Theft after preparation made for causing death or hurt in order to commit theft" {
+    elements {
+        /// theft as section 378 defines it
+        actus_reus commits_theft := "commits theft" refers 378;
+        /// the preparation: for causing one of these, or the fear of one of these, to anyone
+        actus_reus made_preparation := "having made preparation for causing death or hurt or restraint, or fear of death or of hurt or of restraint, to any person";
+        /// what the preparation is for
+        any_of {
+            mens_rea to_commit_theft := "in order to commit such theft";
+            mens_rea to_effect_escape := "in order to effect his escape after committing such theft";
+            mens_rea to_retain_property := "in order to retain property taken by such theft";
+        }
+    }
+    penalty {
+        imprisonment up to 10 years;
+        optional caning;
+    }
+    /// The illustration states the purpose of the pistol (to hurt Z if Z resists) but not which of the three ends that serves.
+    illustration a {
+        "A commits theft of property in Z’s possession; and, while committing this theft, he has a loaded pistol under his garment, having provided this pistol for the purpose of hurting Z in case Z should resist. A has committed the offence defined in this section."
+        given commits_theft, made_preparation;
+        assume to_commit_theft;
+        expect made_out;
+    }
+    /// Picking Z's pocket is read as the theft. Restraint if Z resists goes to committing the theft; restraint if Z tries to apprehend A goes to escape.
+    illustration b {
+        "A picks Z’s pocket, having posted several of his companions near him, in order that they may restrain Z, if Z should perceive what is passing and should resist, or should attempt to apprehend A. A has committed the offence defined in this section."
+        given commits_theft, made_preparation;
+        assume to_commit_theft, to_effect_escape;
+        expect made_out;
+    }
+    test "preparation to cause hurt in order to commit the theft" {
+        scenario "A commits theft from B. Before doing so A made preparation for causing hurt to B, in order to commit that theft.";
+        given commits_theft, made_preparation, to_commit_theft;
+        expect made_out;
+    }
+    test "preparation to cause restraint in order to keep the property" {
+        scenario "A commits theft from B. A had made preparation for causing restraint to B, not in order to commit the theft or to escape, but in order to retain the property taken by it.";
+        given commits_theft, made_preparation, to_retain_property;
+        without to_commit_theft, to_effect_escape;
+        expect made_out;
+    }
+    test "theft with no preparation" {
+        scenario "A commits theft from B. A made no preparation for causing death, hurt or restraint, or fear of any of them, to any person.";
+        given commits_theft;
+        without made_preparation;
+        expect not_made_out;
+    }
+    test "preparation made for another purpose" {
+        scenario "A commits theft from B. A had made preparation for causing hurt to Z, but not in order to commit the theft, to escape after it or to retain the property taken.";
+        given commits_theft, made_preparation;
+        without to_commit_theft, to_effect_escape, to_retain_property;
+        expect not_made_out;
+    }
+}

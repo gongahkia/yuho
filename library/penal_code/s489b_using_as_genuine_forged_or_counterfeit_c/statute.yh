@@ -1,0 +1,48 @@
+/// Passing, trading in or using forged or counterfeit currency or bank notes, knowing or having reason to believe what they are.
+statute 489B "Using as genuine forged or counterfeit currency or bank notes" {
+    elements {
+        all_of {
+            any_of {
+                actus_reus delivers_or_sells := "delivers or sells to … any other person";
+                actus_reus buys_or_receives := "buys or receives from";
+                actus_reus imports_exports_or_traffics := "otherwise imports, exports or traffics in";
+                actus_reus uses_as_genuine := "uses as genuine";
+            }
+            /// the currency or note is in fact forged or counterfeit. Section 489A defines "currency" and "bank note"
+            circumstance forged_or_counterfeit_currency := "any forged or counterfeit currency or bank note";
+            any_of {
+                mens_rea knows_forged_or_counterfeit := "knowing … the same to be forged or counterfeit";
+                /// section 26
+                mens_rea has_reason_to_believe := "having reason to believe" refers 26;
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 20 years;
+        optional fine;
+    }
+    test "paying for a meal with a counterfeit note" {
+        scenario "A pays for a meal at B's stall with a counterfeit fifty-dollar note, using it as genuine. A knows the note is counterfeit.";
+        given uses_as_genuine, forged_or_counterfeit_currency, knows_forged_or_counterfeit;
+        expect made_out;
+    }
+    test "buying a bundle of notes at a tenth of face value" {
+        scenario "A buys a bundle of hundred-dollar notes from Z for a tenth of their face value. The notes are counterfeit. A does not know this for certain, but the price and the way they are sold give him reason to believe it.";
+        given buys_or_receives, forged_or_counterfeit_currency, has_reason_to_believe;
+        without knows_forged_or_counterfeit;
+        expect made_out;
+    }
+    test "an innocent shopper" {
+        scenario "A is given a counterfeit ten-dollar note in his change at a market and later spends it at B's shop as genuine. A neither knows nor has any reason to believe that the note is counterfeit.";
+        given uses_as_genuine, forged_or_counterfeit_currency;
+        without knows_forged_or_counterfeit, has_reason_to_believe;
+        expect not_made_out;
+    }
+    test "a genuine note wrongly suspected" {
+        scenario "A has reason to believe that a note he holds is counterfeit, and he spends it at B's shop as genuine. In fact the note is genuine: it is not forged or counterfeit.";
+        given uses_as_genuine, has_reason_to_believe;
+        without forged_or_counterfeit_currency;
+        expect not_made_out;
+    }
+}

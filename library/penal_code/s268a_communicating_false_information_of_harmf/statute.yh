@@ -1,0 +1,37 @@
+statute 268A "Communicating false information of harmful thing" {
+    elements {
+        all_of {
+            any_of {
+                /// he sends or passes on the information himself
+                actus_reus transmits_or_communicates := "transmits or communicates";
+                /// or gets it sent or passed on
+                actus_reus causes_transmission := "causes to be transmitted or communicated";
+            }
+            /// paragraph (a): the information says a thing likely to cause hurt or damage to property is present somewhere
+            circumstance refers_to_harmful_thing := "information … which contains a reference to the presence in any place or location or in any conveyance or means of transportation of any thing that is likely to cause hurt or damage to property by any means";
+            /// paragraph (b): he knows that statement is false or made up
+            mens_rea knows_reference_false := "that person knows that such reference is false or fabricated";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine up to $50,000;
+    }
+    test "a hoax bomb call" {
+        scenario "A telephones a shopping centre and says there is a bomb in the basement car park. There is no bomb, and A knows what he is saying is false.";
+        given transmits_or_communicates, refers_to_harmful_thing, knows_reference_false;
+        expect made_out;
+    }
+    test "getting a friend to send the hoax" {
+        scenario "A gets B to send an email to an airline saying that there is an explosive device on one of its aircraft. A made the story up and knows it is false. A sends nothing himself.";
+        given causes_transmission, refers_to_harmful_thing, knows_reference_false;
+        without transmits_or_communicates;
+        expect made_out;
+    }
+    test "a mistaken but honest report" {
+        scenario "A sees an unattended bag on a train and tells the station staff there is a bomb on the train. The bag turns out to be harmless. A believed what he said and did not know it was false.";
+        given transmits_or_communicates, refers_to_harmful_thing;
+        without knows_reference_false;
+        expect not_made_out;
+    }
+}

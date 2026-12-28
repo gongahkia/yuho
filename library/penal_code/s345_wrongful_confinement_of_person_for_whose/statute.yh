@@ -1,0 +1,32 @@
+statute 345 "Wrongful confinement of person for whose liberation a writ has been issued" {
+    elements {
+        all_of {
+            /// wrongful confinement is defined in section 340; here it is kept up
+            actus_reus keeps_in_wrongful_confinement := "keeps any person in wrongful confinement" refers 340;
+            /// he knows a writ ordering that person's release has been properly issued
+            mens_rea knows_writ_issued := "knowing that a writ for the liberation of that person has been duly issued";
+        }
+    }
+    /// this term is added to whatever imprisonment another section of the Code gives him
+    penalty all_of {
+        imprisonment up to 2 years;
+        other "in addition to any term of imprisonment to which he may be liable under any other section of this Code";
+    }
+    test "a jailer keeps his prisoner after learning of the writ" {
+        scenario "A keeps B in wrongful confinement in a locked room. A writ for B's liberation has been duly issued, and A knows this but keeps B there.";
+        given keeps_in_wrongful_confinement, knows_writ_issued;
+        expect made_out;
+    }
+    test "a jailer who has not heard of the writ" {
+        scenario "A keeps B in wrongful confinement. A writ for B's liberation has been duly issued, but A does not know it.";
+        given keeps_in_wrongful_confinement;
+        without knows_writ_issued;
+        expect not_made_out;
+    }
+    test "a person released as soon as the writ is known" {
+        scenario "A learns that a writ for B's liberation has been duly issued and lets B go at once. A does not keep B in wrongful confinement.";
+        given knows_writ_issued;
+        without keeps_in_wrongful_confinement;
+        expect not_made_out;
+    }
+}

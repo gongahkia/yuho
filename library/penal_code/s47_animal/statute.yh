@@ -1,0 +1,29 @@
+/// "Animal" means any living creature that is not a human being.
+statute 47 "“Animal”" {
+    definitions {
+        /// the term this section names
+        animal := "The word “animal” denotes";
+    }
+    conditions {
+        condition living_creature := "any living creature";
+        /// the section words the carve-out as a negative, so it is a condition
+        condition not_a_human_being := "other than a human being";
+    }
+    test "a dog" {
+        scenario "A keeps a dog. It is a living creature and is not a human being.";
+        given living_creature, not_a_human_being;
+        expect applies;
+    }
+    test "a child" {
+        scenario "Z is a child. Z is a living creature, but Z is a human being.";
+        given living_creature;
+        without not_a_human_being;
+        expect does_not_apply;
+    }
+    test "a stuffed bird" {
+        scenario "B owns a stuffed bird. It is not a human being, and it is not a living creature.";
+        given not_a_human_being;
+        without living_creature;
+        expect does_not_apply;
+    }
+}

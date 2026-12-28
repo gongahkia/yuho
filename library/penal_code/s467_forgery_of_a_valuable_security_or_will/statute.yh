@@ -1,0 +1,50 @@
+/// Forgery of a valuable security, a will, an authority to adopt, an authority over money or securities, or a receipt: the gravest kind of forgery.
+statute 467 "Forgery of a valuable security or will" {
+    elements {
+        all_of {
+            /// forgery as section 463 defines it
+            actus_reus forges := "forges a document" refers 463;
+            /// what the forged document claims to be or to do
+            any_of description {
+                /// section 30 says what a valuable security is
+                circumstance purports_valuable_security := "which purports to be a valuable security" refers 30;
+                /// "purports to be … a will". Section 31 says what a will is; it is not referred to, because a forged will only purports to be one
+                circumstance purports_will := "a will";
+                circumstance authority_to_adopt := "an authority to adopt a child";
+                circumstance authority_over_security := "which purports to give authority to any person to make or transfer any valuable security";
+                /// an authority to collect what a valuable security pays
+                circumstance authority_to_receive_income := "to receive the principal, interest, or dividends thereon";
+                circumstance authority_to_receive_or_deliver := "to receive or deliver any money, movable property, or valuable security";
+                circumstance receipt_for_money := "any document purporting to be an acquittance or a receipt, acknowledging the payment of money";
+                circumstance receipt_for_delivery := "an acquittance or a receipt for the delivery of any movable property or valuable security";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "a forged will" {
+        scenario "After Z dies, A forges a document that claims to be Z's will and leaves everything to A.";
+        given forges, purports_will;
+        expect made_out;
+    }
+    test "a forged receipt for money" {
+        scenario "A owes B $5,000. A forges a receipt in B's name that acknowledges payment of the $5,000.";
+        given forges, receipt_for_money;
+        expect made_out;
+    }
+    test "a forged reference letter" {
+        scenario "A forges a letter in B's name praising A's character. The letter does not claim to be a valuable security, a will or an authority to adopt a child. It gives nobody authority over any valuable security, money or movable property, and it is not a receipt of any kind.";
+        given forges;
+        without purports_valuable_security, purports_will, authority_to_adopt, authority_over_security, authority_to_receive_income, authority_to_receive_or_deliver, receipt_for_money, receipt_for_delivery;
+        expect not_made_out;
+    }
+    test "a genuine will" {
+        scenario "Z writes and signs his own will. Nothing in it is forged.";
+        given purports_will;
+        without forges;
+        expect not_made_out;
+    }
+}

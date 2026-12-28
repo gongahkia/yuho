@@ -1,0 +1,57 @@
+statute 354 "Assault or use of criminal force to a person with intent to outrage modesty" {
+    elements {
+        all_of {
+            any_of {
+                /// defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                /// defined in section 350
+                actus_reus uses_criminal_force := "uses criminal force to any person" refers 350;
+            }
+            any_of {
+                /// he means to outrage the victim's modesty
+                mens_rea intending_to_outrage_modesty := "intending to outrage … the modesty of that person";
+                /// or he knows he is likely to outrage it by what he does
+                mens_rea knowing_likely_to_outrage_modesty := "knowing it to be likely that he will thereby outrage the modesty of that person";
+            }
+        }
+    }
+    factors {
+        /// subsection (2): the victim's age only raises the maximum term
+        victim_below_14 := "against any person below 14 years of age";
+    }
+    /// subsection (1): any one of these, or any combination of them
+    penalty any_of when not victim_below_14 {
+        imprisonment up to 3 years;
+        fine;
+        caning;
+    }
+    /// subsection (2): any one of these, or any combination of them
+    penalty any_of when victim_below_14 {
+        imprisonment up to 5 years;
+        fine;
+        caning;
+    }
+    test "a stranger gropes a woman on a train" {
+        scenario "A uses criminal force to B, an adult, by touching her on a crowded train, intending to outrage her modesty.";
+        given uses_criminal_force, intending_to_outrage_modesty;
+        without victim_below_14;
+        expect made_out;
+    }
+    test "the victim is a child of twelve" {
+        scenario "A uses criminal force to B, who is 12 years old, knowing it to be likely that he will thereby outrage B's modesty.";
+        given uses_criminal_force, knowing_likely_to_outrage_modesty, victim_below_14;
+        expect made_out;
+    }
+    test "a push in a crowd with no thought of modesty" {
+        scenario "A uses criminal force to B by pushing past her in a crowd to annoy her. A neither intends to outrage B's modesty nor knows it to be likely that he will.";
+        given uses_criminal_force;
+        without intending_to_outrage_modesty, knowing_likely_to_outrage_modesty;
+        expect not_made_out;
+    }
+    test "lewd words with no assault or force" {
+        scenario "A says something lewd to B, intending to outrage her modesty. A neither assaults B nor uses criminal force to her.";
+        given intending_to_outrage_modesty;
+        without assaults, uses_criminal_force;
+        expect not_made_out;
+    }
+}

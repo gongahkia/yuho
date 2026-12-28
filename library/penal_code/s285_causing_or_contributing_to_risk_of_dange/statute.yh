@@ -1,0 +1,88 @@
+statute 285 "Causing or contributing to risk of dangerous fire" {
+    elements {
+        all_of {
+            any_of {
+                /// he is handling fire itself
+                circumstance with_fire := "with any fire";
+                /// or something likely to start one
+                circumstance with_thing_likely_to_cause_fire := "any thing that is likely to cause fire";
+            }
+            any_of {
+                /// he knew of a real risk and unreasonably took it
+                mens_rea rashly := "rashly";
+                /// or he fell short of what a reasonable person would do
+                mens_rea negligently := "negligently";
+            }
+            any_of {
+                /// he brings about the risk of a fire
+                actus_reus causes_risk := "causes … the risk of causing a fire";
+                /// or adds to it in a substantial way. Section 286 presumes this, until the contrary is proved, of a person who drops a lit thing where a fire follows within 60 minutes
+                actus_reus substantially_contributes := "substantially contributes to the risk of causing a fire";
+            }
+            /// the risk is not enough: the fire must actually break out
+            actus_reus fire_occurs := "such fire occurs";
+            /// and one of these must be true of that fire; each limb has its own punishment
+            any_of {
+                /// (a): harm to someone else is likely, though none need follow
+                circumstance likely_hurt_or_injury := "that fire is likely to cause hurt or injury to any other person";
+                /// (b)
+                actus_reus endangers_life := "that fire endangers human life";
+                /// (c): another person's property, or the Government's, is damaged or made less valuable or useful
+                actus_reus damages_property := "that fire causes damage to or diminishes the value or utility of any property belonging to any other person or the Government";
+                /// (d)
+                actus_reus causes_hurt_or_injury := "that fire causes hurt or injury to any other person";
+                /// (e)
+                actus_reus causes_grievous_hurt := "that fire causes grievous hurt to any other person" refers 320;
+                /// (f)
+                actus_reus causes_death := "that fire causes death to any other person";
+            }
+        }
+    }
+    /// subsection (2)(a) covers limbs (a) and (b) alike
+    penalty any_of when likely_hurt_or_injury {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when endangers_life {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when damages_property {
+        imprisonment up to 18 months;
+        fine;
+    }
+    penalty any_of when causes_hurt_or_injury {
+        imprisonment up to 3 years;
+        fine;
+    }
+    penalty any_of when causes_grievous_hurt {
+        imprisonment up to 6 years;
+        fine;
+    }
+    penalty any_of when causes_death {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a carelessly discarded cigarette starts a fire that burns a neighbour's goods" {
+        scenario "A flicks a lit cigarette into a rubbish chute without putting it out, which a careful person would not do, and so creates the risk of a fire. A fire breaks out in the chute and burns furniture belonging to his neighbour B.";
+        given with_thing_likely_to_cause_fire, negligently, causes_risk, fire_occurs, damages_property;
+        expect made_out;
+    }
+    test "a rashly lit bonfire spreads and kills" {
+        scenario "A lights a bonfire beside dry grass on a windy day, knowing it may spread and taking that risk without good reason, and so adds substantially to the risk of a fire. The grass catches, a fire spreads to a hut and B, who is inside, dies.";
+        given with_fire, rashly, substantially_contributes, fire_occurs, causes_death;
+        expect made_out;
+    }
+    test "a risk of fire is created but no fire occurs" {
+        scenario "A carelessly leaves a lit candle next to a curtain and so creates the risk of a fire. B blows the candle out before anything catches, and no fire occurs.";
+        given with_fire, negligently, causes_risk;
+        without fire_occurs;
+        expect not_made_out;
+    }
+    test "a fire occurs that harms and threatens nothing" {
+        scenario "A carelessly drops a lit match on a bare concrete yard and so creates the risk of a fire. A scrap of paper burns out at once. Nobody is hurt, injured or killed, no life is put at risk, no harm to anyone was likely, and no property of anyone else or of the Government is damaged or made less valuable.";
+        given with_thing_likely_to_cause_fire, negligently, causes_risk, fire_occurs;
+        without likely_hurt_or_injury, endangers_life, damages_property, causes_hurt_or_injury, causes_grievous_hurt, causes_death;
+        expect not_made_out;
+    }
+}

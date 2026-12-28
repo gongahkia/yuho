@@ -1,0 +1,44 @@
+/// Counterfeiting, on or in a material, a mark that authenticates the documents section 467 covers (a watermark, say), or holding material so marked.
+statute 475 "Counterfeiting a device or mark used for authenticating documents described in section 467, or possessing counterfeit marked material" {
+    elements {
+        any_of {
+            /// first limb: counterfeiting the mark
+            all_of counterfeiting {
+                /// section 28 says what it is to counterfeit
+                actus_reus counterfeits_mark := "counterfeits upon or in the substance of any material any device or mark" refers 28;
+                /// the mark is one used to show that a section 467 document is authentic
+                circumstance authenticating_mark := "used for the purpose of authenticating any document described in section 467";
+                /// he means the mark to make a forged document look authentic, whether forged already or later
+                mens_rea intends_appearance_of_authenticity := "intending that such device or mark shall be used for the purpose of giving the appearance of authenticity to any document then forged or thereafter to be forged on such material";
+            }
+            /// second limb: holding material that bears such a counterfeit mark
+            all_of possession {
+                /// the same intent as in the first limb
+                mens_rea possesses_with_such_intent := "with such intent";
+                actus_reus possesses_marked_material := "has in his possession any material upon or in the substance of which any such device or mark has been counterfeited";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "a watermark copied onto blank paper" {
+        scenario "A counterfeits, in the substance of blank paper, the watermark that a company uses to authenticate its share certificates, which are documents described in section 467. He intends the watermark to give the appearance of authenticity to share certificates that will later be forged on that paper.";
+        given counterfeits_mark, authenticating_mark, intends_appearance_of_authenticity;
+        expect made_out;
+    }
+    test "holding the marked paper for the forger" {
+        scenario "A did not counterfeit anything. He has in his possession paper in which the watermark used to authenticate a company's share certificates has been counterfeited. He holds it with the intent that the watermark give the appearance of authenticity to share certificates to be forged on it.";
+        given possesses_with_such_intent, possesses_marked_material;
+        without counterfeits_mark;
+        expect made_out;
+    }
+    test "holding the marked paper with no such intent" {
+        scenario "A did not counterfeit anything. He has in his possession paper in which a watermark used to authenticate share certificates has been counterfeited, but he has no intent that the watermark be used to make any forged document look authentic.";
+        given possesses_marked_material;
+        without counterfeits_mark, possesses_with_such_intent;
+        expect not_made_out;
+    }
+}

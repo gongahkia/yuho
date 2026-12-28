@@ -1,0 +1,50 @@
+statute 290 "Punishment for public nuisance" {
+    elements {
+        all_of {
+            /// section 268 says what a public nuisance is
+            actus_reus commits_public_nuisance := "commits a public nuisance" refers 268;
+            /// this section applies only where no other provision of the Code punishes the nuisance
+            circumstance not_otherwise_punishable := "in any case not otherwise punishable by this Code";
+        }
+    }
+    factors {
+        /// paragraph (b): he knew his act or omission would, or probably would, harm, endanger or annoy the public or the neighbourhood
+        knew_of_common_injury := "the offender knew that the act or omission constituting the public nuisance will cause or will probably cause any common injury, danger or annoyance to the public, or to the people in general who dwell or occupy property in the vicinity";
+        /// paragraph (c)
+        second_or_subsequent_conviction := "on a second or subsequent conviction";
+    }
+    /// paragraph (a) names no case of its own. It is read here as the punishment where neither (b) nor (c) holds, since both of those already include the same fine
+    penalty when not knew_of_common_injury, not second_or_subsequent_conviction {
+        fine up to $2,000;
+    }
+    penalty any_of when knew_of_common_injury {
+        imprisonment up to 3 months;
+        fine up to $2,000;
+    }
+    penalty any_of when second_or_subsequent_conviction {
+        imprisonment up to 3 months;
+        fine up to $2,000;
+    }
+    test "a public nuisance that no other section punishes" {
+        scenario "A runs a workshop whose smoke drifts over the whole street and annoys everyone who lives there, which is a public nuisance. No other provision of the Penal Code punishes what he did.";
+        given commits_public_nuisance, not_otherwise_punishable;
+        expect made_out;
+    }
+    test "the same, where he knew the neighbourhood would be annoyed" {
+        scenario "A plays amplified music into a housing estate every night, which is a public nuisance that no other provision of the Penal Code punishes. He knew it would annoy the people living around him.";
+        given commits_public_nuisance, not_otherwise_punishable, knew_of_common_injury;
+        expect made_out;
+    }
+    test "a nuisance that another section of the Code already punishes" {
+        scenario "A commits a public nuisance by fouling a public spring. Another provision of the Penal Code punishes that very act.";
+        given commits_public_nuisance;
+        without not_otherwise_punishable;
+        expect not_made_out;
+    }
+    test "an annoyance that is not a public nuisance" {
+        scenario "A's cooking smells annoy only his one neighbour B, and what A does is not a public nuisance. No other provision of the Penal Code punishes it.";
+        given not_otherwise_punishable;
+        without commits_public_nuisance;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,21 @@
+/// A word the Code explains keeps that meaning wherever the Code uses it.
+statute 7 "Expression once explained is used in the same sense throughout this Code" {
+    conditions {
+        /// the Code explains the expression somewhere
+        condition expression_explained := "Every expression which is explained in any part of this Code";
+    }
+    effects {
+        /// it carries that meaning in every other part
+        consequence used_in_conformity := "is used in every part of this Code in conformity with the explanation";
+    }
+    test "a word the Code explains" {
+        scenario "A is charged under a section of the Penal Code that uses the word “dishonestly”. That expression is explained in another part of the Code.";
+        given expression_explained;
+        expect applies;
+    }
+    test "a word the Code does not explain" {
+        scenario "B is charged under a section of the Penal Code that uses an everyday word. No part of the Code explains that word.";
+        without expression_explained;
+        expect does_not_apply;
+    }
+}

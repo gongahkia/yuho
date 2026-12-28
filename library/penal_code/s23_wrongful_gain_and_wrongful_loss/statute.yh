@@ -1,0 +1,95 @@
+/// Subsection (1): wrongful gain is getting, or holding on to, property by unlawful means without legal entitlement.
+statute 23(1) "Wrongful gain" {
+    definitions {
+        /// the term this subsection names
+        wrongful_gain_term := "A “wrongful gain”";
+        /// Explanation 1, first sentence: keeping counts as much as acquiring
+        gaining_wrongfully := "A person is said to gain wrongfully when the person retains wrongfully, as well as when the person acquires wrongfully";
+        /// Explanation 2: what "gain" covers
+        gain_meaning := "The word “gain” includes a gain by keeping what one has, as well as a gain by getting what one does not have";
+    }
+    conditions {
+        any_of {
+            /// first limb: a gain of property
+            all_of gain {
+                condition gain_of_property := "is gain … of property";
+                condition gain_by_unlawful_means := "by unlawful means";
+                condition not_entitled_to_gain := "to which the person gaining it is not legally entitled";
+            }
+            /// second limb: escaping a loss of property
+            all_of avoidance_of_loss {
+                condition avoids_loss_of_property := "avoidance … of a loss of property";
+                condition avoidance_by_unlawful_means := "by unlawful means";
+                condition not_entitled_to_avoid := "to which the person avoiding it is not legally entitled to avoid";
+            }
+        }
+    }
+    test "money obtained by a forged cheque" {
+        scenario "A presents a forged cheque and receives $500 from a bank. The money is a gain of property to A, obtained by unlawful means, and A is not legally entitled to it.";
+        given gain_of_property, gain_by_unlawful_means, not_entitled_to_gain;
+        expect applies;
+    }
+    test "a debt truly owed, collected by threats" {
+        scenario "Z owes A $500 and the debt is due. A gets the money from Z by unlawful threats. The money is a gain of property to A by unlawful means, but A is legally entitled to it, and A avoids no loss.";
+        given gain_of_property, gain_by_unlawful_means;
+        without not_entitled_to_gain, avoids_loss_of_property;
+        expect does_not_apply;
+    }
+    test "a lawful fine dodged by a false document" {
+        scenario "B is lawfully required to pay a $1,000 fine. B produces a false receipt, which is an unlawful means, and so avoids paying. B was not legally entitled to avoid that loss.";
+        given avoids_loss_of_property, avoidance_by_unlawful_means, not_entitled_to_avoid;
+        expect applies;
+    }
+    test "a gain by lawful means" {
+        scenario "A is paid twice by mistake by his employer and A has done nothing to bring it about. The extra pay is a gain of property to which A is not legally entitled, but A did not get it by unlawful means, and A avoids no loss.";
+        given gain_of_property, not_entitled_to_gain;
+        without gain_by_unlawful_means, avoids_loss_of_property;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): wrongful loss is losing, or being put at risk of losing, by unlawful means, property one is entitled to.
+statute 23(2) "Wrongful loss" {
+    definitions {
+        /// the term this subsection names
+        wrongful_loss_term := "A “wrongful loss”";
+        /// Explanation 1, second sentence: being kept out of property counts as much as being deprived of it
+        losing_wrongfully := "A person is said to lose wrongfully when the person is wrongfully kept out of any property, as well as when the person is wrongfully deprived of property";
+        /// Explanation 3: what "loss" covers
+        loss_meaning := "The word “loss” includes a loss by not getting what one might get, as well as a loss by parting with what one has";
+    }
+    conditions {
+        all_of {
+            any_of {
+                condition loss := "is loss";
+                condition exposure_to_risk_of_loss := "exposure of risk to a loss";
+            }
+            condition by_unlawful_means := "by unlawful means of property";
+            /// the person who loses, or is put at risk, has a legal right to the property
+            condition legally_entitled := "to which the person losing it or exposed to the risk of losing it is legally entitled";
+        }
+    }
+    test "the owner of a stolen watch" {
+        scenario "A takes Z's watch by unlawful means. Z loses the watch, and Z is legally entitled to it.";
+        given loss, by_unlawful_means, legally_entitled;
+        expect applies;
+    }
+    test "savings put at risk without authority" {
+        scenario "B, without authority and by unlawful means, pledges Z's savings as security for B's own loan. Z has not lost the savings yet, but Z is exposed to the risk of losing them, and Z is legally entitled to them.";
+        given exposure_to_risk_of_loss, by_unlawful_means, legally_entitled;
+        without loss;
+        expect applies;
+    }
+    test "a thief who loses what he stole" {
+        scenario "Z stole a watch. A takes it from Z by unlawful means. Z loses the watch, but Z was not legally entitled to it.";
+        given loss, by_unlawful_means;
+        without legally_entitled;
+        expect does_not_apply;
+    }
+    test "a loss by lawful means" {
+        scenario "A, a bailiff, lawfully seizes Z's car under a court order. Z loses the car, to which Z was legally entitled, but the means were not unlawful.";
+        given loss, legally_entitled;
+        without by_unlawful_means;
+        expect does_not_apply;
+    }
+}

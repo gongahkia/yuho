@@ -1,0 +1,70 @@
+/// Subsection (1): "act" and "omission" each cover a series as well as a single one.
+/// Both terms sit in one provision as named groups, because the subsection defines them together.
+statute 33(1) "“Act” and “omission”" {
+    definitions {
+        /// the first term
+        act_term := "The word “act” denotes";
+        /// the second term
+        omission_term := "the word “omission” denotes";
+    }
+    conditions {
+        any_of {
+            any_of act {
+                condition series_of_acts := "a series of acts";
+                condition single_act := "a single act";
+            }
+            any_of omission {
+                condition series_of_omissions := "a series of omissions";
+                condition single_omission := "a single omission";
+            }
+        }
+    }
+    test "several blows" {
+        scenario "A strikes Z five times in the course of one fight. The blows are a series of acts.";
+        given series_of_acts;
+        expect act;
+    }
+    test "one failure to feed" {
+        scenario "B fails once to give a prisoner in B's charge his meal. It is a single omission, and B does nothing that is an act.";
+        given single_omission;
+        without series_of_acts, single_act;
+        expect not act;
+    }
+    test "repeated failures to feed" {
+        scenario "B fails every day for a week to give a prisoner in B's charge his meals. The failures are a series of omissions.";
+        given series_of_omissions;
+        expect omission;
+    }
+}
+
+/// Subsection (2): a person who does a series of acts is taken to have caused the effect by the series.
+statute 33(2) "Effect caused by a series of acts" {
+    definitions {
+        /// it does not matter that nobody can say which act did it
+        which_act_unknown := "even if it is not known which of the acts in that series caused that effect";
+    }
+    conditions {
+        condition does_series_of_acts := "a person does a series of acts";
+        /// at least one act in the series brought the effect about
+        condition one_or_more_caused_effect := "one or more of which caused a certain effect";
+    }
+    effects {
+        consequence regarded_as_causing_effect := "that person is regarded to have caused that effect by that series of acts";
+    }
+    illustration {
+        "A gives Z small doses of poison in Z’s food at different times over the course of a few days, with intent to kill Z. Z dies from poisoning, although it is not known which of those doses (individually or collectively) caused Z’s death. A has caused Z’s death by poisoning."
+        given does_series_of_acts, one_or_more_caused_effect;
+        expect applies;
+    }
+    test "several cuts, one of them fatal, nobody knows which" {
+        scenario "A cuts Z six times with a knife. Z bleeds to death from one or more of the cuts, and the doctors cannot say which.";
+        given does_series_of_acts, one_or_more_caused_effect;
+        expect applies;
+    }
+    test "none of the acts caused the effect" {
+        scenario "B pushes Z several times during an argument. Z later dies of an illness, and none of B's pushes caused the death.";
+        given does_series_of_acts;
+        without one_or_more_caused_effect;
+        expect does_not_apply;
+    }
+}

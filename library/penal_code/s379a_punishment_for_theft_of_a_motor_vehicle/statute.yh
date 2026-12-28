@@ -1,0 +1,75 @@
+/// Subsection (1): theft of a motor vehicle, or of a part attached to one, and its punishment.
+statute 379A "Punishment for theft of a motor vehicle" {
+    definitions {
+        /// subsection (3): a part counts only while attached to the vehicle; tyres, accessories and equipment are included
+        component_part := "“component part”, in relation to a motor vehicle, means any component part attached to the motor vehicle, and includes any tyre, accessory or equipment attached to the motor vehicle";
+        /// subsection (3): a road vehicle that is mechanically propelled, and a trailer one draws
+        motor_vehicle := "“motor vehicle” means a mechanically propelled vehicle intended or adapted for use on roads, and includes a trailer drawn by a motor vehicle";
+    }
+    elements {
+        /// theft as section 378 defines it
+        actus_reus commits_theft := "commits theft" refers 378;
+        /// what is stolen
+        any_of {
+            circumstance of_motor_vehicle := "of a motor vehicle";
+            circumstance of_component_part := "any component part of a motor vehicle";
+        }
+    }
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "theft of a motor vehicle" {
+        scenario "A commits theft. The thing A steals is B's motor vehicle.";
+        given commits_theft, of_motor_vehicle;
+        expect made_out;
+    }
+    test "theft of a tyre attached to a motor vehicle" {
+        scenario "A commits theft. The thing A steals is not a motor vehicle but a tyre attached to B's motor vehicle, which is a component part of it.";
+        given commits_theft, of_component_part;
+        without of_motor_vehicle;
+        expect made_out;
+    }
+    test "theft of something that is neither" {
+        scenario "A commits theft of B's bicycle. It is not a motor vehicle and not a component part of one.";
+        given commits_theft;
+        without of_motor_vehicle, of_component_part;
+        expect not_made_out;
+    }
+    test "a motor vehicle taken without theft" {
+        scenario "A takes B's motor vehicle. What A does is not theft.";
+        given of_motor_vehicle;
+        without commits_theft;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): on conviction the court disqualifies the offender from driving, unless it has special reasons not to.
+/// The condition is a conviction, which is more than the offence being made out, so it does not `refers` to subsection (1).
+statute 379A(2) "Disqualification on conviction" {
+    conditions {
+        condition convicted := "A person convicted of an offence under this section";
+    }
+    effects {
+        /// the period is for the court; it runs from release from imprisonment
+        consequence disqualified := "be disqualified for such period as the court may order from the date of his release from imprisonment from holding or obtaining a driving licence under the Road Traffic Act 1961";
+    }
+    exception special_reasons {
+        "unless the court for special reasons thinks fit to order otherwise"
+    }
+    test "a person convicted under this section" {
+        scenario "A is convicted of an offence under section 379A.";
+        given convicted;
+        expect applies;
+    }
+    test "no conviction under this section" {
+        scenario "A is charged under section 379A but is not convicted of an offence under it.";
+        without convicted;
+        expect does_not_apply;
+    }
+    test "the court orders otherwise for special reasons" {
+        scenario "A is convicted of an offence under section 379A. The court, for special reasons, thinks fit to order otherwise than disqualification.";
+        given convicted, special_reasons;
+        expect excepted;
+    }
+}

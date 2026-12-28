@@ -1,0 +1,50 @@
+statute 347 "Wrongful confinement for the purpose of extorting property or constraining to an illegal act" {
+    elements {
+        all_of {
+            /// defined in section 340
+            actus_reus wrongfully_confines := "wrongfully confines any person" refers 340;
+            /// the confinement is for one of two purposes
+            any_of {
+                /// to get property or a valuable security out of the person confined, or out of someone who cares about him
+                mens_rea purpose_of_extorting := "for the purpose of extorting from the person confined, or from any person interested in the person confined, any property or valuable security";
+                /// to force the person confined, or someone who cares about him, to do one of two things
+                all_of purpose_of_constraining {
+                    mens_rea constraining := "of constraining the person confined, or any person interested in such person";
+                    any_of {
+                        /// to do something illegal
+                        mens_rea to_do_anything_illegal := "to do anything illegal";
+                        /// or to give information that may help an offence to be committed
+                        mens_rea to_give_facilitating_information := "to give any information which may facilitate the commission of an offence";
+                    }
+                }
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine
+    penalty all_of {
+        imprisonment up to 3 years;
+        optional fine;
+    }
+    test "a man is locked up until his family pays" {
+        scenario "A wrongfully confines B in a flat. A does it for the purpose of extorting money from B's wife Z, who is interested in B.";
+        given wrongfully_confines, purpose_of_extorting;
+        expect made_out;
+    }
+    test "a clerk is locked up until he gives the code to a safe" {
+        scenario "A wrongfully confines B, a bank clerk, for the purpose of constraining B to give information, namely the code to the bank's safe, which may facilitate the commission of a theft.";
+        given wrongfully_confines, constraining, to_give_facilitating_information;
+        expect made_out;
+    }
+    test "confinement to force a lawful act" {
+        scenario "A wrongfully confines B for the purpose of constraining B to apologise to A's mother. An apology is not illegal, A seeks no information from anyone, and A is not trying to extort any property or valuable security.";
+        given wrongfully_confines, constraining;
+        without purpose_of_extorting, to_do_anything_illegal, to_give_facilitating_information;
+        expect not_made_out;
+    }
+    test "a demand for money without any confinement" {
+        scenario "A demands money from B for the purpose of extorting it, but B is free to walk away. A does not wrongfully confine B.";
+        given purpose_of_extorting;
+        without wrongfully_confines;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,111 @@
+/// Mischief that disrupts, or is known to be likely to disrupt, a key service or the work of the Government or a public agency.
+statute 427 "Punishment for committing mischief causing disruption to key service, etc." {
+    definitions {
+        /// subsection (2): what a public agency is, first kind
+        public_agency_body := "“public agency” means … a body corporate or unincorporate established by or under any public Act to perform or discharge a public function, or any part of such a body";
+        /// subsection (2): what a public agency is, second kind
+        public_agency_department := "a department or Ministry of the Government or an Organ of State";
+    }
+    elements {
+        all_of {
+            /// mischief as section 425 defines it
+            actus_reus commits_mischief := "commits mischief" refers 425;
+            /// the act disrupts, or he knows it is likely to disrupt
+            any_of {
+                actus_reus causes_disruption := "by doing any act which causes … a disruption to";
+                mens_rea knows_disruption_likely := "which he knows is likely to cause";
+            }
+            /// what is, or is likely to be, disrupted
+            any_of {
+                /// paragraph (a). Subsection (2) lists the key services.
+                circumstance key_service := "the provision of any key service" refers 427(2);
+                /// paragraph (b)
+                circumstance public_function := "the performance of any duty or function of, or the exercise of any power by the Government or a public agency";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 10 years;
+        fine;
+    }
+    /// Illustrations (a) and (b) say that given acts disrupt a public body's function. The encoding has no smaller facts from which to reach that, so they are quoted and not run.
+    illustration a {
+        "An act which causes damage to enforcement cameras installed in a public place by a statutory board responsible for land transport to detect illegal parking in a public road is an act which causes disruption to the performance of the function of that statutory board."
+    }
+    illustration b {
+        "Unauthorised destruction of the records and files of a department of the Government which role is to promote Singapore as a sound and reputable financial centre is an act which causes disruption to the performance of the function of that department."
+    }
+    /// The illustration says the supply of electricity to a housing estate is a key service, and that no actual disruption is needed.
+    /// It says the disruption "is likely"; the section asks that he knows it is likely, which the illustration leaves unsaid.
+    illustration c {
+        "An act of mischief which damages an electricity licensee’s power generation facility that is used to supply electricity to a public housing estate, is an act which is likely to cause disruption to a key service even though there is no actual disruption to that power supply."
+        given commits_mischief, 427(2).utilities_and_media;
+        without causes_disruption;
+        expect key_service;
+    }
+    test "cutting a cable that carries a town's telephone service" {
+        scenario "A commits mischief by cutting an underground cable. The act causes a disruption to the provision of telecommunications to the general public, which is a key service.";
+        given commits_mischief, causes_disruption, key_service;
+        expect made_out;
+    }
+    test "damage that he knows is likely to disrupt a Ministry" {
+        scenario "A commits mischief by pouring water into the computer servers of a Ministry. The servers are repaired before any work is disrupted, but A knew his act was likely to cause a disruption to the performance of the Ministry's functions. No key service is involved.";
+        given commits_mischief, knows_disruption_likely, public_function;
+        without causes_disruption, key_service;
+        expect made_out;
+    }
+    test "mischief to a private fence" {
+        scenario "A commits mischief by breaking Z's garden fence. The act causes no disruption to anything, and A does not know that it is likely to cause any.";
+        given commits_mischief;
+        without causes_disruption, knows_disruption_likely;
+        expect not_made_out;
+    }
+    test "a disruption caused without mischief" {
+        scenario "A, a lorry driver, accidentally knocks down a power line, and the act causes a disruption to the supply of electricity to the public, which is a key service. A does not commit mischief.";
+        given causes_disruption, key_service;
+        without commits_mischief;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): the services that count as key services.
+statute 427(2) "Key service" {
+    definitions {
+        /// the term this subsection names
+        key_service_term := "“key service” means any of the following services";
+    }
+    conditions {
+        any_of {
+            /// paragraph (a): utilities and mass media
+            condition utilities_and_media := "a service directly related to the provision to the general public of water, sewerage, drainage, gas, electricity, waste collection and disposal, newspapers, broadcasting, telecommunications and other traditional forms of mass media communication (including radio and television services)";
+            /// paragraph (b): emergency services
+            condition emergency_service := "a search and rescue service, a fire-fighting service, a service providing rapid response to requests for help in a medical emergency, or other health emergency service";
+            /// paragraph (c): payments, banking and securities
+            condition financial_service := "a payments clearing and settlement service for payment obligations or securities, a service directly related to the provision to the general public of banking facilities and financial services associated with banking business, a securities trading, clearing and settlement service, and any other like service that is necessary to the financial market or financial institutions in Singapore or the disruption of which would have a widespread adverse effect on the financial system in Singapore or the economy of Singapore, or both";
+            /// paragraph (d): hospitals and clinics
+            condition healthcare_service := "a service directly related to the provision to the general public of health or healthcare services at a hospital, primary care healthcare establishment or other like institution";
+            /// paragraph (e): the food supply
+            condition food_supply_service := "a service that is critical to ensuring the reliable supply in Singapore of food which is safe and suitable for human consumption";
+            /// paragraph (f): public transport
+            condition public_transport_service := "a service directly related to ensuring the provision to the general public of reliable and safe public transport by land, water or air within Singapore or to and from Singapore";
+            /// paragraph (g): anything else critical to public health, stability, defence or security
+            condition other_critical_service := "any other service that is critical to maintaining public health, the social and economic stability of Singapore or its people, or the defence of Singapore or its national security";
+        }
+    }
+    test "an ambulance service" {
+        scenario "A company runs ambulances that provide rapid response to requests for help in a medical emergency.";
+        given emergency_service;
+        expect applies;
+    }
+    test "a commuter rail line" {
+        scenario "B runs a train line. It is a service directly related to ensuring the provision to the general public of reliable and safe public transport by land within Singapore. It is none of the other listed kinds of service.";
+        given public_transport_service;
+        without utilities_and_media, emergency_service, financial_service, healthcare_service, food_supply_service, other_critical_service;
+        expect applies;
+    }
+    test "a private tennis club" {
+        scenario "A club lets its members book tennis courts. The service is not one of the kinds of service that the subsection lists.";
+        without utilities_and_media, emergency_service, financial_service, healthcare_service, food_supply_service, public_transport_service, other_critical_service;
+        expect does_not_apply;
+    }
+}

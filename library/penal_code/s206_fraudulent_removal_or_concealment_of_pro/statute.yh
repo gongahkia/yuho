@@ -1,0 +1,70 @@
+/// Moving or hiding property by fraud so that it cannot be seized under a sentence or a civil judgment.
+statute 206 "Fraudulent removal or concealment of property to prevent its seizure as a forfeiture or in execution of a decree" {
+    elements {
+        all_of {
+            /// the act is done with intent to defraud (section 25)
+            mens_rea fraudulently := "fraudulently" refers 25;
+            /// what is done with the property
+            any_of {
+                actus_reus removes := "removes";
+                actus_reus conceals := "conceals";
+                actus_reus transfers := "transfers";
+                actus_reus delivers := "delivers to any person";
+            }
+            /// the thing dealt with is property or an interest in property
+            circumstance property_or_interest := "any property or any interest therein";
+            /// the aim is to stop the property or interest being taken
+            mens_rea intends_to_prevent_taking := "intending thereby to prevent that property or interest therein from being taken";
+            /// the taking that is to be prevented is of one of two kinds
+            any_of {
+                /// a taking under a criminal sentence
+                all_of under_sentence {
+                    mens_rea as_forfeiture_or_fine := "as a forfeiture or in satisfaction of a fine";
+                    any_of {
+                        /// the sentence has already been pronounced by a court or other competent authority
+                        circumstance sentence_pronounced := "under a sentence which has been pronounced … by a court of justice or other competent authority";
+                        /// or the accused knows one is likely
+                        mens_rea knows_sentence_likely := "which he knows to be likely to be pronounced by a court of justice or other competent authority";
+                    }
+                }
+                /// a taking to enforce a civil judgment
+                all_of under_civil_order {
+                    mens_rea in_execution_or_enforcement := "from being taken in execution of a decree or an order, or under or pursuant to an enforcement order";
+                    any_of {
+                        /// the decree or order has already been made by a court in a civil suit
+                        circumstance order_made := "which has been made … by a court of justice in a civil suit";
+                        /// or the accused knows one is likely
+                        mens_rea knows_order_likely := "which he knows to be likely to be made by a court of justice in a civil suit";
+                    }
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "hiding a car after a fine is imposed" {
+        scenario "A court has sentenced A to pay a fine. A, intending to defraud, hides his car at a friend's house so that it cannot be taken in satisfaction of the fine.";
+        given fraudulently, conceals, property_or_interest, intends_to_prevent_taking, as_forfeiture_or_fine, sentence_pronounced;
+        expect made_out;
+    }
+    test "transferring a flat before an expected civil judgment" {
+        scenario "B is suing A, and A knows that the court is likely to give judgment against him. A fraudulently transfers his flat to his cousin so that it cannot be taken in execution of that judgment. No judgment has been given yet.";
+        given fraudulently, transfers, property_or_interest, intends_to_prevent_taking, in_execution_or_enforcement, knows_order_likely;
+        without order_made;
+        expect made_out;
+    }
+    test "an honest sale that happens to defeat a creditor" {
+        scenario "A court has made an order against A in a civil suit. A sells and delivers his van to a buyer at a fair price, meaning to prevent the van from being taken in execution of the order. A does not act fraudulently.";
+        given delivers, property_or_interest, intends_to_prevent_taking, in_execution_or_enforcement, order_made;
+        without fraudulently;
+        expect not_made_out;
+    }
+    test "no sentence or order made or known to be likely" {
+        scenario "A fraudulently conceals his jewellery, meaning to prevent it from being taken as a forfeiture or in execution of a decree. No sentence has been pronounced and no decree or order has been made, and A does not know that either is likely.";
+        given fraudulently, conceals, property_or_interest, intends_to_prevent_taking, as_forfeiture_or_fine, in_execution_or_enforcement;
+        without sentence_pronounced, knows_sentence_likely, order_made, knows_order_likely;
+        expect not_made_out;
+    }
+}

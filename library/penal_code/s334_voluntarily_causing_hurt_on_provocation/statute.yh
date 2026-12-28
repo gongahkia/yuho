@@ -1,0 +1,42 @@
+/// the lighter punishment for hurt caused under provocation; section 323 gives way to it
+statute 334 "Voluntarily causing hurt on provocation" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// he acts under provocation that is both grave and sudden
+            circumstance on_provocation := "on grave and sudden provocation";
+            /// the Explanation printed under section 335: the provocation counts only if it clears the three provisos of Exception 1 to section 300
+            circumstance provocation_within_provisos := "Sections 334, 334A and 335 are subject to the same provisos as exception 1 of section 300" from 335 refers part 300.not_sought and part 300.unaware_provocation_lawful and part 300.not_private_defence;
+            /// he does not mean to hurt, and does not know he is likely to hurt, anyone but the person who provoked him
+            mens_rea no_hurt_meant_for_others := "if he neither intends nor knows himself to be likely to cause hurt to any person other than the person who gave the provocation";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine up to $2,500;
+    }
+    test "a provoked man strikes the person who provoked him" {
+        scenario "B gravely and suddenly provokes A. On that provocation A voluntarily causes hurt to B by slapping him. A neither intends nor knows himself likely to cause hurt to anyone other than B.";
+        given voluntarily_causes_hurt, on_provocation, provocation_within_provisos, no_hurt_meant_for_others;
+        expect made_out;
+    }
+    test "a provoked man lashes out knowing he is likely to hurt a bystander" {
+        scenario "B gravely and suddenly provokes A. On that provocation A throws a chair across a crowded room and voluntarily causes hurt. A knows he is likely to cause hurt to Z, a bystander who did not provoke him.";
+        given voluntarily_causes_hurt, on_provocation, provocation_within_provisos;
+        without no_hurt_meant_for_others;
+        expect not_made_out;
+    }
+    test "hurt caused with no provocation" {
+        scenario "A voluntarily causes hurt to B and means to hurt nobody else. B had done nothing to provoke A.";
+        given voluntarily_causes_hurt, no_hurt_meant_for_others;
+        without on_provocation;
+        expect not_made_out;
+    }
+    test "he sought the provocation as an excuse" {
+        scenario "A taunts B so that B will insult him and give A an excuse to hit him. B gravely and suddenly insults A. On that provocation A voluntarily causes hurt to B and means it for no one else.";
+        given voluntarily_causes_hurt, on_provocation, no_hurt_meant_for_others;
+        without 300.not_sought;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,60 @@
+/// One offence with a graver form: being hired (or offering or trying to be hired) to do the acts of an unlawful assembly, punished more heavily where the person hired goes armed.
+statute 158 "Being hired to take part in an unlawful assembly or riot" {
+    elements {
+        all_of {
+            any_of {
+                /// He is in fact engaged or hired.
+                actus_reus engaged_or_hired := "is engaged or hired";
+                /// Or he offers or tries to be.
+                actus_reus offers_or_attempts := "offers or attempts to be hired or engaged";
+            }
+            /// What he is hired for: the acts listed in section 141(a) to (e), the common objects that make an assembly unlawful.
+            /// Not written as `refers 141`: that would ask whether an assembly of 5 or more exists, which this section does not need.
+            circumstance acts_of_section_141 := "to do or assist in doing any of the acts specified in section 141";
+        }
+    }
+    factors {
+        /// The graver form. It speaks only of a person "so engaged or hired", so the penalty below also selects on `engaged_or_hired`.
+        armed := "being so engaged or hired as aforesaid, goes armed, or engages or offers to go armed, with any deadly weapon, or with anything which used as a weapon of offence is likely to cause death";
+    }
+    penalty any_of when not armed {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// One who only offered or tried to be hired is outside the words "being so engaged or hired", so stays on the lower scale.
+    penalty any_of when armed, not engaged_or_hired {
+        imprisonment up to 2 years;
+        fine;
+    }
+    penalty any_of when engaged_or_hired, armed {
+        imprisonment up to 5 years;
+        fine;
+    }
+    /// Section 144's illustration: a wooden pole sharpened at the end is a thing which, used as a weapon of offence, is likely to cause death.
+    illustration {
+        "The last section is subject to the same illustration as section 144."
+    }
+    test "hired to resist the execution of a legal process" {
+        scenario "B pays A to help a group resist the execution of a court order by force. A accepts the money and is hired for that work. A carries no weapon and has not agreed to.";
+        given engaged_or_hired, acts_of_section_141;
+        without armed;
+        expect made_out;
+    }
+    test "offering to be hired is enough" {
+        scenario "A goes to B and offers to be hired to help take possession of Z's land by a show of criminal force. B turns him down, so A is never hired.";
+        given offers_or_attempts, acts_of_section_141;
+        without engaged_or_hired;
+        expect made_out;
+    }
+    test "hired for lawful work" {
+        scenario "A is hired by B to guard a warehouse. Nothing A is hired to do or assist in doing is one of the acts specified in section 141.";
+        given engaged_or_hired;
+        without acts_of_section_141;
+        expect not_made_out;
+    }
+    test "going armed does not decide guilt" {
+        scenario "A is hired to help a crowd commit an offence. Having been hired, A goes about with a parang, a deadly weapon.";
+        given engaged_or_hired, acts_of_section_141, armed;
+        expect made_out;
+    }
+}

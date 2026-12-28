@@ -1,0 +1,49 @@
+/// Abetting the gravest offences is punished under this section where the offence does not follow from the abetment.
+statute 115 "Abetment of offence punishable with death or imprisonment for life" {
+    elements {
+        all_of {
+            /// he abets an offence, as sections 108, 108A and 108B define that
+            actus_reus abets_offence := "abets the commission of an offence" refers 108 or 108A or 108B;
+            /// the offence abetted carries death or imprisonment for life
+            any_of {
+                circumstance punishable_with_death := "punishable with death";
+                circumstance punishable_with_life := "imprisonment for life";
+            }
+            /// the offence is not committed because of the abetment
+            circumstance not_committed_in_consequence := "if that offence is not committed in consequence of the abetment";
+            /// neither the Code nor any other written law has a provision of its own punishing this abetment
+            circumstance no_express_provision := "no express provision is made by this Code or by any other written law for the punishment of such abetment";
+        }
+    }
+    /// imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    illustration a {
+        "A instigates B to murder Z. The offence is not committed. If B had murdered Z, B would have been subject to the punishment of death. Therefore, A shall be punished with imprisonment for a term that may extend to 20 years, and shall also be liable to fine or to caning."
+        given 107.instigation, 108.commission_of_offence, punishable_with_death, not_committed_in_consequence;
+        assume no_express_provision;
+        expect made_out;
+    }
+    test "urging a murder that is never carried out" {
+        scenario "A urges B to kill Z, which is abetting an offence, and one punishable with death. B does not do it. No provision of the Code or of any other written law separately punishes that abetment.";
+        given abets_offence, punishable_with_death, not_committed_in_consequence, no_express_provision;
+        expect made_out;
+    }
+    test "the offence abetted is a lesser one" {
+        scenario "A urges B to steal Z's bicycle, which is abetting an offence. Theft is not punishable with death or with imprisonment for life. B does not do it, and no other provision punishes that abetment.";
+        given abets_offence, not_committed_in_consequence, no_express_provision;
+        without punishable_with_death, punishable_with_life;
+        expect not_made_out;
+    }
+    test "the murder urged is carried out" {
+        scenario "A urges B to kill Z, which is abetting an offence punishable with death. B kills Z because A urged him to, so the offence is committed in consequence of the abetment. No other provision punishes that abetment.";
+        given abets_offence, punishable_with_death, no_express_provision;
+        without not_committed_in_consequence;
+        expect not_made_out;
+    }
+}

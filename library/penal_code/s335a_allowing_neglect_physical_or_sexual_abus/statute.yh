@@ -1,0 +1,223 @@
+/// subsection (1): a person close to a domestic worker who lets another person harm the worker
+statute 335A(1) "Allowing neglect, physical or sexual abuse of domestic worker" {
+    definitions {
+        /// subsection (6): these terms take their meanings from section 73(4)
+        domestic_worker_terms := "“domestic worker”, “employer”, “employment agent” and “member of the employer’s household” have the meanings given by section 73(4)";
+        /// subsection (6)
+        neglect_meaning := "“neglect” has the meaning given by section 304B(2)";
+        /// subsection (6)
+        sexual_abuse_meaning := "“sexual abuse” means abuse caused to a victim by the commission of a sexual offence within the meaning of section 2(1) of the Criminal Procedure Code 2010";
+        /// subsection (4): what A has suffered at C's hands counts in judging what steps A could be expected to take
+        a_circumstances := "A’s circumstances mentioned in subsections (1)(d) and (2)(d), include but is not limited to A’s past or present experiences of suffering neglect, hurt, grievous hurt, sexual abuse or any injury to A’s mental health as a result of an unlawful act by C";
+    }
+    elements {
+        all_of {
+            /// paragraph (a): the victim is a domestic worker
+            circumstance domestic_worker := "a domestic worker (B)";
+            /// paragraph (a): the victim suffers one of five kinds of harm
+            any_of harm_suffered {
+                circumstance suffers_neglect := "suffers neglect";
+                circumstance suffers_hurt := "hurt" refers 319;
+                circumstance suffers_grievous_hurt := "grievous hurt" refers 320;
+                circumstance suffers_sexual_abuse := "sexual abuse";
+                circumstance suffers_mental_injury := "any injury to B’s mental health";
+            }
+            /// paragraph (a): the harm results from an unlawful act of someone other than A; subsection (3) says what an unlawful act is
+            circumstance unlawful_act_of_another := "as a result of the unlawful act of another person (C)" refers 335A(3);
+            /// paragraph (b): A's state of mind about the risk
+            any_of {
+                mens_rea knew_of_risk := "A knew";
+                mens_rea had_reason_to_believe_risk := "had reason to believe";
+            }
+            /// paragraph (b): what A knew or had reason to believe
+            circumstance at_risk_from_c := "that B was at risk of such neglect, hurt, grievous hurt, sexual abuse or injury caused by C";
+            /// paragraph (c): A's tie to the worker when the risk existed
+            any_of {
+                circumstance employer := "A was at the time of the risk mentioned in paragraph (b) the employer of B";
+                circumstance household_member := "a member of B’s employer’s household";
+                circumstance employment_agent := "an employment agent of B";
+            }
+            /// paragraph (d): the conduct is an omission; subsection (4) bears on what could be expected of A
+            actus_reus failed_to_protect := "A failed to take such steps as A could reasonably have been expected to take in A’s circumstances to protect B from the risk mentioned in paragraph (b)";
+            /// paragraph (e): C's act happened in circumstances of a kind A foresaw or should have foreseen
+            any_of {
+                mens_rea foresaw_circumstances := "the act occurred in circumstances of the kind that A foresaw";
+                mens_rea ought_to_have_foreseen := "ought to have foreseen";
+            }
+        }
+    }
+    factors {
+        /// subsection (5)(a): death only grades the punishment
+        death_caused := "in the case where death is caused to the domestic worker or vulnerable person";
+    }
+    penalty any_of when death_caused {
+        imprisonment up to 7 years;
+        fine up to $20,000;
+    }
+    /// subsection (5)(b): "in any other case"
+    penalty any_of when not death_caused {
+        imprisonment up to 4 years;
+        fine up to $4,000;
+    }
+    test "an employer who looks away while her husband beats the helper" {
+        scenario "B is a domestic worker and A is her employer. A's husband C beats B, which is an offence, and B suffers hurt as a result. A knew B was at risk of this from C, saw it coming in just these circumstances, and did nothing that she could reasonably have been expected to do to protect B.";
+        given domestic_worker, suffers_hurt, unlawful_act_of_another, knew_of_risk, at_risk_from_c, employer, failed_to_protect, foresaw_circumstances;
+        expect made_out;
+    }
+    test "the harm comes from a child too young to commit an offence" {
+        scenario "B is a domestic worker and A is a member of the household of B's employer. C, a child below the age specified in section 82 and not A, does an act that would be an offence causing hurt to B but for C's age, and B suffers hurt as a result. A had reason to believe B was at risk of this from C, ought to have foreseen the circumstances, and failed to take the steps she could reasonably have been expected to take to protect B.";
+        given domestic_worker, suffers_hurt, 335A(3).not_act_of_a, 335A(3).would_constitute_offence, 335A(3).below_age_in_section_82, had_reason_to_believe_risk, at_risk_from_c, household_member, failed_to_protect, ought_to_have_foreseen;
+        expect made_out;
+    }
+    test "an employer who did what could be expected of her" {
+        scenario "B is a domestic worker and A is her employer. A's brother C assaults B, which is an offence, and B suffers hurt as a result. A knew B was at risk from C and foresaw the circumstances, but A had taken every step she could reasonably have been expected to take to protect B.";
+        given domestic_worker, suffers_hurt, unlawful_act_of_another, knew_of_risk, at_risk_from_c, employer, foresaw_circumstances;
+        without failed_to_protect;
+        expect not_made_out;
+    }
+    test "a neighbour with no tie to the worker" {
+        scenario "B is a domestic worker. C assaults B, which is an offence, and B suffers hurt. A, a neighbour, knew B was at risk from C, foresaw the circumstances and did nothing. A is not B's employer, not a member of the employer's household and not B's employment agent.";
+        given domestic_worker, suffers_hurt, unlawful_act_of_another, knew_of_risk, at_risk_from_c, failed_to_protect, foresaw_circumstances;
+        without employer, household_member, employment_agent;
+        expect not_made_out;
+    }
+}
+
+/// subsection (2): a person with the custody, charge or care of a vulnerable person who lets another person harm that person
+statute 335A(2) "Allowing neglect, physical or sexual abuse of vulnerable person" {
+    definitions {
+        /// subsection (6)
+        vulnerable_person_meaning := "“vulnerable person” has the meaning given by section 74A(5)";
+        /// subsection (6)
+        neglect_meaning := "“neglect” has the meaning given by section 304B(2)";
+        /// subsection (6)
+        sexual_abuse_meaning := "“sexual abuse” means abuse caused to a victim by the commission of a sexual offence within the meaning of section 2(1) of the Criminal Procedure Code 2010";
+        /// subsection (4): what A has suffered at C's hands counts in judging what steps A could be expected to take
+        a_circumstances := "A’s circumstances mentioned in subsections (1)(d) and (2)(d), include but is not limited to A’s past or present experiences of suffering neglect, hurt, grievous hurt, sexual abuse or any injury to A’s mental health as a result of an unlawful act by C";
+    }
+    elements {
+        all_of {
+            /// paragraph (a): the victim is a vulnerable person
+            circumstance vulnerable_person := "a vulnerable person (B)";
+            /// paragraph (a): the victim suffers one of five kinds of harm
+            any_of harm_suffered {
+                circumstance suffers_neglect := "suffers neglect";
+                circumstance suffers_hurt := "hurt" refers 319;
+                circumstance suffers_grievous_hurt := "grievous hurt" refers 320;
+                circumstance suffers_sexual_abuse := "sexual abuse";
+                circumstance suffers_mental_injury := "any injury to B’s mental health";
+            }
+            /// paragraph (a): the harm results from an unlawful act of someone other than A; subsection (3) says what an unlawful act is
+            circumstance unlawful_act_of_another := "as a result of the unlawful act of another person (C)" refers 335A(3);
+            /// paragraph (b): A's state of mind about the risk
+            any_of {
+                mens_rea knew_of_risk := "A knew";
+                mens_rea had_reason_to_believe_risk := "had reason to believe";
+            }
+            /// paragraph (b): what A knew or had reason to believe
+            circumstance at_risk_from_c := "that B was at risk of neglect, hurt, grievous hurt, sexual abuse or injury caused by C";
+            /// paragraph (c): A looked after the victim when the risk existed
+            circumstance custody_charge_or_care := "A had, at the time of the risk mentioned in paragraph (b), the custody, charge or care of B";
+            /// paragraph (d): the conduct is an omission; subsection (4) bears on what could be expected of A
+            actus_reus failed_to_protect := "A failed to take such steps as A could reasonably have been expected to take in A’s circumstances to protect B from the risk mentioned in paragraph (b)";
+            /// paragraph (e): C's act happened in circumstances of a kind A foresaw or should have foreseen
+            any_of {
+                mens_rea foresaw_circumstances := "the act occurred in circumstances of the kind that A foresaw";
+                mens_rea ought_to_have_foreseen := "ought to have foreseen";
+            }
+        }
+    }
+    factors {
+        /// subsection (5)(a): death only grades the punishment
+        death_caused := "in the case where death is caused to the domestic worker or vulnerable person";
+    }
+    penalty any_of when death_caused {
+        imprisonment up to 7 years;
+        fine up to $20,000;
+    }
+    /// subsection (5)(b): "in any other case"
+    penalty any_of when not death_caused {
+        imprisonment up to 4 years;
+        fine up to $4,000;
+    }
+    test "a mother who lets her partner starve her disabled son" {
+        scenario "B is a vulnerable person in the care of his mother A. A's partner C withholds food from B, which is an offence, and B suffers neglect as a result. A knew B was at risk of this from C, foresaw the circumstances, and failed to take the steps she could reasonably have been expected to take to protect B.";
+        given vulnerable_person, suffers_neglect, unlawful_act_of_another, knew_of_risk, at_risk_from_c, custody_charge_or_care, failed_to_protect, foresaw_circumstances;
+        expect made_out;
+    }
+    test "a visitor who has no custody, charge or care" {
+        scenario "B is a vulnerable person. C assaults B, which is an offence, and B suffers hurt as a result. A, a visitor to the home, knew B was at risk from C, foresaw the circumstances and did nothing to protect B. A did not have the custody, charge or care of B.";
+        given vulnerable_person, suffers_hurt, unlawful_act_of_another, knew_of_risk, at_risk_from_c, failed_to_protect, foresaw_circumstances;
+        without custody_charge_or_care;
+        expect not_made_out;
+    }
+    test "a carer with no reason to suspect anything" {
+        scenario "B is a vulnerable person in A's care. C, a relative, sexually abuses B, which is an offence. A did not take steps to protect B, but A neither knew nor had reason to believe that B was at risk from C.";
+        given vulnerable_person, suffers_sexual_abuse, unlawful_act_of_another, custody_charge_or_care, failed_to_protect;
+        without knew_of_risk, had_reason_to_believe_risk;
+        expect not_made_out;
+    }
+    test "the victim dies: death grades the punishment only" {
+        scenario "B is a vulnerable person in A's care. C beats B, which is an offence, and B suffers grievous hurt as a result and dies. A had reason to believe B was at risk from C, ought to have foreseen the circumstances, and failed to take the steps she could reasonably have been expected to take to protect B.";
+        given vulnerable_person, suffers_grievous_hurt, unlawful_act_of_another, had_reason_to_believe_risk, at_risk_from_c, custody_charge_or_care, failed_to_protect, ought_to_have_foreseen, death_caused;
+        expect made_out;
+    }
+}
+
+/// subsection (3): what counts as C's "unlawful act" in subsections (1) and (2)
+/// not encoded as references: paragraphs (a) to (e) point at the general exceptions in sections 82, 83, 84, 85 and 79 as they would apply to C. A reference to those sections would be read as A's own defence, so each paragraph is a plain fact here
+statute 335A(3) "Unlawful act" {
+    definitions {
+        /// the term this subsection defines
+        unlawful_act := "For the purposes of this section, “unlawful act”";
+    }
+    conditions {
+        all_of {
+            /// the act is someone else's, never A's own
+            condition not_act_of_a := "other than an act by A";
+            any_of {
+                /// the act is an offence that causes one of the listed harms to B
+                condition constitutes_offence := "is one that constitutes an offence that causes neglect, hurt, grievous hurt or sexual abuse to B or injury to B’s mental health";
+                /// or it would be such an offence if the person who did it were not excused in one of five ways
+                all_of excused_actor {
+                    condition would_constitute_offence := "would constitute such an offence but for being the act of";
+                    any_of {
+                        /// section 82: a child below 10
+                        condition below_age_in_section_82 := "a person below the age specified in section 82";
+                        /// section 83: a child of 10 or 11 without enough maturity
+                        condition immature_child_of_section_83_age := "a person of the age specified in section 83 who had not attained sufficient maturity of understanding to judge of the nature and consequence of the act";
+                        /// section 84
+                        condition unsound_mind := "a person entitled to rely on a defence of unsoundness of mind";
+                        /// sections 85 and 86
+                        condition intoxication := "a person entitled to rely on a defence of intoxication";
+                        /// section 79
+                        condition mistake_of_fact := "a person entitled to rely on a defence of mistake of fact";
+                    }
+                }
+            }
+        }
+    }
+    test "an assault by the employer's husband" {
+        scenario "C, who is not A, slaps B. The slap is an offence that causes hurt to B.";
+        given not_act_of_a, constitutes_offence;
+        expect applies;
+    }
+    test "an act by a person of unsound mind" {
+        scenario "C, who is not A, pushes B down the stairs. It is not an offence, because C is entitled to rely on a defence of unsoundness of mind, but it would be an offence causing hurt to B if C were not.";
+        given not_act_of_a, would_constitute_offence, unsound_mind;
+        without constitutes_offence;
+        expect applies;
+    }
+    test "A's own act" {
+        scenario "A herself slaps B, which is an offence that causes hurt to B. No one else does anything to B.";
+        given constitutes_offence;
+        without not_act_of_a;
+        expect does_not_apply;
+    }
+    test "an accident that is no offence and needs no excuse" {
+        scenario "C, who is not A, trips and falls against B. It is not an offence, and it would not be one whoever had done it.";
+        given not_act_of_a;
+        without constitutes_offence, would_constitute_offence;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,32 @@
+/// "Government" is widened to take in whoever lawfully carries out its executive work.
+/// "Includes" adds to the ordinary meaning: the Government itself is the Government without this section.
+statute 17 "“Government”" {
+    definitions {
+        /// the word being widened
+        government_term := "The word “Government” includes";
+    }
+    conditions {
+        all_of {
+            /// someone carrying out executive functions of the Government
+            condition performs_executive_functions := "any person … performing executive functions of the Government";
+            /// and doing so lawfully, under some law
+            condition lawfully_under_law := "lawfully … under any law";
+        }
+    }
+    test "an officer exercising a statutory power" {
+        scenario "A is an officer to whom a written law gives the power to issue licences on behalf of the Government. A issues a licence under that law, lawfully performing an executive function of the Government.";
+        given performs_executive_functions, lawfully_under_law;
+        expect applies;
+    }
+    test "a person with no lawful authority" {
+        scenario "B sets himself up as a licensing officer and issues licences in the Government's name. B performs what are executive functions of the Government, but no law authorises him and he does not act lawfully.";
+        given performs_executive_functions;
+        without lawfully_under_law;
+        expect does_not_apply;
+    }
+    test "a person doing no executive function" {
+        scenario "Z runs a private shop. Z acts lawfully, but performs no executive function of the Government.";
+        without performs_executive_functions;
+        expect does_not_apply;
+    }
+}

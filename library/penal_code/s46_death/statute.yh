@@ -1,0 +1,29 @@
+/// "Death" means the death of a human being, unless the context shows otherwise.
+statute 46 "“Death”" {
+    definitions {
+        /// the term this section names
+        death_term := "The word “death” denotes";
+    }
+    conditions {
+        condition death_of_a_human_being := "the death of a human being";
+    }
+    /// the meaning gives way where the context shows another was meant
+    exception contrary_context {
+        "unless the contrary appears from the context"
+    }
+    test "a person dies" {
+        scenario "A is charged with causing the death of Z, who was a human being.";
+        given death_of_a_human_being;
+        expect applies;
+    }
+    test "a horse dies" {
+        scenario "A causes the death of Z's horse. It is not the death of a human being.";
+        without death_of_a_human_being;
+        expect does_not_apply;
+    }
+    test "the context shows another meaning" {
+        scenario "A section speaks of the death of a human being, but the contrary appears from its context.";
+        given death_of_a_human_being, contrary_context;
+        expect excepted;
+    }
+}

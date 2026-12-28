@@ -1,0 +1,140 @@
+/// Subsection (1): an attempt at an offence that carries death or imprisonment for life, where nothing else punishes the attempt.
+statute 512(1) "Attempt to commit an offence punishable with death or imprisonment for life" {
+    elements {
+        all_of {
+            /// he attempts an offence, as section 511 defines attempting
+            actus_reus attempts := "A person who attempts to commit an offence" refers 511;
+            /// the offence attempted is one under the Code or another written law
+            circumstance punishable_by_written_law := "punishable by this Code or by any other written law";
+            /// and it carries death or imprisonment for life: either will do
+            any_of {
+                circumstance punishable_with_death := "with death";
+                circumstance punishable_with_life := "imprisonment for life";
+            }
+            /// no provision of the Code or of that other law punishes the attempt itself
+            circumstance no_express_provision := "where no express provision is made by this Code or by such other written law for the punishment of such attempt";
+        }
+    }
+    /// imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    illustration kidnapping {
+        "A attempts to commit kidnapping of B in order that B may be murdered but did not succeed. If A had committed kidnapping in order to murder, he would have been punished with death or imprisonment for life (and would, if not sentenced to death, also be liable to caning). A shall be punished with imprisonment for a term which may extend to 20 years, and shall also be liable to fine or to caning."
+        given attempts, punishable_with_death, punishable_with_life;
+        assume punishable_by_written_law, no_express_provision;
+        expect made_out;
+    }
+    test "an attempt at an offence that carries imprisonment for life" {
+        scenario "A attempts to commit an offence under the Penal Code that is punishable with imprisonment for life, though not with death. No provision of the Code or of any other written law separately punishes an attempt at that offence.";
+        given attempts, punishable_by_written_law, punishable_with_life, no_express_provision;
+        without punishable_with_death;
+        expect made_out;
+    }
+    test "an attempt that has a punishing provision of its own" {
+        scenario "A attempts to commit an offence under the Penal Code that is punishable with death. The Code has a section of its own that states the punishment for attempting that offence.";
+        given attempts, punishable_by_written_law, punishable_with_death;
+        without no_express_provision;
+        expect not_made_out;
+    }
+    test "an attempt at an offence that carries neither death nor life" {
+        scenario "A attempts to commit theft, an offence under the Penal Code. Theft is not punishable with death or with imprisonment for life. No provision separately punishes that attempt.";
+        given attempts, punishable_by_written_law, no_express_provision;
+        without punishable_with_death, punishable_with_life;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): an attempt at any other offence carries the punishment prescribed for the offence itself, where nothing else punishes the attempt.
+/// It is "Subject to subsection (3)", which frees the court from fixed and minimum sentences; that is the next block.
+statute 512(2) "Attempt to commit any other offence" {
+    elements {
+        all_of {
+            /// he attempts an offence, as section 511 defines attempting
+            actus_reus attempts := "any person who attempts to commit an offence" refers 511;
+            /// the offence attempted is one under the Code or another written law
+            circumstance punishable_by_written_law := "punishable by this Code or by any other written law";
+            /// it is not an offence carrying death or imprisonment for life.
+            /// This looks to the kind of offence, not to whether subsection (1) applies, so no reference is made.
+            circumstance not_subsection_1_offence := "other than an offence mentioned in subsection (1)";
+            /// no provision of the Code or of that other law punishes the attempt itself
+            circumstance no_express_provision := "where no express provision is made by this Code or by such other written law for the punishment of such attempt";
+        }
+    }
+    /// no figure of its own: the attempt carries what the offence attempted carries
+    penalty {
+        other "such punishment as is prescribed for that offence";
+    }
+    test "an attempted theft" {
+        scenario "A attempts to commit theft, an offence under the Penal Code. Theft is not an offence punishable with death or imprisonment for life. No provision of the Code separately punishes an attempt at theft.";
+        given attempts, punishable_by_written_law, not_subsection_1_offence, no_express_provision;
+        expect made_out;
+    }
+    test "an attempt at an offence that carries death" {
+        scenario "A attempts to commit an offence under the Penal Code that is punishable with death, so it is an offence of the kind subsection (1) mentions. No provision separately punishes that attempt.";
+        given attempts, punishable_by_written_law, no_express_provision;
+        without not_subsection_1_offence;
+        expect not_made_out;
+    }
+    test "an attempt that has a punishing provision of its own" {
+        scenario "A attempts to commit an offence under the Penal Code that is not punishable with death or imprisonment for life. The Code has a section of its own that states the punishment for attempting that offence.";
+        given attempts, punishable_by_written_law, not_subsection_1_offence;
+        without no_express_provision;
+        expect not_made_out;
+    }
+    test "preparation that falls short of an attempt" {
+        scenario "A thinks about stealing B's bicycle and looks up the price of bolt cutters, but does nothing that amounts to an attempt to commit theft. Theft is an offence under the Penal Code, not punishable with death or imprisonment for life, and no provision separately punishes an attempt at it.";
+        given punishable_by_written_law, not_subsection_1_offence, no_express_provision;
+        without attempts;
+        expect not_made_out;
+    }
+}
+
+/// Subsections (3) and (4): when sentencing an attempt under subsection (2), the court is not held to a fixed or minimum sentence, but may not exceed the maximum or use a kind of punishment the offence does not carry.
+statute 512(3) "Court not bound by fixed or minimum sentence for an attempt" {
+    conditions {
+        all_of {
+            /// what the offence attempted carries: any one will do
+            any_of {
+                condition punishment_fixed_by_law := "where the punishment prescribed for an offence mentioned in that subsection is fixed by law";
+                condition specified_minimum_sentence := "a specified minimum sentence";
+                condition mandatory_minimum_sentence := "or a mandatory minimum sentence of imprisonment or fine or caning";
+            }
+            /// a court is sentencing a person for an attempt that subsection (2) punishes
+            condition sentencing_for_attempt := "the court sentencing the person who attempted to commit the offence" refers 512(2);
+        }
+    }
+    effects {
+        /// (a) the fixed or minimum sentence does not bind the court
+        consequence not_bound_by_fixed_or_minimum := "shall not be bound to impose such fixed, specified or mandatory minimum sentence";
+        /// (b) the court may pass any sentence up to the maximum for the offence
+        permission may_sentence_up_to_maximum := "may sentence the offender to such sentence or combination of sentences as the court thinks fit but not exceeding the maximum punishment prescribed for that offence";
+        /// subsection (4): but only a kind of punishment that the offence carries or that written law otherwise provides for it
+        consequence no_other_type_of_punishment := "nothing in subsection (3)(b) empowers a court to impose a type of punishment that is not prescribed for an offence mentioned in subsection (2) or otherwise provided by any written law for that offence";
+    }
+    illustration robbery {
+        "A attempts to commit robbery but did not succeed. If A had committed robbery, he would have been subject to a mandatory minimum term of imprisonment of not less than 2 years and mandatory caning of a minimum of 6 strokes. As the court is not bound to impose the minimum mandatory punishment prescribed for robbery, A may be sentenced to 6 months imprisonment with no caning for attempted robbery. However, the court may not sentence A to a fine, as this is not a prescribed punishment for robbery but the court may sentence A to probation if he is a young offender."
+        given mandatory_minimum_sentence, sentencing_for_attempt;
+        expect applies;
+    }
+    test "sentencing an attempt at an offence with a mandatory minimum" {
+        scenario "A court is sentencing A for an attempt that subsection (2) punishes. The offence A attempted carries a mandatory minimum sentence of imprisonment.";
+        given mandatory_minimum_sentence, sentencing_for_attempt;
+        expect applies;
+    }
+    test "the attempt is decided from subsection (2)" {
+        scenario "A attempts to commit an offence under the Penal Code that is not punishable with death or imprisonment for life, and no provision separately punishes the attempt. The offence attempted carries a specified minimum sentence.";
+        given 512(2).attempts, 512(2).punishable_by_written_law, 512(2).not_subsection_1_offence, 512(2).no_express_provision, specified_minimum_sentence;
+        expect applies;
+    }
+    test "the offence attempted has only a maximum" {
+        scenario "A court is sentencing A for an attempt that subsection (2) punishes. The punishment for the offence A attempted is not fixed by law and has no specified or mandatory minimum: it states a maximum only.";
+        given sentencing_for_attempt;
+        without punishment_fixed_by_law, specified_minimum_sentence, mandatory_minimum_sentence;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,32 @@
+/// "stamp" here includes a stamp certificate under the Stamp Duties Act 1929: section 255(2)
+statute 260 "Using as genuine a Government stamp known to be counterfeit" {
+    elements {
+        all_of {
+            /// he uses a stamp as if it were genuine
+            actus_reus uses_as_genuine := "uses as genuine any stamp";
+            /// he knows it is a counterfeit of a Government revenue stamp
+            mens_rea knows_counterfeit := "knowing it to be a counterfeit of any stamp issued by the Government for the purpose of revenue";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "fixing a known counterfeit to a contract" {
+        scenario "A fixes a stamp to a contract and presents the contract as duly stamped. A knows the stamp is a counterfeit of a stamp issued by the Government for the purpose of revenue.";
+        given uses_as_genuine, knows_counterfeit;
+        expect made_out;
+    }
+    test "using a counterfeit without knowing it" {
+        scenario "A fixes a stamp to a contract and presents the contract as duly stamped. The stamp is a counterfeit, but A does not know that.";
+        given uses_as_genuine;
+        without knows_counterfeit;
+        expect not_made_out;
+    }
+    test "knowing a stamp is counterfeit but not using it" {
+        scenario "A is handed a stamp that he knows to be a counterfeit of a Government revenue stamp. He throws it away and never uses it as genuine.";
+        given knows_counterfeit;
+        without uses_as_genuine;
+        expect not_made_out;
+    }
+}

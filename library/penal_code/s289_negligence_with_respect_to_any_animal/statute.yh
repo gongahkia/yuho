@@ -1,0 +1,64 @@
+statute 289 "Negligence with respect to any animal" {
+    elements {
+        all_of {
+            any_of {
+                /// he is aware that he is leaving the precaution out
+                mens_rea knowingly := "knowingly";
+                /// or he falls short of what a reasonable person would do
+                mens_rea negligently := "negligently";
+            }
+            /// he does not take the precautions needed against the animal endangering life or causing grievous hurt. The section does not say the animal must be his
+            actus_reus omits_measure := "omits to take such measure with any animal as is sufficient to guard against any probable danger to human life, or any probable danger of grievous hurt from such animal";
+            /// what the omission risks or brings about; each limb has its own punishment
+            any_of {
+                /// (a): grievous hurt is likely, though none need follow
+                circumstance likely_grievous_hurt := "is likely to cause grievous hurt";
+                /// (b)
+                actus_reus endangers_life := "endangers human life";
+                /// (c)
+                actus_reus causes_grievous_hurt := "causes grievous hurt to any other person" refers 320;
+                /// (d)
+                actus_reus causes_death := "causes the death of any other person";
+            }
+        }
+    }
+    /// subsection (2)(a) covers limbs (a) and (b) alike
+    penalty any_of when likely_grievous_hurt {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when endangers_life {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when causes_grievous_hurt {
+        imprisonment up to 6 years;
+        fine;
+    }
+    penalty any_of when causes_death {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "an owner knowingly leaves a fierce dog loose and it is likely to maim" {
+        scenario "A keeps a large dog that has attacked people before. He knows he has left it unleashed and the gate open. The dog runs at B in the street and was likely to cause him grievous hurt, though B got away.";
+        given knowingly, omits_measure, likely_grievous_hurt;
+        expect made_out;
+    }
+    test "a carelessly tethered bull breaks loose and breaks a man's leg" {
+        scenario "A ties his bull with a frayed rope, which a careful keeper would not have used. The bull breaks loose and tramples B, breaking his leg.";
+        given negligently, omits_measure, causes_grievous_hurt;
+        expect made_out;
+    }
+    test "a keeper who took every sufficient precaution" {
+        scenario "A keeps his dog muzzled, leashed and behind a locked gate, which is enough to guard against it endangering or badly hurting anyone. A burglar cuts the lock, the dog gets out and bites B, breaking his wrist.";
+        given causes_grievous_hurt;
+        without omits_measure;
+        expect not_made_out;
+    }
+    test "a precaution is carelessly left out but nothing comes of it" {
+        scenario "A carelessly leaves his dog's kennel unlatched overnight. The dog stays asleep. Nobody's life is put at risk, nobody is killed or grievously hurt, and no grievous hurt was likely.";
+        given negligently, omits_measure;
+        without likely_grievous_hurt, endangers_life, causes_grievous_hurt, causes_death;
+        expect not_made_out;
+    }
+}

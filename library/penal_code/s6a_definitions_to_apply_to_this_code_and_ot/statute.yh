@@ -1,0 +1,54 @@
+/// The Code's definitions of fault words reach offences in every written law, unless that law defines the word itself.
+statute 6A "Definitions to apply to this Code and other written law" {
+    conditions {
+        all_of {
+            /// a word or expression explained in sections 22A to 26H
+            condition explained_in_22a_to_26h := "Every definition of a word or expression which is explained in sections 22A to 26H";
+            /// where the offence is found
+            any_of {
+                condition offence_in_code := "any offence in this Code";
+                condition offence_in_other_written_law := "in any other written law";
+            }
+        }
+    }
+    effects {
+        /// the definition governs that offence
+        consequence definition_applies := "applies to";
+    }
+    /// The definitions of "dishonestly" (section 24) and "fraudulently" (section 25) are not carried into other laws.
+    /// No `refers` here: the question is which definition is in play, not whether an act was done dishonestly.
+    exception dishonestly_and_fraudulently {
+        "except the definitions of “dishonestly” and “fraudulently” in sections 24 and 25, respectively"
+    }
+    /// The written law creating the offence has its own definition or explanation of the word.
+    exception own_definition {
+        "unless that written law expressly provides for a definition or explanation of that same word or expression"
+    }
+    test "“rashly” in an offence under another Act" {
+        scenario "A is charged under another Act with doing something rashly. That Act does not define or explain “rashly”, a word explained in sections 22A to 26H of the Penal Code.";
+        given explained_in_22a_to_26h, offence_in_other_written_law;
+        without offence_in_code;
+        expect applies;
+    }
+    test "“knowingly” in an offence under the Code" {
+        scenario "B is charged with an offence in the Penal Code that must be committed knowingly. “Knowingly” is explained in sections 22A to 26H.";
+        given explained_in_22a_to_26h, offence_in_code;
+        expect applies;
+    }
+    test "“dishonestly” in an offence under another Act" {
+        scenario "A is charged under another Act with dishonestly receiving a payment. The word in question is “dishonestly”, whose definition is in section 24 of the Penal Code.";
+        given explained_in_22a_to_26h, offence_in_other_written_law, dishonestly_and_fraudulently;
+        expect excepted;
+    }
+    test "the other Act defines the word itself" {
+        scenario "Z is charged under another Act with an offence that must be committed negligently. That Act expressly provides its own definition of “negligently”, a word also explained in sections 22A to 26H.";
+        given explained_in_22a_to_26h, offence_in_other_written_law, own_definition;
+        expect excepted;
+    }
+    test "a word explained elsewhere in the Code" {
+        scenario "A is charged under another Act with an offence that uses a word explained in a part of the Penal Code outside sections 22A to 26H.";
+        given offence_in_other_written_law;
+        without explained_in_22a_to_26h;
+        expect does_not_apply;
+    }
+}

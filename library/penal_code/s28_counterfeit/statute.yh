@@ -1,0 +1,44 @@
+/// Defines counterfeiting: making one thing look like another, with deception intended or known to be likely.
+statute 28 "“Counterfeit”" {
+    definitions {
+        /// the term this section names
+        counterfeit := "A person is said to “counterfeit”";
+        /// Explanation 1: a rough copy can still be a counterfeit
+        imitation_need_not_be_exact := "It is not essential to counterfeiting that the imitation should be exact";
+        /// Explanation 2: a presumption. Where the likeness could deceive, the state of mind is presumed until disproved.
+        /// The language has no way to say that one fact is presumed from another, so this is quoted only.
+        presumed_intention_or_knowledge := "Where a person causes one thing to resemble another thing and the resemblance is such that a person might be deceived thereby, it shall be presumed until the contrary is proved that the person so causing the one thing to resemble the other thing intended by means of that resemblance to practise deception or knew it to be likely that deception would thereby be practised";
+    }
+    conditions {
+        /// the conduct: making the likeness
+        condition causes_resemblance := "causes one thing to resemble another thing";
+        /// the state of mind: either one is enough
+        any_of {
+            condition intends_deception := "intending by means of that resemblance to practise deception";
+            condition knows_deception_likely := "knowing it to be likely that deception will thereby be practised";
+        }
+    }
+    test "a likeness made in order to deceive" {
+        scenario "A makes a metal disc that looks like a one-dollar coin. A means to pass it to a shopkeeper as a real coin.";
+        given causes_resemblance, intends_deception;
+        expect applies;
+    }
+    test "a likeness made knowing deception is likely" {
+        scenario "B prints labels that look like the labels of a well-known brand and sells them to a trader. B does not mean to deceive anyone himself, but knows it is likely that buyers will be deceived by them.";
+        given causes_resemblance, knows_deception_likely;
+        without intends_deception;
+        expect applies;
+    }
+    test "a likeness with no deception intended or known to be likely" {
+        scenario "A paints a copy of a famous painting to hang in A's own home. A does not intend to deceive anyone with it and does not know that any deception is likely.";
+        given causes_resemblance;
+        without intends_deception, knows_deception_likely;
+        expect does_not_apply;
+    }
+    test "no likeness is made" {
+        scenario "Z intends to deceive a buyer about the age of a vase. Z does nothing to make the vase resemble any other thing.";
+        given intends_deception;
+        without causes_resemblance;
+        expect does_not_apply;
+    }
+}

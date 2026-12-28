@@ -1,0 +1,48 @@
+/// Anyone, public servant or not, who takes a gratification for getting at a public servant by corrupt or illegal means.
+statute 162 "Taking a gratification in order, by corrupt or illegal means, to influence a public servant" {
+    elements {
+        all_of {
+            /// The conduct: taking, or agreeing or trying to take.
+            any_of {
+                actus_reus accepts_or_obtains := "accepts or obtains";
+                actus_reus agrees_or_attempts := "agrees to accept or attempts to obtain";
+            }
+            /// What is taken: a gratification of any kind, from anyone. It does not matter whether it is for himself or for someone else.
+            circumstance gratification := "from any person, for himself or for any other person, any gratification whatever";
+            /// It is taken as a motive or reward for inducing a public servant. Section 21 says who is a public servant.
+            mens_rea reward_for_inducing := "as a motive or reward for inducing … any public servant";
+            /// The inducing is to be by corrupt or illegal means. Section 43 says what is illegal.
+            circumstance corrupt_or_illegal_means := "by corrupt or illegal means";
+            /// What the public servant is to be induced to do: any one of three.
+            any_of {
+                /// To do, or not do, an official act.
+                mens_rea to_do_official_act := "to do or to forbear to do any official act";
+                /// To favour or disfavour someone in his official functions.
+                mens_rea to_show_favour := "in the exercise of the official functions of such public servant to show favour or disfavour to any person";
+                /// To serve or disserve someone with the Government, a Member of Parliament or the Cabinet, or a public servant.
+                mens_rea to_render_service := "to render or attempt to render any service or disservice to any person, with the Government, or with any Member of Parliament or the Cabinet, or with any public servant, as such";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "money taken to bribe an officer into granting a permit" {
+        scenario "A tells B that for $5,000 he will get B's permit approved by paying off the officer who decides it. B hands A the money and A takes it as his reward for doing so.";
+        given accepts_or_obtains, gratification, reward_for_inducing, corrupt_or_illegal_means, to_do_official_act;
+        expect made_out;
+    }
+    test "agreeing to take it is enough" {
+        scenario "A agrees to accept a car from B as a reward for inducing a public servant, by threats that are illegal, to show favour to B in the exercise of that public servant's official functions. The car is never delivered.";
+        given agrees_or_attempts, gratification, reward_for_inducing, corrupt_or_illegal_means, to_show_favour;
+        without accepts_or_obtains;
+        expect made_out;
+    }
+    test "lawful persuasion for a fee" {
+        scenario "A accepts a fee from B as a reward for inducing a public servant to do an official act in B's favour. A is to do it only by writing a reasoned letter; no corrupt or illegal means are in view.";
+        given accepts_or_obtains, gratification, reward_for_inducing, to_do_official_act;
+        without corrupt_or_illegal_means;
+        expect not_made_out;
+    }
+}

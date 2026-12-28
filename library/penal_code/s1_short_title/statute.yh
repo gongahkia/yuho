@@ -1,0 +1,7 @@
+/// The short title: it names the Act and sets no condition and no result.
+statute 1 "Short title" {
+    definitions {
+        /// the name by which the Act is cited
+        short_title := "This Act is the Penal Code 1871";
+    }
+}

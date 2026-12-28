@@ -1,0 +1,39 @@
+statute 131 "Abetting mutiny, or attempting to seduce an officer or a serviceman from his duty" {
+    elements {
+        any_of {
+            all_of abetting_mutiny {
+                /// abetting is defined in section 107
+                actus_reus abets := "abets" refers 107;
+                /// what he abets is mutiny by a member of the Singapore Armed Forces or of visiting forces lawfully here. The mutiny need not happen: section 132 covers the case where it does
+                circumstance mutiny_by_serviceman := "the committing of mutiny by an officer or any serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore";
+            }
+            /// trying to draw such a person away from his allegiance or duty is enough, whether or not it works
+            actus_reus attempts_to_seduce := "attempts to seduce any such officer or serviceman from his allegiance or his duty";
+        }
+    }
+    /// life imprisonment, or a term of up to 10 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 10 years;
+            optional fine;
+        }
+    }
+    test "urging soldiers to mutiny" {
+        scenario "A, a civilian, abets a mutiny by urging B, a serviceman in the Singapore Armed Forces, and B's platoon to refuse orders together and seize their camp.";
+        given abets, mutiny_by_serviceman;
+        expect made_out;
+    }
+    test "trying to bribe an officer away from his duty" {
+        scenario "A abets no mutiny. A offers B, an officer in the Singapore Armed Forces, money to abandon his post, so attempting to seduce B from his duty. B refuses.";
+        given attempts_to_seduce;
+        without abets;
+        expect made_out;
+    }
+    test "abetting something that is not mutiny" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, in arriving late to a parade. What A abets is not mutiny, and A does not attempt to seduce B from his allegiance or duty.";
+        given abets;
+        without mutiny_by_serviceman, attempts_to_seduce;
+        expect not_made_out;
+    }
+}

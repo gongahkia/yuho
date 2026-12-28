@@ -1,0 +1,142 @@
+/// subsection (1): putting the offending words, object, document or electronic record before others
+statute 267C(1) "Uttering words, making document, etc., containing incitement to violence, etc." {
+    definitions {
+        /// subsection (4): counselling disobedience includes instruction, advice or information that promotes it
+        counselling_disobedience_includes := "“counselling disobedience to the law or to a lawful order of a public servant” includes (but is not limited to) providing instruction, advice or information that promotes disobedience to the law or such order";
+    }
+    elements {
+        all_of {
+            any_of {
+                /// paragraph (a): he speaks
+                actus_reus utters_words := "utters any words";
+                /// paragraph (a): or makes a sign or something visible
+                actus_reus makes_sign := "makes any sign or visible representation";
+                /// paragraph (b): or puts an object before someone
+                actus_reus places_object := "places before a person any object";
+                /// paragraph (c): or puts a document into circulation
+                actus_reus circulates_document := "posts, publishes, distributes, sells or offers for sale any document";
+                /// paragraph (d): or communicates an electronic record
+                actus_reus communicates_record := "communicates any electronic record";
+            }
+            /// what the words, object, document or record must contain or be
+            any_of offending_content {
+                circumstance incitement_to_violence := "containing any incitement to violence";
+                circumstance counselling_disobedience := "counselling disobedience to the law or to a lawful order of a public servant";
+                circumstance likely_breach_of_peace := "likely to lead to any breach of the peace";
+            }
+            any_of {
+                /// paragraph (e): he means violence, disobedience or a breach of the peace to follow
+                mens_rea intends_result := "intending for violence, disobedience to the law or such lawful order, or breach of the peace to occur";
+                /// paragraph (f): or he knows that it is likely to follow
+                mens_rea knows_result_likely := "knowing";
+                /// paragraph (f): or has reason to believe that it is
+                mens_rea reason_to_believe_result_likely := "having reason to believe that violence, disobedience to the law or such lawful order, or breach of the peace, is likely to occur as a result";
+            }
+        }
+    }
+    effects {
+        consequence section_applies := "This section applies where a person";
+    }
+    test "a speech urging a crowd to attack, meant to be acted on" {
+        scenario "A addresses a crowd and tells them to go and beat up the stallholders across the road. His words are an incitement to violence, and he intends violence to occur.";
+        given utters_words, incitement_to_violence, intends_result;
+        expect applies;
+    }
+    test "posting a leaflet telling readers to ignore a lawful order" {
+        scenario "A posts a leaflet on a notice board. It advises readers to disobey a lawful order made by a public servant. A does not intend disobedience to occur, but he knows it is likely to occur as a result.";
+        given circulates_document, counselling_disobedience, knows_result_likely;
+        without intends_result;
+        expect applies;
+    }
+    test "quoting an inflammatory passage in a history lecture" {
+        scenario "A, a lecturer, reads aloud an old pamphlet that incites violence, in order to analyse it with his class. He does not intend any violence, disobedience or breach of the peace, and neither knows nor has any reason to believe that any is likely to occur as a result.";
+        given utters_words, incitement_to_violence;
+        without intends_result, knows_result_likely, reason_to_believe_result_likely;
+        expect does_not_apply;
+    }
+    test "angry words with none of the stated content" {
+        scenario "A sends B an electronic message complaining bitterly about a new law. It contains no incitement to violence, does not counsel disobedience to any law or lawful order, and is not likely to lead to any breach of the peace.";
+        given communicates_record;
+        without incitement_to_violence, counselling_disobedience, likely_breach_of_peace;
+        expect does_not_apply;
+    }
+}
+
+/// subsection (2): preparing or holding such a document or electronic record in order to put it out
+statute 267C(2) "Making or possessing such a document or electronic record for circulation" {
+    elements {
+        all_of {
+            any_of {
+                all_of document_for_circulation {
+                    /// paragraph (a): he makes, copies, imports or holds a document of the kind subsection (1) describes
+                    actus_reus makes_or_holds_document := "makes, prints or otherwise reproduces, imports, possesses or has under the person’s control any document mentioned in subsection (1)";
+                    /// in order to put it into circulation
+                    mens_rea purpose_of_circulating := "for the purpose of posting, publishing, distributing, selling or offering for sale that document";
+                }
+                all_of record_for_communication {
+                    /// paragraph (b): he makes an electronic record of the kind subsection (1) describes
+                    actus_reus makes_record := "makes any electronic record mentioned in subsection (1)";
+                    /// in order to communicate it
+                    mens_rea purpose_of_communicating := "for the purpose of communicating that electronic record";
+                }
+            }
+            any_of {
+                /// paragraph (c): he means violence, disobedience or a breach of the peace to follow from carrying out that purpose
+                mens_rea intends_result := "intending for violence, disobedience to the law or such lawful order, or breach of the peace to occur by the carrying out of the purpose mentioned in paragraph (a) or (b), as the case may be";
+                /// paragraph (d): or he knows that it is likely to follow
+                mens_rea knows_result_likely := "knowing";
+                /// paragraph (d): or has reason to believe that it is
+                mens_rea reason_to_believe_result_likely := "having reason to believe that violence, disobedience to the law or such lawful order, or breach of the peace, is likely to occur by the carrying out of that purpose";
+            }
+        }
+    }
+    effects {
+        consequence section_also_applies := "This section also applies where a person";
+    }
+    test "printing leaflets that incite violence, to hand out at a rally" {
+        scenario "A prints a stack of leaflets that contain an incitement to violence, a document of the kind subsection (1) mentions. He prints them in order to distribute them at a rally, and intends violence to occur when they are distributed.";
+        given makes_or_holds_document, purpose_of_circulating, intends_result;
+        expect applies;
+    }
+    test "drafting an inciting message to send to a chat group" {
+        scenario "A types out a message that counsels disobedience to the law, an electronic record of the kind subsection (1) mentions, in order to send it to a chat group. He has reason to believe that disobedience to the law is likely to occur if it is sent, though he does not intend or know it.";
+        given makes_record, purpose_of_communicating, reason_to_believe_result_likely;
+        without intends_result, knows_result_likely;
+        expect applies;
+    }
+    test "keeping such a leaflet with no purpose of circulating it" {
+        scenario "A picks up a leaflet that incites violence, a document of the kind subsection (1) mentions, and keeps it in a drawer. He has no purpose of posting, publishing, distributing, selling or offering it for sale, and has made no electronic record.";
+        given makes_or_holds_document;
+        without purpose_of_circulating, makes_record;
+        expect does_not_apply;
+    }
+}
+
+/// subsection (3): the offence and its punishment
+statute 267C(3) "Punishment for an act within subsection (1) or (2)" {
+    elements {
+        all_of {
+            /// the accused is within subsection (1) or subsection (2)
+            actus_reus within_subsection_1_or_2 := "The person in subsection (1) or (2)" refers 267C(1) or 267C(2);
+        }
+    }
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "a person within subsection (1)" {
+        scenario "A tells a crowd to go and beat up the stallholders across the road. His words are an incitement to violence, and he intends violence to occur.";
+        given 267C(1).utters_words, 267C(1).incitement_to_violence, 267C(1).intends_result;
+        expect made_out;
+    }
+    test "a person within subsection (2)" {
+        scenario "A prints leaflets that contain an incitement to violence, in order to distribute them, and intends violence to occur when they are distributed.";
+        given 267C(2).makes_or_holds_document, 267C(2).purpose_of_circulating, 267C(2).intends_result;
+        expect made_out;
+    }
+    test "a person within neither subsection" {
+        scenario "A is charged under this section, but what he did falls within neither subsection (1) nor subsection (2).";
+        without within_subsection_1_or_2;
+        expect not_made_out;
+    }
+}

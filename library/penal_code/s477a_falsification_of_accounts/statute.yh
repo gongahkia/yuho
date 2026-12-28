@@ -1,0 +1,72 @@
+/// A clerk, officer or servant who tampers with the employer's books or records, or makes false entries in them, with intent to defraud.
+statute 477A "Falsification of accounts" {
+    definitions {
+        /// Explanation 1: a charge may allege a general intent to defraud, without naming a victim, a sum or a day
+        general_intent_to_defraud := "It shall be sufficient in any charge under this section to allege a general intent to defraud without naming any particular person intended to be defrauded, or specifying any particular sum of money intended to be the subject of the fraud or any particular day on which the offence was committed";
+        /// Explanation 2: when records together form a set
+        set := "Any books, electronic records, papers, writings, valuable securities or accounts or any combination thereof form a set if they serve the same function or purpose in relation to the employer’s affairs or business";
+    }
+    elements {
+        all_of {
+            /// who the section binds
+            any_of {
+                circumstance clerk_officer_or_servant := "being a clerk, officer or servant";
+                circumstance acting_as_clerk_officer_or_servant := "employed or acting in the capacity of a clerk, officer or servant";
+            }
+            any_of {
+                /// first limb: tampering with the record itself
+                all_of tampering {
+                    mens_rea intentionally_tampers := "intentionally";
+                    mens_rea intends_to_defraud_by_tampering := "with intent to defraud";
+                    actus_reus tampers := "destroys, alters, conceals, mutilates or falsifies";
+                    circumstance record := "any book, electronic record, paper, writing, valuable security or account or a set thereof";
+                    /// the record's tie to the employer
+                    any_of {
+                        circumstance employers_record := "which belongs to or is in the possession of his employer";
+                        circumstance received_for_employer := "has been received by him for or on behalf of his employer";
+                    }
+                }
+                /// second limb: false entries, omissions and alterations of particulars
+                all_of false_entry {
+                    mens_rea intentionally_makes_entry := "intentionally";
+                    mens_rea intends_to_defraud_by_entry := "with intent to defraud";
+                    any_of {
+                        /// making a false entry, or abetting one
+                        actus_reus makes_false_entry := "makes or abets the making of any false entry in";
+                        /// leaving out or changing something that matters, or abetting that
+                        actus_reus omits_or_alters_particular := "omits or alters or abets the omission or alteration of any material particular from or in";
+                    }
+                    /// "any such": a record with the same tie to the employer as in the first limb
+                    circumstance such_record := "any such book, electronic record, paper, writing, valuable security or account or a set thereof";
+                }
+            }
+        }
+    }
+    /// "or with fine, or with both"
+    penalty any_of {
+        imprisonment up to 10 years;
+        fine;
+    }
+    test "a cashier who writes a sale that never happened" {
+        scenario "A is a clerk in B's shop. Intentionally, and with intent to defraud, A makes a false entry in the shop's sales ledger, a book that belongs to B, recording a refund that was never paid.";
+        given clerk_officer_or_servant, intentionally_makes_entry, intends_to_defraud_by_entry, makes_false_entry, such_record;
+        expect made_out;
+    }
+    test "a contractor acting as bookkeeper who shreds invoices" {
+        scenario "A is not on B's staff but acts in the capacity of B's bookkeeper. Intentionally, and with intent to defraud, A destroys a set of invoices that A received on behalf of B.";
+        given acting_as_clerk_officer_or_servant, intentionally_tampers, intends_to_defraud_by_tampering, tampers, record, received_for_employer;
+        expect made_out;
+    }
+    test "an honest mistake in the ledger" {
+        scenario "A is a clerk in B's shop. A carelessly types a wrong figure into the shop's ledger, a book that belongs to B. A does not do so intentionally and has no intent to defraud. A does not destroy, alter, conceal, mutilate or falsify any record.";
+        given clerk_officer_or_servant, makes_false_entry, such_record;
+        without intentionally_makes_entry, intends_to_defraud_by_entry, tampers;
+        expect not_made_out;
+    }
+    test "an outsider who alters the books" {
+        scenario "A is a customer of B's shop. He is not B's clerk, officer or servant and is not employed or acting in any such capacity. Intentionally, and with intent to defraud, he alters a ledger that belongs to B.";
+        given intentionally_tampers, intends_to_defraud_by_tampering, tampers, record, employers_record;
+        without clerk_officer_or_servant, acting_as_clerk_officer_or_servant;
+        expect not_made_out;
+    }
+}

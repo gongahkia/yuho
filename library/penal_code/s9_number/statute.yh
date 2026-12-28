@@ -1,0 +1,37 @@
+/// Singular words cover the plural and plural words cover the singular, unless the context shows otherwise.
+/// Each result belongs to one limb only: singular words take in the plural, plural words take in the singular.
+/// The language cannot tie an effect to one limb, so both are listed for the provision as a whole.
+statute 9 "“Number”" {
+    conditions {
+        any_of {
+            condition singular_words := "words importing the singular number";
+            condition plural_words := "words importing the plural number";
+        }
+    }
+    effects {
+        /// follows from singular words
+        consequence include_plural := "include the plural number";
+        /// follows from plural words
+        consequence include_singular := "include the singular number";
+    }
+    /// the context of the section shows that only one number is meant
+    exception contrary_context {
+        "Unless the contrary appears from the context"
+    }
+    test "a section that speaks of one person, applied to two" {
+        scenario "A and B together do what a section of the Penal Code forbids “a person” to do. The section uses words importing the singular number.";
+        given singular_words;
+        expect applies;
+    }
+    test "a section that speaks of several things, applied to one" {
+        scenario "Z damages one document. The section he is charged under speaks of “documents”, words importing the plural number.";
+        given plural_words;
+        without singular_words;
+        expect applies;
+    }
+    test "the context shows only one is meant" {
+        scenario "A is charged under a section that uses words importing the singular number. The rest of that section makes it appear that only a single thing can be meant.";
+        given singular_words, contrary_context;
+        expect excepted;
+    }
+}

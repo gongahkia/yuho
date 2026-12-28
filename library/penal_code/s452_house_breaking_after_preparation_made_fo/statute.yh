@@ -1,0 +1,51 @@
+/// House-breaking by someone who has got ready to hurt, assault or wrongfully restrain a person, or to put a person in fear of it.
+statute 452 "House-breaking after preparation made for causing hurt, etc." {
+    elements {
+        all_of {
+            /// house-breaking as section 442 defines it
+            actus_reus commits_house_breaking := "commits house-breaking" refers 442;
+            /// he has made preparation
+            actus_reus made_preparation := "having made preparation";
+            /// what he has prepared for. Hurt is defined in section 319, assault in section 351 and wrongful restraint in section 339; none need happen.
+            any_of {
+                circumstance for_causing_hurt := "for causing hurt to any person";
+                circumstance for_assaulting := "for assaulting any person";
+                circumstance for_wrongfully_restraining := "for wrongfully restraining any person";
+                circumstance for_fear_of_hurt := "for putting any person in fear of hurt";
+                circumstance for_fear_of_assault := "of assault";
+                circumstance for_fear_of_wrongful_restraint := "of wrongful restraint";
+            }
+        }
+    }
+    /// imprisonment, and the court may add a fine or caning
+    penalty {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "breaking in with a crowbar to use on the occupant" {
+        scenario "A commits house-breaking at Z's house. A had made preparation for causing hurt to Z: he carried a crowbar to hit Z with if Z woke.";
+        given commits_house_breaking, made_preparation, for_causing_hurt;
+        expect made_out;
+    }
+    test "breaking in with rope to tie up the watchman" {
+        scenario "A commits house-breaking at a warehouse. A had made preparation for wrongfully restraining the watchman by bringing rope to tie him up. A had prepared for nothing else.";
+        given commits_house_breaking, made_preparation, for_wrongfully_restraining;
+        without for_causing_hurt, for_assaulting, for_fear_of_hurt, for_fear_of_assault, for_fear_of_wrongful_restraint;
+        expect made_out;
+    }
+    test "breaking in with only a torch" {
+        scenario "A commits house-breaking at Z's house. A had made preparation for finding his way in the dark by bringing a torch, but not for hurting, assaulting or wrongfully restraining anyone, or for putting anyone in fear of hurt, assault or wrongful restraint.";
+        given commits_house_breaking, made_preparation;
+        without for_causing_hurt, for_assaulting, for_wrongfully_restraining, for_fear_of_hurt, for_fear_of_assault, for_fear_of_wrongful_restraint;
+        expect not_made_out;
+    }
+    test "armed to frighten, but no house-breaking" {
+        scenario "A stands in the street outside Z's house, having made preparation for putting Z in fear of hurt by bringing a replica gun. A does not commit house-breaking.";
+        given made_preparation, for_fear_of_hurt;
+        without commits_house_breaking;
+        expect not_made_out;
+    }
+}

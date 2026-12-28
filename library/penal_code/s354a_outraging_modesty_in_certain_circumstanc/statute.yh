@@ -1,0 +1,66 @@
+statute 354A "Outraging modesty in certain circumstances" {
+    elements {
+        all_of {
+            /// the purpose: to commit the offence in section 354 against the victim, or to make it easier to commit. The purpose is enough; section 354 itself need not be made out
+            any_of {
+                mens_rea in_order_to_commit := "in order to commit … an offence against any person under section 354";
+                mens_rea in_order_to_facilitate := "to facilitate the commission of an offence against any person under section 354";
+            }
+            /// what follows is done voluntarily
+            mens_rea voluntarily := "voluntarily";
+            /// he brings the harm about, or tries to
+            any_of {
+                actus_reus causes := "causes";
+                actus_reus attempts_to_cause := "attempts to cause";
+            }
+            /// the harm caused or attempted, to the same person. Hurt is defined in section 319 and wrongful restraint in section 339; they are not references here because an attempt is enough, and then the harm itself never happens
+            any_of harm {
+                actus_reus harm_death := "to that person death";
+                actus_reus harm_hurt := "hurt";
+                actus_reus harm_wrongful_restraint := "wrongful restraint";
+                actus_reus fear_of_instant_death := "fear of instant death";
+                actus_reus fear_of_instant_hurt := "instant hurt";
+                actus_reus fear_of_instant_wrongful_restraint := "instant wrongful restraint";
+            }
+        }
+    }
+    factors {
+        /// subsection (2)(a): where the offence is committed
+        in_lift := "in a lift in any building";
+        /// subsection (2)(b): the victim's age
+        victim_below_14 := "against any person below 14 years of age";
+    }
+    /// subsection (1): both imprisonment and caning are imposed
+    penalty all_of when not in_lift, not victim_below_14 {
+        imprisonment at least 2 years up to 10 years;
+        caning;
+    }
+    /// subsection (2): either aggravating fact raises the minimum term
+    penalty all_of when in_lift or victim_below_14 {
+        imprisonment at least 3 years up to 10 years;
+        caning;
+    }
+    test "a victim is held down so that she can be molested" {
+        scenario "A, in order to commit an offence under section 354 against B, an adult, voluntarily causes wrongful restraint to B by pinning her against a wall in a car park.";
+        given in_order_to_commit, voluntarily, causes, harm_wrongful_restraint;
+        without in_lift, victim_below_14;
+        expect made_out;
+    }
+    test "a threat of instant hurt in a lift" {
+        scenario "In a lift in a block of flats, A, to facilitate the commission of an offence under section 354 against B, voluntarily causes B to fear instant hurt by holding a knife to her.";
+        given in_order_to_facilitate, voluntarily, causes, fear_of_instant_hurt, in_lift;
+        expect made_out;
+    }
+    test "an attempt to hurt a child that fails" {
+        scenario "A, in order to commit an offence under section 354 against B, who is 12 years old, voluntarily attempts to cause hurt to B by swinging at her, and misses.";
+        given in_order_to_commit, voluntarily, attempts_to_cause, harm_hurt, victim_below_14;
+        without causes;
+        expect made_out;
+    }
+    test "hurt caused for some other purpose" {
+        scenario "A voluntarily causes hurt to B in a quarrel over money. A does not act in order to commit, or to facilitate the commission of, an offence under section 354 against anyone.";
+        given voluntarily, causes, harm_hurt;
+        without in_order_to_commit, in_order_to_facilitate;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,53 @@
+/// Making, counterfeiting or holding a seal or plate meant for forging the documents section 467 covers.
+statute 472 "Making or possessing a counterfeit seal, plate, etc., with intent to commit a forgery punishable under section 467" {
+    elements {
+        any_of {
+            /// first limb: making or counterfeiting the instrument
+            all_of making {
+                any_of {
+                    actus_reus makes := "makes";
+                    /// section 28 says what it is to counterfeit
+                    actus_reus counterfeits := "counterfeits" refers 28;
+                }
+                circumstance impression_instrument := "any seal, plate or other instrument for making an impression";
+                /// he means it to be used for a forgery of the kind section 467 punishes; no forgery need have happened
+                mens_rea intends_use_for_forgery := "intending that the same shall be used for the purpose of committing any forgery which would be punishable under section 467";
+            }
+            /// second limb: holding a counterfeit one
+            all_of possession {
+                /// the same intent as in the first limb
+                mens_rea possesses_with_such_intent := "with such intent";
+                actus_reus possesses_instrument := "has in his possession any such seal, plate or other instrument";
+                mens_rea knows_counterfeit := "knowing the same to be counterfeit";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "a plate engraved to print false share certificates" {
+        scenario "A makes a printing plate, an instrument for making an impression. He intends it to be used to forge share certificates, a forgery that would be punishable under section 467.";
+        given makes, impression_instrument, intends_use_for_forgery;
+        expect made_out;
+    }
+    test "holding a counterfeit seal for the same purpose" {
+        scenario "B gives A a counterfeit copy of a company's seal. A keeps it in his possession, knowing it to be counterfeit, and with the intent that it be used to forge a valuable security, a forgery that would be punishable under section 467. A did not make or counterfeit it.";
+        given possesses_with_such_intent, possesses_instrument, knows_counterfeit;
+        without makes, counterfeits;
+        expect made_out;
+    }
+    test "holding a counterfeit seal without knowing it" {
+        scenario "A has a seal in his possession and intends it to be used for a forgery that would be punishable under section 467. He did not make or counterfeit it, and he does not know that it is counterfeit.";
+        given possesses_with_such_intent, possesses_instrument;
+        without makes, counterfeits, knows_counterfeit;
+        expect not_made_out;
+    }
+    test "a seal made with no forgery in mind" {
+        scenario "A, an engraver, makes a seal for a customer. He does not intend it to be used for any forgery, and he keeps no seal with any such intent.";
+        given makes, impression_instrument;
+        without intends_use_for_forgery, possesses_with_such_intent;
+        expect not_made_out;
+    }
+}

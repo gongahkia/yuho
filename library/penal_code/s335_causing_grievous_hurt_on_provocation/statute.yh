@@ -1,0 +1,42 @@
+/// the lighter punishment for grievous hurt caused under provocation; section 325 gives way to it
+statute 335 "Causing grievous hurt on provocation" {
+    elements {
+        all_of {
+            /// defined in section 322
+            actus_reus voluntarily_causes_grievous_hurt := "voluntarily causes grievous hurt" refers 322;
+            /// he acts under provocation that is both grave and sudden
+            circumstance on_provocation := "on grave and sudden provocation";
+            /// the Explanation: the provocation counts only if it clears the three provisos of Exception 1 to section 300. It was not sought or voluntarily provoked as an excuse; he did not know, and had no reason to believe, that it came from something done in obedience to the law or by a public servant lawfully using his powers; and it did not come from the lawful exercise of private defence
+            circumstance provocation_within_provisos := "Sections 334, 334A and 335 are subject to the same provisos as exception 1 of section 300" refers part 300.not_sought and part 300.unaware_provocation_lawful and part 300.not_private_defence;
+            /// he does not mean to cause grievous hurt, and does not know he is likely to cause it, to anyone but the person who provoked him
+            mens_rea no_grievous_hurt_meant_for_others := "if he neither intends nor knows himself to be likely to cause grievous hurt to any person other than the person who gave the provocation";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 years;
+        fine up to $10,000;
+    }
+    test "a provoked man breaks the arm of the person who provoked him" {
+        scenario "B gravely and suddenly provokes A. A had not sought the provocation, B was not acting under any lawful power or duty, and B was not defending himself. On that provocation A voluntarily causes grievous hurt to B by breaking his arm. A neither intends nor knows himself likely to cause grievous hurt to anyone other than B.";
+        given voluntarily_causes_grievous_hurt, on_provocation, provocation_within_provisos, no_grievous_hurt_meant_for_others;
+        expect made_out;
+    }
+    test "a man who goads another into provoking him" {
+        scenario "A taunts B so that B will insult him and give A an excuse to attack. B gravely and suddenly insults A, and A voluntarily causes grievous hurt to B and means it for no one else. Because A sought the provocation as an excuse, it does not clear the provisos of exception 1 of section 300.";
+        given voluntarily_causes_grievous_hurt, on_provocation, no_grievous_hurt_meant_for_others;
+        without provocation_within_provisos;
+        expect not_made_out;
+    }
+    test "a provoked man who knows he is likely to hurt a bystander grievously" {
+        scenario "B gravely and suddenly provokes A, and the provocation clears the provisos. On that provocation A swings an iron bar in a crowd and voluntarily causes grievous hurt. A knows he is likely to cause grievous hurt to Z, a bystander who did not provoke him.";
+        given voluntarily_causes_grievous_hurt, on_provocation, provocation_within_provisos;
+        without no_grievous_hurt_meant_for_others;
+        expect not_made_out;
+    }
+    test "grievous hurt with no provocation" {
+        scenario "A voluntarily causes grievous hurt to B and means it for nobody else. B had done nothing to provoke A.";
+        given voluntarily_causes_grievous_hurt, no_grievous_hurt_meant_for_others;
+        without on_provocation;
+        expect not_made_out;
+    }
+}

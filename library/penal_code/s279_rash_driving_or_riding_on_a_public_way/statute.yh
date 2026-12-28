@@ -1,0 +1,52 @@
+statute 279 "Rash driving or riding on a public way" {
+    elements {
+        all_of {
+            any_of {
+                /// he drives a vehicle
+                actus_reus drives_vehicle := "drives any vehicle";
+                /// or rides
+                actus_reus rides := "rides";
+            }
+            /// on a public way
+            circumstance on_public_way := "on any public way";
+            any_of {
+                /// the manner of driving or riding is rash
+                mens_rea rash := "in a manner so rash";
+                /// or negligent
+                mens_rea negligent := "negligent";
+            }
+            /// and so much so that one of two dangers arises; no actual harm is needed
+            any_of {
+                actus_reus endangers_human_life := "as to endanger human life";
+                actus_reus likely_to_cause_hurt := "to be likely to cause hurt or injury to any other person";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    test "racing through a red light on a busy road" {
+        scenario "A drives his car at high speed through a red light on a busy public road, knowing the risk and taking it. Pedestrians have to jump clear and their lives are put in danger.";
+        given drives_vehicle, on_public_way, rash, endangers_human_life;
+        expect made_out;
+    }
+    test "a careless cyclist on a public footpath" {
+        scenario "A rides a bicycle along a crowded public footpath while looking at his phone. He is careless rather than reckless. His riding is likely to cause hurt to the people walking there, though nobody's life is endangered.";
+        given rides, on_public_way, negligent, likely_to_cause_hurt;
+        without rash, endangers_human_life;
+        expect made_out;
+    }
+    test "reckless driving on a private track" {
+        scenario "A drives a car rashly round a private racing circuit that is closed to the public, in a way that endangers the life of his passenger. It is not a public way.";
+        given drives_vehicle, rash, endangers_human_life;
+        without on_public_way;
+        expect not_made_out;
+    }
+    test "careful driving that harms nobody" {
+        scenario "A drives his car along a public road with proper care. His driving is neither rash nor negligent.";
+        given drives_vehicle, on_public_way;
+        without rash, negligent;
+        expect not_made_out;
+    }
+}

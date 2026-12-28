@@ -1,0 +1,49 @@
+/// A public servant who is a citizen or permanent resident and offends abroad in the course of employment is treated as having done it in Singapore.
+statute 4 "Jurisdiction over public servants for offences committed outside Singapore" {
+    conditions {
+        all_of {
+            /// "public servant" is defined in section 21
+            condition public_servant := "Every public servant" refers 21;
+            any_of {
+                condition citizen := "being a citizen";
+                condition permanent_resident := "a permanent resident of Singapore";
+            }
+            /// really doing the job, or claiming to
+            any_of {
+                condition acting_in_course_of_employment := "when acting … in the course of his employment";
+                condition purporting_to_act := "purporting to act";
+            }
+            /// something done or left undone abroad
+            condition commits_outside_singapore := "commits an act or omission outside Singapore";
+            /// it would be an offence under Singapore law had it happened here
+            condition would_be_offence_in_singapore := "that if committed in Singapore would constitute an offence under the law in force in Singapore";
+        }
+    }
+    effects {
+        /// the act or omission is treated as done in Singapore
+        consequence deemed_committed_in_singapore := "is deemed to have committed that act or omission in Singapore";
+    }
+    test "a citizen officer takes a bribe abroad while on duty" {
+        scenario "A is a public servant and a citizen of Singapore. While acting in the course of his employment on a posting overseas, A does an act outside Singapore that would be an offence under Singapore law if done in Singapore.";
+        given public_servant, citizen, acting_in_course_of_employment, commits_outside_singapore, would_be_offence_in_singapore;
+        expect applies;
+    }
+    test "a permanent resident officer purporting to act in his job" {
+        scenario "B is a public servant and a permanent resident of Singapore, not a citizen. While abroad B purports to act in the course of his employment, though he is not in fact doing so, and does an act outside Singapore that would be an offence under Singapore law if done in Singapore.";
+        given public_servant, permanent_resident, purporting_to_act, commits_outside_singapore, would_be_offence_in_singapore;
+        without citizen, acting_in_course_of_employment;
+        expect applies;
+    }
+    test "a public servant on a private holiday" {
+        scenario "A is a public servant and a citizen of Singapore. On a private holiday abroad, neither acting nor purporting to act in the course of his employment, A does an act outside Singapore that would be an offence if done in Singapore.";
+        given public_servant, citizen, commits_outside_singapore, would_be_offence_in_singapore;
+        without acting_in_course_of_employment, purporting_to_act;
+        expect does_not_apply;
+    }
+    test "a public servant who is neither citizen nor permanent resident" {
+        scenario "Z is a public servant who is a foreign national, neither a citizen nor a permanent resident of Singapore. While acting in the course of his employment, Z does an act outside Singapore that would be an offence if done in Singapore.";
+        given public_servant, acting_in_course_of_employment, commits_outside_singapore, would_be_offence_in_singapore;
+        without citizen, permanent_resident;
+        expect does_not_apply;
+    }
+}

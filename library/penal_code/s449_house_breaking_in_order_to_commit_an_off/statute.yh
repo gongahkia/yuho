@@ -1,0 +1,36 @@
+/// House-breaking done in order to commit an offence that carries the death penalty.
+statute 449 "House-breaking in order to commit an offence punishable with death" {
+    elements {
+        all_of {
+            /// house-breaking as section 442 defines it
+            actus_reus commits_house_breaking := "commits house-breaking" refers 442;
+            /// his purpose is to commit a capital offence. The offence itself need not be committed.
+            mens_rea to_commit_offence_punishable_with_death := "in order to commit any offence punishable with death";
+        }
+    }
+    /// life imprisonment, or a term of up to 15 years to which the court may add a fine
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 15 years;
+            optional fine;
+        }
+    }
+    test "breaking in to kill" {
+        scenario "A commits house-breaking at Z's house in order to murder Z, and murder is an offence punishable with death.";
+        given commits_house_breaking, to_commit_offence_punishable_with_death;
+        expect made_out;
+    }
+    test "breaking in to steal" {
+        scenario "A commits house-breaking at Z's house in order to steal a watch. Theft is not an offence punishable with death, and A has no other purpose.";
+        given commits_house_breaking;
+        without to_commit_offence_punishable_with_death;
+        expect not_made_out;
+    }
+    test "a plan to kill, but no house-breaking" {
+        scenario "A waits in the street outside Z's house in order to murder Z, an offence punishable with death. A does not commit house-breaking.";
+        given to_commit_offence_punishable_with_death;
+        without commits_house_breaking;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,61 @@
+/// a definition only: section 350 builds criminal force on it
+statute 349 "Force" {
+    definitions {
+        /// the term this section defines
+        use_force := "A person is said to use force to another";
+        /// the proviso is part of the definition, not a carve-out: the motion must be brought about in one of the three listed ways
+        three_ways := "Provided that the person causing the motion, or change of motion, or cessation of motion, causes that motion, change of motion, or cessation of motion in one of the following 3 ways";
+    }
+    conditions {
+        all_of {
+            /// what is moved: the other person, or a substance that then touches him
+            any_of {
+                /// he makes the other person move, move differently, or stop
+                condition causes_motion_to_other := "causes motion, change of motion, or cessation of motion to that other";
+                /// or he does the same to a substance, and that brings it into one of three kinds of contact
+                all_of through_substance {
+                    condition causes_motion_to_substance := "causes to any substance such motion, or change of motion, or cessation of motion";
+                    any_of {
+                        condition contact_with_body := "as brings that substance into contact with any part of that other’s body";
+                        condition contact_with_thing_worn_or_carried := "with anything which that other is wearing or carrying";
+                        condition contact_affecting_sense_of_feeling := "with anything so situated that such contact affects that other’s sense of feeling";
+                    }
+                }
+            }
+            /// how the motion is brought about: paragraphs (a) to (c)
+            any_of {
+                condition by_own_bodily_power := "by his own bodily power";
+                condition by_disposing_substance := "by disposing any substance in such a manner that the motion, or change or cessation of motion, takes place without any further act on his part, or on the part of any other person";
+                condition by_inducing_animal := "by inducing any animal to move, to change its motion, or to cease to move";
+            }
+        }
+    }
+    test "a push in the street" {
+        scenario "A pushes Z with his hands and Z stumbles forward. A causes motion to Z, and does it by his own bodily power.";
+        given causes_motion_to_other, by_own_bodily_power;
+        expect applies;
+    }
+    test "a stone thrown at a man's hat" {
+        scenario "A throws a stone with his arm and it strikes the hat Z is wearing. Z himself is not moved. A causes motion to a substance, the stone, so as to bring it into contact with something Z is wearing, and does it by his own bodily power.";
+        given causes_motion_to_substance, contact_with_thing_worn_or_carried, by_own_bodily_power;
+        without causes_motion_to_other;
+        expect applies;
+    }
+    test "a horse lashed so that its rider is carried off faster" {
+        scenario "Z is riding a horse. A lashes the horse and it quickens its pace. A causes a change of motion to Z, and does it by inducing an animal to change its motion.";
+        given causes_motion_to_other, by_inducing_animal;
+        expect applies;
+    }
+    test "a stone thrown that touches nothing" {
+        scenario "A throws a stone by his own bodily power. It lands in an empty field. It causes no motion to Z and does not come into contact with Z's body, with anything Z is wearing or carrying, or with anything so placed that the contact affects Z's sense of feeling.";
+        given causes_motion_to_substance, by_own_bodily_power;
+        without causes_motion_to_other, contact_with_body, contact_with_thing_worn_or_carried, contact_affecting_sense_of_feeling;
+        expect does_not_apply;
+    }
+    test "motion that the accused brought about in none of the three ways" {
+        scenario "Z is carried forward when the bus he is standing in brakes of its own accord. A, a fellow passenger, is said to have caused the motion to Z, but he did nothing by his own bodily power, disposed of no substance and induced no animal.";
+        given causes_motion_to_other;
+        without by_own_bodily_power, by_disposing_substance, by_inducing_animal;
+        expect does_not_apply;
+    }
+}

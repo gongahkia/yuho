@@ -1,0 +1,26 @@
+/// The punishment for theft. The figure is the maximum on indictment only.
+statute 7 "Theft" {
+    elements {
+        circumstance guilty_of_theft := "A person guilty of theft" refers 1;
+    }
+    factors {
+        /// tried in the Crown Court; a magistrates' court has its own lower limits
+        on_indictment := "on conviction on indictment";
+    }
+    penalty when on_indictment {
+        imprisonment up to 7 years;
+    }
+    test "theft tried on indictment" {
+        given guilty_of_theft, on_indictment;
+        expect made_out;
+    }
+    test "the mode of trial does not decide guilt" {
+        given guilty_of_theft;
+        without on_indictment;
+        expect made_out;
+    }
+    test "no theft" {
+        without guilty_of_theft;
+        expect not_made_out;
+    }
+}

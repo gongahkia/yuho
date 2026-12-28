@@ -1,0 +1,56 @@
+/// Hiding, destroying or defacing a document or electronic record that the accused can be made to produce as evidence.
+statute 204 "Destruction of document or electronic record to prevent its production as evidence" {
+    elements {
+        all_of {
+            /// what is done to the document or record
+            any_of {
+                /// hides it
+                actus_reus secretes := "secretes";
+                actus_reus destroys := "destroys any document or electronic record";
+                /// rubs out its contents
+                actus_reus obliterates := "obliterates";
+                actus_reus renders_illegible := "renders illegible the whole or any part of such document or electronic record";
+            }
+            /// the document or record is one the accused could lawfully be made to produce as evidence
+            circumstance compellable_as_evidence := "which he may be lawfully compelled to produce as evidence";
+            /// where it could be required
+            any_of {
+                circumstance before_court := "before a court of justice";
+                circumstance before_public_servant := "in any proceeding lawfully held before a public servant as such";
+            }
+            /// either the purpose, or the timing, makes the act an offence
+            any_of {
+                /// the aim is to keep it from being produced or used as evidence
+                mens_rea intends_to_prevent_production := "with the intention of preventing the same from being produced or used as evidence before such court or public servant as aforesaid";
+                /// the act is done after a lawful summons or requirement to produce it
+                circumstance after_summons := "after he has been lawfully summoned or required to produce the same for that purpose";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "burning a ledger to keep it out of court" {
+        scenario "A holds a ledger that a court could lawfully compel him to produce as evidence. A burns it so that it cannot be produced or used as evidence before that court.";
+        given destroys, compellable_as_evidence, before_court, intends_to_prevent_production;
+        expect made_out;
+    }
+    test "deleting part of a record after being required to produce it" {
+        scenario "A public servant holding a lawful inquiry could compel A to produce an electronic record, and has lawfully required A to produce it. After that, A makes part of the record illegible. Nothing shows why A did so.";
+        given renders_illegible, compellable_as_evidence, before_public_servant, after_summons;
+        expect made_out;
+    }
+    test "a document nobody could compel him to produce" {
+        scenario "A hides a private diary so that it cannot be used as evidence. A could not lawfully be compelled to produce the diary as evidence.";
+        given secretes, intends_to_prevent_production;
+        without compellable_as_evidence;
+        expect not_made_out;
+    }
+    test "destroyed with no such purpose and before any summons" {
+        scenario "A shreds old invoices that a court could lawfully compel him to produce as evidence. A has not been summoned or required to produce them, and he does not shred them to keep them from being produced or used as evidence.";
+        given destroys, compellable_as_evidence, before_court;
+        without intends_to_prevent_production, after_summons;
+        expect not_made_out;
+    }
+}

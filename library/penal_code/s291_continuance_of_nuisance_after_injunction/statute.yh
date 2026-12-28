@@ -1,0 +1,44 @@
+statute 291 "Continuance of nuisance after injunction to discontinue" {
+    elements {
+        all_of {
+            any_of {
+                /// he does it again
+                actus_reus repeats := "repeats";
+                /// or he keeps it going
+                actus_reus continues := "continues";
+            }
+            /// what is repeated or continued must be a public nuisance, which section 268 defines
+            circumstance public_nuisance := "a public nuisance" refers 268;
+            /// he had been ordered by a public servant to stop
+            circumstance enjoined := "having been enjoined by any public servant … not to repeat or continue such nuisance";
+            /// and that public servant had the legal power to give the order
+            circumstance lawful_authority := "who has lawful authority to issue such injunction";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine;
+    }
+    test "a factory keeps polluting after an officer with power orders it to stop" {
+        scenario "A's factory pours smoke over a whole neighbourhood, which is a public nuisance. B, a public servant with lawful authority to issue such an order, orders A not to continue it. A carries on as before.";
+        given continues, public_nuisance, enjoined, lawful_authority;
+        expect made_out;
+    }
+    test "the nuisance is repeated after a lawful order" {
+        scenario "A blocked a public road with his lorries, which was a public nuisance, and cleared them. B, a public servant with lawful authority to issue such an order, ordered A not to do it again. A blocks the road with his lorries again the next week.";
+        given repeats, public_nuisance, enjoined, lawful_authority;
+        expect made_out;
+    }
+    test "the order came from an officer with no power to give it" {
+        scenario "A's workshop noise is a public nuisance. B, a public servant who has no lawful authority to issue such an order, tells A not to continue it. A carries on.";
+        given continues, public_nuisance, enjoined;
+        without lawful_authority;
+        expect not_made_out;
+    }
+    test "he was never ordered to stop" {
+        scenario "A's workshop noise is a public nuisance and he keeps it going for months. No public servant has ever ordered him not to repeat or continue it.";
+        given continues, public_nuisance;
+        without enjoined;
+        expect not_made_out;
+    }
+}

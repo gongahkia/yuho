@@ -1,0 +1,46 @@
+/// Defines forgery: making a false document or electronic record with one of the listed intents.
+statute 463 "Forgery" {
+    definitions {
+        /// the term this section names
+        forgery := "commits forgery";
+    }
+    elements {
+        all_of {
+            /// he makes a false document or electronic record, or part of one. Section 464 says what making one is.
+            actus_reus makes_false_document := "makes any false document or electronic record or part of a document or an electronic record" refers 464;
+            /// the intent with which he makes it
+            any_of {
+                mens_rea intent_to_cause_damage_or_injury := "with intent to cause damage or injury to the public or to any person";
+                mens_rea intent_to_support_claim_or_title := "to support any claim or title";
+                mens_rea intent_to_cause_parting_with_property := "to cause any person to part with property";
+                /// that is, to cause any person to enter into a contract
+                mens_rea intent_to_cause_contract := "to enter into any express or implied contract";
+                mens_rea intent_to_commit_fraud := "with intent to commit fraud";
+                mens_rea intent_that_fraud_may_be_committed := "that fraud may be committed";
+            }
+        }
+    }
+    test "a false receipt to back a claim" {
+        scenario "A makes a false document: a receipt that purports to be signed by Z. A makes it with intent to support his claim that he has repaid Z.";
+        given makes_false_document, intent_to_support_claim_or_title;
+        expect made_out;
+    }
+    test "a false email record made so that another can defraud" {
+        scenario "A makes a false electronic record that purports to be an email from a bank. A does not mean to defraud anyone himself, but makes it with intent that fraud may be committed by B, who asked for it.";
+        given makes_false_document, intent_that_fraud_may_be_committed;
+        without intent_to_commit_fraud;
+        expect made_out;
+    }
+    test "a copied signature made for practice" {
+        scenario "A makes a false document by copying Z's signature onto a blank sheet to practise calligraphy. A has no intent to cause damage or injury, to support any claim or title, to cause anyone to part with property or to enter into a contract, or to commit fraud or that fraud may be committed.";
+        given makes_false_document;
+        without intent_to_cause_damage_or_injury, intent_to_support_claim_or_title, intent_to_cause_parting_with_property, intent_to_cause_contract, intent_to_commit_fraud, intent_that_fraud_may_be_committed;
+        expect not_made_out;
+    }
+    test "a fraudulent intent but a genuine document" {
+        scenario "A, with intent to commit fraud, hands B a genuine letter that Z really wrote and signed. A makes no false document or electronic record.";
+        given intent_to_commit_fraud;
+        without makes_false_document;
+        expect not_made_out;
+    }
+}

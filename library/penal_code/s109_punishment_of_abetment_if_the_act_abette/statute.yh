@@ -1,0 +1,96 @@
+/// The general rule for punishing an abettor where the act abetted was done because of the abetment: he gets the punishment of the offence itself.
+statute 109 "Punishment of abetment if the act abetted is committed in consequence, and where no express provision is made for its punishment" {
+    definitions {
+        /// Explanation: what "in consequence of the abetment" means for each of the three ways of abetting.
+        in_consequence_of_abetment := "An act or offence is said to be committed in consequence of abetment, when it is committed in consequence of the instigation, or in pursuance of the conspiracy, or with the aid which constitutes the abetment";
+    }
+    roles {
+        /// the person abetted, who does the act abetted
+        principal := "the act abetted";
+    }
+    elements {
+        all_of {
+            /// he abets an offence, as sections 108, 108A and 108B define that
+            actus_reus abets_offence := "abets any offence" refers 108 or 108A or 108B;
+            /// the act abetted is done by the person abetted. Decided on that person's facts, without the general exceptions: under section 108 it is no answer that the person abetted is a child.
+            circumstance act_committed := "if the act abetted is committed" refers offence of principal;
+            /// and it is done because of the abetment
+            circumstance in_consequence := "in consequence of the abetment";
+            /// the Code has no provision of its own punishing this abetment
+            circumstance no_express_provision := "no express provision is made by this Code for the punishment of such abetment";
+        }
+    }
+    /// the abettor is liable to whatever punishment the offence abetted carries: with the person abetted named, it is the punishment of each offence made out against that person
+    penalty {
+        refers offence of principal;
+    }
+    illustration a {
+        "A offers a bribe to B, a public servant, as a reward for showing A some favour in the exercise of B’s official functions. B accepts the bribe. A has abetted the offence defined in section 161."
+        given 107.instigation, 108.commission_of_offence, act_committed, in_consequence;
+        expect abets_offence;
+    }
+    illustration b {
+        "A instigates B to give false evidence. B, in consequence of the instigation, commits that offence. A is guilty of abetting that offence, and is liable to the same punishment as B."
+        given 107.instigation, 108.commission_of_offence, act_committed, in_consequence;
+        assume no_express_provision;
+        expect made_out;
+    }
+    illustration c {
+        "A and B conspire to poison Z. A, in pursuance of the conspiracy, procures the poison and delivers it to B, in order that he may administer it to Z. B, in pursuance of the conspiracy, administers the poison to Z, in A’s absence and thereby causes Z’s death. Here B is guilty of murder. A is guilty of abetting that offence by conspiracy, and is liable to the punishment for murder."
+        given 107.conspiracy, 107.act_in_pursuance, 108.commission_of_offence, act_committed, in_consequence;
+        assume no_express_provision;
+        expect made_out;
+    }
+    test "the person instigated goes on to commit the offence" {
+        scenario "A urges B to set fire to Z's shop, which is abetting an offence. B does so because A urged him. The Code has no separate provision punishing that abetment.";
+        given abets_offence, act_committed, in_consequence, no_express_provision;
+        expect made_out;
+    }
+    test "the person instigated refuses" {
+        scenario "A urges B to set fire to Z's shop, which is abetting an offence. B refuses and the shop is never set on fire. The Code has no separate provision punishing that abetment.";
+        given abets_offence, no_express_provision;
+        without act_committed;
+        expect not_made_out;
+    }
+    test "the Code punishes this abetment expressly" {
+        scenario "A abets an offence, and the act abetted is done because of what A did. The Code has a provision of its own that punishes the abetment of that particular offence.";
+        given abets_offence, act_committed, in_consequence;
+        without no_express_provision;
+        expect not_made_out;
+    }
+    test "the person abetted is shown to have stolen" {
+        scenario "A urges B to take Z's watch. B, intending to take it dishonestly out of Z's possession without Z's consent, picks it up and walks off with it, because A urged him. The Code has no separate provision punishing that abetment.";
+        given B as principal;
+        given abets_offence, in_consequence, no_express_provision;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect made_out;
+    }
+    test "the person abetted is a child: the abettor is still liable" {
+        scenario "A urges B, a child of 8, to take Z's watch. B, intending to take it dishonestly out of Z's possession without Z's consent, picks it up and walks off with it, because A urged him. The Code has no separate provision punishing that abetment.";
+        given B as principal;
+        given abets_offence, in_consequence, no_express_provision;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property, 82.child_under_ten;
+        expect made_out;
+    }
+    test "and the child is excused" {
+        scenario "A urges B, a child of 8, to take Z's watch. B, intending to take it dishonestly out of Z's possession without Z's consent, picks it up and walks off with it, because A urged him.";
+        given B as principal;
+        given abets_offence, in_consequence, no_express_provision;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property, 82.child_under_ten;
+        expect B: 378 excepted;
+    }
+    test "the act is done, but not because of the abetment" {
+        scenario "A urges B to take Z's watch. B ignores him. A month later B, for reasons of his own, takes the watch dishonestly. The Code has no separate provision in point.";
+        given B as principal;
+        given abets_offence, no_express_provision;
+        without in_consequence;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect not_made_out;
+    }
+    test "the offence is committed, but nobody abetted it" {
+        scenario "B sets fire to Z's shop. A had nothing to do with it: he abetted no offence. The Code has no separate provision in point.";
+        given no_express_provision;
+        without abets_offence;
+        expect not_made_out;
+    }
+}

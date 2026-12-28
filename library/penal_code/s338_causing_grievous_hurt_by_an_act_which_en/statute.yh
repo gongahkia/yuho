@@ -1,0 +1,52 @@
+statute 338 "Causing grievous hurt by an act which endangers life or the personal safety of others" {
+    elements {
+        all_of {
+            /// grievous hurt, as section 320 lists it, is the result
+            actus_reus causes_grievous_hurt := "causes grievous hurt to any person" refers 320;
+            /// the hurt is caused by an act of the accused
+            actus_reus does_act := "by doing any act";
+            /// the act is done rashly or negligently; which of the two decides the punishment
+            any_of {
+                mens_rea rash_act := "so rashly";
+                mens_rea negligent_act := "negligently";
+            }
+            /// the rashness or negligence is such that life, or other people's safety, is put in danger
+            any_of {
+                circumstance endangers_human_life := "as to endanger human life";
+                circumstance endangers_personal_safety := "the personal safety of others";
+            }
+        }
+    }
+    /// paragraph (a): "in the case of a rash act"
+    penalty any_of when rash_act {
+        imprisonment up to 4 years;
+        fine up to $10,000;
+    }
+    /// paragraph (b): "in the case of a negligent act"
+    penalty any_of when negligent_act {
+        imprisonment up to 2 years;
+        fine up to $5,000;
+    }
+    test "a bottle rashly thrown into a street fractures a skull" {
+        scenario "A throws a glass bottle from an upper floor into a busy street, aware that it may hit someone and not caring. He does the act rashly, it endangers human life, and it causes grievous hurt to B, a passer-by, whose skull is fractured.";
+        given causes_grievous_hurt, does_act, rash_act, endangers_human_life;
+        expect made_out;
+    }
+    test "a negligently unmarked hole breaks a walker's leg" {
+        scenario "A leaves an open manhole unmarked on a footpath without thinking about it. He does the act negligently, it endangers the personal safety of others, and it causes grievous hurt to B, who falls in and breaks a leg.";
+        given causes_grievous_hurt, does_act, negligent_act, endangers_personal_safety;
+        expect made_out;
+    }
+    test "a negligent and dangerous act that causes only a bruise" {
+        scenario "A negligently leaves an open manhole unmarked, which endangers the personal safety of others. B stumbles and is bruised. No grievous hurt is caused to any person.";
+        given does_act, negligent_act, endangers_personal_safety;
+        without causes_grievous_hurt;
+        expect not_made_out;
+    }
+    test "grievous hurt caused by a careful act" {
+        scenario "A, taking all proper care, fells a tree, and a freak gust carries it onto B. The act endangers B's personal safety and causes grievous hurt to B. A acted neither rashly nor negligently.";
+        given causes_grievous_hurt, does_act, endangers_personal_safety;
+        without rash_act, negligent_act;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,26 @@
+statute 147 "Punishment for rioting" {
+    elements {
+        /// rioting is defined in section 146
+        actus_reus guilty_of_rioting := "is guilty of rioting" refers 146;
+    }
+    /// imprisonment, to which the court may add caning
+    penalty {
+        imprisonment up to 7 years;
+        optional caning;
+    }
+    test "a person guilty of rioting" {
+        scenario "A is guilty of rioting after a street fight between two groups. A carried nothing in his hands.";
+        given guilty_of_rioting;
+        expect made_out;
+    }
+    test "a member of an assembly one of whose members uses force" {
+        scenario "A is a member of an unlawful assembly. Another member uses force on Z in prosecution of the assembly's common object.";
+        given 146.force_by_member, 146.in_prosecution_of_common_object, 146.member_of_assembly;
+        expect made_out;
+    }
+    test "no rioting" {
+        scenario "A is at a peaceful meeting at which no force or violence is used. A is not guilty of rioting.";
+        without guilty_of_rioting;
+        expect not_made_out;
+    }
+}

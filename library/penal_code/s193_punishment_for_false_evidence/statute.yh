@@ -1,0 +1,77 @@
+statute 193 "Punishment for false evidence" {
+    definitions {
+        /// Explanation 1
+        court_martial := "A trial before a court martial is a judicial proceeding";
+        /// Explanation 2: an investigation the law requires before a court proceeding is a stage of it, wherever it is held
+        preliminary_investigation := "An investigation directed by law preliminary to a proceeding before a court of justice, is a stage of a judicial proceeding, though that investigation may not take place before a court of justice";
+        /// Explanation 3: so is an investigation a court directs and under whose authority it is held
+        investigation_directed_by_court := "An investigation directed by a court of justice according to law, and conducted under the authority of a court of justice, is a stage of a judicial proceeding, though that investigation may not take place before a court of justice";
+    }
+    elements {
+        all_of {
+            /// the giving or fabricating is intentional. The first limb puts the word before "gives" only; the second limb puts it before both, and section 192 already requires intention for fabricating
+            mens_rea intentionally := "intentionally" refers 26C(1);
+            any_of {
+                /// he gives false evidence, as section 191 defines it
+                actus_reus gives_false_evidence := "gives false evidence" refers 191;
+                /// he fabricates false evidence, as section 192 defines it
+                actus_reus fabricates_false_evidence := "fabricates false evidence" refers 192;
+            }
+        }
+    }
+    factors {
+        /// the false evidence is given in a stage of a judicial proceeding
+        in_judicial_stage := "in any stage of a judicial proceeding";
+        /// the false evidence is fabricated so as to be used in a stage of a judicial proceeding
+        for_use_in_judicial_stage := "for the purpose of being used in any stage of a judicial proceeding";
+    }
+    /// first limb: giving false evidence in a judicial proceeding
+    penalty all_of when gives_false_evidence, in_judicial_stage {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// first limb: fabricating false evidence for use in a judicial proceeding
+    penalty all_of when fabricates_false_evidence, for_use_in_judicial_stage {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// second limb: "in any other case"
+    penalty all_of when not in_judicial_stage, not for_use_in_judicial_stage {
+        imprisonment up to 3 years;
+        optional fine;
+    }
+    illustration explanation_2 {
+        "A, in an inquiry before a Magistrate for the purpose of ascertaining whether Z ought to be committed for trial, makes on oath a statement which he knows to be false. As this inquiry is a stage of a judicial proceeding, A has given false evidence."
+        given 191.bound_by_oath, 191.makes_statement, 191.statement_false, 191.knows_false, in_judicial_stage;
+        assume intentionally;
+        expect made_out;
+    }
+    illustration explanation_3 {
+        "A, in an inquiry before an officer deputed by a court of justice to ascertain on the spot the boundaries of land, makes on oath a statement which he knows to be false. As this inquiry is a stage of a judicial proceeding, A has given false evidence."
+        given 191.bound_by_oath, 191.makes_statement, 191.statement_false, 191.knows_false, in_judicial_stage;
+        assume intentionally;
+        expect made_out;
+    }
+    test "a sworn witness intentionally lies at a trial" {
+        scenario "A takes an oath at Z's trial to state the truth. A intentionally tells the court that Z was with him all evening. That is false and A knows it.";
+        given intentionally, 191.bound_by_oath, 191.makes_statement, 191.statement_false, 191.knows_false, in_judicial_stage;
+        expect made_out;
+    }
+    test "false evidence fabricated for a hearing before a public servant, not a court" {
+        scenario "A intentionally fabricates false evidence to put before B, a licensing officer. It is not for use in any stage of a judicial proceeding.";
+        given intentionally, fabricates_false_evidence;
+        without for_use_in_judicial_stage;
+        expect made_out;
+    }
+    test "a sworn witness is honestly mistaken at a trial" {
+        scenario "A, on oath at a trial, says the car was red. The statement is false, but A believes it to be true: he neither knows nor believes it to be false. A has fabricated nothing.";
+        given 191.bound_by_oath, 191.makes_statement, 191.statement_false, in_judicial_stage;
+        without 191.knows_false, 191.believes_false, 191.does_not_believe_true, fabricates_false_evidence;
+        expect not_made_out;
+    }
+    test "neither giving nor fabricating false evidence" {
+        scenario "A attends Z's trial and whispers a false rumour to B in the public gallery. A gives no false evidence and fabricates none.";
+        without gives_false_evidence, fabricates_false_evidence;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,78 @@
+/// Sheltering or hiding a person who has escaped from custody, or whose arrest has been ordered, to keep him from being caught. The punishment is graded by how grave his offence is.
+/// An offence punishable with less than one year's imprisonment, or with fine only, falls within none of paragraphs (a) to (c): the section then states no punishment. The factors below cannot show that.
+statute 216 "Harbouring an offender who has escaped from custody, or whose apprehension has been ordered" {
+    definitions {
+        /// subsection (2): "offence" also covers acts abroad for which the person can be arrested or detained in Singapore
+        offence_abroad := "“offence” includes also any act or omission of which a person is alleged to have been guilty out of Singapore which if he had been guilty of it in Singapore would have been punishable as an offence and for which he is under any law relating to extradition, or otherwise, liable to be apprehended or detained in custody in Singapore";
+        /// subsection (2): such an act is graded as if it had been done in Singapore
+        deemed_punishable := "every such act or omission shall for the purpose of this section be deemed to be punishable as if the accused person had been guilty of it in Singapore";
+    }
+    elements {
+        all_of {
+            /// the situation: an escape, or an order to apprehend
+            any_of {
+                /// a person in lawful custody for an offence escapes
+                all_of escape_from_custody {
+                    circumstance convicted_or_charged := "any person convicted of, or charged with an offence";
+                    circumstance in_lawful_custody := "being in lawful custody for that offence";
+                    circumstance escapes := "escapes from such custody";
+                }
+                /// or a public servant lawfully orders a person's apprehension for an offence
+                circumstance apprehension_ordered := "a public servant, in the exercise of the lawful powers of such public servant, orders a certain person to be apprehended for an offence";
+            }
+            /// the accused knows of the escape or of the order
+            mens_rea knows_of_escape_or_order := "knowing of such escape or order for apprehension";
+            /// what the accused does for that person ("harbour" is explained in section 216B)
+            any_of {
+                actus_reus harbours := "harbours" refers 216B;
+                actus_reus conceals := "conceals that person";
+            }
+            /// the purpose is to keep him from being caught
+            mens_rea intention_to_prevent_apprehension := "with the intention of preventing him from being apprehended";
+        }
+    }
+    factors {
+        /// paragraph (a)
+        punishable_with_death := "if the offence for which the person was in custody, or is ordered to be apprehended, is punishable with death";
+        /// paragraph (b)
+        punishable_with_life_or_20_years := "if the offence is punishable with imprisonment for life, or imprisonment which may extend to 20 years";
+        /// paragraph (c)
+        punishable_with_1_to_20_years := "if the offence is punishable with imprisonment which may extend to one year and not to 20 years";
+    }
+    penalty when punishable_with_death {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    penalty when punishable_with_life_or_20_years {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// the term is a fraction of another offence's maximum, so it is quoted and not computed
+    penalty any_of when punishable_with_1_to_20_years {
+        other "imprisonment for a term which may extend to one‑fourth part of the longest term of the imprisonment provided for the offence";
+        fine;
+    }
+    test "hiding an escaped remand prisoner" {
+        scenario "B has been charged with murder, an offence punishable with death, and is held in lawful custody for it. B escapes. A, who knows of the escape, hides B in his shop so that B will not be caught.";
+        given convicted_or_charged, in_lawful_custody, escapes, knows_of_escape_or_order, conceals, intention_to_prevent_apprehension, punishable_with_death;
+        expect made_out;
+    }
+    test "sheltering a man whose arrest has been ordered" {
+        scenario "A police officer, using his lawful powers, orders that B be apprehended for cheating, an offence punishable with up to 3 years' imprisonment. B has never been in custody. A knows of the order and gives B food and a room so that B will not be caught.";
+        given apprehension_ordered, knows_of_escape_or_order, 216B.supplies_person, intention_to_prevent_apprehension, punishable_with_1_to_20_years;
+        without escapes;
+        expect made_out;
+    }
+    test "a host who has not heard of the escape" {
+        scenario "B, convicted of an offence, escapes from lawful custody. A lets B stay at his house. A does not know of the escape.";
+        given convicted_or_charged, in_lawful_custody, escapes, 216B.supplies_person;
+        without knows_of_escape_or_order;
+        expect not_made_out;
+    }
+    test "no escape and no order" {
+        scenario "A hides his friend B so that B will not be caught by the police. B has not escaped from any custody, and no public servant has ordered B to be apprehended.";
+        given conceals, intention_to_prevent_apprehension;
+        without escapes, apprehension_ordered;
+        expect not_made_out;
+    }
+}

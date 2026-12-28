@@ -1,0 +1,48 @@
+statute 121A "Offences against the President’s person" {
+    elements {
+        all_of {
+            /// planning is enough: nothing need be done to the President
+            actus_reus plans := "plans";
+            any_of {
+                /// what is planned is the President's death
+                actus_reus death_planned := "the death of";
+                /// or hurt to the President
+                actus_reus hurt_planned := "hurt to";
+                /// or that the President be unlawfully imprisoned or restrained
+                actus_reus imprisonment_or_restraint_planned := "unlawful imprisonment or restraint of";
+            }
+            /// the person the plan is aimed at is the President
+            circumstance president := "the President";
+        }
+    }
+    /// life imprisonment, or a term of up to 20 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 20 years;
+            optional fine;
+        }
+    }
+    test "a plan to kill the President" {
+        scenario "A draws up a plan to shoot the President at a public parade and works out where to stand and when.";
+        given plans, death_planned, president;
+        expect made_out;
+    }
+    test "a plan to hold the President captive" {
+        scenario "A plans to seize the President and lock him in a house against the law until certain demands are met.";
+        given plans, imprisonment_or_restraint_planned, president;
+        expect made_out;
+    }
+    test "a plan against someone who is not the President" {
+        scenario "A plans to injure Z, a shopkeeper. Z is not the President.";
+        given plans, hurt_planned;
+        without president;
+        expect not_made_out;
+    }
+    test "anger with no plan" {
+        scenario "A is angry with the President and says so loudly, but A plans nothing.";
+        given president;
+        without plans;
+        expect not_made_out;
+    }
+}

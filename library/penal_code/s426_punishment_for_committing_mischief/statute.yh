@@ -1,0 +1,26 @@
+/// The punishment for mischief, which section 425 defines.
+statute 426 "Punishment for committing mischief" {
+    elements {
+        /// mischief as section 425 defines it
+        actus_reus commits_mischief := "commits mischief" refers 425;
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "mischief is committed" {
+        scenario "A commits mischief by smashing the window of Z's shop.";
+        given commits_mischief;
+        expect made_out;
+    }
+    test "no mischief is committed" {
+        scenario "A breaks his own cup by accident. What A did is not mischief.";
+        without commits_mischief;
+        expect not_made_out;
+    }
+    test "mischief made out under section 425" {
+        scenario "A sets fire to Z's account books, which causes their destruction. A does this with intent to cause wrongful loss to Z.";
+        given 425.intends_loss_or_damage, 425.causes_destruction;
+        expect made_out;
+    }
+}

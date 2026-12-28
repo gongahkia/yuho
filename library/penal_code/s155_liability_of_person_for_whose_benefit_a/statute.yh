@@ -1,0 +1,58 @@
+/// An offence of omission: a person a riot serves is fined if he, or his agent or manager, saw it coming and did not use every lawful means to stop it.
+statute 155 "Liability of person for whose benefit a riot is committed" {
+    definitions {
+        /// The warning and the failure may be his own or his agent's or manager's: he answers for theirs as for his own.
+        whose_default := "if he or his agent or manager";
+    }
+    elements {
+        all_of {
+            /// A riot takes place. Section 146 says what rioting is.
+            circumstance riot_committed := "a riot is committed" refers 146;
+            /// The riot serves the accused or is carried out for him.
+            circumstance for_his_benefit := "for the benefit or on behalf of any person";
+            /// What ties the accused to the riot: any one of four.
+            any_of {
+                /// He owns or occupies the land the riot is about.
+                circumstance owner_or_occupier := "who is the owner or occupier of any land respecting which such riot takes place";
+                /// He claims an interest in that land.
+                circumstance claims_interest_in_land := "who claims any interest in such land";
+                /// He claims an interest in whatever the dispute behind the riot was about.
+                circumstance claims_interest_in_dispute := "in the subject of any dispute which gave rise to the riot";
+                /// He has taken or gained a benefit from the riot.
+                circumstance accepted_benefit := "who has accepted or derived any benefit therefrom";
+            }
+            /// He, or his agent or manager, had reason to expect the riot or the assembly behind it.
+            any_of {
+                mens_rea reason_to_believe_riot := "having reason to believe that such riot was likely to be committed";
+                mens_rea reason_to_believe_assembly := "that the unlawful assembly by which such riot was committed was likely to be held";
+            }
+            /// The omission: whoever had that warning did not use every lawful means in his power to prevent, suppress and disperse it.
+            actus_reus omits_lawful_means := "shall not respectively use all lawful means in his or their power to prevent such riot or assembly from taking place, and for suppressing and dispersing the same";
+        }
+    }
+    penalty {
+        fine;
+    }
+    test "a landowner who expected the riot and did nothing" {
+        scenario "A owns a field that B also claims. A crowd riots on the field on A's behalf to drive B off. A had good reason to believe the riot was coming and took no step at all to prevent or stop it.";
+        given riot_committed, for_his_benefit, owner_or_occupier, reason_to_believe_riot, omits_lawful_means;
+        expect made_out;
+    }
+    test "the manager was warned and did nothing" {
+        scenario "A riot is committed for the benefit of A, who claims an interest in the land it concerns. A's manager B had reason to believe that the unlawful assembly behind the riot was likely to be held. Neither A nor B used any lawful means to prevent or disperse it.";
+        given riot_committed, for_his_benefit, claims_interest_in_land, reason_to_believe_assembly, omits_lawful_means;
+        expect made_out;
+    }
+    test "the owner did all he lawfully could" {
+        scenario "A riot is committed on A's behalf on land that A occupies. A had reason to believe it was likely. A called the police at once and used every lawful means in his power to prevent the riot and to have the crowd dispersed.";
+        given riot_committed, for_his_benefit, owner_or_occupier, reason_to_believe_riot;
+        without omits_lawful_means;
+        expect not_made_out;
+    }
+    test "no reason to expect the riot" {
+        scenario "A riot breaks out for A's benefit on land A owns. Neither A nor any agent or manager of A had any reason to believe that a riot was likely or that an unlawful assembly was likely to be held. A did nothing to stop it.";
+        given riot_committed, for_his_benefit, owner_or_occupier, omits_lawful_means;
+        without reason_to_believe_riot, reason_to_believe_assembly;
+        expect not_made_out;
+    }
+}

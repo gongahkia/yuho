@@ -1,0 +1,90 @@
+statute 188 "Disobedience to order duly promulgated by public servant" {
+    definitions {
+        /// Explanation: no intention to cause harm, and no foresight of it, is needed
+        no_intention_to_harm_needed := "It is not necessary that the offender should intend to produce harm, or contemplate his disobedience as likely to produce harm";
+        /// Explanation: knowledge of the order, and harm or likely harm from disobeying it, are enough
+        what_is_sufficient := "It is sufficient that he knows of the order which he disobeys, and that his disobedience produces, or is likely to produce, harm";
+    }
+    elements {
+        all_of {
+            /// there is an order made by a public servant who has lawful power to make it
+            circumstance lawful_order := "an order promulgated by a public servant lawfully empowered to promulgate such order";
+            /// the accused knows that the order directs him
+            mens_rea knows_directed_by_order := "knowing that by … the person is directed";
+            /// what the order directs
+            any_of {
+                circumstance directed_to_abstain := "to abstain from a certain act";
+                circumstance directed_to_take_order_with_property := "to take certain order with certain property in the person’s possession or under the person’s management";
+            }
+            /// he disobeys
+            actus_reus disobeys := "disobeys such direction";
+            /// subsection (1) punishes only where the disobedience causes or tends to cause one of these
+            any_of {
+                actus_reus causes_obstruction_annoyance_or_injury := "such disobedience causes or tends to cause obstruction, annoyance or injury";
+                actus_reus causes_risk_of_it := "risk of obstruction, annoyance or injury";
+            }
+            /// the person obstructed, annoyed, injured or put at risk is someone lawfully employed
+            circumstance to_person_lawfully_employed := "to any person lawfully employed";
+        }
+    }
+    factors {
+        /// a natural person, as against a company or other body
+        individual := "in the case of an individual";
+        /// subsection (2): danger to life, health or safety, or a riot or affray. It applies to "the person who is guilty of an offence under that subsection", so it is read here as raising the punishment of the subsection (1) offence and not as a second way of committing it.
+        /// the kinds of danger are alternatives. A factor cannot hold alternatives, so they are quoted as one fact.
+        danger_or_riot := "such disobedience mentioned in subsection (1) causes or tends to cause danger to human life, health or safety, or causes or tends to cause a riot or an affray";
+    }
+    /// subsection (1)(a)
+    penalty any_of when individual, not danger_or_riot {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    /// subsection (1)(b): "in any other case"
+    penalty when not individual, not danger_or_riot {
+        fine up to $10,000;
+    }
+    /// subsection (2)(a)
+    penalty any_of when individual, danger_or_riot {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    /// subsection (2)(b): "in any other case"
+    penalty when not individual, danger_or_riot {
+        fine up to $10,000;
+    }
+    /// the illustration states only a danger of riot. On the reading above, the offence also needs the subsection (1) harm to a person lawfully employed, which the illustration leaves unsaid.
+    illustration {
+        "An order is promulgated by a public servant lawfully empowered to promulgate such order, directing that a religious procession must not pass down a certain street. A knowingly disobeys the order, and thereby causes danger of riot. A has committed the offence defined in this section."
+        given lawful_order, knows_directed_by_order, directed_to_abstain, disobeys, danger_or_riot;
+        assume causes_risk_of_it, to_person_lawfully_employed;
+        expect made_out;
+    }
+    test "a known road-closure order is ignored and road workers are obstructed" {
+        scenario "B, a public servant lawfully empowered to do so, promulgates an order directing that nobody drive down a street. A knows of the order and drives down it anyway. His driving obstructs men lawfully employed in repairing the road.";
+        given lawful_order, knows_directed_by_order, directed_to_abstain, disobeys, causes_obstruction_annoyance_or_injury, to_person_lawfully_employed;
+        expect made_out;
+    }
+    test "the order is disobeyed by someone who does not know of it" {
+        scenario "B, a public servant lawfully empowered to do so, promulgates an order directing A to fence off a pit on land A manages. A does not know of the order and does not fence the pit. A workman lawfully employed nearby is put at risk of injury.";
+        given lawful_order, directed_to_take_order_with_property, disobeys, causes_risk_of_it, to_person_lawfully_employed;
+        without knows_directed_by_order;
+        expect not_made_out;
+    }
+    test "an order made without lawful power is knowingly disobeyed" {
+        scenario "B, a public servant, announces an order that nobody may fish from a pier. B is not lawfully empowered to promulgate such an order. A knows what the order says and fishes there anyway, which annoys Z, a watchman lawfully employed on the pier.";
+        given knows_directed_by_order, directed_to_abstain, disobeys, causes_obstruction_annoyance_or_injury, to_person_lawfully_employed;
+        without lawful_order;
+        expect not_made_out;
+    }
+    test "a known order is disobeyed and nothing comes of it" {
+        scenario "B, a public servant lawfully empowered to do so, promulgates an order that no procession may pass down a street. A knows the order directs him not to hold one there and holds it anyway. The procession neither causes nor tends to cause obstruction, annoyance or injury to anyone, nor any risk of it.";
+        given lawful_order, knows_directed_by_order, directed_to_abstain, disobeys;
+        without causes_obstruction_annoyance_or_injury, causes_risk_of_it;
+        expect not_made_out;
+    }
+    test "disobedience that annoys a person lawfully employed and also endangers life" {
+        scenario "B, a public servant lawfully empowered to do so, promulgates an order directing A, an individual, to remove a leaning scaffold that A manages. A knows of the direction and leaves the scaffold up. It obstructs Z, a postman lawfully at work, and tends to cause danger to human life.";
+        given lawful_order, knows_directed_by_order, directed_to_take_order_with_property, disobeys, causes_obstruction_annoyance_or_injury, to_person_lawfully_employed, individual, danger_or_riot;
+        expect made_out;
+    }
+}

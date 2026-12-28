@@ -1,0 +1,45 @@
+/// Causing grievous hurt, or trying to cause death or grievous hurt, while committing house-breaking.
+statute 459 "Grievous hurt caused while committing house-breaking" {
+    elements {
+        all_of {
+            /// he is in the course of house-breaking, which section 442 defines
+            circumstance while_house_breaking := "while committing house-breaking" refers 442;
+            any_of {
+                /// he causes grievous hurt, which section 320 lists
+                actus_reus causes_grievous_hurt := "causes grievous hurt to any person" refers 320;
+                /// or he tries to kill. The attempt is itself the offence here, so section 511 is not needed.
+                actus_reus attempts_to_cause_death := "attempts to cause death";
+                /// or he tries to cause grievous hurt
+                actus_reus attempts_to_cause_grievous_hurt := "attempts to cause … grievous hurt to any person";
+            }
+        }
+    }
+    /// both are imposed: imprisonment within the range, and caning
+    penalty {
+        imprisonment at least 3 years up to 20 years;
+        caning;
+    }
+    test "breaking a householder's arm during a break-in" {
+        scenario "While committing house-breaking at Z's house, A is surprised by Z and strikes him with an iron bar, fracturing Z's arm. That is grievous hurt, and A causes it.";
+        given while_house_breaking, causes_grievous_hurt;
+        expect made_out;
+    }
+    test "a shot that misses" {
+        scenario "While committing house-breaking at a shop, A fires a pistol at the watchman, attempting to cause his death. The shot misses and nobody suffers grievous hurt.";
+        given while_house_breaking, attempts_to_cause_death;
+        without causes_grievous_hurt;
+        expect made_out;
+    }
+    test "a push that causes a bruise" {
+        scenario "While committing house-breaking at Z's flat, A pushes Z aside and bruises him. A does not cause grievous hurt and does not attempt to cause death or grievous hurt.";
+        given while_house_breaking;
+        without causes_grievous_hurt, attempts_to_cause_death, attempts_to_cause_grievous_hurt;
+        expect not_made_out;
+    }
+    test "grievous hurt in a street fight" {
+        scenario "A causes grievous hurt to Z in a fight in the street. A is not committing house-breaking at the time.";
+        given causes_grievous_hurt;
+        without while_house_breaking;
+        expect not_made_out;
+    }
+}

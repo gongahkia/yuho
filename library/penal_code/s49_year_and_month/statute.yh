@@ -1,0 +1,20 @@
+/// A rule of reading: years and months are counted by the Gregorian calendar.
+statute 49 "“Year” and “month”" {
+    conditions {
+        /// one of the two words appears
+        condition word_year_or_month_used := "the word “year” or “month” is used";
+    }
+    effects {
+        consequence reckoned_by_gregorian_calendar := "it is to be understood that the year or the month is to be reckoned according to the Gregorian calendar";
+    }
+    test "a term of imprisonment stated in months" {
+        scenario "A is sentenced under a section that uses the word month to state the term of imprisonment.";
+        given word_year_or_month_used;
+        expect applies;
+    }
+    test "a period stated in days" {
+        scenario "B is subject to a period that a section states in days. Neither the word year nor the word month is used.";
+        without word_year_or_month_used;
+        expect does_not_apply;
+    }
+}

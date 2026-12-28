@@ -1,0 +1,58 @@
+statute 416 "Cheating by personation" {
+    definitions {
+        /// The name the section gives to this kind of cheating. Section 419 punishes it.
+        cheat_by_personation := "A person is said to “cheat by personation”";
+        /// Explanation: the person pretended to be need not exist.
+        real_or_imaginary := "The offence is committed whether the individual personated is a real or an imaginary person";
+    }
+    elements {
+        all_of {
+            /// The accused cheats, as section 415 defines it.
+            actus_reus cheats := "he cheats" refers 415;
+            /// He does so by a false identity, in one of three ways.
+            any_of {
+                /// He passes himself off as someone else.
+                actus_reus pretends_to_be_another := "by pretending to be some other person";
+                /// He puts one person in the place of another, knowing he is doing so.
+                all_of substitution {
+                    mens_rea knowingly := "knowingly";
+                    actus_reus substitutes_person := "substituting one person for another";
+                }
+                /// He says that he, or someone else, is a person he or that other is not.
+                actus_reus misrepresents_identity := "representing that he or any other person is a person other than he or such other person really is";
+            }
+        }
+    }
+    illustration a {
+        "A cheats by pretending to be a certain rich banker of the same name. A cheats by personation."
+        given cheats, pretends_to_be_another;
+        expect made_out;
+    }
+    illustration b {
+        "A cheats by pretending to be B, a person who is deceased. A cheats by personation."
+        given cheats, pretends_to_be_another;
+        expect made_out;
+    }
+    test "sending a stand-in to sit an examination" {
+        scenario "A cheats an examination board into issuing a certificate in his name. He does it by sending Z into the examination hall in his place, knowing that he is substituting Z for himself.";
+        given cheats, knowingly, substitutes_person;
+        expect made_out;
+    }
+    test "saying a companion is a doctor" {
+        scenario "A cheats B out of a fee by representing that his companion Z is a registered doctor named Dr Lim. Z is not that person.";
+        given cheats, misrepresents_identity;
+        expect made_out;
+    }
+    test "cheating with a lie about goods, not about who anyone is" {
+        scenario "A cheats B by selling him a brass ring as gold. A uses his own name throughout. He does not pretend to be another person, substitute one person for another, or represent that anyone is a person he is not.";
+        given cheats;
+        without pretends_to_be_another, substitutes_person, misrepresents_identity;
+        expect not_made_out;
+    }
+    test "a false name with no cheating" {
+        scenario "A gives a made-up name at a party, pretending to be some other person, as a joke. A does not cheat anyone.";
+        given pretends_to_be_another;
+        without cheats;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,63 @@
+/// Two offences: obtaining for consideration the sexual services of a person below 18 (subsection (1)), and communicating with anyone for the purpose of obtaining them (subsection (2)). Each has its own punishment.
+statute 376B "Commercial sex with minor below 18 years of age" {
+    definitions {
+        /// subsection (4): what counts as sexual services
+        sexual_services := "“sexual services” means any sexual services involving";
+        /// subsection (4)(a)
+        services_sexual_penetration := "sexual penetration of the vagina or anus, as the case may be, of a person by a part of another person’s body (other than the penis) or by anything else";
+        /// subsection (4)(b)
+        services_penile_penetration := "penetration of the vagina, anus or mouth, as the case may be, of a person by a man’s penis";
+        /// subsection (4)(c)
+        services_sexual_touching := "touching which is sexual of another person or of himself or herself";
+    }
+    elements {
+        any_of {
+            /// subsection (1)
+            all_of obtaining {
+                actus_reus obtains_sexual_services := "obtains for consideration the sexual services of a person";
+                circumstance person_below_18 := "who is below 18 years of age";
+            }
+            /// subsection (2): the services need not be obtained
+            all_of communicating {
+                actus_reus communicates := "communicates with another person";
+                mens_rea purpose_of_obtaining := "for the purpose of obtaining for consideration, the sexual services of a person who is below 18 years of age";
+            }
+        }
+    }
+    /// subsection (1): imprisonment, a fine, or both
+    penalty any_of when obtains_sexual_services, person_below_18 {
+        imprisonment up to 7 years;
+        fine;
+    }
+    /// subsection (2): imprisonment, a fine, or both
+    penalty any_of when communicates, purpose_of_obtaining {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// subsection (3): it speaks of the whole section, so it stands against both offences
+    exception spouse {
+        "for any sexual services obtained from that person’s spouse"
+    }
+    test "obtaining the sexual services of a person below 18 for consideration" {
+        scenario "A obtains for consideration the sexual services of B. B is below 18 years of age.";
+        given obtains_sexual_services, person_below_18;
+        expect made_out;
+    }
+    test "communicating for the purpose of obtaining such services" {
+        scenario "A communicates with Z for the purpose of obtaining for consideration the sexual services of B, a person who is below 18 years of age. A does not obtain the services.";
+        given communicates, purpose_of_obtaining;
+        without obtains_sexual_services;
+        expect made_out;
+    }
+    test "the person is not below 18 and there is no communication for that purpose" {
+        scenario "A obtains for consideration the sexual services of B. B is not below 18 years of age. A did not communicate with anyone for the purpose of obtaining the sexual services of a person below 18.";
+        given obtains_sexual_services;
+        without person_below_18, purpose_of_obtaining;
+        expect not_made_out;
+    }
+    test "the services are obtained from A's spouse" {
+        scenario "A obtains for consideration the sexual services of B. B is below 18 years of age. B is A's spouse.";
+        given obtains_sexual_services, person_below_18, spouse;
+        expect excepted;
+    }
+}

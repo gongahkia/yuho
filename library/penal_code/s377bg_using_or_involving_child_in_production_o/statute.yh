@@ -1,0 +1,71 @@
+/// The defence for a married couple is in section 377BN(6)(a). It is encoded there, since this section does not state it.
+/// "child abuse material" is defined in section 377C(1).
+statute 377BG "Using or involving child in production of child abuse material" {
+    definitions {
+        /// subsection (3)(a): care does not need a legal right to custody
+        care_without_custody := "a person may have the care of a person below 16 years of age without necessarily being entitled by law to have the custody of the child";
+        /// subsection (3)(b): examples of producing. "may include" leaves the list open
+        ways_of_producing := "the ways in which material is produced may include — (i) filming, printing, photographing, recording, drawing or otherwise generating material; (ii) altering or manipulating material; or (iii) reproducing or copying material";
+        /// subsection (3)(c): examples of using a person in the production
+        ways_of_being_used := "the ways in which a person may be used in the production of material include inviting or encouraging the person to be involved, or offering the person to be involved, in the production of the material";
+    }
+    elements {
+        any_of {
+            /// paragraph (a): he uses the person for the production of material
+            actus_reus uses_for_production := "uses … for the production of material";
+            /// paragraph (b): he causes, or procures, the person to be so used
+            actus_reus causes_use := "causes";
+            /// or procures it
+            actus_reus procures_use := "procures a person of that age to be so used";
+            /// paragraph (c): he has the care or custody of the person and consents to, or allows, that use
+            all_of care_limb {
+                circumstance has_care_or_custody := "having the care or custody of a person of that age";
+                any_of {
+                    actus_reus consents_to_use := "consents to the person being so used";
+                    actus_reus allows_use := "allows the person to be so used";
+                }
+            }
+        }
+        /// the person used is below 16. Paragraphs (b) and (c) say "a person of that age"
+        circumstance person_below_16 := "a person who is below 16 years of age";
+        /// he knows, or has reason to believe, that the material is child abuse material.
+        /// Paragraphs (b) and (c) say "so used", which is read as carrying this state of mind into them.
+        mens_rea knows_child_abuse_material := "which he knows or has reason to believe is child abuse material";
+    }
+    /// imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "using a person below 16 for the production of material known to be child abuse material" {
+        scenario "A uses B, who is below 16 years of age, for the production of material. A knows that the material is child abuse material.";
+        given uses_for_production, person_below_16, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "a person with care of a child allows the child to be so used" {
+        scenario "A has the care of B, who is below 16 years of age. A allows B to be used for the production of material that A has reason to believe is child abuse material.";
+        given has_care_or_custody, allows_use, person_below_16, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "the person used is not below 16 years of age" {
+        scenario "A procures B to be used for the production of material that A knows is child abuse material. B is not below 16 years of age.";
+        given procures_use, knows_child_abuse_material;
+        without person_below_16;
+        expect not_made_out;
+    }
+    test "no knowledge or reason to believe that the material is child abuse material" {
+        scenario "A uses B, who is below 16 years of age, for the production of material. A does not know, and has no reason to believe, that the material is child abuse material.";
+        given uses_for_production, person_below_16;
+        without knows_child_abuse_material;
+        expect not_made_out;
+    }
+    test "consent to the use by a person without care or custody" {
+        scenario "B is below 16 years of age. A consents to B being used for the production of material that A knows is child abuse material. A does not have the care or custody of B, and A does not use B or cause or procure B to be so used.";
+        given consents_to_use, person_below_16, knows_child_abuse_material;
+        without has_care_or_custody, uses_for_production, causes_use, procures_use;
+        expect not_made_out;
+    }
+}

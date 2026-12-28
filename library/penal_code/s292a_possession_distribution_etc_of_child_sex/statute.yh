@@ -1,0 +1,63 @@
+statute 292A "Possession, distribution, etc., of child sex-doll" {
+    elements {
+        all_of {
+            /// any one of these dealings is enough, and so is bare possession. The section states no mental element
+            actus_reus deals_with_or_possesses := "imports, exports, conveys, sells, lets to hire, distributes, puts into circulation, makes, produces or is in possession of";
+            /// subsection (2) says what a child sex-doll is
+            circumstance child_sex_doll := "a child sex-doll" refers 292A(2);
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a man keeps a child sex-doll at home" {
+        scenario "A keeps a doll in his flat. The doll is a child sex-doll.";
+        given deals_with_or_possesses, child_sex_doll;
+        expect made_out;
+    }
+    test "an importer brings in a robot that meets the definition" {
+        scenario "A imports a robot. It is anatomically correct, a reasonable observer would take its features to resemble a person below 16 years of age, and it is intended for use in sexual activities.";
+        given deals_with_or_possesses, 292A(2).anatomically_correct_doll, 292A(2).appears_to_resemble_person_below_16, 292A(2).intended_for_sexual_use;
+        expect made_out;
+    }
+    test "a doll with the features of an adult" {
+        scenario "A sells an anatomically correct doll that is intended for use in sexual activities. It does not have the features of a person below 16 years of age, and no reasonable observer would think its features resemble such a person.";
+        given deals_with_or_possesses, 292A(2).anatomically_correct_doll, 292A(2).intended_for_sexual_use;
+        without 292A(2).features_of_person_below_16, 292A(2).appears_to_resemble_person_below_16;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): the definition the offence turns on.
+statute 292A(2) "Meaning of child sex-doll" {
+    definitions {
+        /// the term being defined
+        child_sex_doll := "“child sex-doll” means";
+    }
+    conditions {
+        all_of {
+            /// the kind of thing
+            condition anatomically_correct_doll := "an anatomically correct doll, mannequin or robot";
+            any_of {
+                /// it has the features of a child under 16
+                condition features_of_person_below_16 := "with the features of … a person below 16 years of age";
+                /// or it looks that way to a reasonable observer
+                condition appears_to_resemble_person_below_16 := "with features that appear to a reasonable observer to resemble a person below 16 years of age";
+            }
+            /// its intended use
+            condition intended_for_sexual_use := "intended for use in sexual activities";
+        }
+    }
+    test "a doll with a child's features made for sexual use" {
+        scenario "A doll is anatomically correct and has the features of a person below 16 years of age. It is intended for use in sexual activities.";
+        given anatomically_correct_doll, features_of_person_below_16, intended_for_sexual_use;
+        expect applies;
+    }
+    test "a shop mannequin for children's clothes" {
+        scenario "A mannequin is anatomically correct and has the features of a person below 16 years of age. It is made to display clothes and is not intended for use in sexual activities.";
+        given anatomically_correct_doll, features_of_person_below_16;
+        without intended_for_sexual_use;
+        expect does_not_apply;
+    }
+}

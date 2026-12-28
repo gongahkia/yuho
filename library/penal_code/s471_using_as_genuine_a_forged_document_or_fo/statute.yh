@@ -1,0 +1,51 @@
+/// Using a forged document or forged electronic record as if it were genuine.
+/// The section words the forged character of the thing as what the user knows or has reason to believe.
+/// It is encoded that way: there is no separate element that the thing is in fact forged (section 470).
+/// The punishment is borrowed: whatever the user would have got for forging that document. The language cannot
+/// take a penalty from another section, so the words are quoted and the figure depends on sections 465 to 469.
+statute 471 "Using as genuine a forged document or forged electronic record" {
+    elements {
+        all_of {
+            any_of {
+                /// section 25
+                mens_rea fraudulently := "fraudulently" refers 25;
+                /// section 24
+                mens_rea dishonestly := "dishonestly" refers 24;
+            }
+            /// he passes it off as real
+            actus_reus uses_as_genuine := "uses as genuine any document or electronic record";
+            any_of {
+                /// he knows it is forged
+                mens_rea knows_forged := "which he knows … to be a forged document or forged electronic record";
+                /// or has reason to believe so: section 26
+                mens_rea has_reason_to_believe_forged := "has reason to believe" refers 26;
+            }
+        }
+    }
+    penalty {
+        other "in the same manner as if he had forged such document or electronic record";
+    }
+    test "a forged degree certificate shown to an employer" {
+        scenario "A buys a degree certificate that he knows to be forged. He dishonestly shows it to an employer, B, as a genuine certificate in order to get a job.";
+        given dishonestly, uses_as_genuine, knows_forged;
+        expect made_out;
+    }
+    test "a cheque the user had reason to believe was forged" {
+        scenario "A is handed a cheque in circumstances that give him reason to believe that the signature on it is forged, though he does not know it for certain. He fraudulently presents it at Z's bank as a genuine cheque.";
+        given fraudulently, uses_as_genuine, has_reason_to_believe_forged;
+        without knows_forged;
+        expect made_out;
+    }
+    test "an innocent user" {
+        scenario "A is given a forged receipt by B and uses it as genuine to claim a refund from Z. A neither knows nor has any reason to believe that the receipt is forged.";
+        given uses_as_genuine;
+        without knows_forged, has_reason_to_believe_forged;
+        expect not_made_out;
+    }
+    test "a forged note handed in as a forgery" {
+        scenario "A knows that a letter he holds is forged. He takes it to the police and tells them it is a forgery. He does not use it as genuine, and he acts neither fraudulently nor dishonestly.";
+        given knows_forged;
+        without uses_as_genuine, fraudulently, dishonestly;
+        expect not_made_out;
+    }
+}

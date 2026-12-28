@@ -1,0 +1,134 @@
+/// Subsections (1) to (3), read together: a person who meant to hit one target and hit another is guilty as if he had meant
+/// the one he hit, provided he was negligent as to that one. Subsection (1) sets the scope and subsection (3) the limit.
+statute 26G(2) "Transferred fault" {
+    conditions {
+        all_of {
+            /// subsection (1): the rule reaches offences in any written law
+            condition offence_under_written_law := "This section applies to any offence under this Code or any other written law";
+            /// subsection (1): but only offences of intention or knowledge
+            any_of {
+                condition fault_element_is_intention := "where a fault element of the offence is intention";
+                condition fault_element_is_knowledge := "knowledge";
+            }
+            /// every element is proved against the accused, the fault elements as he meant them and the physical elements as they happened
+            condition all_elements_proven := "all the fault elements and physical elements of the offence have been proven in respect of an accused person";
+            /// the section's own premise; it is not one of the Code's general exceptions being weighed here
+            condition no_defence_or_exception := "assuming no defence or exception applies";
+            /// (a): the act or effect fell on some person or thing
+            condition act_or_effect_concerned_person_or_thing := "the physical elements of the offence included the doing of an act or the causing of an effect concerning a person or thing";
+            /// (b): the accused had a different person or thing in mind
+            condition believed_or_intended_different_object := "at the time such act or effect was done or caused, the accused person believed or intended that the act or effect would concern a person or thing different from the person or thing mentioned in paragraph (a)";
+            /// subsection (3): he was negligent as to the person or thing actually affected; "negligently" is defined in section 26F(1)
+            condition negligent_as_to_actual_object := "Subsection (2) applies only where the accused person did or caused the physical elements in subsection (2)(a) negligently in respect of the person or thing mentioned in that subsection" refers 26F(1);
+        }
+    }
+    effects {
+        /// the mismatch between the target meant and the target hit is no answer
+        consequence guilty_of_offence := "the accused person shall be guilty of the offence despite the following circumstances";
+    }
+    /// Subsection (1): culpable homicide of the wrong victim has its own rule in section 301(1).
+    exception section_301_applies {
+        condition offence_within_section_301 := "except where section 301(1) applies to that offence" refers 301;
+    }
+    /// The conclusion is conditional on negligence as to C, so that fact is taken as stated. That no defence applies is left unsaid.
+    illustration a {
+        "A throws a stone at B intending to hurt B (but not intending, knowing or having reason to believe that anyone else would be hurt), but the stone hurts C. A commits an offence of voluntarily causing hurt in respect of C if A threw the stone negligently in respect of C."
+        given offence_under_written_law, fault_element_is_intention, all_elements_proven, act_or_effect_concerned_person_or_thing, believed_or_intended_different_object, negligent_as_to_actual_object;
+        assume no_defence_or_exception;
+        expect applies;
+    }
+    illustration b {
+        "A throws a stone at a porcelain vase intending to cause loss to its owner, B (but not intending or knowing it likely that A would cause wrongful loss or damage in respect of any other property), but the stone damages a clay pot belonging to C. A commits mischief in respect of C if A threw the stone negligently in respect of C."
+        given offence_under_written_law, fault_element_is_intention, all_elements_proven, act_or_effect_concerned_person_or_thing, believed_or_intended_different_object, negligent_as_to_actual_object;
+        assume no_defence_or_exception;
+        expect applies;
+    }
+    /// A physical element of criminal intimidation, a threat of injury to the person alarmed, is missing as regards C.
+    illustration c {
+        "A threatens injury to B’s person by shouting at B the words, “B, I will kill you”, with intent to cause alarm to B. C hears these words and is alarmed. A does not commit the offence of criminal intimidation against C as A did not threaten C with any injury."
+        given offence_under_written_law, fault_element_is_intention;
+        without all_elements_proven;
+        expect does_not_apply;
+    }
+    test "a punch aimed at one man lands on another standing beside him" {
+        scenario "A swings a punch at B in a crowded bar, intending to hurt B. B ducks and the punch hurts Z, who was standing at B's shoulder. Voluntarily causing hurt is an offence under the Penal Code with intention as a fault element, and every element of it is proved against A. A meant the blow for B and not Z, a reasonable person would not have thrown a punch with Z so close, and no defence or exception applies.";
+        given offence_under_written_law, fault_element_is_intention, all_elements_proven, no_defence_or_exception, act_or_effect_concerned_person_or_thing, believed_or_intended_different_object, negligent_as_to_actual_object;
+        expect applies;
+    }
+    test "the person hit could not have been foreseen" {
+        scenario "A throws a stone at B in an empty field, intending to hurt B. The stone misses and hurts Z, who was lying hidden in long grass where nobody could have known he was. Voluntarily causing hurt is an offence under the Penal Code with intention as a fault element, every element of it is proved against A, and no defence or exception applies. A meant the stone for B and not Z. As regards Z, A omitted nothing a reasonable person would have done and did nothing a reasonable person would not have done.";
+        given offence_under_written_law, fault_element_is_intention, all_elements_proven, no_defence_or_exception, act_or_effect_concerned_person_or_thing, believed_or_intended_different_object;
+        without 26F(1).omits_what_reasonable_person_would_do, 26F(1).does_what_reasonable_person_would_not_do;
+        expect does_not_apply;
+    }
+    test "an offence of negligence only" {
+        scenario "A is charged with an offence under another written law whose only fault element is negligence, not intention or knowledge. A's act affected Z when A believed it would affect B.";
+        given offence_under_written_law, act_or_effect_concerned_person_or_thing, believed_or_intended_different_object;
+        without fault_element_is_intention, fault_element_is_knowledge;
+        expect does_not_apply;
+    }
+    test "culpable homicide of the wrong victim" {
+        scenario "A shoots at B intending to kill B, and the bullet kills Z, whom A was negligent not to have seen. Culpable homicide is an offence under the Penal Code with intention as a fault element, every element of it is proved against A, and no defence or exception applies. The case is one to which section 301(1) applies.";
+        given offence_under_written_law, fault_element_is_intention, all_elements_proven, no_defence_or_exception, act_or_effect_concerned_person_or_thing, believed_or_intended_different_object, negligent_as_to_actual_object, offence_within_section_301;
+        expect excepted;
+    }
+}
+
+/// Subsection (4): transferred fault moves the target, not the state of mind. Every fault element of the offence charged must still be proved.
+/// It sets no condition of its own. Its illustrations are run against subsection (2).
+statute 26G(4) "Fault elements must still be proved" {
+    effects {
+        consequence fault_elements_still_required := "nothing in this section affects the requirement to prove all the fault elements of an offence in order for guilt to be established for that offence";
+    }
+    /// The offence considered is mischief, and its fault element is missing.
+    illustration a {
+        "A throws a stone at B intending to hurt B (but not intending or not knowing that A is likely to cause wrongful loss or damage in respect of any property), but the stone hits a porcelain vase. A does not commit mischief in respect of the vase. This is because A did not possess the fault element required to commit mischief."
+        without 26G(2).all_elements_proven;
+        expect 26G(2) does_not_apply;
+    }
+    /// Two conclusions about two offences. Only the second is run: for the aggravated offence against a public servant a fault element is missing.
+    /// The first, that A commits plain voluntarily causing hurt against P, is not run: an illustration carries one conclusion, and its facts cannot be stated once for each offence.
+    illustration b {
+        "A throws a stone at B intending to hurt B (but not intending, knowing or having reason to believe that anyone else would be hurt), but the stone hurts P, a police officer in discharge of his duty. A commits an offence of voluntarily causing hurt against P. A does not commit an offence of voluntarily causing hurt to P in the discharge of P’s duty as a public servant because A did not possess the fault element required to commit this offence."
+        without 26G(2).all_elements_proven;
+        expect 26G(2) does_not_apply;
+    }
+    /// Two conclusions about two offences. Only the second is run: for voluntarily causing grievous hurt a fault element is missing.
+    illustration c {
+        "A throws a stone at B intending to hurt B (but not intending or not knowing that A is likely to cause grievous hurt), but the stone causes grievous hurt to C. A commits an offence against C of voluntarily causing hurt where grievous hurt is caused under section 323A. A does not commit an offence of voluntarily causing grievous hurt against C because A did not possess the fault element required to commit this offence."
+        without 26G(2).all_elements_proven;
+        expect 26G(2) does_not_apply;
+    }
+    test "an intention to hurt a person is not an intention to damage property" {
+        scenario "A throws a bottle at B, intending to hurt B and giving no thought to anything else. The bottle misses and breaks Z's shop window. A is charged with mischief, an offence under the Penal Code with intention or knowledge as a fault element, but A had neither the intention nor the knowledge that mischief requires, so not all of its fault elements are proved.";
+        given 26G(2).offence_under_written_law, 26G(2).fault_element_is_intention, 26G(2).act_or_effect_concerned_person_or_thing, 26G(2).believed_or_intended_different_object;
+        without 26G(2).all_elements_proven;
+        expect 26G(2) does_not_apply;
+    }
+}
+
+/// Subsection (5): defences move with the fault. The accused may answer the charge as if he had hit the target he meant.
+/// It asks only that circumstances (a) and (b) of subsection (2) exist, not that subsection (2) as a whole applies, so no `refers` is written.
+statute 26G(5) "Defences as though the intended person or thing were affected" {
+    conditions {
+        condition circumstances_in_2a_and_2b_exist := "Where the circumstances mentioned in subsection (2)(a) and (b) exist";
+    }
+    effects {
+        permission rely_on_defence_or_exception := "the accused person may rely on any defence or exception in law as though the act or effect mentioned in subsection (2)(a) concerned the person or thing the accused person believed or intended that act or effect to concern";
+    }
+    illustration {
+        "A throws a stone at B in exercise of A’s right of private defence against B, but the stone hurts C. A may rely on the defence of private defence against B if A is charged for voluntarily causing hurt to C."
+        given circumstances_in_2a_and_2b_exist;
+        expect applies;
+    }
+    test "a blow in self-defence that lands on a bystander" {
+        scenario "B attacks A with a knife. A swings a stick at B to defend himself, misses, and hurts Z, a bystander. A's act concerned Z, and when A did it A intended it to concern B.";
+        given circumstances_in_2a_and_2b_exist;
+        expect applies;
+    }
+    test "the blow lands on the person it was meant for" {
+        scenario "B attacks A with a knife. A swings a stick at B and hits B, exactly as A intended. A's act did not concern any person other than the one A meant it for.";
+        without circumstances_in_2a_and_2b_exist;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,48 @@
+statute 125 "Waging war against any power in alliance or at peace with Singapore" {
+    elements {
+        all_of {
+            any_of {
+                /// he takes part in the war
+                actus_reus wages_war := "wages war against";
+                /// the attempt is itself the offence here, so section 511 is not needed
+                actus_reus attempts_to_wage_war := "attempts to wage such war";
+                /// abetting is defined in section 107
+                actus_reus abets_waging_war := "abets the waging of such war" refers 107;
+            }
+            /// the war is against the government of a foreign power that is an ally of, or at peace with, Singapore's Government
+            circumstance friendly_power := "the government of any power in alliance or at peace with the Government";
+        }
+    }
+    /// life imprisonment, or a term of up to 15 years with or without a fine, or a fine alone
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 15 years;
+            optional fine;
+        }
+        fine;
+    }
+    test "fighting against a friendly state" {
+        scenario "A leads an armed force across the border and makes war on the government of a neighbouring state. That state is at peace with the Government.";
+        given wages_war, friendly_power;
+        expect made_out;
+    }
+    test "helping others to wage such a war" {
+        scenario "A does not fight and does not try to. A abets B's war against the government of a state in alliance with the Government by supplying B's force with arms.";
+        given abets_waging_war, friendly_power;
+        without wages_war, attempts_to_wage_war;
+        expect made_out;
+    }
+    test "war against a power that is neither an ally nor at peace" {
+        scenario "A wages war against the government of a foreign power. That power is not in alliance with the Government and is not at peace with it.";
+        given wages_war;
+        without friendly_power;
+        expect not_made_out;
+    }
+    test "no part in any war" {
+        scenario "A trades with a state that is at peace with the Government. A wages no war against its government, attempts none and abets none.";
+        given friendly_power;
+        without wages_war, attempts_to_wage_war, abets_waging_war;
+        expect not_made_out;
+    }
+}

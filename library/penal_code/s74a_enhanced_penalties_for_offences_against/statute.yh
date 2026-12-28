@@ -1,0 +1,83 @@
+/// Subsections (1), (2) and (2A). A sentencing power, not an offence: the court may sentence up to twice the maximum for a specified offence against a vulnerable person.
+/// The language cannot say "twice whatever the other section allows", so the power is quoted as a permission.
+/// Subsection (4), on which courts may try these offences and impose the enhanced punishment, is procedure and is left out.
+statute 74A "Enhanced penalties for offences against vulnerable persons" {
+    definitions {
+        vulnerable_person := "“vulnerable person” means an individual who is, by reason of mental or physical infirmity, disability or incapacity, substantially unable to protect himself from abuse, neglect or self-neglect";
+        /// both borrowed from another Act, which the language cannot follow
+        abuse := "“abuse” has the meaning given by section 2(1) of the Vulnerable Adults Act 2018";
+        self_neglect := "“self-neglect” has the meaning given by section 2(1) of the Vulnerable Adults Act 2018";
+    }
+    conditions {
+        condition convicted := "a person is convicted of an offence";
+        /// the offence is one that subsection (3) covers
+        condition specified_offence := "specified in subsection (3)" refers 74A(3);
+        condition against_a_vulnerable_person := "against a vulnerable person";
+        /// the state of mind at the time of the offence: actual knowledge, or knowledge the offender ought to have had
+        any_of {
+            condition knew := "at the time of committing the offence the offender knew";
+            condition ought_reasonably_to_have_known := "ought reasonably to have known that the victim was a vulnerable person";
+        }
+    }
+    effects {
+        permission up_to_twice_maximum_punishment := "The court may sentence the offender to punishment not exceeding twice the maximum punishment that the court could, but for this section, impose for the offence";
+    }
+    /// subsection (2A). The offender must prove this; the language has no way to say who must prove a fact.
+    exception victim_could_protect_himself {
+        condition capable_as_an_ordinary_person := "despite being a vulnerable person the victim was capable of protecting himself from the offender in respect of the harm caused by the offence in the same manner as an ordinary person who is not a vulnerable person";
+    }
+    test "a carer who knew the victim was vulnerable" {
+        scenario "A is convicted of an offence specified in subsection (3), committed against Z, a vulnerable person. At the time of the offence A knew that Z was a vulnerable person.";
+        given convicted, specified_offence, against_a_vulnerable_person, knew;
+        expect applies;
+    }
+    test "the offender neither knew nor ought to have known" {
+        scenario "B is convicted of an offence specified in subsection (3), committed against Z, a vulnerable person. At the time B did not know that Z was a vulnerable person, and B had no reason by which B ought to have known it.";
+        given convicted, specified_offence, against_a_vulnerable_person;
+        without knew, ought_reasonably_to_have_known;
+        expect does_not_apply;
+    }
+    test "the victim was as able to protect himself as anyone" {
+        scenario "A is convicted of an offence specified in subsection (3) against Z, a vulnerable person, whom A ought reasonably to have known to be one. Despite being vulnerable, Z was capable of protecting himself from A, in respect of the harm the offence caused, in the same manner as an ordinary person.";
+        given convicted, specified_offence, against_a_vulnerable_person, ought_reasonably_to_have_known, capable_as_an_ordinary_person;
+        expect excepted;
+    }
+    test "the offence is one subsection (3) leaves out" {
+        scenario "B is convicted of an offence under the Code that may be committed against a vulnerable person, and committed it against Z, a vulnerable person, knowing Z to be one. The offence is punishable with imprisonment for life.";
+        given convicted, against_a_vulnerable_person, knew, 74A(3).code_offence, 74A(3).may_be_against_a_vulnerable_person, 74A(3).punishable_with_death_or_life;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (3): the offences the power reaches.
+statute 74A(3) "Offences to which section 74A applies" {
+    conditions {
+        condition code_offence := "any offence under this Code";
+        condition may_be_against_a_vulnerable_person := "which may be committed against a vulnerable person";
+    }
+    effects {
+        consequence specified := "The offence to which this section applies is";
+    }
+    /// "except an offence —" under paragraph (a) or (b)
+    exception excluded_offence {
+        any_of {
+            condition under_304b_304c_335a_or_376f := "under section 304B, 304C, 335A or 376F" refers 304B or 304C or 335A(1) or 335A(2) or 376F;
+            condition punishable_with_death_or_life := "punishable with death or imprisonment for life";
+        }
+    }
+    test "voluntarily causing hurt" {
+        scenario "A is convicted of an offence under the Code. It is one that may be committed against a vulnerable person.";
+        given code_offence, may_be_against_a_vulnerable_person;
+        expect applies;
+    }
+    test "an offence punishable with death" {
+        scenario "B is convicted of an offence under the Code that may be committed against a vulnerable person. The offence is punishable with death.";
+        given code_offence, may_be_against_a_vulnerable_person, punishable_with_death_or_life;
+        expect excepted;
+    }
+    test "an offence under another Act" {
+        scenario "Z is convicted of an offence under another Act. It is not an offence under the Code.";
+        without code_offence;
+        expect does_not_apply;
+    }
+}

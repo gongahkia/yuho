@@ -1,0 +1,52 @@
+/// A word, sound, gesture or object, or an intrusion on privacy, meant to insult a person's modesty.
+statute 377BA "Word or gesture intended to insult modesty of any person" {
+    elements {
+        all_of {
+            mens_rea intends_to_insult_modesty := "intending to insult the modesty of any person";
+            any_of {
+                /// the first way: something said, made or shown, meant to be heard or seen by that person.
+                /// The section pairs word and sound with being heard, and gesture and object with being seen.
+                all_of word_sound_gesture_or_object {
+                    any_of {
+                        actus_reus utters_word := "utters any word";
+                        actus_reus makes_sound_or_gesture := "makes any sound or gesture";
+                        actus_reus exhibits_object := "exhibits any object";
+                    }
+                    any_of {
+                        mens_rea intends_heard := "intending that such word or sound will be heard";
+                        mens_rea intends_seen := "that such gesture or object will be seen by such person";
+                    }
+                }
+                /// the second way needs no word, sound, gesture or object
+                actus_reus intrudes_upon_privacy := "intrudes upon the privacy of such person";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "a word uttered to be heard" {
+        scenario "A, intending to insult the modesty of B, utters a word, intending that the word will be heard by B.";
+        given intends_to_insult_modesty, utters_word, intends_heard;
+        expect made_out;
+    }
+    test "an intrusion on privacy" {
+        scenario "A, intending to insult the modesty of B, intrudes upon the privacy of B. A utters no word, makes no sound or gesture and exhibits no object.";
+        given intends_to_insult_modesty, intrudes_upon_privacy;
+        without utters_word, makes_sound_or_gesture, exhibits_object;
+        expect made_out;
+    }
+    test "no intention to insult modesty" {
+        scenario "A makes a gesture, intending that B will see it. A does not intend to insult the modesty of B or of any other person.";
+        given makes_sound_or_gesture, intends_seen;
+        without intends_to_insult_modesty;
+        expect not_made_out;
+    }
+    test "a gesture not meant to be seen, and no intrusion" {
+        scenario "A, intending to insult the modesty of B, makes a gesture. A does not intend that the gesture will be seen by B or that any sound will be heard by B, and A does not intrude upon B's privacy.";
+        given intends_to_insult_modesty, makes_sound_or_gesture;
+        without intends_heard, intends_seen, intrudes_upon_privacy;
+        expect not_made_out;
+    }
+}

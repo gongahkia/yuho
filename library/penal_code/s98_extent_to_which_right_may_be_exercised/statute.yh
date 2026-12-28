@@ -1,0 +1,56 @@
+/// Subsection (1): the right of private defence covers only harm that is reasonably necessary.
+/// This block applies when the limit is passed; what was done beyond it is not protected by section 96.
+statute 98(1) "No more harm than is reasonably necessary" {
+    conditions {
+        /// The defender does more harm than the circumstances reasonably call for.
+        condition more_harm_than_necessary := "the inflicting of more harm than it is reasonably necessary in the circumstances";
+    }
+    effects {
+        consequence right_does_not_extend := "The right of private defence does not extend to";
+    }
+    test "a defender who goes on after the danger is over" {
+        scenario "B slaps A during an argument and turns to walk away. A picks up a brick and breaks B's skull. This was more harm than was reasonably necessary in the circumstances to defend A.";
+        given more_harm_than_necessary;
+        expect applies;
+    }
+    test "a defender who does only what is needed" {
+        scenario "B tries to punch A. A pushes B away and holds his arms until B calms down. A inflicts no more harm than was reasonably necessary in the circumstances.";
+        without more_harm_than_necessary;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): there is no right of private defence where the defender could reasonably have turned to a public authority.
+/// This block applies when the right is taken away.
+statute 98(2) "No right where there is reasonable opportunity for recourse to a public authority" {
+    conditions {
+        /// The defender could reasonably have got the protection of the police or another public authority.
+        condition reasonable_opportunity_for_recourse := "cases in which there is reasonable opportunity to have recourse to the protection of a public authority in the circumstances";
+    }
+    effects {
+        consequence no_right := "There is no right of private defence";
+    }
+    /// The illustration goes on to conclude that A is guilty of no offence (section 96). Only its reason is run here: A had no such opportunity, so this subsection does not take the right away.
+    illustration a {
+        "Z ambushes A in a secluded area and attempts to kill A. A kills Z while fending off Z’s attack. A is guilty of no offence because, in the circumstances, A had no reasonable opportunity to have recourse to the protection of a public authority."
+        without reasonable_opportunity_for_recourse;
+        expect does_not_apply;
+    }
+    /// The illustration has two moments: before the patrol car arrives the right exists, and after it the right ceases.
+    /// An illustration holds one set of facts, so only the second moment is run.
+    illustration b {
+        "Z ambushes A in a secluded area and attempts to kill A. A’s right of private defence arises because, at that point of time, A had no reasonable opportunity to have recourse to the protection of a public authority. In the midst of the struggle between A and Z, a police patrol car arrives on the scene. A’s right of private defence ceases the moment A had reasonable opportunity to have recourse to the protection of the police."
+        given reasonable_opportunity_for_recourse;
+        expect applies;
+    }
+    test "an attack beside a police post" {
+        scenario "B threatens to beat A outside a neighbourhood police post, where officers are on duty a few steps away. A has a reasonable opportunity to seek their protection. Instead A strikes B with a stick.";
+        given reasonable_opportunity_for_recourse;
+        expect applies;
+    }
+    test "an ambush where no help can be had" {
+        scenario "B ambushes A on an empty forest track at night and tries to stab him. There is nobody near and no way for A to call the police in time, so A has no reasonable opportunity to seek the protection of a public authority.";
+        without reasonable_opportunity_for_recourse;
+        expect does_not_apply;
+    }
+}

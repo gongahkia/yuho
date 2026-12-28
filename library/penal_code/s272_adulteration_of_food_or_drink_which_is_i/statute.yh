@@ -1,0 +1,43 @@
+statute 272 "Adulteration of food or drink which is intended for sale" {
+    elements {
+        all_of {
+            /// he adulterates something that is food or drink
+            actus_reus adulterates := "adulterates any article of food or drink";
+            /// with the result that it is harmful to eat or drink
+            actus_reus makes_noxious := "so as to make such article noxious as food or drink";
+            any_of {
+                /// he means to sell it as food or drink
+                mens_rea intends_to_sell := "intending to sell such article as food or drink";
+                /// or knows it is likely to be sold as such
+                mens_rea knows_likely_to_be_sold := "knowing it to be likely that the same will be sold as food or drink";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "a hawker bulks out cooking oil with a harmful substance" {
+        scenario "A mixes industrial oil into the cooking oil he bottles, which makes it harmful to eat. He intends to sell the bottles as cooking oil at his stall.";
+        given adulterates, makes_noxious, intends_to_sell;
+        expect made_out;
+    }
+    test "a factory hand who knows the batch will be sold" {
+        scenario "A, a factory hand, adds a harmful dye to a batch of sweets, making them noxious as food. He will not sell them himself and has no intention to, but he knows the batch is likely to be sold as food.";
+        given adulterates, makes_noxious, knows_likely_to_be_sold;
+        without intends_to_sell;
+        expect made_out;
+    }
+    test "watering down milk without making it harmful" {
+        scenario "A adds clean water to the milk he intends to sell as milk. The milk is weaker but is not made noxious as drink.";
+        given adulterates, intends_to_sell;
+        without makes_noxious;
+        expect not_made_out;
+    }
+    test "spoiling his own dinner" {
+        scenario "A adds a harmful substance to a pot of soup in his own kitchen, making it noxious as food. He does not intend to sell it and does not know of any likelihood that it will be sold.";
+        given adulterates, makes_noxious;
+        without intends_to_sell, knows_likely_to_be_sold;
+        expect not_made_out;
+    }
+}

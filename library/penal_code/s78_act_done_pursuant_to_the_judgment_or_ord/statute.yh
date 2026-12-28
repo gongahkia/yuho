@@ -1,0 +1,48 @@
+general_exception 78 "Act done pursuant to the judgment or order of a court of justice" {
+    definitions {
+        /// These words widen the defence: it holds even if the court had no jurisdiction. They are not a condition.
+        want_of_jurisdiction := "notwithstanding the court may have had no jurisdiction to pass the judgment or order";
+    }
+    conditions {
+        all_of {
+            any_of {
+                /// The act carries out the judgment or order.
+                condition done_in_pursuance := "done in pursuance of";
+                /// Or the judgment or order authorises the act.
+                condition warranted_by_order := "warranted by, the judgment or order of a court of justice";
+            }
+            /// The judgment or order has not been set aside or spent when the act is done.
+            condition order_in_force := "done while the judgment or order remains in force";
+            /// The proviso. It is read here as needed in every case; it matters where the court in fact had no jurisdiction.
+            /// Good faith needs due care and attention (section 26B).
+            condition believes_court_had_jurisdiction := "the person doing the act in good faith believes that the court had such jurisdiction";
+        }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing … is an offence";
+    }
+    test "a prison officer carrying out a sentence" {
+        scenario "A court sentences B to imprisonment. A, a prison officer, confines B in pursuance of the court's order while the order is still in force. A believes in good faith that the court had jurisdiction to pass the sentence.";
+        given done_in_pursuance, order_in_force, believes_court_had_jurisdiction;
+        expect applies;
+    }
+    test "an act the order authorises but does not command" {
+        scenario "A court order allows A, a bailiff, to enter B's shop and seize goods. A's entry is not something the order commands him to carry out, but the order warrants it. He enters while the order is in force, believing in good faith that the court had jurisdiction to make it.";
+        given warranted_by_order, order_in_force, believes_court_had_jurisdiction;
+        without done_in_pursuance;
+        expect applies;
+    }
+    test "the order had been set aside before the act" {
+        scenario "A court orders that B's goods be seized. The order is set aside on appeal. The next day A, a bailiff, seizes the goods in pursuance of the order, believing in good faith that the court had jurisdiction to make it.";
+        given done_in_pursuance, believes_court_had_jurisdiction;
+        without order_in_force;
+        expect does_not_apply;
+    }
+    test "the officer knows the court had no jurisdiction" {
+        scenario "A court orders that B be detained. A, an officer, detains B in pursuance of the order while it is in force. A knows the court had no jurisdiction to make the order and does not believe otherwise.";
+        given done_in_pursuance, order_in_force;
+        without believes_court_had_jurisdiction;
+        expect does_not_apply;
+    }
+}

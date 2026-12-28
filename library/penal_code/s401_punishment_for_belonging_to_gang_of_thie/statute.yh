@@ -1,0 +1,38 @@
+statute 401 "Punishment for belonging to gang of thieves" {
+    elements {
+        all_of {
+            /// The accused is a member of a gang.
+            actus_reus belongs_to_gang := "shall belong to any gang of persons";
+            /// The gang exists to commit theft (section 378) or robbery (section 390) as a habit. Neither need be proved against the accused.
+            /// Left out: references to sections 378 and 390, because `refers` would need a completed theft or robbery.
+            circumstance associated_for_habitual_theft_or_robbery := "associated for the purpose of habitually committing theft or robbery";
+            /// The gang is not one of gang-robbers. Such a gang falls under section 400.
+            circumstance not_gang_robbers := "not being gang-robbers" refers not 400;
+        }
+    }
+    penalty {
+        imprisonment up to 7 years;
+    }
+    test "a member of a gang of habitual pickpockets" {
+        scenario "A belongs to a gang of four persons. The gang is associated for the purpose of habitually committing theft from train passengers. They are not gang-robbers.";
+        given belongs_to_gang, associated_for_habitual_theft_or_robbery, not_gang_robbers;
+        expect made_out;
+    }
+    test "the gang are gang-robbers" {
+        scenario "A belongs to a gang of eight persons. The gang is associated for the purpose of habitually committing robbery, and they are gang-robbers.";
+        given belongs_to_gang, associated_for_habitual_theft_or_robbery;
+        without not_gang_robbers;
+        expect not_made_out;
+    }
+    test "a gang with no purpose of theft or robbery" {
+        scenario "A belongs to a gang of four persons who are not gang-robbers. The gang is associated for the purpose of racing motorcycles, not for habitually committing theft or robbery.";
+        given belongs_to_gang, not_gang_robbers;
+        without associated_for_habitual_theft_or_robbery;
+        expect not_made_out;
+    }
+    test "a gang caught by section 400 is not caught here" {
+        scenario "A belongs to a gang of eight persons associated for the purpose of habitually committing theft or robbery. The same gang is also associated for the purpose of habitually committing gang-robbery.";
+        given belongs_to_gang, associated_for_habitual_theft_or_robbery, 400.belongs_to_gang, 400.associated_for_habitual_gang_robbery;
+        expect not_made_out;
+    }
+}

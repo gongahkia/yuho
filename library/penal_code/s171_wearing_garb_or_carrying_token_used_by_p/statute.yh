@@ -1,0 +1,38 @@
+statute 171 "Wearing garb or carrying token used by public servant, with fraudulent intent" {
+    elements {
+        all_of {
+            /// He is not one of that class of public servants. Section 21 says who is a public servant.
+            circumstance not_of_class := "not belonging to a certain class of public servants";
+            /// The conduct: wearing dress, or carrying a token, that resembles theirs.
+            actus_reus wears_or_carries := "wears any garb or carries any token resembling any garb or token used by that class of public servants";
+            /// His state of mind about being taken for one of them: either is enough.
+            any_of {
+                /// He means people to believe it.
+                mens_rea intends_belief := "with the intention that it may be believed";
+                /// Or he knows they are likely to.
+                mens_rea knows_belief_likely := "with the knowledge that it is likely to be believed, that he belongs to that class of public servants";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine up to $1,000;
+    }
+    test "a civilian in a police-style uniform to get waved through" {
+        scenario "A is not a police officer. A puts on a uniform that resembles the police uniform and walks up to a cordon, intending the officers there to believe he is one of them.";
+        given not_of_class, wears_or_carries, intends_belief;
+        expect made_out;
+    }
+    test "an actor in costume on a film set" {
+        scenario "A, who is not a police officer, wears a costume resembling a police uniform on a closed film set. A does not intend anyone to believe he is a police officer and does not know that anyone is likely to believe it.";
+        given not_of_class, wears_or_carries;
+        without intends_belief, knows_belief_likely;
+        expect not_made_out;
+    }
+    test "an officer wearing his own uniform" {
+        scenario "A is a police officer. A wears the police uniform in public, knowing that people are likely to believe he is a police officer.";
+        given wears_or_carries, knows_belief_likely;
+        without not_of_class;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,97 @@
+/// Defines mischief: destroying property, or changing it for the worse, meaning or knowing it likely to cause wrongful loss or damage.
+statute 425 "Mischief" {
+    definitions {
+        /// the term this section names
+        mischief := "commits “mischief”";
+        /// Explanation 1: the loss or damage need not be aimed at the owner of the property
+        owner_need_not_be_target := "It is not essential to the offence of mischief that the offender should intend to cause loss or damage to the owner of the property injured or destroyed";
+        /// Explanation 1, second sentence: any person will do, whoever owns the property
+        any_person_suffices := "It is sufficient if he intends to cause, or knows that he is likely to cause, wrongful loss or damage to any person by injuring any property, whether it belongs to that person or not";
+        /// Explanation 2: a person can commit mischief on his own property, or on property he owns with others
+        own_property := "Mischief may be committed by an act affecting property belonging to the person who commits the act, or to that person and others jointly";
+    }
+    elements {
+        all_of {
+            /// the state of mind: he means to cause, or knows he is likely to cause, wrongful loss or damage to the public or to anyone.
+            /// "Wrongful loss" is defined in section 23.
+            any_of {
+                mens_rea intends_loss_or_damage := "with intent to cause … wrongful loss or damage to the public or any person";
+                mens_rea knows_loss_or_damage_likely := "knowing that he is likely to cause";
+            }
+            /// what he does to the property
+            any_of {
+                /// he destroys it
+                actus_reus causes_destruction := "causes the destruction of any property";
+                /// or he changes it, or where it is, for the worse
+                all_of harmful_change {
+                    actus_reus causes_change := "any such change in any property, or in the situation thereof";
+                    any_of {
+                        actus_reus lessens_value_or_utility := "as destroys or diminishes its value or utility";
+                        actus_reus affects_injuriously := "affects it injuriously";
+                    }
+                }
+            }
+        }
+    }
+    illustration a {
+        "A voluntarily burns a valuable security belonging to Z, intending to cause wrongful loss to Z. A has committed mischief."
+        given intends_loss_or_damage, causes_destruction;
+        expect made_out;
+    }
+    /// the ring is moved, not destroyed; that its use is lost is left unsaid
+    illustration c {
+        "A voluntarily throws into a river a ring belonging to Z, with the intention of thereby causing wrongful loss to Z. A has committed mischief."
+        given intends_loss_or_damage, causes_change;
+        assume lessens_value_or_utility;
+        expect made_out;
+    }
+    illustration d {
+        "A, knowing that his effects are about to be taken in execution, or under or pursuant to an enforcement order, in order to satisfy a debt due from him to Z, destroys those effects, with the intention of thereby preventing Z from obtaining satisfaction of the debt, and of thus causing damage to Z. A has committed mischief."
+        given intends_loss_or_damage, causes_destruction;
+        expect made_out;
+    }
+    /// a ship "cast away" is wrecked; the illustration does not say in so many words that it is destroyed
+    illustration e {
+        "A, having insured a ship, voluntarily causes the same to be cast away, with the intention of causing damage to the underwriters. A has committed mischief."
+        given intends_loss_or_damage;
+        assume causes_destruction;
+        expect made_out;
+    }
+    illustration f {
+        "A causes a ship to be cast away, intending thereby to cause damage to Z, who has lent money on bottomry on the ship. A has committed mischief."
+        given intends_loss_or_damage;
+        assume causes_destruction;
+        expect made_out;
+    }
+    /// the illustration says the horse is shot, not that it dies
+    illustration g {
+        "A, having joint property with Z in a horse, shoots the horse, intending thereby to cause wrongful loss to Z. A has committed mischief."
+        given intends_loss_or_damage;
+        assume causes_destruction;
+        expect made_out;
+    }
+    test "scratching a neighbour's car knowing it will cost him" {
+        scenario "A drags a key along the side of Z's car. This changes the car in a way that diminishes its value. A does not set out to cause Z loss, but knows that he is likely to cause wrongful loss to Z.";
+        given knows_loss_or_damage_likely, causes_change, lessens_value_or_utility;
+        without intends_loss_or_damage, causes_destruction;
+        expect made_out;
+    }
+    test "moving a signpost so that it misleads" {
+        scenario "A turns a road sign to point the wrong way, intending to cause damage to the public. The sign is not destroyed and its value is not lessened, but the change in its situation affects it injuriously.";
+        given intends_loss_or_damage, causes_change, affects_injuriously;
+        without causes_destruction, lessens_value_or_utility;
+        expect made_out;
+    }
+    test "an accident" {
+        scenario "A trips and knocks Z's vase off a shelf, which causes its destruction. A did not intend to cause wrongful loss or damage to anyone and did not know that he was likely to.";
+        given causes_destruction;
+        without intends_loss_or_damage, knows_loss_or_damage_likely;
+        expect not_made_out;
+    }
+    test "a harmless change" {
+        scenario "A, intending to cause wrongful loss to Z, moves Z's bicycle from one side of Z's porch to the other. The bicycle is not destroyed, and the change neither destroys or diminishes its value or utility nor affects it injuriously.";
+        given intends_loss_or_damage, causes_change;
+        without causes_destruction, lessens_value_or_utility, affects_injuriously;
+        expect not_made_out;
+    }
+}

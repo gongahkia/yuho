@@ -1,0 +1,27 @@
+/// "He" in the Code is not limited to males.
+statute 8 "“Gender”" {
+    definitions {
+        /// the words being explained
+        he_and_derivatives := "The pronoun “he” and its derivatives";
+        /// sex makes no difference; this widens the word and is not a fact to be proved
+        male_or_female := "whether male or female";
+    }
+    conditions {
+        /// whoever is spoken of is a person
+        condition any_person := "any person";
+    }
+    effects {
+        /// the pronoun covers that person
+        consequence pronoun_used_of_person := "are used of";
+    }
+    test "a woman charged under a section that says “he”" {
+        scenario "B is a woman. She is charged under a section of the Penal Code that speaks of what “he” does. B is a person.";
+        given any_person;
+        expect applies;
+    }
+    test "something that is not a person" {
+        scenario "A's dog bites Z. A section of the Penal Code speaks of what “he” does, and the question is whether “he” can mean the dog, which is not a person.";
+        without any_person;
+        expect does_not_apply;
+    }
+}

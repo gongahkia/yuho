@@ -1,0 +1,55 @@
+/// Forging or counterfeiting currency or a bank note, or knowingly doing any part of that work.
+/// Subsection (2) defines "bank note", "coin" and "currency" for this section and sections 489B to 489I.
+statute 489A "Forging or counterfeiting currency or bank notes" {
+    definitions {
+        /// subsection (2)
+        bank_note := "“bank note” means a promissory note or engagement for the payment of money to bearer on demand issued by any person carrying on the business of banking in any part of the world, or issued by or under the authority of the government of any country or territory and intended to be used as equivalent to, or as a substitute for, money";
+        coin := "“coin” is metal used as money stamped and issued by or under the authority of the government of any country or territory in order to be so used";
+        /// "includes": the list is not closed
+        currency := "“currency” includes any currency note or coin (by whatever name called) which is legal tender in the country or territory in which it is issued";
+    }
+    elements {
+        all_of {
+            any_of {
+                /// forgery is defined in section 463
+                actus_reus forges := "forges" refers 463;
+                /// section 28 says what it is to counterfeit
+                actus_reus counterfeits := "counterfeits" refers 28;
+                /// or he does only part of the work, knowingly
+                all_of part_of_process {
+                    mens_rea knowingly := "knowingly";
+                    actus_reus performs_part_of_process := "performs any part of the process of forging or counterfeiting";
+                }
+            }
+            circumstance currency_or_bank_note := "any currency or bank note";
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 20 years;
+        optional fine;
+    }
+    test "printing false fifty-dollar notes" {
+        scenario "A prints paper that he has made to resemble fifty-dollar notes, so counterfeiting currency.";
+        given counterfeits, currency_or_bank_note;
+        expect made_out;
+    }
+    test "cutting the sheets, knowing what they are" {
+        scenario "B prints sheets of counterfeit bank notes. A does not forge or counterfeit anything himself, but he cuts the sheets into single notes, which is part of the process of counterfeiting them, and he does so knowingly.";
+        given knowingly, performs_part_of_process, currency_or_bank_note;
+        without forges, counterfeits;
+        expect made_out;
+    }
+    test "cutting the sheets without knowing" {
+        scenario "B prints sheets of counterfeit bank notes and tells A, a casual worker, that they are play money for a board game. A cuts the sheets into single notes, which is part of the process of counterfeiting them, but he does not do so knowingly. A does not forge or counterfeit anything himself.";
+        given performs_part_of_process, currency_or_bank_note;
+        without knowingly, forges, counterfeits;
+        expect not_made_out;
+    }
+    test "a counterfeit concert ticket" {
+        scenario "A counterfeits a concert ticket. A ticket is not currency or a bank note.";
+        given counterfeits;
+        without currency_or_bank_note;
+        expect not_made_out;
+    }
+}

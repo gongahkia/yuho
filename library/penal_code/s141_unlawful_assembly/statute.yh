@@ -1,0 +1,65 @@
+statute 141 "Unlawful assembly" {
+    definitions {
+        /// the section gives such an assembly its name
+        unlawful_assembly := "is designated an “unlawful assembly”";
+        /// Explanation: a gathering that began lawfully can turn into an unlawful assembly later
+        may_become_unlawful := "An assembly which was not unlawful when it assembled may subsequently become an unlawful assembly.";
+    }
+    conditions {
+        all_of {
+            /// at least five people are gathered
+            condition five_or_more := "An assembly of 5 or more persons";
+            /// those people share one object
+            condition common_object := "the common object of the persons composing that assembly";
+            /// and that object is one of the five kinds listed
+            any_of {
+                /// paragraph (a)
+                condition overawe_government_or_public_servant := "to overawe by criminal force, or show of criminal force, the Legislative or Executive Government, or any public servant in the exercise of the lawful power of such public servant";
+                /// paragraph (b)
+                condition resist_law_or_process := "to resist the execution of any law, or of any legal process";
+                /// paragraph (c)
+                condition commit_offence := "to commit any offence";
+                /// paragraph (d): criminal force, or a show of it, used to one of three ends
+                all_of object_d {
+                    condition force_to_any_person := "by means of criminal force, or show of criminal force, to any person";
+                    any_of {
+                        condition take_possession := "to take or obtain possession of any property";
+                        condition deprive_of_right := "to deprive any person of the enjoyment of a right of way, or of the use of water or other incorporeal right of which he is in possession or enjoyment";
+                        /// a right that is only believed to exist is enough
+                        condition enforce_right := "to enforce any right or supposed right";
+                    }
+                }
+                /// paragraph (e): criminal force, or a show of it, used to make a person act or not act
+                all_of object_e {
+                    condition force_to_compel := "by means of criminal force, or show of criminal force";
+                    any_of {
+                        condition compel_act := "to compel any person to do what he is not legally bound to do";
+                        condition compel_omission := "to omit to do what he is legally entitled to do";
+                    }
+                }
+            }
+        }
+    }
+    test "six men gathered to beat a rival" {
+        scenario "Six men gather outside Z's shop. They share one object, which is to beat Z, an offence.";
+        given five_or_more, common_object, commit_offence;
+        expect applies;
+    }
+    test "a crowd set on seizing a field by a show of force" {
+        scenario "Ten villagers gather at a field that Z occupies. Their common object is to take possession of the field by a show of criminal force to Z, waving sticks at him until he leaves.";
+        given five_or_more, common_object, force_to_any_person, take_possession;
+        expect applies;
+    }
+    test "four persons with a common object to commit an offence" {
+        scenario "Four men gather with the common object of breaking into a warehouse, an offence. Nobody else joins them.";
+        given common_object, commit_offence;
+        without five_or_more;
+        expect does_not_apply;
+    }
+    test "a crowd with no object of the listed kinds" {
+        scenario "Fifty people gather in a square with the common object of watching a street performer. That object is none of the kinds listed in the section.";
+        given five_or_more, common_object;
+        without overawe_government_or_public_servant, resist_law_or_process, commit_offence, force_to_any_person, force_to_compel;
+        expect does_not_apply;
+    }
+}

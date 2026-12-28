@@ -1,0 +1,55 @@
+statute 348 "Wrongful confinement for the purpose of extorting confession or of compelling restoration of property" {
+    elements {
+        all_of {
+            /// defined in section 340
+            actus_reus wrongfully_confines := "wrongfully confines any person" refers 340;
+            /// the confinement is for one of two purposes
+            any_of {
+                /// to get a confession or information out of the person confined, or out of someone who cares about him
+                all_of purpose_of_extorting {
+                    mens_rea extorting := "for the purpose of extorting from the person confined, or from any person interested in the person confined";
+                    any_of {
+                        mens_rea any_confession := "any confession";
+                        mens_rea information_leading_to_detection := "any information which may lead to the detection of an offence or misconduct";
+                    }
+                }
+                /// to force the person confined, or someone who cares about him, to do one of three things
+                all_of purpose_of_constraining {
+                    mens_rea constraining := "for the purpose of constraining the person confined, or any person interested in the person confined";
+                    any_of {
+                        mens_rea to_restore_property := "to restore, or to cause the restoration of any property or valuable security";
+                        mens_rea to_satisfy_claim := "to satisfy any claim or demand";
+                        mens_rea to_give_information := "to give information which may lead to the restoration of any property or valuable security";
+                    }
+                }
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine
+    penalty all_of {
+        imprisonment up to 3 years;
+        optional fine;
+    }
+    test "a suspect is locked up until he confesses" {
+        scenario "A, a shop owner, wrongfully confines B, an employee, in a storeroom. A does it for the purpose of extorting from B a confession that B took money from the till.";
+        given wrongfully_confines, extorting, any_confession;
+        expect made_out;
+    }
+    test "a debtor's son is locked up until the debt is paid" {
+        scenario "Z owes A money. A wrongfully confines Z's son B for the purpose of constraining Z, who is interested in B, to satisfy A's claim for the debt.";
+        given wrongfully_confines, constraining, to_satisfy_claim;
+        expect made_out;
+    }
+    test "confinement out of spite, with neither purpose" {
+        scenario "A wrongfully confines B out of spite. A is not trying to extort anything from anyone, and is not trying to constrain anyone to do anything.";
+        given wrongfully_confines;
+        without extorting, constraining;
+        expect not_made_out;
+    }
+    test "questioning without any confinement" {
+        scenario "A questions B for the purpose of extorting a confession, but B is free to leave at any time. A does not wrongfully confine B.";
+        given extorting, any_confession;
+        without wrongfully_confines;
+        expect not_made_out;
+    }
+}

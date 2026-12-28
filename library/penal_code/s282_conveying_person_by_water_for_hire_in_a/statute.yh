@@ -1,0 +1,52 @@
+statute 282 "Conveying person by water for hire in a vessel overloaded or unsafe" {
+    elements {
+        all_of {
+            any_of {
+                /// he is aware of what he is doing and of the vessel's condition
+                mens_rea knowingly := "knowingly";
+                /// or he falls short of what a reasonable person would do
+                mens_rea negligently := "negligently";
+            }
+            any_of {
+                /// he carries the passenger himself
+                actus_reus conveys := "conveys";
+                /// or he has someone else carry the passenger
+                actus_reus causes_to_be_conveyed := "causes to be conveyed";
+            }
+            /// the carriage is paid for, of a person, by water, in a vessel
+            circumstance for_hire_by_water := "for hire any person by water in any vessel";
+            any_of {
+                /// the vessel's condition puts the passenger's life at risk
+                circumstance unsafe_state := "when that vessel is in such a state … as to endanger the life of that person";
+                /// or its load does
+                circumstance unsafe_load := "so loaded as to endanger the life of that person";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine up to $3,000;
+    }
+    test "a boatman knowingly takes a paying passenger in an overloaded boat" {
+        scenario "A runs a ferry and charges B a fare to cross the river. A knows the boat already carries far more people than it can hold, so that B's life is put at risk on the crossing. A takes B across himself.";
+        given knowingly, conveys, for_hire_by_water, unsafe_load;
+        expect made_out;
+    }
+    test "an owner carelessly sends out a leaking boat with a paying passenger" {
+        scenario "A owns a hired launch and has his crewman B carry Z, who has paid for the trip. A did not look over the hull as a careful owner would have. The hull was leaking badly enough to put Z's life at risk.";
+        given negligently, causes_to_be_conveyed, for_hire_by_water, unsafe_state;
+        expect made_out;
+    }
+    test "a friend is carried for nothing in an unsafe boat" {
+        scenario "A knows his dinghy is rotten enough to put a passenger's life at risk. He rows his friend B across the bay in it as a favour and takes no payment.";
+        given knowingly, conveys, unsafe_state;
+        without for_hire_by_water;
+        expect not_made_out;
+    }
+    test "a paying passenger is carried in a sound, properly loaded vessel" {
+        scenario "A charges B a fare and carries him across the harbour, knowing exactly what state his boat is in. The boat is sound and is not loaded in any way that puts B's life at risk.";
+        given knowingly, conveys, for_hire_by_water;
+        without unsafe_state, unsafe_load;
+        expect not_made_out;
+    }
+}

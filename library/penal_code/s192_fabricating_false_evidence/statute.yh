@@ -1,0 +1,70 @@
+statute 192 "Fabricating false evidence" {
+    definitions {
+        /// the section names the conduct by this phrase
+        fabricating := "is said “to fabricate false evidence”";
+    }
+    elements {
+        all_of {
+            /// what the accused does. Any one of the three is enough
+            any_of {
+                /// he brings about a state of things
+                actus_reus causes_circumstance := "causes any circumstance to exist";
+                /// he makes a false entry in a book or record
+                actus_reus makes_false_entry := "makes any false entry in any book or record or electronic record";
+                /// he makes a document or electronic record that contains a false statement
+                actus_reus makes_false_document := "makes any document or electronic record containing a false statement";
+            }
+            /// he intends that what he has made or caused may appear in evidence
+            mens_rea intends_to_appear_in_evidence := "intending that such circumstance, false entry, or false statement may appear in evidence";
+            /// the kind of proceeding he has in mind. Any one of the three is enough
+            any_of {
+                mens_rea in_judicial_proceeding := "in a judicial proceeding";
+                mens_rea in_proceeding_before_public_servant := "in a proceeding taken by law before a public servant as such";
+                mens_rea before_arbitrator := "before an arbitrator";
+            }
+            /// he also intends that it may mislead whoever must form an opinion on the evidence, on a point material to the result
+            mens_rea intends_erroneous_opinion := "and that such circumstance, false entry, or false statement, so appearing in evidence, may cause any person, who in such proceeding is to form an opinion upon the evidence, to entertain an erroneous opinion touching any point material to the result of such proceeding";
+        }
+    }
+    illustration a {
+        "A puts jewels into a box belonging to Z with the intention that they may be found in that box and that this circumstance may cause Z to be convicted of theft. A has fabricated false evidence."
+        given causes_circumstance, intends_erroneous_opinion;
+        assume intends_to_appear_in_evidence, in_judicial_proceeding;
+        expect made_out;
+    }
+    illustration b {
+        "A makes a false entry in his shop‑book for the purpose of using it as corroborative evidence in a court of justice. A has fabricated false evidence."
+        given makes_false_entry, intends_to_appear_in_evidence, in_judicial_proceeding;
+        assume intends_erroneous_opinion;
+        expect made_out;
+    }
+    illustration c {
+        "A, with the intention of causing Z to be convicted of a criminal conspiracy, writes a letter in imitation of Z’s handwriting, purporting to be addressed to an accomplice in such criminal conspiracy, and puts the letter in a place which he knows that the officers of the police are likely to search. A has fabricated false evidence."
+        given causes_circumstance, intends_erroneous_opinion;
+        assume intends_to_appear_in_evidence, in_judicial_proceeding;
+        expect made_out;
+    }
+    test "a false ledger entry made to mislead an arbitrator" {
+        scenario "A is in an arbitration with Z. A writes a false entry in his ledger, intending that it be put in evidence before the arbitrator and that it lead the arbitrator to a wrong view on a point that matters to the result.";
+        given makes_false_entry, intends_to_appear_in_evidence, before_arbitrator, intends_erroneous_opinion;
+        expect made_out;
+    }
+    test "a false entry made with no thought of any proceeding" {
+        scenario "A writes a false entry in his own diary to impress a friend. A does not intend that the entry may appear in evidence anywhere.";
+        given makes_false_entry;
+        without intends_to_appear_in_evidence;
+        expect not_made_out;
+    }
+    test "a document meant for a private dispute outside any proceeding" {
+        scenario "A makes a document containing a false statement and intends to show it to his club's committee to win an argument. The committee's meeting is not a judicial proceeding, not a proceeding taken by law before a public servant, and not an arbitration.";
+        given makes_false_document, intends_to_appear_in_evidence;
+        without in_judicial_proceeding, in_proceeding_before_public_servant, before_arbitrator;
+        expect not_made_out;
+    }
+    test "planted property meant to be found and used in court, but not to mislead" {
+        scenario "A puts Z's own lost watch back in Z's drawer, intending that it may be found and appear in evidence in a judicial proceeding. A does not intend that it should cause anyone to form an erroneous opinion on any point.";
+        given causes_circumstance, intends_to_appear_in_evidence, in_judicial_proceeding;
+        without intends_erroneous_opinion;
+        expect not_made_out;
+    }
+}

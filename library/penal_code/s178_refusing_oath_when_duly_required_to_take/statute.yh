@@ -1,0 +1,35 @@
+statute 178 "Refusing oath when duly required to take oath by a public servant" {
+    elements {
+        all_of {
+            /// The conduct: he will not take an oath to tell the truth.
+            actus_reus refuses_oath := "refuses to bind himself by an oath to state the truth";
+            /// He has been required to take it.
+            circumstance required_to_take_oath := "when required so to bind himself";
+            /// By a public servant. Section 21 says who is one; by section 21(2), in this section it does not include a judge as defined in the Administration of Justice (Protection) Act 2016.
+            circumstance by_public_servant := "by a public servant" refers 21;
+            /// Who has the legal power to require it.
+            circumstance legally_competent := "legally competent to require that he shall so bind himself";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    test "a witness at an inquiry will not be sworn" {
+        scenario "A is called before a commissioner, a public servant with legal power to examine witnesses on oath. The commissioner requires A to take an oath to state the truth. A refuses.";
+        given refuses_oath, required_to_take_oath, by_public_servant, legally_competent;
+        expect made_out;
+    }
+    test "an officer with no power to swear anyone" {
+        scenario "A clerk in a government office, a public servant, requires A to take an oath to state the truth. The clerk is not legally competent to require it. A refuses.";
+        given refuses_oath, required_to_take_oath, by_public_servant;
+        without legally_competent;
+        expect not_made_out;
+    }
+    test "a witness who takes the oath" {
+        scenario "A public servant who is legally competent to do so requires A to bind himself by an oath to state the truth. A takes the oath.";
+        given required_to_take_oath, by_public_servant, legally_competent;
+        without refuses_oath;
+        expect not_made_out;
+    }
+}

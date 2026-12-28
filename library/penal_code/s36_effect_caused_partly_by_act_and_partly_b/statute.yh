@@ -1,0 +1,36 @@
+/// Where causing an effect is an offence, causing it by a mix of act and omission is that same offence.
+statute 36 "Effect caused partly by act and partly by omission" {
+    conditions {
+        /// there is an offence of causing, or attempting to cause, some effect
+        condition causing_effect_is_an_offence := "the causing of a certain effect, or an attempt to cause that effect, by an act or by an omission, is an offence";
+        /// the effect was brought about by both together
+        condition partly_by_act := "partly by an act";
+        condition partly_by_omission := "partly by an omission";
+    }
+    effects {
+        consequence same_offence := "it is to be understood that the causing of that effect … is the same offence";
+    }
+    illustration {
+        "A intentionally causes Z’s death, partly by illegally omitting to give Z food, and partly by beating Z. A has committed murder."
+        given partly_by_act, partly_by_omission;
+        assume causing_effect_is_an_offence;
+        expect applies;
+    }
+    test "hurt caused by a push and by leaving the victim untreated" {
+        scenario "Causing hurt by an act or by an omission is an offence. A, a nurse, pushes Z over and then illegally fails to dress Z's wound. Z's hurt is caused partly by the push and partly by the failure to treat it.";
+        given causing_effect_is_an_offence, partly_by_act, partly_by_omission;
+        expect applies;
+    }
+    test "the effect is caused by an act alone" {
+        scenario "Causing hurt by an act or by an omission is an offence. A strikes Z and causes hurt. The hurt is caused by the blow and by no omission of A.";
+        given causing_effect_is_an_offence, partly_by_act;
+        without partly_by_omission;
+        expect does_not_apply;
+    }
+    test "causing the effect is not an offence" {
+        scenario "A makes Z laugh, partly by telling a joke and partly by not keeping a straight face when A was bound to. Causing that effect, or attempting to, is not an offence.";
+        given partly_by_act, partly_by_omission;
+        without causing_effect_is_an_offence;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,46 @@
+statute 157 "Harbouring persons hired for an unlawful assembly" {
+    elements {
+        all_of {
+            /// The conduct: taking in or gathering people.
+            actus_reus harbours := "harbours, receives or assembles … any persons";
+            /// The place is one he occupies, has charge of or controls.
+            circumstance own_premises := "in any house or premises in his occupation or charge, or under his control";
+            /// He knows they have been, or are about to be, hired to join an unlawful assembly. Section 141 says what an unlawful assembly is.
+            mens_rea knows_hired := "knowing that such persons have been hired, engaged or employed, or are about to be hired, engaged or employed, to join or become members of an unlawful assembly";
+            /// His purpose: either of two.
+            any_of {
+                /// To let or help them join the assembly.
+                mens_rea intends_to_facilitate := "with the intention of permitting or facilitating them to join or become members of an unlawful assembly";
+                /// To shield any of them from punishment.
+                mens_rea intends_to_screen := "of screening them or any of them from punishment";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "housing hired men so they can join the assembly" {
+        scenario "A occupies a warehouse. Six men who, as A knows, have been hired to join an unlawful assembly the next day sleep there at A's invitation. A lets them stay so that they can join it.";
+        given harbours, own_premises, knows_hired, intends_to_facilitate;
+        expect made_out;
+    }
+    test "hiding hired men from punishment" {
+        scenario "A is in charge of a boarding house. A receives into it several men whom he knows to have been employed to become members of an unlawful assembly. A takes them in to screen them from punishment, not to help them join anything.";
+        given harbours, own_premises, knows_hired, intends_to_screen;
+        without intends_to_facilitate;
+        expect made_out;
+    }
+    test "a host who does not know why the men are in town" {
+        scenario "A receives a group of labourers in a house he occupies. A does not know that they have been hired, or are about to be hired, to join an unlawful assembly.";
+        given harbours, own_premises;
+        without knows_hired;
+        expect not_made_out;
+    }
+    test "knowing, but with neither purpose" {
+        scenario "A assembles some men in premises under his control, knowing they are about to be hired to join an unlawful assembly. A does so only to talk them out of it; he has no intention of permitting or facilitating them to join, or of screening them from punishment.";
+        given harbours, own_premises, knows_hired;
+        without intends_to_facilitate, intends_to_screen;
+        expect not_made_out;
+    }
+}

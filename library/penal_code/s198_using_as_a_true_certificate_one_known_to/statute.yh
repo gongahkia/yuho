@@ -1,0 +1,47 @@
+statute 198 "Using as a true certificate one known to be false in a material point" {
+    elements {
+        all_of {
+            /// the use is corrupt
+            mens_rea corruptly := "corruptly";
+            /// he uses the certificate, or tries to
+            any_of {
+                actus_reus uses := "uses";
+                actus_reus attempts_to_use := "attempts to use";
+            }
+            /// a certificate of the kind section 197 describes: required by law to be given or signed, or admissible by law in evidence of a fact.
+            /// this is not `refers 197`: that would ask whether the offence in section 197 is made out, and the person using the certificate need not have issued or signed it.
+            circumstance such_certificate := "any such certificate";
+            /// he puts it forward as a true certificate
+            circumstance as_true_certificate := "as a true certificate";
+            /// he knows it is false on a point that matters
+            mens_rea knows_false := "knowing the same to be false in any material point";
+        }
+    }
+    /// the punishment is the one section 193 gives for giving false evidence. The language cannot take a punishment from another section, so the words are quoted.
+    penalty {
+        other "shall be punished in the same manner as if he gave false evidence";
+    }
+    test "a litigant relies on a medical certificate he knows to be false" {
+        scenario "B, a doctor, signs a certificate required by law saying A was unfit to attend court. A knows that this is false. To escape a penalty, A corruptly hands the certificate to the court as a true one.";
+        given corruptly, uses, such_certificate, as_true_certificate, knows_false;
+        expect made_out;
+    }
+    test "an attempt to use a false certificate that is turned away" {
+        scenario "A corruptly tries to hand a court a certificate of the kind the law requires, as a true certificate, knowing it is false on a material point. The clerk refuses to take it, so it is never used.";
+        given corruptly, attempts_to_use, such_certificate, as_true_certificate, knows_false;
+        without uses;
+        expect made_out;
+    }
+    test "a false certificate used by someone who thinks it is true" {
+        scenario "A hands a court a certificate required by law as a true certificate. It is false on a material point, but A does not know that.";
+        given uses, such_certificate, as_true_certificate;
+        without knows_false;
+        expect not_made_out;
+    }
+    test "a false testimonial of a kind the law neither requires nor admits" {
+        scenario "A corruptly shows an employer a character testimonial as true, knowing it is false on a material point. It is not a certificate required by law or admissible by law in evidence of any fact.";
+        given corruptly, uses, as_true_certificate, knows_false;
+        without such_certificate;
+        expect not_made_out;
+    }
+}

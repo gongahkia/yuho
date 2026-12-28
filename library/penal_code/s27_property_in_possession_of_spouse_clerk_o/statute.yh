@@ -1,0 +1,38 @@
+/// A rule about possession: what a spouse, clerk or servant holds for a person counts as held by that person.
+statute 27 "Property in possession of spouse, clerk or servant" {
+    definitions {
+        /// Explanation: someone taken on for a short time or a single occasion is still a clerk or servant here
+        temporary_clerk_or_servant := "A person employed temporarily or on a particular occasion in the capacity of a clerk or servant is a clerk or servant within the meaning of this section";
+    }
+    conditions {
+        /// the property is physically held by one of these three
+        any_of {
+            condition held_by_spouse := "property is in the possession of a person’s spouse";
+            condition held_by_clerk := "clerk";
+            condition held_by_servant := "servant";
+        }
+        /// and it is held for that person, not on the holder's own account
+        condition on_account_of_that_person := "on account of that person";
+    }
+    effects {
+        /// the law treats that person as the one in possession
+        consequence in_that_persons_possession := "it is in that person’s possession within the meaning of this Code";
+    }
+    test "a servant holds the employer's takings for the employer" {
+        scenario "B works as a servant in A's shop. At closing time B is holding the day's takings, which B keeps on A's account until A collects them.";
+        given held_by_servant, on_account_of_that_person;
+        expect applies;
+    }
+    test "a spouse holds property that is her own" {
+        scenario "Z is A's spouse. Z keeps a watch in her drawer. Z bought the watch herself and holds it for herself, not on A's account.";
+        given held_by_spouse;
+        without on_account_of_that_person;
+        expect does_not_apply;
+    }
+    test "the holder is a friend, not a spouse, clerk or servant" {
+        scenario "A asks a friend, B, to look after A's bicycle on A's account while A is abroad. B is not A's spouse, and is not A's clerk or servant.";
+        given on_account_of_that_person;
+        without held_by_spouse, held_by_clerk, held_by_servant;
+        expect does_not_apply;
+    }
+}

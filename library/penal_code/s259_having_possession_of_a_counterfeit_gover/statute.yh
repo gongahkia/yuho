@@ -1,0 +1,44 @@
+/// "stamp" here includes a stamp certificate under the Stamp Duties Act 1929: section 255(2)
+statute 259 "Having possession of a counterfeit Government stamp" {
+    elements {
+        all_of {
+            /// he has a stamp in his possession
+            actus_reus possesses_stamp := "has in his possession any stamp";
+            /// he knows it is a counterfeit of a Government revenue stamp; reason to believe is not enough here
+            mens_rea knows_counterfeit := "which he knows to be a counterfeit of any stamp issued by the Government for the purpose of revenue";
+            any_of {
+                /// he means to use it, or pass it on, as genuine
+                mens_rea intends_to_use_or_dispose := "intending to use or dispose of the same as a genuine stamp";
+                /// or holds it so that someone may use it as genuine
+                mens_rea in_order_to_be_used := "in order that it may be used as a genuine stamp";
+            }
+        }
+    }
+    penalty all_of {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "keeping known counterfeits to stick on his own documents" {
+        scenario "A has in his desk a stamp that he knows to be a counterfeit of a stamp issued by the Government for the purpose of revenue. He intends to use it on a lease as if it were genuine.";
+        given possesses_stamp, knows_counterfeit, intends_to_use_or_dispose;
+        expect made_out;
+    }
+    test "holding known counterfeits for another to use" {
+        scenario "A keeps a stamp that he knows to be a counterfeit of a Government revenue stamp. He does not mean to use or dispose of it himself; he holds it in order that B may use it as a genuine stamp.";
+        given possesses_stamp, knows_counterfeit, in_order_to_be_used;
+        without intends_to_use_or_dispose;
+        expect made_out;
+    }
+    test "a collector of forgeries" {
+        scenario "A, a collector, keeps in an album a stamp that he knows to be a counterfeit of a Government revenue stamp. He keeps it as a curiosity. He has no intention of using or disposing of it as genuine, and does not keep it in order that it may be so used.";
+        given possesses_stamp, knows_counterfeit;
+        without intends_to_use_or_dispose, in_order_to_be_used;
+        expect not_made_out;
+    }
+    test "he does not know the stamp is counterfeit" {
+        scenario "A has a stamp in his wallet and intends to use it as a genuine stamp. Unknown to him it is a counterfeit; he does not know that.";
+        given possesses_stamp, intends_to_use_or_dispose;
+        without knows_counterfeit;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,35 @@
+/// A rule of joint liability for acts that are criminal only because of the state of mind they are done with.
+/// Each person answers for the act according to his own knowledge or intention.
+statute 35 "When such an act is criminal by reason of its being done with a criminal knowledge or intention" {
+    conditions {
+        /// the act is an offence only when done with a guilty mind
+        condition criminal_only_by_knowledge_or_intention := "an act, which is criminal only by reason of its being done with a criminal knowledge or intention";
+        /// more than one person does it
+        condition done_by_several_persons := "is done by several persons";
+        /// the conduct: this person takes part in the act
+        condition joins_in_the_act := "who joins in the act";
+        /// the state of mind: this person himself has that knowledge or intention
+        condition with_such_knowledge_or_intention := "with such knowledge or intention";
+    }
+    effects {
+        /// he answers for the whole act as if he had done it alone with that state of mind
+        consequence liable_as_if_done_alone := "is liable for the act in the same manner as if the act were done by him alone with that knowledge or intention";
+    }
+    test "two persons beat a man, both knowing death is likely" {
+        scenario "A and B together beat Z. Beating a person is criminal as culpable homicide only when done with a criminal knowledge or intention. A joins in the beating knowing that it is likely to cause Z's death.";
+        given criminal_only_by_knowledge_or_intention, done_by_several_persons, joins_in_the_act, with_such_knowledge_or_intention;
+        expect applies;
+    }
+    test "one joins in without the knowledge or intention" {
+        scenario "A and B together carry a sealed crate out of a warehouse. Carrying it away is criminal only if done with a criminal knowledge or intention. B joins in the carrying but has no such knowledge or intention.";
+        given criminal_only_by_knowledge_or_intention, done_by_several_persons, joins_in_the_act;
+        without with_such_knowledge_or_intention;
+        expect does_not_apply;
+    }
+    test "a bystander with the intention who does not join in" {
+        scenario "A and B together beat Z, an act criminal only by reason of the knowledge or intention it is done with. C stands by hoping Z will die, but does not join in the act.";
+        given criminal_only_by_knowledge_or_intention, done_by_several_persons, with_such_knowledge_or_intention;
+        without joins_in_the_act;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,51 @@
+/// Holding a forged document of a kind listed in section 466 or section 467, knowing it is forged and meaning it to be used as genuine.
+/// The kind of document is needed for the offence (there is no punishment for any other kind) and also picks the punishment.
+/// The descriptions are asked here as plain facts. A reference to the lists in sections 466 and 467 would also
+/// require those offences to be made out, which this section does not: the holder need not be the forger.
+statute 474 "Having possession of certain document or electronic record known to be forged, with intent to use it as genuine" {
+    elements {
+        all_of {
+            actus_reus possesses := "has in his possession any document or electronic record";
+            mens_rea knows_forged := "knowing the same to be forged";
+            /// he means it to be passed off as real, fraudulently or dishonestly, by himself or anyone
+            mens_rea intends_use_as_genuine := "intending that the same shall fraudulently or dishonestly be used as genuine";
+            any_of {
+                /// a court record, public register, official certificate, authority for a suit or power of attorney
+                circumstance description_in_466 := "if the document or electronic record is one of the descriptions mentioned in section 466";
+                /// a valuable security, will, authority to adopt, authority over money or securities, or receipt. This limb says "document" only
+                circumstance description_in_467 := "if the document is one of the descriptions mentioned in section 467";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of when description_in_466 {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    penalty all_of when description_in_467 {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "a forged court order kept for use" {
+        scenario "A has in his possession a document that looks like a court order, a description mentioned in section 466. He knows it is forged and intends that it be dishonestly used as genuine to make B give up a car.";
+        given possesses, knows_forged, intends_use_as_genuine, description_in_466;
+        expect made_out;
+    }
+    test "a forged will kept for use" {
+        scenario "A has in his possession a document that claims to be Z's will, a description mentioned in section 467. He knows it is forged and intends that it be fraudulently used as genuine to claim Z's estate.";
+        given possesses, knows_forged, intends_use_as_genuine, description_in_467;
+        expect made_out;
+    }
+    test "a forged private letter" {
+        scenario "A has in his possession a letter of thanks in B's name. He knows it is forged and intends that it be dishonestly used as genuine. The letter is not of any description mentioned in section 466 or section 467.";
+        given possesses, knows_forged, intends_use_as_genuine;
+        without description_in_466, description_in_467;
+        expect not_made_out;
+    }
+    test "a holder who does not know" {
+        scenario "A has in his possession a power of attorney, a description mentioned in section 466. It is forged, but A does not know that.";
+        given possesses, description_in_466;
+        without knows_forged;
+        expect not_made_out;
+    }
+}

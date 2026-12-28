@@ -1,0 +1,31 @@
+/// A saving: the Code leaves military discipline law, and every other law in force, as it is.
+statute 5 "Certain laws not to be affected by this Code" {
+    conditions {
+        any_of {
+            /// a provision of an Act on mutiny and desertion in the armed forces
+            condition armed_forces_provision := "any of the provisions of any Act for punishing mutiny and desertion of officers or servicemen in the Singapore Armed Forces";
+            /// a provision of any other law currently in force
+            condition other_law_in_force := "of any other law for the time being in force";
+        }
+    }
+    effects {
+        /// the Code does not displace it
+        consequence not_affected_by_code := "Nothing in this Code is intended to repeal, vary, suspend, or affect";
+    }
+    test "a provision punishing desertion by a serviceman" {
+        scenario "A, a serviceman in the Singapore Armed Forces, deserts. B asks whether the Penal Code has displaced the provision, in an Act for punishing mutiny and desertion, under which A is to be dealt with.";
+        given armed_forces_provision;
+        expect applies;
+    }
+    test "a provision of another law in force" {
+        scenario "A is charged under a provision of a written law other than the Penal Code. That law is in force, and it is not an Act for punishing mutiny and desertion in the armed forces.";
+        given other_law_in_force;
+        without armed_forces_provision;
+        expect applies;
+    }
+    test "a law that is no longer in force" {
+        scenario "B relies on a provision of an old enactment that has been repealed. It is not a provision of an Act for punishing mutiny and desertion, and it is not a law for the time being in force.";
+        without armed_forces_provision, other_law_in_force;
+        expect does_not_apply;
+    }
+}

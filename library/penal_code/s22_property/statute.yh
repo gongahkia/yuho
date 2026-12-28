@@ -1,0 +1,90 @@
+/// Four terms defined together. Each is a named group, so a test can ask for it (`expect movable_property`)
+/// and another section can point at it (`refers 22.movable_property`).
+statute 22 "“Property”" {
+    definitions {
+        immovable_property_term := "“immovable property” means";
+        movable_property_term := "“movable property” includes";
+        property_term := "“property” means";
+        virtual_currency_term := "“virtual currency” means";
+        /// part of the meaning of virtual currency: being legal tender makes no difference, so it is not a fact to be proved
+        legal_tender_immaterial := "regardless of whether it is legal tender in any country or territory including Singapore";
+    }
+    conditions {
+        any_of {
+            /// land, rights that come from land, and fixtures
+            any_of immovable_property {
+                condition land := "land";
+                condition benefits_out_of_land := "benefits to arise out of land";
+                /// the section's "and" adds a third kind of thing to the list, not a further requirement
+                condition attached_to_earth := "and things attached to the earth";
+                condition fastened_to_thing_attached := "permanently fastened to anything attached to the earth";
+            }
+            /// everything that is property and is not immovable
+            all_of movable_property {
+                condition property_of_any_description := "property of every description";
+                /// The negative of the group above. The language cannot point a condition at a group of its own provision, so it is stated as a fact.
+                condition not_immovable := "except immovable property";
+            }
+            /// the widest term: money and everything else that can be owned
+            any_of property {
+                condition money := "money";
+                /// the section's "and" adds to the list, not a further requirement
+                condition other_property := "and all other property, movable or immovable";
+                /// "including": named so that no one doubts they are property
+                condition things_in_action := "including things in action";
+                condition intangible_or_incorporeal := "other intangible or incorporeal property";
+                /// virtual currency as defined in the last group
+                condition is_virtual_currency := "and virtual currency";
+            }
+            /// a digital token that can be traded and works like money
+            all_of virtual_currency {
+                condition digital_representation_of_value := "a digital representation of value in money or money’s worth";
+                condition can_be_digitally_traded := "that can be digitally traded";
+                any_of {
+                    condition medium_of_exchange := "functions as a medium of exchange";
+                    condition unit_of_account := "a unit of account";
+                    condition store_of_value := "store of value";
+                }
+            }
+        }
+    }
+    /// The illustration says writings are movable property. That they are property, and are not land or fixtures, is left unsaid.
+    illustration {
+        "Writings, relating to real or personal property or rights, are movable property."
+        assume property_of_any_description, not_immovable;
+        expect movable_property;
+    }
+    test "a title deed to a house" {
+        scenario "A takes from B's desk the title deed to B's house. The deed is a piece of paper: it is property, and it is not land, a benefit arising out of land, or a thing attached or fastened to the earth.";
+        given property_of_any_description, not_immovable;
+        without land, benefits_out_of_land, attached_to_earth, fastened_to_thing_attached;
+        expect movable_property;
+    }
+    test "a growing tree, asked as movable property" {
+        scenario "A tree stands rooted in Z's garden. It is a thing attached to the earth, so it is not outside the class of immovable property.";
+        given attached_to_earth, property_of_any_description;
+        without not_immovable;
+        expect not movable_property;
+    }
+    test "a growing tree, asked as immovable property" {
+        scenario "A tree stands rooted in Z's garden. It is a thing attached to the earth.";
+        given attached_to_earth;
+        expect immovable_property;
+    }
+    test "a token traded on an exchange" {
+        scenario "A holds a digital token that represents value in money's worth. It can be digitally traded, and people use it as a medium of exchange. It is not legal tender anywhere.";
+        given digital_representation_of_value, can_be_digitally_traded, medium_of_exchange;
+        expect virtual_currency;
+    }
+    test "loyalty points that cannot be traded" {
+        scenario "B holds loyalty points recorded digitally by a shop, which represent value in money's worth and work as a store of value. They cannot be digitally traded.";
+        given digital_representation_of_value, store_of_value;
+        without can_be_digitally_traded;
+        expect not virtual_currency;
+    }
+    test "a debt owed to A" {
+        scenario "Z owes A a sum of money under a contract. A's right to be paid is a thing in action.";
+        given things_in_action;
+        expect property;
+    }
+}

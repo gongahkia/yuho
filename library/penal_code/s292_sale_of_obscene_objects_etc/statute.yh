@@ -1,0 +1,205 @@
+/// Subsection (1): six ways of dealing in obscene objects. Subsections (1A) and (1B) only raise its punishment.
+statute 292 "Sale of obscene objects, etc." {
+    definitions {
+        /// widening words, repeated in each limb: it does not matter how the dealing is done
+        by_any_means := "by any means (electronic or otherwise)";
+    }
+    elements {
+        any_of {
+            /// (a): dealing in the object
+            all_of limb_a {
+                actus_reus deals_in_object := "sells, lets to hire, distributes, publicly exhibits or puts into circulation";
+                /// subsections (2) and (3) say what is and is not an obscene object
+                circumstance object_dealt_in_obscene := "any obscene object" refers 292(2);
+            }
+            /// (b): making or holding the object in order to deal in it
+            all_of limb_b {
+                actus_reus makes_or_possesses := "makes, produces or has in his possession";
+                circumstance object_made_obscene := "any obscene object" refers 292(2);
+                mens_rea made_for_purposes_of_sale := "for the purposes of sale, hire, distribution, public exhibition or circulation of such object by any means (electronic or otherwise)";
+            }
+            /// (c): moving the object, either in order to deal in it or knowing it will be dealt in
+            all_of limb_c {
+                actus_reus imports_exports_or_conveys := "imports, exports or conveys";
+                circumstance object_moved_obscene := "any obscene object" refers 292(2);
+                any_of {
+                    /// (c)(i)
+                    mens_rea moved_for_purposes_of_sale := "for the purposes of sale, hire, distribution, public exhibition or circulation of such object by any means (electronic or otherwise)";
+                    /// (c)(ii)
+                    mens_rea knows_object_will_be_dealt_in := "knowing or having reason to believe that such object will be sold, let to hire, distributed, publicly exhibited or put into circulation by any means (electronic or otherwise)";
+                }
+            }
+            /// (d): a share in a business he knows, or has reason to believe, deals in obscene objects
+            all_of limb_d {
+                actus_reus takes_part_in_business := "takes part in, or receives profits from, any business";
+                mens_rea knows_of_business := "in the course of which he knows or has reason to believe that any obscene object is";
+                /// what he knows or has reason to believe about the business
+                any_of {
+                    /// (d)(i)
+                    mens_rea believes_kept_for_sale := "made, produced, purchased, kept, imported, exported or conveyed for the purposes of sale, hire, distribution, public exhibition or circulation of such object by any means (electronic or otherwise)";
+                    /// (d)(ii)
+                    mens_rea believes_dealt_in := "sold, let to hire, distributed, publicly exhibited or put into circulation, by any means (electronic or otherwise)";
+                }
+            }
+            /// (e): advertising the trade or a source of supply
+            all_of limb_e {
+                actus_reus advertises := "advertises, or makes known by any means whatsoever";
+                any_of {
+                    circumstance that_person_engages := "that any person is engaged or is ready to engage in any act which is an offence under this section";
+                    circumstance that_object_can_be_procured := "that any obscene object can be procured from or through any person";
+                }
+            }
+            /// (f): offering or attempting any of the above
+            actus_reus offers_or_attempts := "offers or attempts to do any act which is an offence under this section";
+        }
+    }
+    factors {
+        /// subsection (1A): the act reaches 10 or more individuals by electronic means. Paragraphs (a) to (h) state this limb by limb, in slightly different words for each. Left out: the pairing of each paragraph with its own limb of subsection (1), and the cross-references in paragraphs (g)(i) and (h)
+        electronic_to_ten_or_more := "in the following cases … by electronic means, to 10 or more individuals";
+        /// subsection (1B): the object shows a person who is, looks or is implied to be under 18
+        depicts_person_below_18 := "the obscene object mentioned in that subsection depicts an image of a person who is, or who appears to a reasonable observer to be, or is implied to be, below 18 years of age";
+    }
+    /// subsection (1)
+    penalty any_of when not electronic_to_ten_or_more, not depicts_person_below_18 {
+        imprisonment up to 3 months;
+        fine;
+    }
+    /// subsection (1A), which is "Subject to subsection (1B)(a)"
+    penalty any_of when electronic_to_ten_or_more, not depicts_person_below_18 {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// subsection (1B)(a): "shall also be liable to a fine"
+    penalty when electronic_to_ten_or_more, depicts_person_below_18 {
+        imprisonment up to 4 years;
+        optional fine;
+    }
+    /// subsection (1B)(b): "in any other case"
+    penalty any_of when not electronic_to_ten_or_more, depicts_person_below_18 {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// the Exception at the end of the section
+    exception religious_use {
+        any_of {
+            condition kept_for_religious_purposes := "any book, pamphlet, writing, drawing or painting kept or used bona fide for religious purposes";
+            condition religious_representation := "any representation sculptured, engraved, painted or otherwise represented on or in any temple, or on any car used for the conveyance of idols, or kept or used for any religious purpose";
+        }
+    }
+    test "a shopkeeper sells an obscene magazine" {
+        scenario "A keeps a shop and sells B a magazine over the counter. The magazine is an obscene object.";
+        given deals_in_object, object_dealt_in_obscene;
+        expect made_out;
+    }
+    test "obscene prints kept at home with no thought of passing them on" {
+        scenario "A has a box of obscene prints in his possession at home. He does not hold them for the purposes of selling, hiring out, distributing, exhibiting or circulating them. He has not dealt in, moved or advertised any such object, has no part in any business, and has not offered or attempted any of these things.";
+        given makes_or_possesses, object_made_obscene;
+        without made_for_purposes_of_sale, deals_in_object, imports_exports_or_conveys, takes_part_in_business, advertises, offers_or_attempts;
+        expect not_made_out;
+    }
+    test "a courier who has reason to believe the obscene discs he carries will be sold" {
+        scenario "A is paid to carry a crate across the border. The crate holds discs that are obscene objects, and A has reason to believe they will be sold on arrival.";
+        given imports_exports_or_conveys, object_moved_obscene, knows_object_will_be_dealt_in;
+        expect made_out;
+    }
+    test "a film whose distribution is authorised by written law" {
+        scenario "A distributes a film to cinemas. The film would otherwise be an obscene object, but its distribution is authorised under a written law.";
+        given deals_in_object, 292(2).other_obscene_object, 292(2).authorised_by_written_law;
+        expect not limb_a;
+    }
+    test "a painting kept and shown in good faith for religious purposes" {
+        scenario "A publicly exhibits a painting that is an obscene object. The painting is kept and used bona fide for religious purposes.";
+        given deals_in_object, object_dealt_in_obscene, kept_for_religious_purposes;
+        expect excepted;
+    }
+}
+
+/// Subsection (1C): a separate offence of repeated electronic dealing that reaches 10 or more individuals in total.
+statute 292(1C) "Repeated sale, etc., of obscene objects by electronic means" {
+    elements {
+        all_of {
+            /// more than a single occasion is needed
+            circumstance two_or_more_occasions := "on 2 or more occasions";
+            actus_reus deals_by_electronic_means := "sells, lets to hire, distributes, publicly exhibits or puts into circulation, by electronic means";
+            /// subsections (2) and (3) say what is and is not an obscene object
+            circumstance obscene_object := "any obscene object" refers 292(2);
+            /// the count is across all the occasions together
+            circumstance total_of_ten_or_more := "to a total number of 10 or more individuals";
+        }
+    }
+    factors {
+        /// the object shows a person who is, looks or is implied to be under 18
+        depicts_person_below_18 := "if the obscene object depicts an image of a person who is, or who appears to a reasonable observer to be, or is implied to be, below 18 years of age";
+    }
+    /// paragraph (a): "shall also be liable to a fine"
+    penalty when depicts_person_below_18 {
+        imprisonment up to 4 years;
+        optional fine;
+    }
+    /// paragraph (b): "in any other case"
+    penalty any_of when not depicts_person_below_18 {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// the Exception at the end of the section covers "This section", so it reaches this offence too
+    exception religious_use {
+        any_of {
+            condition kept_for_religious_purposes := "any book, pamphlet, writing, drawing or painting kept or used bona fide for religious purposes";
+            condition religious_representation := "any representation sculptured, engraved, painted or otherwise represented on or in any temple, or on any car used for the conveyance of idols, or kept or used for any religious purpose";
+        }
+    }
+    test "obscene clips posted to a chat group on three days, twelve recipients in all" {
+        scenario "A sends obscene video clips by a messaging app on three separate days. The clips are obscene objects. Across the three days they reach twelve different people.";
+        given two_or_more_occasions, deals_by_electronic_means, obscene_object, total_of_ten_or_more;
+        expect made_out;
+    }
+    test "one posting only" {
+        scenario "A posts an obscene image, which is an obscene object, to an online forum on a single occasion. Fifteen people receive it.";
+        given deals_by_electronic_means, obscene_object, total_of_ten_or_more;
+        without two_or_more_occasions;
+        expect not_made_out;
+    }
+    test "two postings that reach six people in all" {
+        scenario "A emails an obscene picture, which is an obscene object, on two separate days. Six people receive it in total.";
+        given two_or_more_occasions, deals_by_electronic_means, obscene_object;
+        without total_of_ten_or_more;
+        expect not_made_out;
+    }
+}
+
+/// Subsections (2) and (3): what an "obscene object" is, for this section and for sections 292B and 293.
+statute 292(2) "Meaning of obscene object" {
+    definitions {
+        /// the term being defined
+        obscene_object := "“obscene object” means";
+        /// electronic data that can be turned into images or writing is an "object"
+        object := "“object” includes data stored in a computer disc, or by other electronic means, that is capable of conversion to images, writing or any other form of representation";
+    }
+    conditions {
+        any_of {
+            /// one of the listed kinds of thing, being obscene. The section does not say what makes a thing obscene
+            condition listed_obscene_thing := "any obscene book, pamphlet, paper, drawing, painting, representation or figure";
+            /// or anything else that is obscene
+            condition other_obscene_object := "any other obscene object whatsoever";
+        }
+    }
+    /// subsection (3): a thing the law authorises dealing in is deemed not obscene
+    exception authorised_by_written_law {
+        "an object shall be deemed not to be obscene if the sale, letting to hire, distribution, exhibition, circulation, import, export or conveyance of, or any other dealing in, the object is authorised by or under any written law"
+    }
+    test "an obscene pamphlet" {
+        scenario "A prints a pamphlet. The pamphlet is obscene.";
+        given listed_obscene_thing;
+        expect applies;
+    }
+    test "a thing that is not obscene" {
+        scenario "A prints a cookery book. It is not an obscene book or any other kind of obscene object.";
+        without listed_obscene_thing, other_obscene_object;
+        expect does_not_apply;
+    }
+    test "an obscene film whose distribution a written law authorises" {
+        scenario "A holds a film that would otherwise be an obscene object. Its distribution is authorised under a written law.";
+        given other_obscene_object, authorised_by_written_law;
+        expect excepted;
+    }
+}

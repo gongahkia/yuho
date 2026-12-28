@@ -1,0 +1,248 @@
+/// Defamation: making or publishing an imputation about a person, meaning to harm his reputation or knowing or having reason to believe it will. Ten exceptions follow, each written here with its own conditions.
+statute 499 "Defamation" {
+    definitions {
+        /// the section names the offence by this phrase
+        defames := "is said, except in the cases hereinafter excepted, to defame that person";
+        /// Explanation 1: the dead can be defamed, where the living person's reputation would have been harmed and the family's feelings are meant to be hurt.
+        /// This widens the offence with a state of mind of its own. It is kept as a definition and is not run as a separate limb.
+        deceased_person := "It may amount to defamation to impute anything to a deceased person, if the imputation would harm the reputation of that person if living, and is intended to be hurtful to the feelings of his family or other near relatives";
+        /// Explanation 2: a company or a group as such can be defamed
+        company_or_association := "It may amount to defamation to make an imputation concerning a company, or an association or a collection of persons as such";
+        /// Explanation 3: an imputation put as an alternative, or ironically, still counts
+        alternative_or_irony := "An imputation in the form of an alternative, or expressed ironically, may amount to defamation";
+        /// Explanation 4: what counts as harm to reputation
+        harm_to_reputation := "No imputation is said to harm a person’s reputation, unless that imputation directly or indirectly, in the estimation of others, lowers the moral or intellectual character of that person, or lowers the character of that person in respect of his calling, or lowers the credit of that person, or causes it to be believed that the body of that person is in a loathsome state, or in a state generally considered as disgraceful";
+        /// Explanation 5: any medium will do
+        media := "An imputation may be made or published in written, electronic or other media";
+        /// First Exception, second sentence: public good is decided on the facts
+        public_good_question_of_fact := "Whether or not it is for the public good is a question of fact";
+        /// Explanation to the Fourth Exception: a preliminary inquiry in open court is a court
+        court_includes_inquiry := "A Magistrate or other officer holding an inquiry in open court preliminary to a trial in a court of justice, is a court within the meaning of the above section";
+        /// Explanation to the Sixth Exception: how a performance is submitted to the public's judgment
+        submission_to_public := "A performance may be submitted to the judgment of the public expressly or by acts on the part of the author which imply such submission to the judgment of the public";
+        /// Explanation to Exceptions: good faith is presumed for eight of the ten exceptions.
+        /// The language has no way to state a presumption, so in each exception good faith is a condition like any other.
+        good_faith_presumed := "In proving the existence of circumstances as a defence under the Second, Third, Fifth, Sixth, Seventh, Eighth, Ninth or Tenth exception, good faith shall be presumed unless the contrary appears";
+    }
+    elements {
+        all_of {
+            /// the means used: any one will do
+            any_of {
+                actus_reus by_spoken_words := "by words either spoken";
+                /// written words
+                actus_reus by_written_words := "intended to be read";
+                actus_reus by_signs := "by signs";
+                actus_reus by_visible_representations := "by visible representations";
+            }
+            /// he makes the imputation, or publishes it
+            any_of {
+                actus_reus makes_imputation := "makes";
+                actus_reus publishes_imputation := "publishes";
+            }
+            /// the imputation is about some person
+            circumstance concerning_a_person := "any imputation concerning any person";
+            /// the state of mind about harm to that person's reputation: any one will do
+            any_of {
+                mens_rea intends_harm := "intending to harm … the reputation of such person";
+                mens_rea knows_harm := "knowing … that such imputation will harm";
+                /// reason to believe the imputation will harm; "reason to believe" is defined in section 26
+                mens_rea has_reason_to_believe_harm := "having reason to believe" refers 26;
+            }
+        }
+    }
+    illustration a {
+        "A says, “Z is an honest man; he never stole B’s watch”, intending to cause it to be believed that Z did steal B’s watch. This is defamation, unless it falls within one of the exceptions."
+        given by_spoken_words, makes_imputation, concerning_a_person;
+        assume intends_harm;
+        expect made_out;
+    }
+    illustration b {
+        "A is asked who stole B’s watch. A points to Z, intending to cause it to be believed that Z stole B’s watch. This is defamation, unless it falls within one of the exceptions."
+        given by_signs, makes_imputation, concerning_a_person;
+        assume intends_harm;
+        expect made_out;
+    }
+    illustration c {
+        "A draws a picture of Z running away with B’s watch, intending it to be believed that Z stole B’s watch. This is defamation, unless it falls within one of the exceptions."
+        given by_visible_representations, makes_imputation, concerning_a_person;
+        assume intends_harm;
+        expect made_out;
+    }
+    /// First Exception: truth, where the public good requires the imputation to be made or published
+    exception first_exception_truth {
+        condition imputation_is_true := "First Exception.—It is not defamation to impute anything which is true concerning any person";
+        condition for_public_good := "if it is for the public good that the imputation should be made or published";
+    }
+    /// Second Exception: opinion in good faith on how a person discharges his public functions
+    exception second_exception_public_functions {
+        condition good_faith_opinion_on_public_functions := "Second Exception.—It is not defamation to express in good faith any opinion whatever";
+        /// what the opinion is about: either will do
+        any_of {
+            condition conduct_in_public_functions := "respecting the conduct of any person touching any discharge of his public functions";
+            condition character_in_public_functions := "or respecting his character, so far as his character appears in that conduct";
+        }
+        /// the opinion goes no further than that
+        condition public_functions_no_further := "and no further";
+    }
+    /// Third Exception: opinion in good faith on a person's conduct on a public question
+    exception third_exception_public_question {
+        condition good_faith_opinion_on_public_question := "Third Exception.—It is not defamation to express in good faith any opinion whatever";
+        /// what the opinion is about. The section joins these with "and"; it is read as covering opinion on either, as the Second Exception does with "or".
+        any_of {
+            condition conduct_on_public_question := "respecting the conduct of any person touching any public question";
+            condition character_on_public_question := "and respecting his character, so far as his character appears in that conduct";
+        }
+        /// the opinion goes no further than that
+        condition public_question_no_further := "and no further";
+    }
+    illustration third {
+        "It is not defamation in A to express in good faith any opinion whatever respecting Z’s conduct in petitioning Government on a public question, in signing a requisition for a meeting on a public question, in presiding or attending at such a meeting, in forming or joining any society which invites the public support, in voting or canvassing for a particular candidate for any situation in the efficient discharge of the duties in which the public is interested."
+        given good_faith_opinion_on_public_question, conduct_on_public_question;
+        assume public_question_no_further;
+        expect third_exception_public_question;
+    }
+    /// Fourth Exception: a substantially true report of court or parliamentary proceedings
+    exception fourth_exception_reports_of_proceedings {
+        condition substantially_true_report := "Fourth Exception.—It is not defamation to publish a substantially true report";
+        /// what is reported: any one will do
+        any_of {
+            condition of_court_proceedings := "of the proceedings of a court of justice";
+            condition of_parliament := "or of Parliament";
+            condition of_result_of_proceedings := "or of the result of any such proceedings";
+        }
+    }
+    /// Fifth Exception: opinion in good faith on a decided case, or on those who took part in it
+    exception fifth_exception_decided_cases {
+        condition good_faith_opinion_on_decided_case := "Fifth Exception.—It is not defamation to express in good faith any opinion whatever";
+        /// what the opinion is about: any one will do
+        any_of {
+            condition merits_of_decided_case := "respecting the merits of any case, civil or criminal, which has been decided by a court of justice";
+            condition conduct_in_decided_case := "or respecting the conduct of any person as a party, a witness or an agent, in any such case";
+            condition character_in_decided_case := "or respecting the character of such person, as far as his character appears in that conduct";
+        }
+        /// the opinion goes no further than that
+        condition decided_case_no_further := "and no further";
+    }
+    illustration fifth_a {
+        "A says, “I think Z’s evidence on that trial is so contradictory that he must be stupid or dishonest”. A is within this exception if he says this in good faith, inasmuch as the opinion which he expresses respects Z’s character as it appears in Z’s conduct as a witness, and no further."
+        given good_faith_opinion_on_decided_case, character_in_decided_case, decided_case_no_further;
+        expect fifth_exception_decided_cases;
+    }
+    illustration fifth_b {
+        "But if A says, “I do not believe what Z asserted at that trial, because I know him to be a man without veracity”, A is not within this exception, inasmuch as the opinion which he expresses of Z’s character is an opinion not founded on Z’s conduct as a witness."
+        without character_in_decided_case, decided_case_no_further;
+        expect not fifth_exception_decided_cases;
+    }
+    /// Sixth Exception: opinion in good faith on a performance its author has put before the public
+    exception sixth_exception_public_performance {
+        condition good_faith_opinion_on_performance := "Sixth Exception.—It is not defamation to express in good faith any opinion";
+        condition submitted_to_public := "which its author has submitted to the judgment of the public";
+        /// what the opinion is about: either will do
+        any_of {
+            condition merits_of_performance := "respecting the merits of any performance";
+            condition character_in_performance := "or respecting the character of the author so far as his character appears in such performance";
+        }
+        /// the opinion goes no further than that
+        condition performance_no_further := "and no further";
+    }
+    /// illustrations (a) to (c) of the Sixth Exception say what submitting to the public's judgment is; they state no facts to run
+    illustration sixth_a {
+        "A person who publishes a book, submits that book to the judgment of the public."
+    }
+    illustration sixth_b {
+        "A person who makes a speech in public, submits that speech to the judgment of the public."
+    }
+    illustration sixth_c {
+        "An actor or a singer who appears on a public stage, submits his acting or singing to the judgment of the public."
+    }
+    illustration sixth_d {
+        "A says of a book published by Z, “Z’s book is foolish, Z must be a weak man. Z’s book is indecent, Z must be a man of impure mind”. A is within this exception, if he says this in good faith, inasmuch as the opinion which he expresses of Z respects Z’s character only so far as it appears in Z’s book, and no further."
+        given good_faith_opinion_on_performance, submitted_to_public, merits_of_performance, character_in_performance, performance_no_further;
+        expect sixth_exception_public_performance;
+    }
+    illustration sixth_e {
+        "But if A says, “I am not surprised that Z’s book is foolish and indecent, for he is a weak man and a libertine”, A is not within this exception, inasmuch as the opinion which he expresses of Z’s character is an opinion not founded on Z’s book."
+        given merits_of_performance;
+        without character_in_performance, performance_no_further;
+        expect not sixth_exception_public_performance;
+    }
+    /// Seventh Exception: censure in good faith by a person with lawful authority over another
+    exception seventh_exception_censure {
+        /// where the authority comes from: either will do
+        any_of {
+            condition authority_conferred_by_law := "Seventh Exception.—It is not defamation in a person having over another any authority, either conferred by law";
+            condition authority_from_contract := "or arising out of a lawful contract made with that other";
+        }
+        condition censure_in_good_faith := "to pass in good faith any censure on the conduct of that other";
+        condition matters_within_authority := "in matters to which such lawful authority relates";
+    }
+    illustration seventh {
+        "A judge censuring in good faith the conduct of a witness or of an officer of the court; a head of a department censuring in good faith those who are under his orders; a parent censuring in good faith a child in the presence of other children; a schoolmaster, whose authority is derived from a parent, censuring in good faith a pupil in the presence of other pupils; a master censuring a servant in good faith for remissness in service; a banker censuring in good faith the cashier of his bank for his conduct as such cashier — are within this exception."
+        given authority_conferred_by_law, authority_from_contract, censure_in_good_faith;
+        assume matters_within_authority;
+        expect seventh_exception_censure;
+    }
+    /// Eighth Exception: an accusation made in good faith to someone with lawful authority over the person accused
+    exception eighth_exception_accusation {
+        condition accusation_in_good_faith := "Eighth Exception.—It is not defamation to prefer in good faith an accusation against any person";
+        condition to_lawful_authority := "to any of those who have lawful authority over that person with respect to the subject matter of the accusation";
+    }
+    illustration eighth {
+        "If A in good faith accuses Z before a Magistrate; if A in good faith complains of the conduct of Z, a servant, to Z’s master; if A in good faith complains of the conduct of Z, a child, to Z’s father — A is within this exception."
+        given accusation_in_good_faith, to_lawful_authority;
+        expect eighth_exception_accusation;
+    }
+    /// Ninth Exception: an imputation made in good faith to protect an interest, or for the public good
+    exception ninth_exception_protection_of_interests {
+        condition imputation_on_character := "Ninth Exception.—It is not defamation to make an imputation on the character of another";
+        condition imputation_in_good_faith := "provided that the imputation is made in good faith";
+        /// what it is made for: any one will do
+        any_of {
+            condition protects_own_interests := "for the protection of the interests of the person making it";
+            condition protects_anothers_interests := "or of any other person";
+            condition imputation_for_public_good := "or for the public good";
+        }
+    }
+    illustration ninth_a {
+        "A, a shopkeeper, says to B, who manages his business, “Sell nothing to Z unless he pays you ready money, for I have no opinion of his honesty”. A is within the exception, if he has made this imputation on Z in good faith for the protection of his own interests."
+        given imputation_on_character, imputation_in_good_faith, protects_own_interests;
+        expect ninth_exception_protection_of_interests;
+    }
+    illustration ninth_b {
+        "A, a Magistrate, in making a report to his superior officer, casts an imputation on the character of Z. Here, if the imputation is made in good faith and for the public good, A is within the exception."
+        given imputation_on_character, imputation_in_good_faith, imputation_for_public_good;
+        expect ninth_exception_protection_of_interests;
+    }
+    /// Tenth Exception: a caution given in good faith for someone's good, or for the public good
+    exception tenth_exception_caution {
+        condition caution_in_good_faith := "Tenth Exception.—It is not defamation to convey a caution, in good faith, to one person against another";
+        /// whose good the caution is meant for: any one will do
+        any_of {
+            condition for_good_of_recipient := "provided that the caution is intended for the good of the person to whom it is conveyed";
+            condition for_good_of_person_recipient_cares_for := "or of some person in whom that person is interested";
+            condition caution_for_public_good := "or for the public good";
+        }
+    }
+    test "telling the neighbours that Z is a thief, to ruin his name" {
+        scenario "A tells a group of neighbours, in spoken words, that Z steals from his employer. A makes this imputation about Z intending to harm Z's reputation.";
+        given by_spoken_words, makes_imputation, concerning_a_person, intends_harm;
+        expect made_out;
+    }
+    test "a remark made with no thought or reason to think it would harm" {
+        scenario "A writes in a letter to B, words intended to be read, that Z once lost a chess match. A makes this imputation about Z. A does not intend to harm Z's reputation, does not know that it will, and has no reason to believe that it will.";
+        given by_written_words, makes_imputation, concerning_a_person;
+        without intends_harm, knows_harm, has_reason_to_believe_harm;
+        expect not_made_out;
+    }
+    test "a true imputation that the public good requires" {
+        scenario "A publishes a notice, in words intended to be read, that Z, who runs a food stall, was convicted of selling tainted meat. The imputation concerns Z and A knows it will harm Z's reputation. What the notice says is true, and it is for the public good that it be published.";
+        given by_written_words, publishes_imputation, concerning_a_person, knows_harm, imputation_is_true, for_public_good;
+        expect excepted;
+    }
+    test "a true imputation that serves no public good" {
+        scenario "A tells Z's new neighbours, in spoken words, that Z was made bankrupt thirty years ago. A makes this imputation about Z intending to harm his reputation. It is true, but it is not for the public good that it be made or published.";
+        given by_spoken_words, makes_imputation, concerning_a_person, intends_harm, imputation_is_true;
+        without for_public_good;
+        expect made_out;
+    }
+}

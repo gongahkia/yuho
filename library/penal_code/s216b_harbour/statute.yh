@@ -1,0 +1,32 @@
+/// What "harbour" covers in sections 212, 216 and 216A.
+/// The section says "includes": the two kinds of help below are examples of harbouring and not the whole of it. The language has no way to mark a list as open, so a case outside both is decided here as not harbouring.
+statute 216B "“Harbour”" {
+    definitions {
+        /// the term explained, and the sections it is explained for
+        harbour := "In sections 212, 216 and 216A, “harbour” includes";
+    }
+    conditions {
+        any_of {
+            /// giving a person any of these things
+            condition supplies_person := "the supplying a person with shelter, food, drink, money, clothes, arms, ammunition, or means of conveyance";
+            /// or helping him, in any way, to avoid being caught
+            condition assists_evasion := "the assisting a person in any way to evade apprehension";
+        }
+    }
+    test "a bed and a meal" {
+        scenario "A gives B a bed for the night and a meal.";
+        given supplies_person;
+        expect applies;
+    }
+    test "a false trail laid for the police" {
+        scenario "A gives B nothing. When the police come looking for B, A sends them the wrong way so that B can avoid being caught.";
+        given assists_evasion;
+        without supplies_person;
+        expect applies;
+    }
+    test "neither supply nor help to evade" {
+        scenario "A passes B in the street and nods to him. A gives B nothing and does nothing to help him avoid being caught.";
+        without supplies_person, assists_evasion;
+        expect does_not_apply;
+    }
+}

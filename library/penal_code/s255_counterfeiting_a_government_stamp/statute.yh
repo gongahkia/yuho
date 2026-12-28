@@ -1,0 +1,51 @@
+statute 255 "Counterfeiting a Government stamp" {
+    definitions {
+        /// the Explanation: changing a genuine stamp to look like one of another value is counterfeiting
+        altering_denomination := "A person who counterfeits by causing a genuine stamp of one denomination to appear like a genuine stamp of a different denomination commits this offence";
+        /// subsection (2): in sections 255 to 262 a stamp includes a stamp certificate under the Stamp Duties Act 1929
+        stamp_includes_certificate := "In this section and sections 256 to 262, a reference to a Government stamp or stamp includes a reference to a stamp certificate issued under the Stamp Duties Act 1929";
+    }
+    elements {
+        all_of {
+            any_of {
+                /// he counterfeits the stamp, as section 28 defines counterfeiting
+                actus_reus counterfeits := "counterfeits" refers 28;
+                all_of takes_part {
+                    /// knowing what the process is
+                    mens_rea knowingly := "knowingly";
+                    /// he does any step of the counterfeiting
+                    actus_reus performs_part_of_process := "performs any part of the process of counterfeiting";
+                }
+            }
+            /// the stamp is one the Government issues to collect revenue
+            circumstance government_revenue_stamp := "any stamp issued by the Government for the purpose of revenue";
+        }
+    }
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "printing imitation revenue stamps" {
+        scenario "A prints imitations of a stamp that the Government issues for the purpose of revenue, so that they resemble the real stamp.";
+        given counterfeits, government_revenue_stamp;
+        expect made_out;
+    }
+    test "knowingly mixing the ink for a counterfeiter" {
+        scenario "B is counterfeiting a stamp issued by the Government for the purpose of revenue. A, knowing what B is doing, mixes the ink and prepares the plates, which is part of the process, but does not himself counterfeit any stamp.";
+        given knowingly, performs_part_of_process, government_revenue_stamp;
+        without counterfeits;
+        expect made_out;
+    }
+    test "an unwitting helper" {
+        scenario "B is counterfeiting a stamp issued by the Government for the purpose of revenue. A, a hired printer's assistant, cuts paper to size for B, which is part of the process, without knowing what it is for. A counterfeits nothing himself.";
+        given performs_part_of_process, government_revenue_stamp;
+        without knowingly, counterfeits;
+        expect not_made_out;
+    }
+    test "copying a private trading stamp" {
+        scenario "A counterfeits the loyalty stamps a supermarket gives its customers. They are not stamps issued by the Government for the purpose of revenue.";
+        given counterfeits;
+        without government_revenue_stamp;
+        expect not_made_out;
+    }
+}

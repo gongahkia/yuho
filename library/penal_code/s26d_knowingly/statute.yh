@@ -1,0 +1,114 @@
+/// Subsection (1): knowledge of a circumstance.
+statute 26D(1) "Doing an act knowingly in respect of a circumstance" {
+    definitions {
+        /// the term this subsection names
+        knowingly_as_to_circumstance := "is said to do that act knowingly in respect of that circumstance";
+    }
+    conditions {
+        all_of {
+            condition does_act := "does an act";
+            /// aware that the circumstance exists now, will exist, or is virtually certain to exist
+            any_of {
+                condition aware_circumstance_exists := "with awareness that a circumstance exists";
+                condition aware_circumstance_will_exist := "will exist";
+                condition aware_circumstance_virtually_certain := "is virtually certain (barring an unforeseen intervention) to exist";
+            }
+        }
+    }
+    test "selling goods one knows to be stolen" {
+        scenario "A sells a watch to B. A does so with awareness that the watch is stolen property.";
+        given does_act, aware_circumstance_exists;
+        expect applies;
+    }
+    test "a circumstance that is virtually certain" {
+        scenario "A signs for a parcel sent by Z, a supplier who has only ever sent A smuggled cigarettes. A has not opened it, but A is aware that it is virtually certain, barring some unforeseen intervention, that the parcel holds smuggled cigarettes.";
+        given does_act, aware_circumstance_virtually_certain;
+        without aware_circumstance_exists;
+        expect applies;
+    }
+    test "no awareness of the circumstance" {
+        scenario "B sells a watch that is in fact stolen. B bought it from a shop and has no awareness that it is stolen, that it will be, or that this is virtually certain.";
+        given does_act;
+        without aware_circumstance_exists, aware_circumstance_will_exist, aware_circumstance_virtually_certain;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): knowledge of an effect.
+statute 26D(2) "Doing an act knowingly in respect of an effect" {
+    definitions {
+        /// the term this subsection names
+        knowingly_as_to_effect := "is said to do that act knowingly in respect of that effect";
+    }
+    conditions {
+        all_of {
+            condition does_act := "does an act";
+            /// aware that the effect will be caused, or is virtually certain to be
+            any_of {
+                condition aware_effect_will_be_caused := "with awareness that an effect will be caused";
+                condition aware_effect_virtually_certain := "is virtually certain (barring an unforeseen intervention) to be caused";
+            }
+        }
+    }
+    test "cutting a climber's rope" {
+        scenario "A cuts the rope from which Z is hanging over a cliff. A does so with awareness that Z's death will be caused.";
+        given does_act, aware_effect_will_be_caused;
+        expect applies;
+    }
+    test "an effect that is virtually certain" {
+        scenario "B sets fire to a locked room in which Z is asleep. B is aware that, barring some unforeseen intervention, it is virtually certain that Z will be hurt.";
+        given does_act, aware_effect_virtually_certain;
+        without aware_effect_will_be_caused;
+        expect applies;
+    }
+    test "awareness of a mere possibility" {
+        scenario "A drives a little above the speed limit on an empty road and hits Z, who steps out from behind a van. A was aware only that an accident was possible, not that Z's injury would be caused or was virtually certain to be caused.";
+        given does_act;
+        without aware_effect_will_be_caused, aware_effect_virtually_certain;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (3): where an offence requires knowledge, intention or wilful blindness will also do.
+/// The section does not say whether "done intentionally" means section 26C(1) (the act is deliberate) or
+/// section 26C(2) (the effect is intended), so the reference names both. "Wilful blindness" is not defined in the Code.
+/// The intention must be as to the same circumstance or effect the knowledge was required for; the language cannot say "the same".
+statute 26D(3) "Knowledge also established by intention or wilful blindness" {
+    conditions {
+        all_of {
+            /// the offence charged requires that the act be done knowingly
+            condition knowingly_is_fault_element := "Where doing an act knowingly is a fault element of an offence";
+            any_of {
+                condition done_intentionally := "where that act is done intentionally" refers 26C(1) or 26C(2);
+                condition done_with_wilful_blindness := "with wilful blindness";
+            }
+        }
+    }
+    effects {
+        /// the requirement of knowledge is satisfied
+        consequence fault_element_established := "that fault element is also established";
+    }
+    test "an offence of knowledge, committed on purpose" {
+        scenario "A is charged with an offence whose fault element is doing an act knowingly. A did the act intentionally.";
+        given knowingly_is_fault_element, done_intentionally;
+        expect applies;
+    }
+    test "an offence of knowledge, and eyes deliberately shut" {
+        scenario "B is charged with an offence whose fault element is doing an act knowingly. B strongly suspected the truth and deliberately refused to check, which is wilful blindness. B did not do the act intentionally.";
+        given knowingly_is_fault_element, done_with_wilful_blindness;
+        without done_intentionally;
+        expect applies;
+    }
+    test "an offence of knowledge, and mere carelessness" {
+        scenario "Z is charged with an offence whose fault element is doing an act knowingly. Z was careless, but did not do the act intentionally and was not wilfully blind.";
+        given knowingly_is_fault_element;
+        without done_intentionally, done_with_wilful_blindness;
+        expect does_not_apply;
+    }
+    test "an offence that does not require knowledge" {
+        scenario "A is charged with an offence whose only fault element is negligence, so doing an act knowingly is not a fault element of it. A did the act intentionally.";
+        given done_intentionally;
+        without knowingly_is_fault_element;
+        expect does_not_apply;
+    }
+}

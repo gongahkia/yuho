@@ -1,0 +1,47 @@
+/// Mischief to a decked vessel or a vessel of 20 tons or more, meaning or knowing it likely to destroy it or make it unsafe.
+statute 437 "Mischief with intent to destroy or make unsafe a decked vessel or a vessel of 20 tons burden" {
+    elements {
+        all_of {
+            /// mischief as section 425 defines it
+            actus_reus commits_mischief := "commits mischief" refers 425;
+            /// the vessel the mischief is done to
+            any_of {
+                circumstance decked_vessel := "to any decked vessel";
+                circumstance vessel_of_20_tons := "any vessel of a burden of 20 tons or upwards";
+            }
+            /// he means to destroy the vessel or make it unsafe, or knows he is likely to
+            any_of {
+                mens_rea intends_to_destroy_or_make_unsafe := "intending to destroy or render unsafe";
+                mens_rea knows_likely_to_destroy_or_make_unsafe := "knowing it to be likely that he will thereby destroy or render unsafe that vessel";
+            }
+        }
+    }
+    /// imprisonment, and the court may add a fine
+    penalty {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "drilling holes in a ferry's hull" {
+        scenario "A commits mischief to a decked passenger ferry by drilling holes in its hull, intending to render it unsafe.";
+        given commits_mischief, decked_vessel, intends_to_destroy_or_make_unsafe;
+        expect made_out;
+    }
+    test "loosening the engine mounts of an open barge" {
+        scenario "A commits mischief to an open barge of a burden of 60 tons, which has no deck, by loosening its engine mounts. A does not intend to destroy the barge or render it unsafe, but knows it to be likely that he will thereby render it unsafe.";
+        given commits_mischief, vessel_of_20_tons, knows_likely_to_destroy_or_make_unsafe;
+        without decked_vessel, intends_to_destroy_or_make_unsafe;
+        expect made_out;
+    }
+    test "damaging a small open dinghy" {
+        scenario "A commits mischief to Z's open rowing dinghy, intending to destroy it. The dinghy is not decked and is of a burden of far less than 20 tons.";
+        given commits_mischief, intends_to_destroy_or_make_unsafe;
+        without decked_vessel, vessel_of_20_tons;
+        expect not_made_out;
+    }
+    test "painting slogans on a ship" {
+        scenario "A commits mischief to a decked cargo ship by spraying paint on its side. A neither intends to destroy the ship or render it unsafe nor knows it to be likely that he will.";
+        given commits_mischief, decked_vessel;
+        without intends_to_destroy_or_make_unsafe, knows_likely_to_destroy_or_make_unsafe;
+        expect not_made_out;
+    }
+}

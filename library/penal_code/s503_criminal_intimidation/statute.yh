@@ -1,0 +1,69 @@
+/// Criminal intimidation: threatening a person with injury, meaning to alarm him or to make him do or not do something to avoid the threat being carried out.
+statute 503 "Criminal intimidation" {
+    definitions {
+        /// the section names the offence by this phrase
+        criminal_intimidation := "commits criminal intimidation";
+        /// Explanation: a threat to the reputation of a dead person the victim cares for also counts
+        deceased_persons_reputation := "A threat to injure the reputation of any deceased person in whom the person threatened is interested, is within this section";
+    }
+    elements {
+        all_of {
+            /// he threatens another person
+            actus_reus threatens := "threatens another";
+            /// the threat is of injury. "Injury" is defined in section 44; the injury is only threatened and need not happen, so no reference is made.
+            circumstance with_injury := "with any injury";
+            /// what the injury threatened is to: any one will do
+            any_of {
+                /// the victim's own body
+                circumstance to_his_person := "to his person";
+                /// the victim's own reputation
+                circumstance to_his_reputation := "reputation";
+                /// the victim's own property
+                circumstance to_his_property := "property";
+                /// the body or reputation of someone the victim cares for; that person's property is not mentioned
+                circumstance to_one_he_is_interested_in := "to the person or reputation of any one in whom that person is interested";
+            }
+            /// the purpose of the threat: either will do
+            any_of {
+                /// to frighten the victim
+                mens_rea intent_to_alarm := "with intent to cause alarm to that person";
+                /// to make the victim act, or hold back, as the way to avoid the threat being carried out
+                all_of intent_to_coerce {
+                    any_of {
+                        mens_rea intent_to_cause_act := "to cause that person to do any act which he is not legally bound to do";
+                        mens_rea intent_to_cause_omission := "to omit to do any act which that person is legally entitled to do";
+                    }
+                    mens_rea as_means_of_avoiding_threat := "as the means of avoiding the execution of such threat";
+                }
+            }
+        }
+    }
+    illustration a {
+        "A, for the purpose of inducing B to desist from prosecuting a civil suit, threatens to burn B’s house. A is guilty of criminal intimidation."
+        given threatens, with_injury, to_his_property, intent_to_cause_omission;
+        assume as_means_of_avoiding_threat;
+        expect made_out;
+    }
+    test "a threat of a beating, made to frighten" {
+        scenario "A tells B that he will break B's legs. Breaking B's legs would be an injury to B's person. A says it intending to cause B alarm.";
+        given threatens, with_injury, to_his_person, intent_to_alarm;
+        expect made_out;
+    }
+    test "a threat against the victim's daughter, to make him sign" {
+        scenario "A tells B that B's daughter will be beaten unless B signs over his shop. B cares for his daughter, and the beating would be an injury to her person. B is not legally bound to sign, and A intends B to sign as the means of avoiding the beating.";
+        given threatens, with_injury, to_one_he_is_interested_in, intent_to_cause_act, as_means_of_avoiding_threat;
+        expect made_out;
+    }
+    test "a threat made as a joke between friends" {
+        scenario "A, laughing, tells his friend B that he will smash B's car if B beats him at cards again. Smashing the car would be an injury to B's property. A does not intend to alarm B, or to make B do or omit to do anything.";
+        given threatens, with_injury, to_his_property;
+        without intent_to_alarm, intent_to_cause_act, intent_to_cause_omission;
+        expect not_made_out;
+    }
+    test "a threat to do something that is no injury" {
+        scenario "A tells B that he will stop buying from B's shop unless B lowers his prices. Taking his custom elsewhere is not an injury. A intends B to lower his prices, which B is not legally bound to do, as the means of avoiding the loss of A's custom.";
+        given threatens, intent_to_cause_act, as_means_of_avoiding_threat;
+        without with_injury;
+        expect not_made_out;
+    }
+}

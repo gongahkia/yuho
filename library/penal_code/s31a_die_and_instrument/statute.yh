@@ -1,0 +1,51 @@
+/// Defines "die" and "instrument" for Chapters 12 and 18.
+/// The section has no subsections, so both terms sit in one provision as named groups; another section can refer to 31A.die or 31A.instrument.
+/// Both lists open with "includes", so neither is closed; the language cannot mark that.
+statute 31A "“Die” and “instrument”" {
+    definitions {
+        /// where these meanings hold
+        scope := "For the purposes of Chapters 12 and 18";
+        /// the first term
+        die_term := "“die” includes";
+        /// the second term
+        instrument_term := "“instrument” includes";
+    }
+    conditions {
+        any_of {
+            any_of die {
+                condition plate_type_tool_chop_or_implement := "any plate, type, tool, chop or implement";
+                condition part_of_die := "any part of any die, plate, type, tool, chop or implement";
+                /// the "and" adds to the list; each item is enough alone
+                condition stamp_or_impression := "and any stamp or impression thereof or any part of such stamp or impression";
+            }
+            any_of instrument {
+                condition formal_or_informal_document := "any document whether of a formal or an informal nature";
+                condition postage_or_revenue_stamp := "any postage stamp or revenue stamp";
+                condition seal_or_die := "any seal or die";
+                /// the "and" adds to the list; each item is enough alone
+                condition recording_device := "and any disc, card, tape, microchip, soundtrack or other device on or in which information is recorded or stored by mechanical, electronic, optical or other means";
+            }
+        }
+    }
+    test "an engraved plate" {
+        scenario "A keeps an engraved metal plate used for printing.";
+        given plate_type_tool_chop_or_implement;
+        expect die;
+    }
+    test "a postage stamp is an instrument and not a die" {
+        scenario "B holds a postage stamp. It is not a plate, type, tool, chop or implement, nor a part of one, nor a stamp or impression made by one.";
+        given postage_or_revenue_stamp;
+        without plate_type_tool_chop_or_implement, part_of_die, stamp_or_impression;
+        expect not die;
+    }
+    test "a memory card holding account details" {
+        scenario "Z carries a card with a microchip on which bank account details are stored by electronic means.";
+        given recording_device;
+        expect instrument;
+    }
+    test "a plain stone" {
+        scenario "A picks up a plain stone. It is none of the things either list names.";
+        without plate_type_tool_chop_or_implement, part_of_die, stamp_or_impression, formal_or_informal_document, postage_or_revenue_stamp, seal_or_die, recording_device;
+        expect does_not_apply;
+    }
+}

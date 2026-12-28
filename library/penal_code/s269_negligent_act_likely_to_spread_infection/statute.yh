@@ -1,0 +1,46 @@
+statute 269 "Negligent act likely to spread infection of any disease dangerous to life" {
+    elements {
+        all_of {
+            any_of {
+                /// the act is against the law
+                circumstance unlawfully := "unlawfully";
+                /// or is done carelessly
+                mens_rea negligently := "negligently";
+            }
+            /// the act is in fact likely to spread a life-threatening disease
+            actus_reus act_likely_to_spread_infection := "does any act which is … likely to spread the infection of any disease dangerous to life";
+            /// and he is aware of that likelihood, or ought to be
+            any_of {
+                mens_rea knows_likely := "which he knows";
+                mens_rea reason_to_believe_likely := "has reason to believe to be";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "a careless patient mixes with a crowd" {
+        scenario "A has been told by his doctor that he has a disease dangerous to life which passes easily from person to person. Carelessly, he goes to a crowded wedding dinner, an act likely to spread the infection, as he knows.";
+        given negligently, act_likely_to_spread_infection, knows_likely;
+        expect made_out;
+    }
+    test "he neither knew nor had reason to believe the act was likely to spread infection" {
+        scenario "A carelessly shares food at a crowded dinner while carrying a disease dangerous to life, an act in fact likely to spread the infection. He has no symptoms and has never been told he is infected: he does not know, and has no reason to believe, that what he does is likely to spread it.";
+        given negligently, act_likely_to_spread_infection;
+        without knows_likely, reason_to_believe_likely;
+        expect not_made_out;
+    }
+    test "an act not in fact likely to spread infection" {
+        scenario "A, who wrongly believes he has a disease dangerous to life, carelessly goes to a crowded dinner. He is in fact not infected, so his act is not likely to spread the infection of any such disease.";
+        given negligently;
+        without act_likely_to_spread_infection;
+        expect not_made_out;
+    }
+    test "a careful and lawful act" {
+        scenario "A, a nurse, treats a patient who has a disease dangerous to life, which she knows carries a likelihood of spreading the infection. She acts lawfully and with all proper care: she is neither acting unlawfully nor negligent.";
+        given act_likely_to_spread_infection, knows_likely;
+        without unlawfully, negligently;
+        expect not_made_out;
+    }
+}

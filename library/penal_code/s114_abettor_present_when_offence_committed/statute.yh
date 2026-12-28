@@ -1,0 +1,32 @@
+/// A deeming rule, not an offence: an abettor who is on the scene when the act is done is treated as having done it himself.
+statute 114 "Abettor present when offence committed" {
+    conditions {
+        all_of {
+            /// had he stayed away, he would be punishable as an abettor. This is asked as a fact: that liability may arise under sections 109 to 113 or under a provision that punishes a particular abetment, and no single section decides it.
+            condition liable_as_abettor_if_absent := "any person who, if absent, would be liable to be punished as an abettor";
+            /// he is there when the act or offence he abetted is committed
+            condition present_at_commission := "is present when the act or offence for which he would be punishable in consequence of the abetment is committed";
+        }
+    }
+    effects {
+        /// he is treated as a principal
+        consequence deemed_to_have_committed := "he shall be deemed to have committed such act or offence";
+    }
+    test "the instigator stands by and watches" {
+        scenario "A urges B to beat Z, in circumstances where A would be punishable as an abettor had he stayed at home. A goes along and is standing beside B when B beats Z.";
+        given liable_as_abettor_if_absent, present_at_commission;
+        expect applies;
+    }
+    test "the instigator stays at home" {
+        scenario "A urges B to beat Z, in circumstances where A is punishable as an abettor. A stays at home, and is not there when B beats Z.";
+        given liable_as_abettor_if_absent;
+        without present_at_commission;
+        expect does_not_apply;
+    }
+    test "a bystander who abetted nothing" {
+        scenario "A happens to be standing nearby when B beats Z. A had no part in bringing the beating about, and would not be punishable as an abettor had he been elsewhere.";
+        given present_at_commission;
+        without liable_as_abettor_if_absent;
+        expect does_not_apply;
+    }
+}

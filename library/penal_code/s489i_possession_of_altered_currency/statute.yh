@@ -1,0 +1,51 @@
+/// Having currency he knows or has reason to believe was the subject of a section 489F or 489G offence, meaning it to be used as genuine.
+statute 489I "Possession of altered currency" {
+    elements {
+        all_of {
+            /// he has the currency
+            actus_reus possession := "has in his possession any currency";
+            /// his state of mind about the currency: either will do.
+            /// The section asks what he knows or has reason to believe, and does not say separately that the offence must in fact have been committed.
+            any_of {
+                /// the offences are those of section 489F (lightening a coin or altering its composition) and section 489G (altering the appearance of currency)
+                mens_rea knows_offence_committed := "he knows … that any offence defined in section 489F or 489G has been committed";
+                /// reason to believe the same thing; "reason to believe" is defined in section 26
+                mens_rea has_reason_to_believe := "has reason to believe" refers 26;
+            }
+            /// what he means to happen with it: either will do
+            any_of {
+                /// he means to use it as genuine himself
+                mens_rea intends_to_use_as_genuine := "intending to use such currency as genuine";
+                /// he means that it may be so used, by anyone
+                mens_rea intends_it_may_be_used := "that it may be used as genuine";
+            }
+        }
+    }
+    /// imprisonment, to which the court may add a fine
+    penalty {
+        imprisonment up to 5 years;
+        optional fine;
+    }
+    test "keeping hollowed coins to spend" {
+        scenario "A keeps a bag of gold coins in his drawer. He knows that each was dishonestly drilled out and filled with lead, which is the offence section 489F defines. He intends to spend them as genuine coins.";
+        given possession, knows_offence_committed, intends_to_use_as_genuine;
+        expect made_out;
+    }
+    test "holding altered notes for a friend to pass" {
+        scenario "A holds a bundle of banknotes for B. A has reason to believe that their appearance was altered so that they would pass as notes of a higher value, the offence section 489G defines. A intends that B may use them as genuine.";
+        given possession, has_reason_to_believe, intends_it_may_be_used;
+        expect made_out;
+    }
+    test "a collector who keeps a clipped coin as a specimen" {
+        scenario "A, a collector, has a clipped coin in his cabinet and knows that an offence under section 489F was committed on it. He does not intend to use it as genuine, nor that it may be used as genuine.";
+        given possession, knows_offence_committed;
+        without intends_to_use_as_genuine, intends_it_may_be_used;
+        expect not_made_out;
+    }
+    test "no knowledge or reason to believe" {
+        scenario "A has in his wallet a coin he means to spend as genuine. He does not know, and has no reason to believe, that any offence under section 489F or 489G was committed on it.";
+        given possession, intends_to_use_as_genuine;
+        without knows_offence_committed, has_reason_to_believe;
+        expect not_made_out;
+    }
+}

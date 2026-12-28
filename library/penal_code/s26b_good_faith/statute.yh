@@ -1,0 +1,23 @@
+/// The section says what good faith is not: a thing done or believed carelessly is never done or believed in good faith.
+/// It does not say that care alone makes good faith, so the provision applies where care is lacking and good faith is ruled out.
+/// A section that requires good faith can point here with `refers not 26B`.
+statute 26B "“Good faith”" {
+    conditions {
+        /// the act or belief was without due care and attention
+        condition without_due_care_and_attention := "which is done or believed without due care and attention";
+    }
+    effects {
+        /// it cannot be called good faith
+        consequence not_in_good_faith := "Nothing is said to be done or believed in good faith";
+    }
+    test "a belief formed without checking" {
+        scenario "A, a pharmacist, hands Z a bottle of medicine believing it to be the one prescribed. A did not read the label, and so formed that belief without due care and attention.";
+        given without_due_care_and_attention;
+        expect applies;
+    }
+    test "a belief formed after careful checking" {
+        scenario "B, a pharmacist, reads the prescription twice and checks the label before handing Z a bottle. B's belief that it is the right medicine was formed with due care and attention.";
+        without without_due_care_and_attention;
+        expect does_not_apply;
+    }
+}

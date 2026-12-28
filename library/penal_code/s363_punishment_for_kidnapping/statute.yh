@@ -1,0 +1,40 @@
+statute 363 "Punishment for kidnapping" {
+    elements {
+        any_of {
+            /// defined in section 360
+            actus_reus kidnaps_from_singapore := "kidnaps any person from Singapore" refers 360;
+            /// defined in section 361
+            actus_reus kidnaps_from_lawful_guardianship := "from lawful guardianship" refers 361;
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "the accused kidnaps someone from Singapore" {
+        scenario "A kidnaps B from Singapore.";
+        given kidnaps_from_singapore;
+        expect made_out;
+    }
+    test "kidnapping from lawful guardianship made out under section 361 is punishable here" {
+        scenario "A takes B, who is 7 years old, out of the keeping of his mother, his lawful guardian, without the mother's consent. A never takes B out of Singapore.";
+        given 361.takes, 361.minor_below_16, 361.out_of_keeping_of_guardian, 361.without_guardian_consent;
+        without kidnaps_from_singapore;
+        expect made_out;
+    }
+    test "a man who in good faith believes he is entitled to custody" {
+        scenario "A takes B, who is 7 years old, out of the keeping of her aunt, her lawful guardian, without the aunt's consent. A in good faith believes himself to be entitled to the lawful custody of B and has no immoral or unlawful purpose. A never takes B out of Singapore.";
+        given 361.takes, 361.minor_below_16, 361.out_of_keeping_of_guardian, 361.without_guardian_consent, 361.believes_entitled_to_custody;
+        without 361.immoral_or_unlawful_purpose, kidnaps_from_singapore;
+        expect not_made_out;
+    }
+    test "no kidnapping of either kind" {
+        scenario "A asks B, an adult, to come with him and B refuses. A kidnaps B neither from Singapore nor from lawful guardianship.";
+        without kidnaps_from_singapore, kidnaps_from_lawful_guardianship;
+        expect not_made_out;
+    }
+}

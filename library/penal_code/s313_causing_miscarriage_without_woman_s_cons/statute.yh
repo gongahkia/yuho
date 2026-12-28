@@ -1,0 +1,39 @@
+/// The section 312 offence, committed without the woman's consent.
+statute 313 "Causing miscarriage without woman’s consent" {
+    definitions {
+        /// the length of the pregnancy, which grades the punishment in section 312, makes no difference here
+        any_duration := "whether the woman’s pregnancy is of more than 16 weeks’ duration or not as mentioned in that section";
+    }
+    elements {
+        all_of {
+            /// voluntarily causing a woman with child to miscarry
+            actus_reus commits_section_312_offence := "commits the offence defined in section 312" refers 312;
+            circumstance without_consent := "without the consent of the woman";
+        }
+    }
+    /// life imprisonment, or up to 10 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 10 years;
+            optional fine;
+        }
+    }
+    test "a drug slipped into a pregnant woman's drink" {
+        scenario "Z is pregnant and wants the child. A voluntarily causes Z to miscarry by putting a drug in her drink. Z did not consent.";
+        given 312.voluntarily, 312.causes_miscarriage, 312.woman_with_child, without_consent;
+        expect made_out;
+    }
+    test "the woman consented" {
+        scenario "A commits the offence defined in section 312 by causing Z to miscarry. Z had asked A to do it and consented.";
+        given commits_section_312_offence;
+        without without_consent;
+        expect not_made_out;
+    }
+    test "no consent, but the miscarriage was not caused voluntarily" {
+        scenario "A knocks into Z, who is pregnant, by accident, and Z miscarries. Z did not consent to anything. A did not cause the miscarriage voluntarily.";
+        given 312.causes_miscarriage, 312.woman_with_child, without_consent;
+        without 312.voluntarily;
+        expect not_made_out;
+    }
+}

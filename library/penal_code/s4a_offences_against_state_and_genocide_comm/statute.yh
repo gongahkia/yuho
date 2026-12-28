@@ -1,0 +1,46 @@
+/// A citizen or permanent resident who commits an offence against the State or genocide abroad is treated as having done it in Singapore.
+statute 4A "Offences against State and genocide committed outside Singapore by citizen or permanent resident" {
+    conditions {
+        all_of {
+            condition person := "Every person";
+            any_of {
+                condition citizen := "being a citizen";
+                condition permanent_resident := "permanent resident of Singapore";
+            }
+            /// something done or left undone abroad
+            condition commits_outside_singapore := "commits an act or omission outside Singapore";
+            /// it would be an offence under one of the two Chapters had it happened here
+            any_of {
+                condition offence_against_state := "that if committed in Singapore would constitute an offence under Chapter 6 (Offences against the State)";
+                condition genocide := "6B (Genocide)";
+            }
+        }
+    }
+    effects {
+        /// the act or omission is treated as done in Singapore
+        consequence deemed_committed_in_singapore := "is deemed to have committed that act or omission in Singapore";
+    }
+    test "a citizen does abroad what Chapter 6 forbids" {
+        scenario "A is a citizen of Singapore. In another country A does an act that would be an offence under Chapter 6 of the Penal Code, the offences against the State, if it were done in Singapore.";
+        given person, citizen, commits_outside_singapore, offence_against_state;
+        expect applies;
+    }
+    test "a permanent resident does abroad what Chapter 6B forbids" {
+        scenario "B is a permanent resident of Singapore and not a citizen. In another country B does an act that would be an offence under Chapter 6B of the Penal Code, genocide, if it were done in Singapore.";
+        given person, permanent_resident, commits_outside_singapore, genocide;
+        without citizen;
+        expect applies;
+    }
+    test "an offence abroad under some other Chapter" {
+        scenario "A is a citizen of Singapore. In another country A does an act that would be theft if done in Singapore. It would not be an offence under Chapter 6 or Chapter 6B.";
+        given person, citizen, commits_outside_singapore;
+        without offence_against_state, genocide;
+        expect does_not_apply;
+    }
+    test "a foreigner abroad" {
+        scenario "Z is neither a citizen nor a permanent resident of Singapore. In another country Z does an act that would be an offence under Chapter 6 if done in Singapore.";
+        given person, commits_outside_singapore, offence_against_state;
+        without citizen, permanent_resident;
+        expect does_not_apply;
+    }
+}

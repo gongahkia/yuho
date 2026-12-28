@@ -1,0 +1,61 @@
+/// A public servant bound to arrest or hold a person for an offence, who on purpose fails to arrest him, lets him escape or helps him escape. The punishment is graded by how grave that person's offence is.
+statute 221 "Intentional omission to apprehend on the part of a public servant bound by law to apprehend" {
+    elements {
+        all_of {
+            /// the accused is a public servant (section 21)
+            circumstance public_servant := "being a public servant" refers 21;
+            /// his duty as one is to apprehend, or keep confined, a person charged with or liable to be apprehended for an offence
+            circumstance legally_bound := "legally bound as such public servant to apprehend or to keep in confinement any person charged with or liable to be apprehended for an offence";
+            /// the failure or help is deliberate. The section says the word before each of the three acts; it is needed for each.
+            mens_rea intentionally := "intentionally";
+            /// what he does or fails to do
+            any_of {
+                actus_reus omits_to_apprehend := "omits to apprehend such person";
+                actus_reus suffers_escape := "suffers such person to escape";
+                actus_reus aids_escape := "aids such person in escaping or attempting to escape from such confinement";
+            }
+        }
+    }
+    factors {
+        /// paragraph (a)
+        punishable_with_death := "if the person in confinement, or who ought to have been apprehended, was charged with or liable to be apprehended for an offence punishable with death";
+        /// paragraph (b)
+        punishable_with_life_or_20_years := "if the person in confinement, or who ought to have been apprehended, was charged with or liable to be apprehended for an offence punishable with imprisonment for life, or imprisonment for a term which may extend to 20 years";
+        /// paragraph (c)
+        punishable_with_under_20_years := "if the person in confinement, or who ought to have been apprehended, was charged with or liable to be apprehended for an offence punishable with imprisonment for a term less than 20 years";
+    }
+    penalty when punishable_with_death {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    penalty when punishable_with_life_or_20_years {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    penalty any_of when punishable_with_under_20_years {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "a constable who looks away from a wanted murderer" {
+        scenario "A is a police officer legally bound to apprehend B, who is liable to be apprehended for murder, an offence punishable with death. A sees B and deliberately does not arrest him.";
+        given public_servant, legally_bound, intentionally, omits_to_apprehend, punishable_with_death;
+        expect made_out;
+    }
+    test "a warder who unlocks the cell for a thief" {
+        scenario "A is a prison officer legally bound to keep B in confinement. B is charged with theft, an offence punishable with up to 3 years' imprisonment. A deliberately unlocks B's cell to help him escape.";
+        given public_servant, legally_bound, intentionally, aids_escape, punishable_with_under_20_years;
+        expect made_out;
+    }
+    test "an escape through carelessness" {
+        scenario "A is a prison officer legally bound to keep B in confinement. A falls asleep on duty and B walks out. A did not mean to let B escape.";
+        given public_servant, legally_bound, suffers_escape;
+        without intentionally;
+        expect not_made_out;
+    }
+    test "an off-duty clerk with no duty to arrest" {
+        scenario "A is a public servant who works as a clerk in a ministry. He sees B, who is wanted for an offence, and deliberately does nothing. A is not legally bound as a public servant to apprehend B or keep him in confinement.";
+        given public_servant, intentionally, omits_to_apprehend;
+        without legally_bound;
+        expect not_made_out;
+    }
+}

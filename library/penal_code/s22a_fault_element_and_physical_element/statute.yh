@@ -1,0 +1,66 @@
+/// Subsection (1): a fault element is a state of mind that must be proved.
+statute 22A(1) "Fault element" {
+    definitions {
+        /// the term this subsection names
+        fault_element_term := "A fault element of an offence refers to";
+        /// examples only: the list is open
+        examples := "including but not limited to intention, wilfulness, knowledge, rashness and negligence";
+    }
+    conditions {
+        all_of {
+            condition state_of_mind := "any state of mind";
+            /// the offence cannot be established without proving it
+            condition proof_needed_for_liability := "proof of which is needed to establish liability under that offence";
+        }
+    }
+    test "the dishonest intention in theft" {
+        scenario "A is charged with theft. The prosecution must prove that A intended to take the property dishonestly, which is a state of mind, and without that proof A is not liable for theft.";
+        given state_of_mind, proof_needed_for_liability;
+        expect applies;
+    }
+    test "a motive that need not be proved" {
+        scenario "B is charged with theft. B stole out of spite towards the owner. The spite is a state of mind, but proof of it is not needed to establish liability for theft.";
+        given state_of_mind;
+        without proof_needed_for_liability;
+        expect does_not_apply;
+    }
+    test "the moving of the property" {
+        scenario "A is charged with theft. The prosecution must prove that A moved the property. The moving is not a state of mind.";
+        given proof_needed_for_liability;
+        without state_of_mind;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): a physical element is every other fact that must be proved.
+statute 22A(2) "Physical element" {
+    definitions {
+        /// the term this subsection names
+        physical_element_term := "A physical element of an offence refers to";
+    }
+    conditions {
+        all_of {
+            condition fact := "any fact";
+            /// the offence cannot be established without proving it
+            condition proof_needed_for_liability := "proof of which is needed to establish liability under that offence";
+            /// decided by subsection (1) unless stated directly
+            condition not_a_fault_element := "that is not a fault element of that offence" refers not 22A(1);
+        }
+    }
+    test "the moving of the property in theft" {
+        scenario "A is charged with theft. The prosecution must prove the fact that A moved the property. That fact is not a state of mind and so is not a fault element of theft.";
+        given fact, proof_needed_for_liability, not_a_fault_element;
+        expect applies;
+    }
+    test "the dishonest intention in theft" {
+        scenario "A is charged with theft. The prosecution must prove A's dishonest intention, which is a state of mind and whose proof is needed to establish liability. It is a fault element of theft.";
+        given fact, proof_needed_for_liability, 22A(1).state_of_mind, 22A(1).proof_needed_for_liability;
+        expect does_not_apply;
+    }
+    test "a fact that need not be proved" {
+        scenario "B is charged with theft. The colour of the stolen bicycle is a fact, and not a state of mind, but proof of it is not needed to establish liability for theft.";
+        given fact, not_a_fault_element;
+        without proof_needed_for_liability;
+        expect does_not_apply;
+    }
+}

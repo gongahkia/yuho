@@ -1,0 +1,48 @@
+statute 181 "False statement on oath to public servant or person authorised to administer an oath" {
+    elements {
+        all_of {
+            /// the accused is under an oath that binds him in law to tell the truth on a subject
+            circumstance bound_by_oath := "being legally bound by an oath to state the truth on any subject";
+            /// the oath is owed to a public servant or another person whom the law lets administer it
+            circumstance to_authorised_person := "to any public servant or other person authorised by law to administer such oaths";
+            /// he makes a statement to that person on that subject
+            actus_reus makes_statement := "makes to such public servant or other person as aforesaid, touching that subject, any statement";
+            /// the statement is false
+            circumstance statement_false := "which is false";
+            /// his state of mind about its falsity: any one of the three is enough
+            any_of {
+                mens_rea knows_false := "he either knows";
+                mens_rea believes_false := "believes to be false";
+                mens_rea does_not_believe_true := "does not believe to be true";
+            }
+        }
+    }
+    /// imprisonment, and the court may add a fine
+    penalty all_of {
+        imprisonment up to 3 years;
+        optional fine;
+    }
+    test "a sworn witness tells a commissioner for oaths something he knows is false" {
+        scenario "A swears an oath before B, a person authorised by law to administer oaths, to state the truth about a road accident. A then tells B that the light was green. That is false and A knows it is false.";
+        given bound_by_oath, to_authorised_person, makes_statement, statement_false, knows_false;
+        expect made_out;
+    }
+    test "a sworn statement that is false but honestly believed" {
+        scenario "A is legally bound by an oath to tell B, a public servant authorised to administer the oath, the truth about a debt. A tells B the debt was paid. It was not paid, but A believes it was: he neither knows nor believes the statement to be false, and he believes it to be true.";
+        given bound_by_oath, to_authorised_person, makes_statement, statement_false;
+        without knows_false, believes_false, does_not_believe_true;
+        expect not_made_out;
+    }
+    test "a statement made with no belief in its truth, without any oath" {
+        scenario "A tells B, a public servant authorised to administer oaths, that Z was at home on Monday. The statement is false and A does not believe it to be true. A is not bound by any oath.";
+        given to_authorised_person, makes_statement, statement_false, does_not_believe_true;
+        without bound_by_oath;
+        expect not_made_out;
+    }
+    test "a sworn statement that turns out to be true" {
+        scenario "A, legally bound by an oath to tell B, a public servant authorised to administer it, the truth about a sale, tells B the goods were delivered. A believes this to be false, but the goods were in fact delivered and the statement is not false.";
+        given bound_by_oath, to_authorised_person, makes_statement, believes_false;
+        without statement_false;
+        expect not_made_out;
+    }
+}

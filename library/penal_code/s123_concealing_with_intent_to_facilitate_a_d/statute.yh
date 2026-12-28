@@ -1,0 +1,42 @@
+statute 123 "Concealing with intent to facilitate a design to wage war" {
+    elements {
+        all_of {
+            /// he hides, by doing something or by an illegal omission, that there is a plan to wage war against the Government
+            actus_reus conceals_design := "by any act, or by any illegal omission, conceals the existence of a design to wage war against the Government";
+            any_of {
+                /// he means the hiding to make the waging of that war easier
+                mens_rea intends_to_facilitate := "intending by such concealment to facilitate … the waging of such war";
+                /// or knows it is likely to
+                mens_rea knows_likely_to_facilitate := "knowing it to be likely that such concealment will facilitate";
+            }
+        }
+    }
+    /// imprisonment, to which the court may add a fine
+    penalty {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "hiding the plotters' plan to help them" {
+        scenario "A learns that B and others plan to wage war against the Government. A burns the letters that would reveal the plan, meaning by this to make the waging of that war easier.";
+        given conceals_design, intends_to_facilitate;
+        expect made_out;
+    }
+    test "concealment known to be likely to help" {
+        scenario "A is legally bound to report a plan to wage war against the Government and does not, so concealing it by an illegal omission. A does not aim to help the plotters but knows the concealment is likely to make the waging of the war easier.";
+        given conceals_design, knows_likely_to_facilitate;
+        without intends_to_facilitate;
+        expect made_out;
+    }
+    test "concealment with neither intention nor knowledge" {
+        scenario "A hides papers that reveal a plan to wage war against the Government. A does not intend the concealment to make the war easier and does not know that it is likely to.";
+        given conceals_design;
+        without intends_to_facilitate, knows_likely_to_facilitate;
+        expect not_made_out;
+    }
+    test "a wish to help but nothing concealed" {
+        scenario "A wants a plan to wage war against the Government to succeed and intends to help it. A conceals nothing about the plan.";
+        given intends_to_facilitate;
+        without conceals_design;
+        expect not_made_out;
+    }
+}

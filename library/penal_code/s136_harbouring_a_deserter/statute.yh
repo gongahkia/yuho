@@ -1,0 +1,42 @@
+statute 136 "Harbouring a deserter" {
+    elements {
+        all_of {
+            any_of {
+                /// he knows the person has deserted
+                mens_rea knows_deserted := "knowing … that an officer or a serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore has deserted";
+                /// or has reason to believe it
+                mens_rea reason_to_believe_deserted := "having reason to believe";
+            }
+            /// section 140A says what "harbour" includes
+            actus_reus harbours := "harbours such officer or serviceman" refers 140A;
+            /// his purpose is to stop the deserter being caught
+            mens_rea intention_to_prevent_apprehension := "with the intention of preventing the officer or serviceman from being apprehended";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "hiding a known deserter from the military police" {
+        scenario "B, a serviceman in the Singapore Armed Forces, has deserted, as A knows. A harbours B in his flat, meaning to stop B from being apprehended.";
+        given knows_deserted, harbours, intention_to_prevent_apprehension;
+        expect made_out;
+    }
+    test "giving a suspected deserter money to keep him from arrest" {
+        scenario "A has reason to believe that B, a serviceman in the Singapore Armed Forces, has deserted. A supplies B with money and clothes, intending to prevent B from being apprehended.";
+        given reason_to_believe_deserted, 140A.supplies, intention_to_prevent_apprehension;
+        expect made_out;
+    }
+    test "a meal given with no thought of shielding him" {
+        scenario "A knows that B, a serviceman in the Singapore Armed Forces, has deserted. A harbours B by giving him a meal out of pity, with no intention of preventing him from being apprehended.";
+        given knows_deserted, harbours;
+        without intention_to_prevent_apprehension;
+        expect not_made_out;
+    }
+    test "a host with no reason to think his guest a deserter" {
+        scenario "A harbours B, a lodger, in his house. A does not know and has no reason to believe that B has deserted from the Singapore Armed Forces.";
+        given harbours;
+        without knows_deserted, reason_to_believe_deserted;
+        expect not_made_out;
+    }
+}

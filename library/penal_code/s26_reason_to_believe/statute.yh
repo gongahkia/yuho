@@ -1,0 +1,22 @@
+/// "Reason to believe" turns on whether there was enough cause for the belief.
+statute 26 "“Reason to believe”" {
+    definitions {
+        /// the term this section names
+        reason_to_believe_term := "A person is said to have “reason to believe” a thing";
+        /// the test is exhaustive: nothing short of sufficient cause will do
+        not_otherwise := "but not otherwise";
+    }
+    conditions {
+        condition sufficient_cause_to_believe := "he has sufficient cause to believe that thing";
+    }
+    test "a new phone offered in an alley at a tenth of its price" {
+        scenario "Z offers A a new phone, still sealed, in a back alley at a tenth of its shop price and refuses to give a receipt. Those circumstances give A sufficient cause to believe the phone is stolen.";
+        given sufficient_cause_to_believe;
+        expect applies;
+    }
+    test "nothing to put the buyer on notice" {
+        scenario "B buys a used phone from a shop at the usual price and is given a receipt. The phone is in fact stolen, but nothing gives B sufficient cause to believe that.";
+        without sufficient_cause_to_believe;
+        expect does_not_apply;
+    }
+}

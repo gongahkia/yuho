@@ -1,0 +1,81 @@
+/// Sexual touching of a person with a mental disability whose consent was obtained by inducement, threat or deception.
+statute 376F "Procurement of sexual activity with person with mental disability" {
+    definitions {
+        /// subsection (5): what the section means by a mental disability
+        mental_disability := "“mental disability” means an impairment of or a disturbance in the functioning of the mind or brain resulting from any disability or disorder of the mind or brain which impairs the ability to make a proper judgement in the giving of consent to sexual touching";
+    }
+    elements {
+        all_of {
+            /// the touching or the inciting is deliberate: the section writes "intentionally" before each
+            mens_rea intentional := "A intentionally";
+            any_of {
+                actus_reus touches_b := "touches another person (B)";
+                actus_reus incites_b_to_touch := "incites B to touch A or B or another person";
+            }
+            circumstance touching_sexual := "the touching is sexual";
+            circumstance b_consents := "B consents to the touching";
+            /// how A obtains B's consent: an inducement counts only where B is not A's spouse
+            any_of {
+                all_of consent_of_non_spouse {
+                    circumstance b_not_spouse := "where B is not A’s spouse";
+                    any_of {
+                        actus_reus by_inducement := "by means of an inducement offered or given";
+                        actus_reus by_threat := "a threat made";
+                        actus_reus by_deception := "a deception practised by A for that purpose";
+                    }
+                }
+                all_of consent_of_spouse {
+                    circumstance b_is_spouse := "where B is A’s spouse";
+                    /// a threat or a deception, but not an inducement
+                    actus_reus by_threat_or_deception_of_spouse := "by means of a threat made or a deception practised by A for that purpose";
+                }
+            }
+            circumstance b_has_mental_disability := "B has a mental disability";
+            /// actual knowledge, or what A could reasonably be expected to know
+            any_of {
+                mens_rea knows_of_disability := "A knows … that B has a mental disability";
+                mens_rea could_reasonably_know := "could reasonably be expected to know";
+            }
+        }
+    }
+    factors {
+        /// subsection (3): either kind of penetration raises the punishment
+        involved_penetration := "If the touching involved … penetration of the vagina or anus, as the case may be, with a part of the body or anything else; or … penetration of the mouth with the penis";
+    }
+    /// subsection (2), "Subject to subsection (3)": any one of the three, or any combination
+    penalty any_of when not involved_penetration {
+        imprisonment up to 5 years;
+        fine;
+        caning;
+    }
+    /// subsection (3): imprisonment, to which the court may add either a fine or caning
+    penalty when involved_penetration {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "consent of a non-spouse obtained by an inducement" {
+        scenario "A intentionally touches B, the touching is sexual, and B consents to it. B is not A's spouse, and A obtains the consent by means of an inducement offered for that purpose. B has a mental disability and A knows it.";
+        given intentional, touches_b, touching_sexual, b_consents, b_not_spouse, by_inducement, b_has_mental_disability, knows_of_disability;
+        expect made_out;
+    }
+    test "consent of a spouse obtained by an inducement only" {
+        scenario "A intentionally touches B, the touching is sexual, and B consents to it. B is A's spouse. A obtains the consent by means of an inducement, and makes no threat and practises no deception. B has a mental disability and A knows it.";
+        given intentional, touches_b, touching_sexual, b_consents, b_is_spouse, by_inducement, b_has_mental_disability, knows_of_disability;
+        without b_not_spouse, by_threat_or_deception_of_spouse;
+        expect not_made_out;
+    }
+    test "consent of a spouse obtained by a threat" {
+        scenario "A intentionally incites B to touch A, the touching is sexual, and B consents to it. B is A's spouse, and A obtains the consent by means of a threat made for that purpose. B has a mental disability, and A could reasonably be expected to know that.";
+        given intentional, incites_b_to_touch, touching_sexual, b_consents, b_is_spouse, by_threat_or_deception_of_spouse, b_has_mental_disability, could_reasonably_know;
+        expect made_out;
+    }
+    test "A neither knows nor could reasonably be expected to know of the disability" {
+        scenario "A intentionally touches B, the touching is sexual, and B consents to it. B is not A's spouse, and A obtains the consent by means of a deception practised for that purpose. B has a mental disability. A does not know that, and could not reasonably be expected to know it.";
+        given intentional, touches_b, touching_sexual, b_consents, b_not_spouse, by_deception, b_has_mental_disability;
+        without knows_of_disability, could_reasonably_know;
+        expect not_made_out;
+    }
+}

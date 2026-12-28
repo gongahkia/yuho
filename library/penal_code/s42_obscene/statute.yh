@@ -1,0 +1,29 @@
+/// Defines "obscene" by the effect of a thing, taken as a whole, on those likely to meet it.
+statute 42 "“Obscene”" {
+    definitions {
+        /// the term this section names
+        obscene := "The word “obscene”, in relation to any thing or matter, means";
+    }
+    conditions {
+        /// the whole thing, not a part of it, tends to deprave and corrupt
+        condition tends_to_deprave_and_corrupt := "any thing or matter the effect of which is, if taken as a whole, such as to tend to deprave and corrupt persons";
+        /// the persons in question are its likely audience in the circumstances
+        condition likely_audience := "who are likely, having regard to all relevant circumstances, to read, see or hear the matter contained or embodied in it";
+    }
+    test "a film that tends to corrupt its likely viewers" {
+        scenario "A sells a film. Taken as a whole, its effect is such as to tend to deprave and corrupt the persons who, in all the circumstances of its sale, are likely to see it.";
+        given tends_to_deprave_and_corrupt, likely_audience;
+        expect applies;
+    }
+    test "a medical textbook with one explicit plate" {
+        scenario "B publishes a medical textbook with one explicit plate. Taken as a whole, the book's effect is not such as to tend to deprave and corrupt anyone.";
+        without tends_to_deprave_and_corrupt;
+        expect does_not_apply;
+    }
+    test "the only persons it could corrupt are not likely to meet it" {
+        scenario "Z keeps a book locked in a research archive. Its effect as a whole would tend to deprave and corrupt some persons, but in all the circumstances those persons are not likely to read it.";
+        given tends_to_deprave_and_corrupt;
+        without likely_audience;
+        expect does_not_apply;
+    }
+}

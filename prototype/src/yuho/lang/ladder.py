@@ -7,7 +7,7 @@ from ..graph import DiagramGraph, GraphEdge, GraphNode
 from ..mermaid import escape_label
 from .evaluate import Result, describe, is_offence
 from .ground import Grounding
-from .tree import Element, Member, Statute
+from .tree import ANY_OFFENCE, Element, Member, Ref, Statute
 
 _ROLE = {
     "actus_reus": "ACTUS REUS",
@@ -53,17 +53,28 @@ def ladder(
 
     def words(node: object, fallback: str) -> tuple[str, tuple]:
         quote = grounding.quotes.get(id(node))
-        return (
-            (quote.text, quote.anchors)
-            if quote
-            else (f"{fallback} (not in the statute)", ())
-        )
+        if quote:
+            return quote.text, quote.anchors
+        written = getattr(
+            node, "text", None
+        )  # the drafter's wording, with no Act words
+        return (written.value if written else fallback), ()
+
+    def seen(ref: Ref) -> str:
+        """A reference in a box's label: the section, and whose facts decide it."""
+        where = "any offence" if ref.section == ANY_OFFENCE else ref.section
+        return f"{where} for the {ref.of.replace('_', ' ')}" if ref.of else where
 
     def rung(member: Member, entries: list[str]) -> list[str]:
         if isinstance(member, Element):
             text, anchors = words(member, member.name)
-            sections = " or ".join(dict.fromkeys(r.section for r in member.refers))
+            sections = f" {member.joined} ".join(
+                dict.fromkeys(
+                    [seen(r) for r in member.refers] + [c.section for c in member.cites]
+                )
+            )
             see = f" (see section {sections})" if sections else ""
+            see = see.replace("section any offence", "any offence")
             target = box(
                 f"n_{member.name}",
                 member.kind,
@@ -85,21 +96,13 @@ def ladder(
         if exception.text is not None:
             text, anchors = words(exception, exception.label)
         else:
-            parts = [
-                grounding.quotes[id(e)]
-                for e in _elements(exception.members)
-                if id(e) in grounding.quotes
-            ]
-            text = " … ".join(q.text for q in parts) or exception.label
-            anchors = tuple(a for q in parts for a in q.anchors)
-        provisos = [
-            grounding.quotes[id(e)]
-            for e in _elements(exception.unless)
-            if id(e) in grounding.quotes
-        ]
+            parts = [words(e, e.name) for e in _elements(exception.members)]
+            text = " … ".join(t for t, _ in parts) or exception.label
+            anchors = tuple(a for _, found in parts for a in found)
+        provisos = [words(e, e.name) for e in _elements(exception.unless)]
         if provisos:  # the box opens the proviso's words as well as the exception's
-            text += " (BUT NOT WHERE: " + " … ".join(q.text for q in provisos) + ")"
-            anchors = (*anchors, *(a for q in provisos for a in q.anchors))
+            text += " (BUT NOT WHERE: " + " … ".join(t for t, _ in provisos) + ")"
+            anchors = (*anchors, *(a for _, found in provisos for a in found))
         target = box(f"n_{exception.label}", "exception", f"UNLESS: {text}", anchors)
         wire(exits, target, "unless")
         exits = [target]
@@ -134,7 +137,15 @@ def ladder(
             f"PENALTY: {describe(penalty)}",
             grounding.punishment,
         )
-        wire(exits, target, f"when {penalty.when}" if penalty.when else "then")
+        said = (penalty.when or "").replace("_", " ")  # names read as words on the wire
+        label = (
+            "in any other case"
+            if penalty.otherwise
+            else f"when {said}"
+            if said
+            else "then"
+        )
+        wire(exits, target, label)
         if result is not None:
             chosen = {p is penalty: v for p, v in result.penalties}.get(True, False)
             classes[target] = (

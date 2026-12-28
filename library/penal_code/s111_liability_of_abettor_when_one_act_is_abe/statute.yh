@@ -1,0 +1,63 @@
+/// A rule of liability, not an offence: an abettor answers for a different act from the one he abetted, where that act was a probable consequence of the abetment.
+statute 111 "Liability of abettor when one act is abetted and a different act is done" {
+    conditions {
+        all_of {
+            /// one act is abetted, in one of the three ways of section 107
+            condition act_abetted := "an act is abetted" refers 107;
+            /// and another act is done
+            condition different_act_done := "a different act is done";
+            /// the proviso, first part: the act done was a probable consequence of the abetment
+            condition probable_consequence := "the act done was a probable consequence of the abetment";
+            /// the proviso, second part: the act done was brought about by the abetment itself
+            any_of {
+                condition under_instigation := "was committed under the influence of the instigation";
+                condition with_aid := "with the aid";
+                condition in_pursuance_of_conspiracy := "in pursuance of the conspiracy which constituted the abetment";
+            }
+        }
+    }
+    effects {
+        /// he is treated as if he had abetted the act that was in fact done
+        consequence liable_for_act_done := "the abettor is liable for the act done, in the same manner, and to the same extent, as if he had directly abetted it";
+    }
+    illustration a {
+        "A instigates a child to put poison into the food of Z, and gives him poison for that purpose. The child, in consequence of the instigation, by mistake puts the poison into the food of Y, which is by the side of that of Z. Here, if the child was acting under the influence of A’s instigation, and the act done was under the circumstances a probable consequence of the abetment, A is liable in the same manner, and to the same extent, as if he had instigated the child to put the poison into the food of Y."
+        given 107.instigation, different_act_done, under_instigation, probable_consequence;
+        expect applies;
+    }
+    illustration b {
+        "A instigates B to burn Z’s house. B sets fire to the house, and at the same time commits theft of property there. A, though guilty of abetting the burning of the house, is not guilty of abetting the theft; for the theft was a distinct act, and not a probable consequence of the burning."
+        given 107.instigation, different_act_done;
+        without probable_consequence;
+        expect does_not_apply;
+    }
+    illustration c {
+        "A instigates B and C to break into an inhabited house at midnight for the purpose of robbery, and provides them with arms for that purpose. B and C break into the house, and being resisted by Z, one of the inmates, murder Z. Here, if that murder was the probable consequence of the abetment, A is liable to the punishment provided for murder."
+        given 107.instigation, different_act_done, probable_consequence;
+        assume under_instigation;
+        expect applies;
+    }
+    test "a beating that was urged turns into a stabbing" {
+        scenario "A urges B to beat Z up, knowing B always carries a knife. B, acting on A's urging, stabs Z instead. A stabbing was a probable consequence of what A urged.";
+        given act_abetted, different_act_done, probable_consequence, under_instigation;
+        expect applies;
+    }
+    test "a separate offence nobody could have expected" {
+        scenario "A urges B to beat Z up. B does so and then, on a whim of his own, forges Z's signature on a cheque he finds in Z's pocket. The forgery was not a probable consequence of what A urged.";
+        given act_abetted, different_act_done;
+        without probable_consequence;
+        expect does_not_apply;
+    }
+    test "the act abetted is the very act done" {
+        scenario "A urges B to beat Z up, and B beats Z up exactly as urged. No different act is done.";
+        given act_abetted;
+        without different_act_done;
+        expect does_not_apply;
+    }
+    test "a probable act, but done for reasons of the doer's own" {
+        scenario "A urges B to beat Z up. Weeks later B stabs Z over a private quarrel. A stabbing was a probable consequence of what A urged, but B did not stab Z under the influence of A's urging, and A gave no aid and was in no conspiracy.";
+        given act_abetted, different_act_done, probable_consequence;
+        without under_instigation, with_aid, in_pursuance_of_conspiracy;
+        expect does_not_apply;
+    }
+}

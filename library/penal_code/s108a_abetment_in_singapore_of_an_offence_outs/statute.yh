@@ -1,0 +1,41 @@
+/// A person in Singapore who abets an act abroad is treated as abetting an offence, where the act would be an offence if done in Singapore.
+statute 108A "Abetment in Singapore of an offence outside Singapore" {
+    definitions {
+        /// the section brings this abetting within the Code's meaning of abetting an offence
+        abets_within_code := "A person abets an offence within the meaning of this Code";
+    }
+    elements {
+        all_of {
+            /// the abettor does his abetting in Singapore
+            circumstance in_singapore := "in Singapore";
+            /// he abets, in one of the three ways of section 107
+            actus_reus abets := "abets" refers 107;
+            /// what he abets is to be done outside Singapore
+            circumstance act_outside_singapore := "the commission of any act without and beyond Singapore";
+            /// the act would be an offence if it were done in Singapore
+            circumstance would_be_offence_in_singapore := "which would constitute an offence if committed in Singapore";
+        }
+    }
+    illustration a {
+        "A, in Singapore, instigates B, a foreigner in Java, to commit murder in Java. A is guilty of abetting murder."
+        given in_singapore, 107.instigation, act_outside_singapore, would_be_offence_in_singapore;
+        expect made_out;
+    }
+    test "a phone call from Singapore urging a robbery in Johor" {
+        scenario "A, sitting in his flat in Singapore, telephones B in Johor and urges him to rob a shop there. The robbery is to take place in Johor, outside Singapore. Robbing a shop would be an offence if done in Singapore.";
+        given in_singapore, abets, act_outside_singapore, would_be_offence_in_singapore;
+        expect made_out;
+    }
+    test "the act abroad would be no offence in Singapore" {
+        scenario "A, in Singapore, urges B in Bangkok to do something there that is against Thai law only. The act is to be done outside Singapore, and it would not be an offence if done in Singapore.";
+        given in_singapore, abets, act_outside_singapore;
+        without would_be_offence_in_singapore;
+        expect not_made_out;
+    }
+    test "the urging is itself done abroad" {
+        scenario "A, while living in Jakarta, urges B to commit a murder in Jakarta. Murder would be an offence if done in Singapore, but A was not in Singapore when he urged it.";
+        given abets, act_outside_singapore, would_be_offence_in_singapore;
+        without in_singapore;
+        expect not_made_out;
+    }
+}

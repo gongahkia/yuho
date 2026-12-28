@@ -6,23 +6,38 @@ from mcp.server.fastmcp import FastMCP
 
 from .compile import Checked, check_file, check_text
 from .english import english
-from .evaluate import decide, is_offence
-from .export import decision_data, facts_from, findings_data, statute_data
+from .evaluate import decide, is_offence, survey
+from .export import (
+    case_from,
+    decision_data,
+    facts_from,
+    findings_data,
+    statute_data,
+    survey_data,
+)
 from .ground import Grounding
 from .ladder import ladder
 from .library import Act, acts
+from .tree import named
 
 
 def build(library: Path) -> FastMCP:
     app = FastMCP(
         "yuho",
         instructions=(
-            "Singapore statutes encoded as rules. Every condition, duty and penalty quotes the Act and has "
-            "been checked against the section's text. To apply a section to facts, call decide: it returns "
-            "the outcome, any liability and penalty, and next_question, the next fact to find out. Ask the "
-            "user that question in the statute's words, add the answer to given or without, and call decide "
-            "again until settled is true. A fact left out stays unknown; never guess one. The result is a "
-            "reading of the encoded text, not legal advice, and the saved text may not be the law in force: "
+            "Statutes encoded as rules in the Yuho language. Each provision is its conditions, exceptions, "
+            "effects and penalty, and in a strict Act every string is the Act's own wording. Find a "
+            "provision with list_sections (pass search). To apply one section to facts, call "
+            "decide_section: it returns the outcome, any liability and penalty, and next_question, the "
+            "next fact to find out. Ask the user that question in the statute's words, add the answer to "
+            "given or without, and call again until settled is true. To see every offence a set of facts "
+            "bears on, and what each still needs, call assess_facts. Facts are about one person, the "
+            "one a section is applied to; where a section speaks of someone else (its roles, such as "
+            "the person abetted), pass that person and their facts in decide_section's others. "
+            "A fact left out stays unknown; "
+            "never guess one. You decide which facts a story states; the rules decide what follows. "
+            "The result is a reading of the encoded text, not legal advice, most encodings were drafted "
+            "by a model and not reviewed by a lawyer, and the saved text may not be the law in force: "
             "cite the section and tell the user to check it."
         ),
     )
@@ -42,11 +57,7 @@ def build(library: Path) -> FastMCP:
                 f"No encoded section {section}. Call list_sections for those available."
             )
         checked = check_file(path)
-        grounding = next(
-            (g for g in checked.groundings if g.statute.section == section), None
-        )
-        if grounding is None:
-            raise ValueError(f"Section {section} has no statute text beside it.")
+        grounding = next(g for g in checked.groundings if g.statute.section == section)
         return checked, grounding
 
     @app.tool()
@@ -63,10 +74,29 @@ def build(library: Path) -> FastMCP:
         ]
 
     @app.tool()
-    def list_sections(act: str | None = None) -> list[dict[str, object]]:
-        """List an Act's encoded sections, with whether each passes its check against the statute's words."""
-        chosen, listed = act_of(act), []
+    def list_sections(
+        act: str | None = None, search: str = "", limit: int = 60
+    ) -> list[dict[str, object]]:
+        """List an Act's encoded sections, with whether each passes its check.
+
+        `search` keeps the sections whose number, title or quoted words contain every word given,
+        such as "theft dwelling". At most `limit` are returned.
+        """
+        chosen = act_of(act)
+        listed: list[dict[str, object]] = []
+        wanted = search.lower().split()
         for section, statute in chosen.provisions.items():
+            if len(listed) >= limit:
+                break
+            if wanted:
+                quoted = (
+                    getattr(part, "text", None) for part in named(statute).values()
+                )
+                words = " ".join(
+                    [section, statute.title, *(t.value for t in quoted if t)]
+                ).lower()
+                if not all(word in words for word in wanted):
+                    continue
             checked = check_file(chosen.files[section])
             listed.append(
                 {
@@ -101,6 +131,7 @@ def build(library: Path) -> FastMCP:
         without: list[str] | None = None,
         act: str | None = None,
         raise_general_exceptions: list[str] | None = None,
+        others: dict[str, dict[str, list[str]]] | None = None,
     ) -> dict[str, object]:
         """Apply a section to facts: the outcome, liability, penalty, and the next fact to find out.
 
@@ -112,23 +143,58 @@ def build(library: Path) -> FastMCP:
         left out stays unknown. Outcomes: applies, does_not_apply, excepted, undetermined, breached,
         complied. `follow_on` holds sections that build on this one, such as the offence for a breach.
         Ask the user `next_question` and call again until `settled` is true.
+
+        The facts are about one person: the one the section is applied to. Where the section
+        speaks of someone else (get_section lists its `roles`, such as the person abetted), say
+        who that is and what is so of them in `others`:
+        `{"A": {"as": ["principal"], "given": ["378.moves_property"], "without": []}}`.
+        A condition that depends on that person is then decided on their facts; with nobody
+        named it is asked as a plain fact.
         """
         chosen = act_of(act)
         checked, grounding = load(chosen, section)
         facts = facts_from(chosen.provisions, section, given or [], without or [])
         raised = frozenset(raise_general_exceptions or [])
-        decision = decide(chosen.provisions, section, facts, frozenset(), True, raised)
+        case = case_from(chosen.provisions, section, others or {})
+        decision = decide(
+            chosen.provisions, section, facts, frozenset(), True, raised, case
+        )
         return {
             **decision_data(decision),
-            "checked_against_statute": checked.ok,
+            "checked_against_statute": checked.ok and grounding.matches,
             "ladder_mermaid": ladder(grounding, decision.result, chosen.provisions)[1],
         }
 
     @app.tool()
-    def check(yh: str, statute_text: str, act: str | None = None) -> dict[str, object]:
-        """Check a drafted .yh provision against the section's text. A person must still review a draft that passes."""
+    def assess_facts(
+        given: list[str] | None = None,
+        without: list[str] | None = None,
+        act: str | None = None,
+        limit: int = 12,
+    ) -> dict[str, object]:
+        """A checklist across the whole Act: every offence these facts bear on, and what each still needs.
+
+        `given` names what is so and `without` what is not, each as `section.name`, such as
+        `378.moves_property`: take the names from get_section. Offences come made out first, then
+        excused, then undetermined with the fewest facts missing; `missing` lists the facts still to
+        find out, in the statute's words. An offence no stated fact touches is left out. Use
+        decide_section to go through one offence question by question.
+        """
+        chosen = act_of(act)
+        facts = facts_from(chosen.provisions, "", given or [], without or [])
+        return survey_data(survey(chosen.provisions, facts), limit)
+
+    @app.tool()
+    def check(
+        yh: str, statute_text: str = "", act: str | None = None
+    ) -> dict[str, object]:
+        """Check a drafted .yh provision by the language's rules and run its tests.
+
+        With the section's text, every string must also be the Act's wording. A person
+        must still review a draft that passes."""
         others = act_of(act).provisions if act else None
-        checked = check_text(yh, "draft.yh", statute_text.encode(), others)
+        text = statute_text.encode() if statute_text.strip() else None
+        checked = check_text(yh, "draft.yh", text, others, strict=text is not None)
         return {
             "ok": checked.ok,
             "findings": findings_data(checked),

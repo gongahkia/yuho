@@ -1,0 +1,28 @@
+/// "Bodily injury" covers several injuries taken together as well as one.
+statute 44A "“Bodily injury”" {
+    definitions {
+        /// the term this section names
+        bodily_injury := "The words “bodily injury” denote";
+    }
+    conditions {
+        any_of {
+            condition series_of_bodily_injuries := "a series of bodily injuries";
+            condition single_bodily_injury := "a single bodily injury";
+        }
+    }
+    test "many stab wounds" {
+        scenario "A stabs Z nine times. Z's wounds are a series of bodily injuries.";
+        given series_of_bodily_injuries;
+        expect applies;
+    }
+    test "one broken arm" {
+        scenario "B breaks Z's arm. It is a single bodily injury.";
+        given single_bodily_injury;
+        expect applies;
+    }
+    test "no bodily injury at all" {
+        scenario "A shouts at Z. Z suffers neither a single bodily injury nor a series of them.";
+        without series_of_bodily_injuries, single_bodily_injury;
+        expect does_not_apply;
+    }
+}

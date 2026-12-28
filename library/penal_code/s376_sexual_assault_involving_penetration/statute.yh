@@ -1,0 +1,94 @@
+/// Sexual penetration other than by the accused's own penis, or causing another to penetrate, where B does not consent or is below 14. Subsection (1) is deleted.
+statute 376 "Sexual assault involving penetration" {
+    definitions {
+        /// where B is below 14, consent is no answer
+        consent_immaterial_below_14 := "whether B did or did not consent to the penetration";
+        /// subsection (5)(b): the general exception for mistake of fact (section 79) gives way, and the person must prove the belief
+        despite_section_79 := "despite section 79";
+    }
+    elements {
+        all_of {
+            /// subsection (2): one of three kinds of act
+            any_of {
+                /// (a): A penetrates B
+                actus_reus a_penetrates_b := "sexually penetrates, with a part of A’s body (other than A’s penis, if a man) or anything else, the vagina or anus, as the case may be, of another person (B)";
+                /// (b): A causes a man, B, to penetrate someone with B's penis
+                actus_reus causes_b_to_penetrate_with_penis := "causes a man (B) to penetrate, with B’s penis, the vagina, anus or mouth, as the case may be, of another person including A";
+                /// (c): A causes B to penetrate someone otherwise
+                actus_reus causes_b_to_sexually_penetrate := "causes another person (B), to sexually penetrate, with a part of B’s body (other than B’s penis, if a man) or anything else, the vagina or anus, as the case may be, of any person including A or B";
+            }
+            /// the closing words of subsection (2) govern all three paragraphs
+            any_of {
+                /// section 90 says when a consent that was given does not count
+                circumstance b_did_not_consent := "if B did not consent to the penetration";
+                circumstance b_below_14 := "if B is below 14 years of age";
+            }
+        }
+    }
+    factors {
+        /// subsection (4)(a)(i): hurt caused in order to commit the offence or make it easier. "Voluntarily causes hurt" is defined in section 321
+        hurt_to_commit := "in order to commit or to facilitate the commission of an offence under subsection (2) … voluntarily causes hurt to any person";
+        /// subsection (4)(a)(ii): the opening words of paragraph (a), "in order to commit or to facilitate the commission of an offence", govern this too
+        fear_to_commit := "puts any person in fear of death or hurt to himself or any other person";
+        /// subsection (4)(b)
+        below_14_without_consent := "commits an offence under subsection (2) against a person below 14 years of age without that person’s consent";
+        /// subsection (4)(c). Section 377CA says when a relationship is exploitative
+        below_14_exploitative := "against a person below 14 years of age with whom the offender is in a relationship that is exploitative of that person";
+        /// subsection (6): takes away the punishment under subsection (4)(b) only. The person must prove it
+        believed_consent_below_14 := "if the person proves that by reason of mistake of fact in good faith, the person believed that the act of penetration against a person below 14 years of age was done with consent";
+    }
+    /// subsection (4)(a) and (c): a minimum term and mandatory caning
+    penalty all_of when hurt_to_commit or fear_to_commit or below_14_exploitative {
+        imprisonment at least 8 years up to 20 years;
+        caning at least 12 strokes;
+    }
+    /// subsection (4)(b), which subsection (6) takes away where the belief is proved
+    penalty all_of when below_14_without_consent, not believed_consent_below_14 {
+        imprisonment at least 8 years up to 20 years;
+        caning at least 12 strokes;
+    }
+    /// subsection (3), "Subject to subsection (4)": imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of otherwise {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    /// subsection (5)(a)
+    exception spouse_consents {
+        condition against_spouse := "for an act of penetration against his or her spouse";
+        condition spouse_consent := "with the consent of that spouse";
+    }
+    /// subsection (5)(b). The closing words can be read as part of what the person believed, or as a fact that must also be so; the condition quotes them and leaves that open
+    exception mistaken_belief_in_consent {
+        condition believed_b_consented := "that person proves that by reason of mistake of fact in good faith, the person believed that B mentioned in those subsections did consent to the penetration";
+        condition b_not_below_14 := "B was not below 14 years of age";
+    }
+    test "A penetrates B without B's consent" {
+        scenario "A sexually penetrates the vagina of B with a part of A's body other than A's penis. B does not consent to the penetration.";
+        given a_penetrates_b, b_did_not_consent;
+        expect made_out;
+    }
+    test "A causes B, who is below 14, to sexually penetrate A" {
+        scenario "A causes B to sexually penetrate A's anus with a part of B's body other than B's penis. B is below 14 years of age.";
+        given causes_b_to_sexually_penetrate, b_below_14;
+        expect made_out;
+    }
+    test "B consents and is not below 14" {
+        scenario "A sexually penetrates the vagina of B with a part of A's body other than A's penis. B consents to the penetration and is not below 14 years of age.";
+        given a_penetrates_b;
+        without b_did_not_consent, b_below_14;
+        expect not_made_out;
+    }
+    test "B is A's spouse, below 14, and consents" {
+        scenario "A sexually penetrates the vagina of B with a part of A's body other than A's penis. B is below 14 years of age. B is A's spouse and consents to the act.";
+        given a_penetrates_b, b_below_14, against_spouse, spouse_consent;
+        expect excepted;
+    }
+    test "a proved belief in consent where B was not below 14" {
+        scenario "A causes B, a man, to penetrate A's mouth with B's penis. B does not consent. A proves that by reason of mistake of fact in good faith A believed that B did consent to the penetration, and B was not below 14 years of age.";
+        given causes_b_to_penetrate_with_penis, b_did_not_consent, believed_b_consented, b_not_below_14;
+        expect excepted;
+    }
+}

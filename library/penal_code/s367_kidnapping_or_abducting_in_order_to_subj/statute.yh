@@ -1,0 +1,56 @@
+/// Kidnapping or abducting a person so that he is subjected, or exposed to the danger of being subjected, to grievous hurt, slavery or non-consensual penile penetration of the anus or mouth.
+statute 367 "Kidnapping or abducting in order to subject a person to grievous hurt, slavery, etc." {
+    elements {
+        all_of {
+            any_of {
+                /// kidnapping is of two kinds: from Singapore (section 360) and from lawful guardianship (section 361)
+                actus_reus kidnaps := "kidnaps" refers 360 or 361;
+                /// abduction is defined in section 362
+                actus_reus abducts := "abducts any person" refers 362;
+            }
+            /// the state of mind: a purpose that the person be subjected or endangered, or knowledge that either is likely
+            any_of {
+                mens_rea in_order_subjected := "in order that such person may be subjected";
+                mens_rea in_order_put_in_danger := "may be so disposed of as to be put in danger of being subjected";
+                mens_rea knows_likely := "knowing it to be likely that such person will be so subjected or disposed of";
+            }
+            /// what the purpose or knowledge is directed at. The harm need not happen
+            any_of {
+                /// grievous hurt is defined in section 320
+                mens_rea to_grievous_hurt := "to grievous hurt";
+                mens_rea to_slavery := "slavery";
+                mens_rea to_penile_penetration := "to non‑consensual penile penetration of the anus or mouth";
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "abduction in order that the person be subjected to grievous hurt" {
+        scenario "A abducts B. A does so in order that B may be subjected to grievous hurt.";
+        given abducts, in_order_subjected, to_grievous_hurt;
+        expect made_out;
+    }
+    test "kidnapping knowing the person is likely to be put in danger of slavery" {
+        scenario "A kidnaps B. A knows it to be likely that B will be so disposed of as to be put in danger of being subjected to slavery.";
+        given kidnaps, knows_likely, to_slavery;
+        expect made_out;
+    }
+    test "kidnapping with no such purpose or knowledge" {
+        scenario "A kidnaps B. A has no purpose that B be subjected to, or put in danger of, any harm, and does not know that to be likely.";
+        given kidnaps;
+        without in_order_subjected, in_order_put_in_danger, knows_likely;
+        expect not_made_out;
+    }
+    test "the purpose is a harm the section does not name" {
+        scenario "A abducts B in order that B may be subjected to a harm. The harm is not grievous hurt, slavery or non-consensual penile penetration of the anus or mouth.";
+        given abducts, in_order_subjected;
+        without to_grievous_hurt, to_slavery, to_penile_penetration;
+        expect not_made_out;
+    }
+}

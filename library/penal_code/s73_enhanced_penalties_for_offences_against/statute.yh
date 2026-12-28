@@ -1,0 +1,62 @@
+/// A sentencing power, not an offence: the court may double the maximum punishment where an employer, a member of the household or an employment agent offends against a domestic worker.
+/// The language states a penalty in figures of its own; it cannot say "twice whatever the other section allows", so the power is quoted as a permission.
+/// Subsection (3), on which courts may try these offences and impose the doubled punishment, is procedure and is left out.
+statute 73 "Enhanced penalties for offences against domestic workers" {
+    definitions {
+        domestic_worker := "“domestic worker” means any female house servant employed in, or in connection with, the domestic services of her employer’s private dwelling house and who is required to reside in her employer’s private dwelling house";
+        dwelling_house := "“dwelling house” means a place of residence and includes a building or tenement wholly or principally used, constructed or adapted for use for human habitation";
+        /// reaches a person who is not the employer on paper but acts as one
+        employer_term := "“employer”, in relation to a domestic worker, includes a person who has the same fundamental qualities as an employer of the domestic worker and whose orders the domestic worker has reasonable grounds for believing she is expected to obey";
+        /// borrowed from another Act, which the language cannot follow
+        employment_agency_personnel := "“employment agency personnel” has the meaning given by section 2 of the Employment Agencies Act 1958";
+        employment_agent_term := "“employment agent”, in relation to a domestic worker, means an employment agency personnel or a person who performs work similar to an employment agency personnel, and whose orders the domestic worker has reasonable grounds for believing she is expected to obey";
+        excluded_offence_term := "“excluded offence” means an offence";
+        household_member_term := "“member of the employer’s household”, in relation to a domestic worker, means a person residing in the private dwelling house of the domestic worker’s employer at the time the offence was committed, and whose orders the domestic worker has reasonable grounds for believing she is expected to obey";
+    }
+    conditions {
+        /// who the offender is to the domestic worker
+        any_of {
+            condition employer := "an employer of a domestic worker";
+            condition household_member := "a member of the employer’s household";
+            condition employment_agent := "an employment agent of a domestic worker";
+        }
+        condition convicted_of_code_offence := "is convicted of an offence under this Code";
+        /// the victim is that same domestic worker
+        condition committed_against_that_worker := "that is committed against that domestic worker";
+    }
+    effects {
+        permission twice_maximum_punishment := "the court may sentence the person convicted to twice the maximum punishment that the court could, but for this section, impose for that offence";
+    }
+    /// subsection (1) carves these out with the words "(other than an excluded offence)"; subsection (4) says what they are
+    exception excluded_offence {
+        any_of {
+            condition under_304b_304c_or_335a := "under section 304B, 304C or 335A" refers 304B or 304C or 335A(1) or 335A(2);
+            condition punishable_with_death_or_life := "under this Code which is punishable with death or imprisonment for life";
+        }
+    }
+    /// subsection (2). The offender must prove this; the language has no way to say who must prove a fact.
+    exception ability_to_protect_not_affected {
+        condition relationship_had_no_adverse_effect := "the relationship between A and B did not adversely affect B’s ability to protect herself from A in respect of the harm caused by the offence";
+    }
+    test "an employer convicted of hurting her domestic worker" {
+        scenario "A employs B as a domestic worker. A is convicted of an offence under the Code that A committed against B.";
+        given employer, convicted_of_code_offence, committed_against_that_worker;
+        expect applies;
+    }
+    test "a neighbour convicted of hurting a domestic worker" {
+        scenario "Z lives next door to a house where B is a domestic worker. Z is not B's employer, a member of the employer's household or B's employment agent. Z is convicted of an offence under the Code committed against B.";
+        given convicted_of_code_offence, committed_against_that_worker;
+        without employer, household_member, employment_agent;
+        expect does_not_apply;
+    }
+    test "the offence is punishable with imprisonment for life" {
+        scenario "A, a member of the household of B's employer, is convicted of an offence under the Code committed against B, a domestic worker. That offence is punishable with imprisonment for life.";
+        given household_member, convicted_of_code_offence, committed_against_that_worker, punishable_with_death_or_life;
+        expect excepted;
+    }
+    test "the relationship made no difference to the worker's ability to protect herself" {
+        scenario "A is the employment agent of B, a domestic worker, and is convicted of an offence under the Code committed against B. The relationship between A and B did not adversely affect B's ability to protect herself from A in respect of the harm the offence caused.";
+        given employment_agent, convicted_of_code_offence, committed_against_that_worker, relationship_had_no_adverse_effect;
+        expect excepted;
+    }
+}

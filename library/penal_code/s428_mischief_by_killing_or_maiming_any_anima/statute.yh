@@ -1,0 +1,46 @@
+/// Mischief done by killing, poisoning, maiming or making useless an animal.
+statute 428 "Mischief by killing or maiming any animal" {
+    elements {
+        all_of {
+            /// mischief as section 425 defines it
+            actus_reus commits_mischief := "commits mischief" refers 425;
+            /// how the mischief is done
+            any_of {
+                actus_reus killing := "by killing";
+                actus_reus poisoning := "poisoning";
+                actus_reus maiming := "maiming";
+                actus_reus rendering_useless := "rendering useless";
+            }
+            /// what it is done to. Section 47 says what an animal is.
+            circumstance animal := "any animal" refers 47;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "poisoning a neighbour's dog" {
+        scenario "A commits mischief by poisoning Z's dog, which is an animal. The dog falls ill but is not killed.";
+        given commits_mischief, poisoning, animal;
+        without killing;
+        expect made_out;
+    }
+    test "laming a racehorse" {
+        scenario "A commits mischief by cutting a tendon of Z's racehorse, an animal, so that it can never race again. This renders the horse useless. A does not kill or poison it.";
+        given commits_mischief, rendering_useless, animal;
+        without killing, poisoning;
+        expect made_out;
+    }
+    test "mischief to a statue of a horse" {
+        scenario "A commits mischief by smashing Z's bronze statue of a horse. A statue is not an animal.";
+        given commits_mischief;
+        without animal;
+        expect not_made_out;
+    }
+    test "killing an animal without mischief" {
+        scenario "A, a vet, kills Z's sick cat, an animal, at Z's request. What A does is not mischief.";
+        given killing, animal;
+        without commits_mischief;
+        expect not_made_out;
+    }
+}

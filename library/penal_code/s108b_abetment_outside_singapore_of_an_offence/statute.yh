@@ -1,0 +1,34 @@
+/// A person who abets an offence committed in Singapore is an abettor under the Code even where he did his abetting abroad.
+statute 108B "Abetment outside Singapore of an offence in Singapore" {
+    definitions {
+        /// the section brings this abetting within the Code's meaning of abetting an offence
+        abets_within_code := "A person abets an offence within the meaning of this Code";
+        /// where the abetting was done does not matter: these words widen the section and add no requirement
+        acts_outside_singapore := "notwithstanding that any or all of the acts constituting the abetment were done outside Singapore";
+    }
+    elements {
+        all_of {
+            /// he abets an offence, as section 108 defines that
+            actus_reus abets_offence := "who abets an offence" refers 108;
+            /// the offence abetted is committed in Singapore
+            circumstance committed_in_singapore := "committed in Singapore";
+        }
+    }
+    test "instructions sent from abroad for an offence in Singapore" {
+        scenario "A, in Kuala Lumpur, sends B messages urging him to cheat a bank in Singapore, which is abetting an offence. B does it, and the cheating is committed in Singapore.";
+        given abets_offence, committed_in_singapore;
+        expect made_out;
+    }
+    test "the offence abetted is committed abroad" {
+        scenario "A, in Kuala Lumpur, urges B to cheat a bank, which is abetting an offence. B cheats a bank in Kuala Lumpur, and nothing is committed in Singapore.";
+        given abets_offence;
+        without committed_in_singapore;
+        expect not_made_out;
+    }
+    test "no abetting at all" {
+        scenario "B cheats a bank in Singapore, so an offence is committed in Singapore. A, who lives abroad, neither urged B, nor conspired with him, nor helped him: A abetted no offence.";
+        given committed_in_singapore;
+        without abets_offence;
+        expect not_made_out;
+    }
+}

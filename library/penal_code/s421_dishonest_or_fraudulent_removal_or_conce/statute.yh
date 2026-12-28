@@ -1,0 +1,57 @@
+/// Putting property out of reach, for less than it is worth, so that creditors do not get their lawful share of it.
+statute 421 "Dishonest or fraudulent removal or concealment of property to prevent distribution among creditors" {
+    elements {
+        all_of {
+            /// the state of mind in which the act is done (sections 24 and 25)
+            any_of {
+                mens_rea dishonestly := "dishonestly" refers 24;
+                mens_rea fraudulently := "fraudulently" refers 25;
+            }
+            /// what is done with the property
+            any_of {
+                actus_reus removes := "removes";
+                actus_reus conceals := "conceals";
+                actus_reus delivers := "delivers to any person";
+                actus_reus transfers := "transfers";
+                actus_reus causes_transfer := "causes to be transferred to any person";
+            }
+            /// nothing, or too little, is given in return.
+            /// The commas set these words against every act in the list, so they are read as needed for each.
+            circumstance without_adequate_consideration := "without adequate consideration";
+            /// the thing dealt with
+            circumstance property := "any property";
+            /// he means to stop, or knows he is likely to stop, the lawful sharing-out of that property among his own or another person's creditors
+            any_of {
+                mens_rea intends_to_prevent_distribution := "intending thereby to prevent … the distribution of that property according to law among his creditors or the creditors of any other person";
+                mens_rea knows_likely_to_prevent_distribution := "knowing it to be likely that he will thereby prevent";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "a gift of stock to a brother before bankruptcy" {
+        scenario "A is about to be made bankrupt. A dishonestly transfers the stock of his shop, which is property, to his brother B for nothing, intending to prevent it from being distributed according to law among A's creditors.";
+        given dishonestly, transfers, without_adequate_consideration, property, intends_to_prevent_distribution;
+        expect made_out;
+    }
+    test "hiding a debtor friend's goods" {
+        scenario "B owes money to many people. A fraudulently conceals B's machinery, which is property, in A's warehouse and gives nothing for it. A does not intend to defeat B's creditors, but knows it is likely that this will prevent the machinery from being distributed among them according to law.";
+        given fraudulently, conceals, without_adequate_consideration, property, knows_likely_to_prevent_distribution;
+        without intends_to_prevent_distribution;
+        expect made_out;
+    }
+    test "a sale at full value" {
+        scenario "A, who has creditors, dishonestly transfers his van, which is property, to B, intending to prevent its distribution among his creditors. B pays A the van's full market price, which is adequate consideration.";
+        given dishonestly, transfers, property, intends_to_prevent_distribution;
+        without without_adequate_consideration;
+        expect not_made_out;
+    }
+    test "no thought of creditors" {
+        scenario "A dishonestly removes a painting, which is property, from a house and gives nothing for it. A does not intend to prevent any distribution of it among creditors and does not know that this is likely.";
+        given dishonestly, removes, without_adequate_consideration, property;
+        without intends_to_prevent_distribution, knows_likely_to_prevent_distribution;
+        expect not_made_out;
+    }
+}

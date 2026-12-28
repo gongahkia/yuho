@@ -1,0 +1,34 @@
+/// A person whom the law allows to be tried here for an offence abroad is dealt with under the Code as if the act were done here.
+statute 3 "Punishment of offences committed beyond, but which by law may be tried within Singapore" {
+    conditions {
+        all_of {
+            /// some law makes the person triable for an offence committed outside Singapore
+            condition liable_to_be_tried := "Any person liable by law to be tried for an offence committed beyond the limits of Singapore";
+            /// the act in question was done outside Singapore
+            condition act_beyond_singapore := "any act committed beyond Singapore";
+        }
+    }
+    effects {
+        /// the Code is applied to the act
+        consequence dealt_with_under_code := "shall be dealt with according to the provisions of this Code";
+        /// the act is treated as one done in Singapore
+        consequence as_if_within_singapore := "in the same manner as if such act had been committed within Singapore";
+    }
+    test "a person triable here for an act abroad" {
+        scenario "A does an act in another country. A written law makes A liable to be tried in Singapore for an offence committed outside Singapore, and the act was done outside Singapore.";
+        given liable_to_be_tried, act_beyond_singapore;
+        expect applies;
+    }
+    test "no law makes the person triable here" {
+        scenario "B does an act in another country. No law makes B liable to be tried for an offence committed outside Singapore.";
+        given act_beyond_singapore;
+        without liable_to_be_tried;
+        expect does_not_apply;
+    }
+    test "the act was done in Singapore" {
+        scenario "Z is a person whom a law makes liable to be tried for offences committed outside Singapore. The act Z is charged with was done in Singapore, not beyond it.";
+        given liable_to_be_tried;
+        without act_beyond_singapore;
+        expect does_not_apply;
+    }
+}

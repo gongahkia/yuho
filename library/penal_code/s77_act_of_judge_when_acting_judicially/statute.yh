@@ -1,0 +1,43 @@
+general_exception 77 "Act of judge when acting judicially" {
+    conditions {
+        all_of {
+            /// The person who does the act is a judge.
+            condition done_by_judge := "done by a judge";
+            /// The judge does it as a judge, not in a private capacity.
+            condition acting_judicially := "when acting judicially";
+            any_of {
+                /// The law in fact gives the judge the power used.
+                condition power_given_by_law := "in the exercise of any power which is … given to him by law";
+                /// Or the judge believes in good faith that it does. Good faith needs due care and attention (section 26B).
+                condition believes_power_given := "which in good faith he believes to be";
+            }
+        }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing is an offence";
+    }
+    test "a judge passing a lawful sentence" {
+        scenario "A is a District Judge. After a trial she sentences B to a term of imprisonment that the law empowers her to impose.";
+        given done_by_judge, acting_judicially, power_given_by_law;
+        expect applies;
+    }
+    test "a judge who mistakenly but in good faith believes he has the power" {
+        scenario "A is a judge hearing a case. After careful study of the statute he orders B to be detained, believing in good faith that the law gives him that power. The law in fact gives him no such power.";
+        given done_by_judge, acting_judicially, believes_power_given;
+        without power_given_by_law;
+        expect applies;
+    }
+    test "a judge acting outside court in a private quarrel" {
+        scenario "A is a judge. At a family dinner he quarrels with his cousin B and locks B in a room, saying he has the power to detain people. A was not acting judicially when he did so.";
+        given done_by_judge;
+        without acting_judicially;
+        expect does_not_apply;
+    }
+    test "a judge with no power and no good faith belief in one" {
+        scenario "A is a judge hearing a case. He orders B to be caned although he knows the law gives him no power to order caning in such a case.";
+        given done_by_judge, acting_judicially;
+        without power_given_by_law, believes_power_given;
+        expect does_not_apply;
+    }
+}

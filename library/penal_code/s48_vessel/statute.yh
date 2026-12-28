@@ -1,0 +1,31 @@
+/// "Vessel" means anything made to carry people or property by water.
+statute 48 "“Vessel”" {
+    definitions {
+        /// the term this section names
+        vessel := "The word “vessel” denotes";
+    }
+    conditions {
+        condition made_for_conveyance_by_water := "anything made for the conveyance by water";
+        any_of {
+            condition of_human_beings := "of human beings";
+            condition of_property := "of property";
+        }
+    }
+    test "a ferry" {
+        scenario "A operates a ferry. It was made for the conveyance by water of human beings.";
+        given made_for_conveyance_by_water, of_human_beings;
+        expect applies;
+    }
+    test "a cargo barge" {
+        scenario "B owns a barge. It was made for the conveyance by water of property, and not of human beings.";
+        given made_for_conveyance_by_water, of_property;
+        without of_human_beings;
+        expect applies;
+    }
+    test "a lorry" {
+        scenario "Z drives a lorry that carries property by road. It was not made for conveyance by water.";
+        given of_property;
+        without made_for_conveyance_by_water;
+        expect does_not_apply;
+    }
+}

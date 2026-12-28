@@ -1,0 +1,33 @@
+/// Unlawfully compelling a person to labour against that person's will.
+statute 374 "Unlawful compulsory labour" {
+    elements {
+        all_of {
+            /// the compulsion has no lawful basis ("unlawful" is explained in section 43)
+            circumstance unlawfully := "unlawfully";
+            actus_reus compels_to_labour := "compels any person to labour";
+            circumstance against_will := "against the will of that person";
+        }
+    }
+    /// imprisonment, a fine, or both
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    test "unlawful compulsion to labour against the person's will" {
+        scenario "A unlawfully compels B to labour. B labours against B's will.";
+        given unlawfully, compels_to_labour, against_will;
+        expect made_out;
+    }
+    test "the person labours willingly" {
+        scenario "A unlawfully compels B to labour. It is not against B's will.";
+        given unlawfully, compels_to_labour;
+        without against_will;
+        expect not_made_out;
+    }
+    test "the compulsion is lawful" {
+        scenario "A compels B to labour against B's will. The compulsion is not unlawful.";
+        given compels_to_labour, against_will;
+        without unlawfully;
+        expect not_made_out;
+    }
+}

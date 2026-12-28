@@ -1,0 +1,146 @@
+/// An adult engaging in sexual activity where a person below 16 is present or can observe it.
+statute 376ED(1) "Sexual activity in presence of minor below 16" {
+    elements {
+        all_of {
+            /// the accused is an adult
+            circumstance accused_adult := "Any person of or above 18 years of age (A)";
+            /// one of two purposes
+            any_of {
+                mens_rea purpose_sexual_gratification := "for the purpose of obtaining sexual gratification";
+                mens_rea purpose_humiliation_alarm_distress := "of causing another person (B) humiliation, alarm or distress";
+            }
+            /// the activity is engaged in deliberately
+            mens_rea intentional := "A intentionally";
+            actus_reus engages_in_activity := "engages in an activity";
+            circumstance activity_sexual := "the activity is sexual";
+            /// B is there, or is somewhere A can be observed from
+            any_of {
+                circumstance b_present := "when B is present";
+                circumstance b_can_observe := "is in a place from which A can be observed";
+            }
+            circumstance in_singapore := "when either A or B is or both are in Singapore";
+            /// A's state of mind about B's awareness of the activity
+            any_of {
+                mens_rea knows_or_believes_b_aware := "knowing or believing that B is aware … that A is engaging in it";
+                mens_rea intends_b_aware := "intending that B should be aware";
+            }
+            circumstance b_below_16 := "B is below 16 years of age";
+            /// no reasonable belief that B is 16 or older
+            mens_rea no_reasonable_belief_16 := "A does not reasonably believe that B is of or above 16 years of age";
+        }
+    }
+    /// subsection (4): B is A's spouse and consents
+    exception spouse_consents {
+        condition b_is_spouse := "if B is his or her spouse";
+        condition spouse_consent := "with the consent of that spouse";
+    }
+    test "sexual activity with B present and known to be aware" {
+        scenario "A is of or above 18 years of age. For the purpose of obtaining sexual gratification, A intentionally engages in an activity that is sexual, when B is present and both are in Singapore, knowing that B is aware that A is engaging in it. B is below 16 years of age and A does not reasonably believe that B is of or above 16.";
+        given accused_adult, purpose_sexual_gratification, intentional, engages_in_activity, activity_sexual, b_present, in_singapore, knows_or_believes_b_aware, b_below_16, no_reasonable_belief_16;
+        expect made_out;
+    }
+    test "B is neither present nor able to observe" {
+        scenario "A is of or above 18 years of age and in Singapore. For the purpose of obtaining sexual gratification, A intentionally engages in an activity that is sexual, intending that B should be aware of it. B is below 16 years of age and A does not reasonably believe otherwise. B is not present and is not in a place from which A can be observed.";
+        given accused_adult, purpose_sexual_gratification, intentional, engages_in_activity, activity_sexual, in_singapore, intends_b_aware, b_below_16, no_reasonable_belief_16;
+        without b_present, b_can_observe;
+        expect not_made_out;
+    }
+    test "A neither knows, believes nor intends that B is aware" {
+        scenario "A is of or above 18 years of age and in Singapore. For the purpose of obtaining sexual gratification, A intentionally engages in an activity that is sexual. B, who is below 16 years of age, is in a place from which A can be observed, and A does not reasonably believe that B is of or above 16. A does not know or believe that B is aware of the activity and does not intend that B should be aware of it.";
+        given accused_adult, purpose_sexual_gratification, intentional, engages_in_activity, activity_sexual, b_can_observe, in_singapore, b_below_16, no_reasonable_belief_16;
+        without knows_or_believes_b_aware, intends_b_aware;
+        expect not_made_out;
+    }
+    test "B is A's spouse and consents" {
+        scenario "A is of or above 18 years of age and in Singapore. For the purpose of obtaining sexual gratification, A intentionally engages in an activity that is sexual when B is present, intending that B should be aware of it. B is below 16 years of age and A does not reasonably believe otherwise. B is A's spouse and consents.";
+        given accused_adult, purpose_sexual_gratification, intentional, engages_in_activity, activity_sexual, b_present, in_singapore, intends_b_aware, b_below_16, no_reasonable_belief_16, b_is_spouse, spouse_consent;
+        expect excepted;
+    }
+}
+
+/// An adult causing a person below 16 to observe a sexual image.
+statute 376ED(2) "Causing minor below 16 to observe sexual image" {
+    elements {
+        all_of {
+            /// the accused is an adult
+            circumstance accused_adult := "Any person of or above 18 years of age (A)";
+            /// one of two purposes
+            any_of {
+                mens_rea purpose_sexual_gratification := "for the purpose of obtaining sexual gratification";
+                mens_rea purpose_humiliation_alarm_distress := "of causing another person (B) humiliation, alarm or distress";
+            }
+            /// the causing is deliberate
+            mens_rea intentional := "A intentionally";
+            actus_reus causes_b_to_observe_image := "causes B to observe an image";
+            circumstance image_sexual := "the image is sexual";
+            circumstance b_below_16 := "B is below 16 years of age";
+            /// no reasonable belief that B is 16 or older
+            mens_rea no_reasonable_belief_16 := "A does not reasonably believe that B is of or above 16 years of age";
+            circumstance in_singapore := "either A or B is or both are in Singapore";
+        }
+    }
+    /// subsection (4): B is A's spouse and consents
+    exception spouse_consents {
+        condition b_is_spouse := "if B is his or her spouse";
+        condition spouse_consent := "with the consent of that spouse";
+    }
+    test "causing B to observe a sexual image to cause distress" {
+        scenario "A is of or above 18 years of age. For the purpose of causing B distress, A intentionally causes B to observe an image, and the image is sexual. B is below 16 years of age, A does not reasonably believe that B is of or above 16, and B is in Singapore.";
+        given accused_adult, purpose_humiliation_alarm_distress, intentional, causes_b_to_observe_image, image_sexual, b_below_16, no_reasonable_belief_16, in_singapore;
+        expect made_out;
+    }
+    test "neither A nor B is in Singapore" {
+        scenario "A is of or above 18 years of age. For the purpose of obtaining sexual gratification, A intentionally causes B to observe an image, and the image is sexual. B is below 16 years of age and A does not reasonably believe that B is of or above 16. Neither A nor B is in Singapore.";
+        given accused_adult, purpose_sexual_gratification, intentional, causes_b_to_observe_image, image_sexual, b_below_16, no_reasonable_belief_16;
+        without in_singapore;
+        expect not_made_out;
+    }
+    test "B is of or above 16" {
+        scenario "A is of or above 18 years of age and in Singapore. For the purpose of obtaining sexual gratification, A intentionally causes B to observe an image, and the image is sexual. B is not below 16 years of age.";
+        given accused_adult, purpose_sexual_gratification, intentional, causes_b_to_observe_image, image_sexual, in_singapore;
+        without b_below_16;
+        expect not_made_out;
+    }
+    test "B is A's spouse and consents" {
+        scenario "A is of or above 18 years of age and in Singapore. For the purpose of obtaining sexual gratification, A intentionally causes B to observe an image, and the image is sexual. B is below 16 years of age and A does not reasonably believe otherwise. B is A's spouse and consents.";
+        given accused_adult, purpose_sexual_gratification, intentional, causes_b_to_observe_image, image_sexual, b_below_16, no_reasonable_belief_16, in_singapore, b_is_spouse, spouse_consent;
+        expect excepted;
+    }
+}
+
+/// Subsection (3): the punishment for either offence, higher where the victim is below 14.
+statute 376ED(3) "Punishment for sexual activity or image in presence of minor below 16" {
+    elements {
+        /// either offence in this section: subsection (1) or (2)
+        circumstance guilty_of_offence := "A person who is guilty of an offence under this section" refers 376ED(1) or 376ED(2);
+    }
+    factors {
+        /// both parts are needed for the higher punishment: the victim's age and A's lack of reasonable belief about it
+        victim_below_14 := "in the case where the offence is committed against a victim who is below 14 years of age and A does not reasonably believe that B is of or above that age";
+    }
+    penalty any_of when victim_below_14 {
+        imprisonment up to 3 years;
+        fine;
+    }
+    /// "in any other case"
+    penalty any_of when not victim_below_14 {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "an offence under subsection (1) against a victim of 15" {
+        scenario "A is guilty of an offence under this section against B. B is not below 14 years of age.";
+        given guilty_of_offence;
+        without victim_below_14;
+        expect made_out;
+    }
+    test "an offence under subsection (2) against a victim below 14" {
+        scenario "A is guilty of an offence under this section against B. B is below 14 years of age and A does not reasonably believe that B is of or above that age.";
+        given guilty_of_offence, victim_below_14;
+        expect made_out;
+    }
+    test "no offence under this section" {
+        scenario "A is not guilty of an offence under this section.";
+        without guilty_of_offence;
+        expect not_made_out;
+    }
+}

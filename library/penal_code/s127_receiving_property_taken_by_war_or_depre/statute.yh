@@ -1,0 +1,33 @@
+statute 127 "Receiving property taken by war or depredation mentioned in sections 125 and 126" {
+    elements {
+        all_of {
+            /// he takes the property in
+            actus_reus receives_property := "receives any property";
+            /// he knows it was taken in the course of an offence under section 125 or 126. That offence is another person's, so it is a plain fact here and not decided from those sections
+            mens_rea knows_taken_in_offence := "knowing the same to have been taken in the commission of any of the offences mentioned in sections 125 and 126";
+        }
+    }
+    /// imprisonment, to which the court may add a fine; the property received is forfeited
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+        other "the property so received shall be forfeited";
+    }
+    test "buying loot from a raid" {
+        scenario "B plunders a village in a state at peace with the Government and carries off silver. A takes the silver from B, knowing it was taken in that raid.";
+        given receives_property, knows_taken_in_offence;
+        expect made_out;
+    }
+    test "a buyer who does not know where the goods came from" {
+        scenario "A buys silver from B. The silver was taken in a raid on a friendly state, but A does not know that.";
+        given receives_property;
+        without knows_taken_in_offence;
+        expect not_made_out;
+    }
+    test "knowing of the loot but not receiving it" {
+        scenario "A knows that B's silver was taken in a war against a state at peace with the Government. B offers it to A, and A refuses to take any of it.";
+        given knows_taken_in_offence;
+        without receives_property;
+        expect not_made_out;
+    }
+}

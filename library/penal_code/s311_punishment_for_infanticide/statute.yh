@@ -1,0 +1,33 @@
+/// The punishment for infanticide, which section 310 defines.
+statute 311 "Punishment for infanticide" {
+    elements {
+        all_of {
+            /// defined in section 310
+            actus_reus commits_infanticide := "commits the offence of infanticide" refers 310;
+        }
+    }
+    /// "at the discretion of the court": life imprisonment, or up to 10 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 10 years;
+            optional fine;
+        }
+    }
+    test "a mother who commits infanticide" {
+        scenario "A commits the offence of infanticide against her infant Z.";
+        given commits_infanticide;
+        expect made_out;
+    }
+    test "the facts of section 310 are made out" {
+        scenario "A gave birth to Z a month ago and has not fully recovered from the effect of the birth, which has disturbed the balance of her mind. In that state A intentionally smothers Z, and Z dies.";
+        given 310.woman, 310.intentional_act_or_omission, 310.causes_death_of_her_child, 310.child_below_12_months, 310.balance_of_mind_disturbed, 310.not_recovered_from_birth;
+        expect made_out;
+    }
+    test "the child was older than twelve months" {
+        scenario "A intentionally causes the death of her son Z, who is three years old, while the balance of her mind is disturbed.";
+        given 310.woman, 310.intentional_act_or_omission, 310.causes_death_of_her_child, 310.balance_of_mind_disturbed;
+        without 310.child_below_12_months;
+        expect not_made_out;
+    }
+}

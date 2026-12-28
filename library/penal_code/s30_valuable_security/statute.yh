@@ -1,0 +1,60 @@
+/// Defines "valuable security": a document or electronic record that changes or admits legal rights, and payment cards.
+statute 30 "“Valuable security”" {
+    definitions {
+        /// the term this section names
+        valuable_security := "The words “valuable security” denote";
+        /// it is enough that the thing purports to have the legal effect, whether or not it really has it
+        is_or_purports_to_be := "which is, or purports to be, a document or an electronic record";
+        /// subsection (2) adds cards without narrowing subsection (1)
+        cards_included := "Notwithstanding the generality of subsection (1), “valuable security” includes";
+    }
+    conditions {
+        any_of {
+            /// subsection (1): a document or electronic record with a legal effect
+            all_of rights_document {
+                any_of {
+                    condition document := "a document" refers 29;
+                    condition electronic_record := "an electronic record" refers 29B;
+                }
+                any_of {
+                    /// it creates or changes a legal right
+                    condition legal_right_affected := "whereby any legal right is created, extended, transferred, restricted, extinguished, or released";
+                    /// or it admits a liability
+                    condition acknowledges_liability := "whereby any person acknowledges that he lies under legal liability";
+                    /// or it admits the lack of a right
+                    condition acknowledges_no_right := "has not a certain legal right";
+                }
+            }
+            /// subsection (2): payment and stored value cards
+            condition card := "credit cards, charge cards, stored value cards, automated teller machine cards and such other cards which have money or money’s worth or other financial rights attached";
+        }
+    }
+    illustration a {
+        "A writes his name on the back of a bill of exchange. As the effect of this endorsement is to transfer the right to the bill to any person who may become the lawful holder of it, the endorsement is a “valuable security”."
+        given legal_right_affected;
+        assume document;
+        expect applies;
+    }
+    illustration b {
+        "An electronic bill of lading in the form of an electronic record in a secure electronic trading system is a “valuable security”."
+        given electronic_record;
+        assume legal_right_affected;
+        expect applies;
+    }
+    test "a signed IOU" {
+        scenario "A borrows $500 from B and signs a note that says A owes B $500. The note is a document in writing, and by it A acknowledges that A is under a legal liability to B.";
+        given 29.document_in_writing, acknowledges_liability;
+        expect applies;
+    }
+    test "a credit card" {
+        scenario "Z holds a credit card issued by a bank.";
+        given card;
+        expect applies;
+    }
+    test "a letter with no legal effect" {
+        scenario "A writes B a letter about the weather. The letter is a document, but it creates, changes or releases no legal right, admits no liability and admits no lack of a right. It is not a card of any kind.";
+        given document;
+        without legal_right_affected, acknowledges_liability, acknowledges_no_right, card;
+        expect does_not_apply;
+    }
+}

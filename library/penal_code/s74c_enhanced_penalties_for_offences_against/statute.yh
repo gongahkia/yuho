@@ -1,0 +1,67 @@
+/// A sentencing rule: an offence against the body of an intimate partner, past or present, may be punished up to twice as severely.
+/// Subsection (4), on which court may try the offence and impose the doubled punishment, is procedure and is left out.
+statute 74C "Enhanced penalties for offences against victims in intimate relationships" {
+    definitions {
+        /// subsection (5): whether the relationship is intimate is for the court, on all the circumstances
+        intimate_relationship := "the court may determine whether the offender (A) was or is in an intimate relationship with the victim (B) having regard to all the circumstances of the case";
+        /// subsection (5)(a) to (f): matters the court looks at; none is required and the list is not closed
+        same_household := "whether A and B are living in the same household, although it is not necessary that they live in the same household";
+        shared_daily_life := "whether A and B share the tasks and duties of their daily lives";
+        shared_finances := "whether A and B have made arrangements to share expenses or financial support and the degree of financial dependence or interdependence between A and B";
+        sexual_relationship := "whether there is a sexual relationship between A and B, although it is not necessary that there be a sexual relationship between them";
+        shared_care_of_young_person := "whether A and B share the care and support of a specific person below 21 years of age";
+        held_out_as_partners := "whether A and B conduct themselves toward their friends, relatives or other persons as parties to an intimate relationship, and whether A and B are so treated by their friends, relatives or other persons";
+    }
+    conditions {
+        all_of {
+            /// subsection (1): the conviction is for an offence in Chapter 16 (offences affecting the human body)
+            condition convicted_under_chapter_16 := "an offender (A) is convicted of any offence under Chapter 16";
+            /// the victim is, or used to be, the offender's intimate partner
+            condition victim_in_intimate_relationship := "committed against a person (B) who was or is in an intimate relationship with A";
+            /// the offender's knowledge of the relationship, actual or constructive, when the offence was committed
+            any_of {
+                condition knew_of_relationship := "at the time of committing the offence A knew";
+                condition ought_to_have_known_of_relationship := "ought reasonably to have known that B was or is in an intimate relationship with A";
+            }
+        }
+    }
+    effects {
+        /// The court may go up to double the maximum. It is a ceiling the court may use, not a punishment it must impose.
+        permission double_maximum := "the court may sentence the person convicted of the offence to punishment not exceeding twice the maximum punishment that the court could, but for this section, impose for the offence";
+    }
+    /// subsection (1): the maximum cannot be doubled
+    exception death_or_life {
+        "except an offence punishable with death or imprisonment for life"
+    }
+    /// subsection (3): the offender bears the burden of proving this
+    exception relationship_did_not_weaken_victim {
+        "the offender (A) proves that, despite A having been or being in an intimate relationship with B, the relationship between A and B did not adversely affect B’s ability to protect B from A in respect of the harm caused by the offence"
+    }
+    test "a partner who knew of the relationship" {
+        scenario "A and B have lived together as a couple for three years. During a quarrel A punches B and is convicted of voluntarily causing hurt, an offence in Chapter 16 of the Penal Code. A of course knew that B was his partner.";
+        given convicted_under_chapter_16, victim_in_intimate_relationship, knew_of_relationship;
+        expect applies;
+    }
+    test "the victim was never in an intimate relationship with the offender" {
+        scenario "A is convicted of voluntarily causing hurt, an offence in Chapter 16 of the Penal Code, after punching B at a football match. A and B were strangers and have never been in any relationship.";
+        given convicted_under_chapter_16;
+        without victim_in_intimate_relationship;
+        expect does_not_apply;
+    }
+    test "the offence is not one under Chapter 16" {
+        scenario "A and B are a couple, as A knows. A takes B's laptop without B's consent and sells it. A is convicted of theft, which is not an offence in Chapter 16 of the Penal Code.";
+        given victim_in_intimate_relationship, knew_of_relationship;
+        without convicted_under_chapter_16;
+        expect does_not_apply;
+    }
+    test "the relationship did not affect the victim's ability to protect herself" {
+        scenario "A and B dated for a year and separated long ago, as A knows. A is convicted of an offence in Chapter 16 of the Penal Code committed against B. A proves that their past relationship did nothing to weaken B's ability to protect herself from A in respect of the harm caused.";
+        given convicted_under_chapter_16, victim_in_intimate_relationship, knew_of_relationship, relationship_did_not_weaken_victim;
+        expect excepted;
+    }
+    test "the offence carries imprisonment for life" {
+        scenario "A is convicted of an offence in Chapter 16 of the Penal Code committed against B, his wife, whom he knew to be his wife. The offence is punishable with imprisonment for life.";
+        given convicted_under_chapter_16, victim_in_intimate_relationship, knew_of_relationship, death_or_life;
+        expect excepted;
+    }
+}

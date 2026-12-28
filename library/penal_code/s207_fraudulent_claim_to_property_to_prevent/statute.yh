@@ -1,0 +1,77 @@
+/// Putting up a false claim to property, or practising a deception about a right to it, so that it cannot be seized under a sentence or a civil judgment.
+statute 207 "Fraudulent claim to property to prevent its seizure as a forfeiture or in execution of a decree" {
+    elements {
+        all_of {
+            /// the conduct: a fraudulent claim, or a deception
+            any_of {
+                /// first way: fraudulently taking or claiming property with no right to it
+                all_of false_claim {
+                    /// with intent to defraud (section 25)
+                    mens_rea fraudulently := "fraudulently" refers 25;
+                    any_of {
+                        actus_reus accepts := "accepts";
+                        actus_reus receives := "receives";
+                        actus_reus claims := "claims any property or any interest therein";
+                    }
+                    /// the accused knows he has no right to it
+                    mens_rea knows_no_right := "knowing that he has no right or rightful claim to such property or interest";
+                }
+                /// second way: a deception about a right to property.
+                /// The section does not repeat "fraudulently" before these words, as sections 208 and 210 do for their later limbs, so it is not required here.
+                actus_reus practises_deception := "practises any deception touching any right to any property or any interest therein";
+            }
+            /// the aim is to stop the property or interest being taken
+            mens_rea intends_to_prevent_taking := "intending thereby to prevent that property or interest therein from being taken";
+            /// the taking that is to be prevented is of one of two kinds
+            any_of {
+                /// a taking under a criminal sentence
+                all_of under_sentence {
+                    mens_rea as_forfeiture_or_fine := "as a forfeiture or in satisfaction of a fine";
+                    any_of {
+                        /// the sentence has already been pronounced by a court or other competent authority
+                        circumstance sentence_pronounced := "under a sentence which has been pronounced … by a court of justice or other competent authority";
+                        /// or the accused knows one is likely
+                        mens_rea knows_sentence_likely := "which he knows to be likely to be pronounced by a court of justice or other competent authority";
+                    }
+                }
+                /// a taking to enforce a civil judgment
+                all_of under_civil_order {
+                    mens_rea in_execution_or_enforcement := "from being taken in execution of a decree or an order, or under or pursuant to an enforcement order";
+                    any_of {
+                        /// the decree or order has already been made by a court in a civil suit
+                        circumstance order_made := "which has been made … by a court of justice in a civil suit";
+                        /// or the accused knows one is likely
+                        mens_rea knows_order_likely := "which he knows to be likely to be made by a court of justice in a civil suit";
+                    }
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "claiming a debtor's car as his own" {
+        scenario "A court has made an order against B in a civil suit, and B's car is about to be seized. A, who knows he has no right to the car, fraudulently claims that it is his, so that it cannot be taken in execution of the order.";
+        given fraudulently, claims, knows_no_right, intends_to_prevent_taking, in_execution_or_enforcement, order_made;
+        expect made_out;
+    }
+    test "a sham document about who owns a house" {
+        scenario "A knows that a court is likely to sentence B to a fine. A backdates a tenancy agreement, a deception about the rights in B's house, so that the house cannot be taken in satisfaction of the fine. No sentence has been pronounced yet.";
+        given practises_deception, intends_to_prevent_taking, as_forfeiture_or_fine, knows_sentence_likely;
+        without sentence_pronounced;
+        expect made_out;
+    }
+    test "a claim made in the belief that it is rightful" {
+        scenario "A court has made an order against B in a civil suit. A claims B's van, meaning to prevent it from being taken in execution, because A believes the van is his. A does not know that he has no right to it, and he practises no deception.";
+        given claims, intends_to_prevent_taking, in_execution_or_enforcement, order_made;
+        without knows_no_right, practises_deception;
+        expect not_made_out;
+    }
+    test "a deception with a different aim" {
+        scenario "A practises a deception about his right to a plot of land in order to impress an investor. He does not intend to prevent the land from being taken under any sentence or order.";
+        given practises_deception;
+        without intends_to_prevent_taking;
+        expect not_made_out;
+    }
+}

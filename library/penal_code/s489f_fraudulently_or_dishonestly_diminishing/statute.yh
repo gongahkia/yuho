@@ -1,0 +1,52 @@
+/// Tampering with a coin, fraudulently or dishonestly, so that it weighs less or is made of something else.
+statute 489F "Fraudulently or dishonestly diminishing weight or altering composition of any coin" {
+    definitions {
+        /// Explanation: hollowing a coin and filling the hole with something else alters its composition
+        scooping_and_filling := "A person who scoops out part of the coin and puts anything else into the cavity, alters the composition of that coin";
+    }
+    elements {
+        all_of {
+            /// the state of mind: either will do
+            any_of {
+                /// "fraudulently" is defined in section 25
+                mens_rea fraudulently := "fraudulently" refers 25;
+                /// "dishonestly" is defined in section 24
+                mens_rea dishonestly := "dishonestly" refers 24;
+            }
+            /// he does something to a coin
+            actus_reus performs_operation := "performs on any coin any operation";
+            /// what the operation does to the coin: either will do
+            any_of {
+                actus_reus diminishes_weight := "which diminishes the weight";
+                actus_reus alters_composition := "alters the composition of that coin";
+            }
+        }
+    }
+    /// imprisonment, to which the court may add a fine
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "filing gold dust off coins to sell" {
+        scenario "A dishonestly files the edges of gold coins and keeps the dust to sell. The filing is an operation on each coin, and each coin weighs less afterwards.";
+        given dishonestly, performs_operation, diminishes_weight;
+        expect made_out;
+    }
+    test "hollowing a coin and filling it with lead" {
+        scenario "A fraudulently drills out the middle of a silver coin and fills the hole with lead. The drilling and filling is an operation on the coin, and it alters what the coin is made of.";
+        given fraudulently, performs_operation, alters_composition;
+        expect made_out;
+    }
+    test "a jeweller who shaves a coin with no fraud or dishonesty" {
+        scenario "A, a jeweller, files down a coin at its owner's request to fit it into a pendant. The filing is an operation on the coin and makes it lighter. A acts neither fraudulently nor dishonestly.";
+        given performs_operation, diminishes_weight;
+        without fraudulently, dishonestly;
+        expect not_made_out;
+    }
+    test "polishing a coin" {
+        scenario "A dishonestly polishes a worn coin so that it looks newer. The polishing is an operation on the coin, but it neither makes the coin lighter nor alters what it is made of.";
+        given dishonestly, performs_operation;
+        without diminishes_weight, alters_composition;
+        expect not_made_out;
+    }
+}

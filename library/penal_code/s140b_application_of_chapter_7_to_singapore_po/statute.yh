@@ -1,0 +1,34 @@
+/// This section extends the offences of this Chapter (sections 131 to 140) to acts done in relation to the police. The language has no way to rewrite those offences from here, so it stands alone.
+statute 140B "Application of Chapter 7 to Singapore Police Force" {
+    conditions {
+        all_of {
+            /// an act like one the Chapter punishes when done in relation to the armed forces
+            condition similar_act := "similar acts committed in relation to";
+            any_of {
+                condition police_member := "members of the Singapore Police Force";
+                condition attached_force_member := "any volunteer, auxiliary or special force attached to, or coming under the jurisdiction of, that Force";
+            }
+        }
+    }
+    effects {
+        /// the Chapter's armed-forces offences then apply, adapted as needed
+        consequence chapter_applies := "The provisions of this Chapter relating to offences committed in relation to members of the Singapore Armed Forces or any visiting forces lawfully present in Singapore shall apply, with the necessary modifications";
+    }
+    test "abetting a police officer's desertion" {
+        scenario "A abets B in deserting. B is a member of the Singapore Police Force, and the act is similar to abetting the desertion of a serviceman.";
+        given similar_act, police_member;
+        expect applies;
+    }
+    test "an act in relation to an auxiliary force under the Police Force" {
+        scenario "A harbours B, who has deserted from an auxiliary force that comes under the jurisdiction of the Singapore Police Force. B is not a member of the Police Force itself. The act is similar to harbouring a deserter from the armed forces.";
+        given similar_act, attached_force_member;
+        without police_member;
+        expect applies;
+    }
+    test "an act in relation to a private security guard" {
+        scenario "A helps B, a guard employed by a private firm, to abandon his post. B is not a member of the Singapore Police Force or of any force attached to it or under its jurisdiction.";
+        given similar_act;
+        without police_member, attached_force_member;
+        expect does_not_apply;
+    }
+}

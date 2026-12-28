@@ -1,0 +1,49 @@
+/// Every offence in the Code is read as if the general exceptions and the right of private defence were written into it.
+/// The language applies this rule itself: a general_exception is weighed on every offence of the Act.
+statute 6 "Definitions in this Code to be understood subject to exceptions" {
+    definitions {
+        /// the exceptions apply although the section creating the offence does not repeat them
+        not_repeated := "though those exceptions are not repeated in such definition, penal provision or illustration";
+    }
+    conditions {
+        /// the three kinds of text the rule reaches; it reaches each of them
+        any_of {
+            condition definition_of_offence := "every definition of an offence";
+            condition penal_provision := "every penal provision";
+            /// the section's "and" joins three subjects of one rule, not three conditions that must all hold
+            condition illustration_of_either := "and every illustration of every such definition or penal provision";
+        }
+    }
+    effects {
+        /// read it subject to the two Chapters of exceptions
+        consequence subject_to_general_exceptions := "shall be understood subject to the exceptions contained in the Chapters entitled “General Exceptions” and “Right of Private Defence”";
+    }
+    illustration a {
+        "The sections in this Code which contain definitions of offences, do not express, that a child below 10 years of age cannot commit such offences, but the definitions are to be understood subject to the general exception which provides that “nothing shall be an offence which is done by a child below 10 years of age”."
+        given definition_of_offence;
+        expect applies;
+    }
+    /// The illustration's own conclusion is about wrongful confinement and the exception for acts a person is bound by law to do.
+    /// Here it is run only as far as this section goes: the definition of that offence is read subject to the exceptions.
+    illustration b {
+        "A, a police officer, without warrant, apprehends Z, who has committed murder. Here A is not guilty of the offence of wrongful confinement, for he was bound by law to apprehend Z, and therefore the case falls within the general exception which provides that “nothing is an offence which is done by a person who is bound by law to do it”."
+        given definition_of_offence;
+        expect applies;
+    }
+    test "a section that defines an offence" {
+        scenario "A is charged with theft. B, his lawyer, asks whether the section that defines theft, which says nothing of young children or private defence, is to be read with the general exceptions.";
+        given definition_of_offence;
+        expect applies;
+    }
+    test "a section that only states a punishment" {
+        scenario "A is charged under a section that defines no offence and only states the punishment for one. That section is a penal provision.";
+        given penal_provision;
+        without definition_of_offence;
+        expect applies;
+    }
+    test "a section that is none of the three" {
+        scenario "B reads the section of the Penal Code that gives the Act its short title. It is not a definition of an offence, not a penal provision, and not an illustration of either.";
+        without definition_of_offence, penal_provision, illustration_of_either;
+        expect does_not_apply;
+    }
+}

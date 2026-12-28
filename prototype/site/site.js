@@ -17,16 +17,16 @@ function el(tag, attrs = {}, ...children) {
 // ---------------------------------------------------------------- highlighting .yh
 
 const KINDS = {
-  structure: "statute general_exception definitions elements conditions effects penalty illustration exception test unless",
+  structure: "statute general_exception definitions roles elements conditions effects factors penalty illustration exception test unless",
   role: "actus_reus mens_rea circumstance condition",
   force: "obligation prohibition permission consequence",
-  logic: "all_of any_of one_of not or refers breach when optional",
-  facts: "given without assume expect",
+  logic: "all_of any_of one_of not or and refers cites from part breach when otherwise optional of as",
+  facts: "given without assume expect scenario",
   outcome: "made_out not_made_out applies does_not_apply excepted undetermined breached complied",
   sentence: "imprisonment fine caning death other",
 };
 const WORD_KIND = new Map(Object.entries(KINDS).flatMap(([kind, words]) => words.split(" ").map((word) => [word, kind])));
-const TOKEN = /(\/\/\/[^\n]*)|(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:[^"\\\n]|\\.)*"?)|(\$\d[\d,]*(?:\.\d+)?)|(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)|([A-Za-z_][A-Za-z0-9_]*)|(:=|[{};,.])|(\s+)|([\s\S])/g;
+const TOKEN = /(\/\/\/[^\n]*)|(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:[^"\\\n]|\\.)*"?)|([$£€₹¥]\d[\d,]*(?:\.\d+)?)|(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)|([A-Za-z_][A-Za-z0-9_]*)|(:=|[{};,.])|(\s+)|([\s\S])/g;
 const TOKEN_CLASS = [null, "t-note", "t-comment", "t-string", "t-number", "t-number", null, "t-mark", null, null];
 
 // The text as one block per line, coloured; `flagged` maps a line number to "error" or "warning".
@@ -352,8 +352,11 @@ function rung(node) {
     return el("div", { class: series ? "series" : "parallel" },
       el("span", { class: "label" }, [series ? "all of" : "any one of", node.name?.replace(/_/g, " ")].filter(Boolean).join(": ")), joined);
   }
-  const refers = node.refers_any_of?.map((r) => `${r.negated ? "not " : ""}${r.breach ? "breach of " : ""}s ${r.section}${r.name ? `.${r.name}` : ""}`).join(" or ");
-  return box(ROLE[node.kind] ?? node.kind, `role-${node.kind}`, node.name, node.quote, node.note, refers && `see ${refers}`);
+  const named = (r) => `${r.negated ? "not " : ""}${r.breach ? "breach of " : ""}${r.part ? "part " : ""}${r.section === "offence" ? "any offence" : `s ${r.section}`}${r.name ? `.${r.name}` : ""}${r.of ? ` for the ${r.of.replace(/_/g, " ")}` : ""}`;
+  const refers = (node.refers_all_of ?? node.refers_any_of)?.map(named).join(node.refers_all_of ? " and " : " or ");
+  const cites = node.cites?.map(named).join(", ");
+  const see = [refers && `decided by ${refers}`, cites && `see ${cites}`, node.from && `words of s ${node.from}`].filter(Boolean).join("; ");
+  return box(ROLE[node.kind] ?? node.kind, `role-${node.kind}`, node.name, node.quote ?? node.text, node.note, see);
 }
 
 function viewLadder(result) {
@@ -365,11 +368,12 @@ function viewLadder(result) {
     const carved = d.exceptions.map((e) => (e.all_of
       ? el("div", { class: "series" }, el("span", { class: "label" }, e.label.replace(/_/g, " ")), rung({ all_of: e.all_of }),
         e.unless ? [el("span", { class: "wire" }), el("div", { class: "parallel unless" }, el("span", { class: "label" }, "but not if"), rung(e.unless))] : null)
-      : box("EXCEPTION", "role-exception", e.label, e.quote, e.note)));
+      : box("EXCEPTION", "role-exception", e.label, e.quote ?? e.text, e.note)));
     if (p.general_exceptions?.length) carved.push(el("div", { class: "box general" }, el("span", { class: "role" }, "GENERAL EXCEPTIONS"), el("span", { class: "words" }, `sections ${p.general_exceptions.join(", ")}`)));
     if (carved.length) add(el("div", { class: "parallel unless" }, el("span", { class: "label" }, "unless any one of"), carved));
     const follows = [
-      ...d.effects.map((e) => box(FORCE[e.force] ?? e.force, `role-${e.force}`, e.name, e.quote, e.note)),
+      ...d.effects.map((e) => box(FORCE[e.force] ?? e.force, `role-${e.force}`, e.name, e.quote ?? e.text, e.note)),
+      ...(d.factors ?? []).map((f) => box("PENALTY DEPENDS ON", "role-factor", f.name, f.quote ?? f.text, f.note)),
       ...d.penalties.map((pen) => box(pen.when ? `PENALTY when ${pen.when.replace(/_/g, " ")}` : "PENALTY", "role-penalty", "penalty", pen.in_words)),
     ];
     if (follows.length) add(follows.length > 1 ? el("div", { class: "parallel then" }, el("span", { class: "label" }, "then"), follows) : follows[0]);
@@ -471,16 +475,122 @@ function setUpPlayground() {
   $("edit-source").addEventListener("click", () => setSourceEditing(!state.editingSource));
 }
 
+// ---------------------------------------------------------------- practice
+
+let practice = null; // the exercises, fetched the first time this view opens
+const drill = { key: null, marks: new Map(), outcome: null, checked: false };
+const GROUPS = [["element", "The elements"], ["exception", "Exceptions"], ["factor", "Facts that grade the penalty"], ["duty", "What must or must not be done"], ["other", "Other sections it turns on"]];
+const MARKS = { element: [["so", "So"], ["not_so", "Not so"], ["unstated", "Not stated"]], duty: [["so", "Done"], ["not_so", "Not done"], ["unstated", "Not stated"]] };
+const PART_ROLE = { ...ROLE, ...FORCE, exception: "EXCEPTION", factor: "GRADES PENALTY" };
+const SAID = { so: "so", not_so: "not so", unstated: "not stated", assumed_so: "so, though the example leaves it unsaid", assumed_not_so: "not so, though the example leaves it unsaid" };
+
+function outcomesFor(problem) {
+  const common = [["excepted", "An exception takes it out"], ["undetermined", "Cannot be decided on these facts"]];
+  if (problem.duty) return [["complied", "The duty was kept"], ["breached", "The duty was broken"], ["does_not_apply", "The provision does not apply"], ...common];
+  if (problem.offence) return [["applies", "The offence is made out"], ["does_not_apply", "The offence is not made out"], ...common];
+  return [["applies", "The provision applies"], ["does_not_apply", "The provision does not apply"], ...common];
+}
+
+const partKey = (part) => `${part.section}.${part.name}`;
+const partRight = (part, mark) => part.answer === mark || part.answer === `assumed_${mark}` || (mark === "unstated" && part.answer.startsWith("assumed_"));
+
+function showProblem(act, problem, index, all) {
+  const key = `${act.id}/${index}`;
+  if (drill.key !== key) Object.assign(drill, { key, marks: new Map(problem.parts.map((part) => [partKey(part), "unstated"])), outcome: null, checked: false });
+  const again = () => showProblem(act, problem, index, all);
+  const worked = problem.kind === "illustration";
+  const page = [
+    el("p", { class: "meta" }, `${act.title} · section ${problem.section}`),
+    el("h1", {}, problem.title),
+    el("p", {}, el("span", { class: "tag kind" }, worked ? `The Act's illustration${problem.label ? ` (${problem.label})` : ""}` : "Problem"), worked ? " The Act gives the conclusion. Your part is to say which words of the section the example shows." : ` ${problem.label}`),
+    el("blockquote", { class: "story" }, problem.story),
+    el("h2", {}, "1. What do the facts show?"),
+    el("p", { class: "hint" }, "Each line is a part of the section, in the Act's own words. Mark only what the facts state; leave the rest as not stated."),
+  ];
+  for (const [group, heading] of GROUPS) {
+    const parts = problem.parts.filter((part) => part.group === group);
+    if (!parts.length) continue;
+    page.push(el("h3", {}, heading), el("ul", { class: "parts" }, parts.map((part) => {
+      const mark = drill.marks.get(partKey(part));
+      const right = partRight(part, mark);
+      return el("li", { class: `role-${part.role}${drill.checked ? (right ? " right" : " wrong") : ""}` },
+        el("div", { class: "what" },
+          el("span", { class: "role" }, `${PART_ROLE[part.role] ?? part.role}${group === "other" ? ` · s ${part.section}` : ""}`),
+          el("span", { class: "words" }, part.words ? `“${part.words}”` : part.name.replace(/_/g, " ")),
+          part.note ? el("span", { class: "note" }, part.note) : null,
+          drill.checked && !right ? el("span", { class: "answer" }, `The facts show this is ${SAID[part.answer]}.`) : null,
+          drill.checked && right && part.answer.startsWith("assumed_") ? el("span", { class: "note" }, `Taken as ${SAID[part.answer]}.`) : null),
+        el("div", { class: "choice", role: "radiogroup", "aria-label": part.name.replace(/_/g, " ") }, (MARKS[group] ?? MARKS.element).map(([value, label]) =>
+          el("label", {}, el("input", { type: "radio", name: `part-${partKey(part)}`, value, checked: mark === value ? "" : null, disabled: drill.checked ? "" : null,
+            on: { change: () => drill.marks.set(partKey(part), value) } }), label))));
+    })));
+  }
+  page.push(el("h2", {}, "2. What follows?"), el("div", { class: `choice outcome${drill.checked ? (drill.outcome === problem.outcome ? " right" : " wrong") : ""}`, role: "radiogroup", "aria-label": "Outcome" },
+    outcomesFor(problem).map(([value, label]) => el("label", {}, el("input", { type: "radio", name: "outcome", value, checked: drill.outcome === value ? "" : null, disabled: drill.checked ? "" : null,
+      on: { change: () => { drill.outcome = value; } } }), label))));
+  if (!drill.checked) {
+    page.push(el("p", {}, el("button", { class: "button", type: "button", on: { click: () => { drill.checked = true; again(); } } }, "Check my answer")));
+  } else {
+    const right = problem.parts.filter((part) => partRight(part, drill.marks.get(partKey(part)))).length;
+    const said = outcomesFor(problem).find(([value]) => value === problem.outcome)?.[1] ?? problem.in_words;
+    page.push(
+      el("div", { class: `verdict ${right === problem.parts.length && drill.outcome === problem.outcome ? "right" : "wrong"}` },
+        el("strong", {}, `${right} of ${problem.parts.length} parts marked as the facts show. `),
+        drill.outcome === problem.outcome ? "Your outcome is the one the rules give." : drill.outcome ? `The rules give a different outcome: ${said.toLowerCase()}.` : `You chose no outcome. The rules give: ${said.toLowerCase()}.`),
+      el("h2", {}, "How the section is decided on these facts"),
+      el("pre", { class: "code trace" }, problem.trace),
+      problem.exceptions_raised.length ? el("p", {}, `Exception raised: ${problem.exceptions_raised.join(", ").replace(/_/g, " ")}.`) : null,
+      problem.penalty.length ? el("p", {}, `Penalty: ${problem.penalty.join("; ")}.`) : null,
+      el("p", { class: "hint" }, "This is the encoding's reading of the section, run by the compiler. It is not legal advice, and most encodings have not been reviewed by a lawyer."),
+      el("p", { class: "after" },
+        el("button", { class: "button small", type: "button", on: { click: () => { drill.key = null; again(); } } }, "Try again"),
+        index + 1 < all.length ? el("a", { class: "button small", href: `#/practice/${act.id}/${index + 1}` }, "Next exercise →") : null,
+        el("a", { href: `#/play/${act.id}/${problem.file}` }, "Open this section in the playground")));
+  }
+  $("practice-page").replaceChildren(...page.flat().filter(Boolean));
+}
+
+function showPractice(actId, index) {
+  if (!practice) {
+    $("practice-page").replaceChildren(el("p", { class: "empty" }, "Loading the exercises…"));
+    read("data/practice.json").then((data) => { practice = data; route(); }, (error) => $("practice-page").replaceChildren(el("p", { class: "empty" }, `The exercises could not be loaded (${error.message}).`)));
+    return;
+  }
+  document.title = "Practice · Yuho";
+  const act = practice.acts.find((a) => a.id === actId) ?? practice.acts[0];
+  if (!act) return $("practice-page").replaceChildren(el("p", { class: "empty" }, "There are no exercises yet."));
+  const start = Math.max(act.problems.findIndex((p) => p.offence && p.parts.length >= 3), 0); // open on an offence with something to mark
+  const at = index == null ? start : Math.min(Math.max(Number(index) || 0, 0), act.problems.length - 1);
+  const problem = act.problems[at];
+  const sections = [...new Map(act.problems.map((p) => [p.section, p.title])).entries()];
+  $("practice-act").replaceChildren(...practice.acts.map((a) => el("option", { value: a.id, selected: a === act ? "" : null }, `${a.title} (${a.problems.length})`)));
+  $("practice-section").replaceChildren(...sections.map(([section, title]) => el("option", { value: section, selected: section === problem.section ? "" : null }, `s ${section}  ${title}`)));
+  $("practice-list").replaceChildren(...act.problems.map((p, i) => (p.section === problem.section
+    ? el("li", {}, el("a", { href: `#/practice/${act.id}/${i}`, class: i === at ? "here" : null }, p.kind === "illustration" ? `Illustration${p.label ? ` (${p.label})` : ""}` : p.label))
+    : null)).filter(Boolean));
+  showProblem(act, problem, at, act.problems);
+  window.scrollTo(0, 0);
+}
+
+function setUpPractice() {
+  $("practice-act").addEventListener("change", (event) => (location.hash = `#/practice/${event.target.value}/0`));
+  $("practice-section").addEventListener("change", (event) => {
+    const act = practice.acts.find((a) => a.id === $("practice-act").value);
+    location.hash = `#/practice/${act.id}/${act.problems.findIndex((p) => p.section === event.target.value)}`;
+  });
+}
+
 // ---------------------------------------------------------------- routing
 
 function route() {
   const [view = "docs", ...rest] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  const name = ["docs", "play", "examples"].includes(view) ? view : "docs";
+  const name = ["docs", "play", "practice", "examples"].includes(view) ? view : "docs";
   for (const main of document.querySelectorAll("main.view")) main.hidden = main.id !== name;
   for (const link of document.querySelectorAll("header nav a[data-view]")) link.classList.toggle("here", link.dataset.view === name);
   document.body.dataset.view = name;
   if (name === "docs") showDoc(rest[0], rest[1]);
   else if (name === "examples") showExamples();
+  else if (name === "practice") showPractice(rest[0], rest[1]);
   else {
     document.title = "Playground · Yuho";
     if (rest.length === 2) openExample(rest[0], rest[1]);
@@ -493,6 +603,7 @@ Promise.all([read("data/docs.json"), read("data/library.json")]).then(([d, l]) =
   docs = d;
   library = l;
   setUpPlayground();
+  setUpPractice();
   window.addEventListener("hashchange", route);
   route();
 }, (error) => {

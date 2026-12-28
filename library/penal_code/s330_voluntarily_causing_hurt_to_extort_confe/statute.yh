@@ -1,0 +1,73 @@
+statute 330 "Voluntarily causing hurt to extort confession or to compel restoration of property" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// the hurt is caused for one of two purposes
+            any_of {
+                /// to get a confession or information out of the victim, or out of someone who cares about the victim
+                all_of purpose_of_extorting {
+                    mens_rea extorting := "for the purpose of extorting from the sufferer, or from any person interested in the sufferer";
+                    any_of {
+                        mens_rea any_confession := "any confession";
+                        mens_rea information_leading_to_detection := "any information which may lead to the detection of an offence or misconduct";
+                    }
+                }
+                /// to force the victim, or someone who cares about the victim, to do one of three things
+                all_of purpose_of_constraining {
+                    mens_rea constraining := "for the purpose of constraining the sufferer, or any person interested in the sufferer";
+                    any_of {
+                        mens_rea to_restore_property := "to restore or to cause the restoration of any property or valuable security";
+                        mens_rea to_satisfy_claim := "to satisfy any claim or demand";
+                        mens_rea to_give_information := "to give information which may lead to the restoration of any property or valuable security";
+                    }
+                }
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of {
+        imprisonment up to 7 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    illustration a {
+        "A, a police officer, tortures Z in order to induce Z to confess that he committed a crime. A is guilty of an offence under this section."
+        given voluntarily_causes_hurt, extorting, any_confession;
+        expect made_out;
+    }
+    illustration b {
+        "A, a police officer, tortures B to induce him to point out where certain stolen property is deposited. A is guilty of an offence under this section."
+        given voluntarily_causes_hurt, constraining, to_give_information;
+        expect made_out;
+    }
+    illustration c {
+        "A, a customs officer, tortures Z in order to compel him to confess to a pretended offence against the customs laws. A is guilty of an offence under this section."
+        given voluntarily_causes_hurt, extorting, any_confession;
+        expect made_out;
+    }
+    test "a debtor is beaten to make him pay" {
+        scenario "B owes A money. A voluntarily causes hurt to B by beating him, for the purpose of constraining B to satisfy A's claim for the debt.";
+        given voluntarily_causes_hurt, constraining, to_satisfy_claim;
+        expect made_out;
+    }
+    test "a brother is hurt to make the sufferer's sister say who the thief is" {
+        scenario "A voluntarily causes hurt to B. He does it for the purpose of extorting, from B's sister Z who is interested in B, information which may lead to the detection of a theft.";
+        given voluntarily_causes_hurt, extorting, information_leading_to_detection;
+        expect made_out;
+    }
+    test "hurt caused out of spite, with neither purpose" {
+        scenario "A voluntarily causes hurt to B out of spite. A is not trying to extort anything from anyone, and is not trying to constrain anyone to do anything.";
+        given voluntarily_causes_hurt;
+        without extorting, constraining;
+        expect not_made_out;
+    }
+    test "a threat made to get a confession, but no hurt" {
+        scenario "A wants a confession from B and shouts at him for the purpose of extorting it. A does not voluntarily cause hurt to B.";
+        given extorting, any_confession;
+        without voluntarily_causes_hurt;
+        expect not_made_out;
+    }
+}

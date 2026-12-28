@@ -1,0 +1,79 @@
+statute 287 "Rash or negligent conduct with respect to any machinery in possession or under charge of offender" {
+    elements {
+        all_of {
+            any_of {
+                /// subsection (1): something done with the machinery
+                actus_reus does_act := "does, with any machinery … any act";
+                /// subsection (2): failing to guard the machinery also counts as an act
+                actus_reus omits_measure := "an omission to take such measure with any machinery … as is sufficient to guard against any probable danger to human life, grievous hurt or hurt from such machinery";
+            }
+            /// the machinery must be his to control, in either of two ways
+            any_of {
+                circumstance in_possession := "in the person’s possession";
+                circumstance under_care := "under the person’s care";
+            }
+            any_of {
+                /// he knew of a real risk and unreasonably took it
+                mens_rea rashly := "rashly";
+                /// or he fell short of what a reasonable person would do
+                mens_rea negligently := "negligently";
+            }
+            /// what the rash or negligent act risks or brings about; each limb has its own punishment
+            any_of {
+                /// (a): harm to someone else is likely, though none need follow
+                circumstance likely_hurt_or_injury := "to be likely to cause hurt or injury to any other person";
+                /// (b): human life is put at risk
+                actus_reus endangers_life := "to endanger human life";
+                /// (c): someone else is in fact hurt or injured
+                actus_reus causes_hurt_or_injury := "to cause hurt or injury to any other person";
+                /// (d): someone else suffers grievous hurt
+                actus_reus causes_grievous_hurt := "to cause grievous hurt to any other person" refers 320;
+                /// (e): someone else dies
+                actus_reus causes_death := "to cause the death of any other person";
+            }
+        }
+    }
+    /// subsection (3)(a) covers limbs (a) and (b) alike
+    penalty any_of when likely_hurt_or_injury {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when endangers_life {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when causes_hurt_or_injury {
+        imprisonment up to 3 years;
+        fine;
+    }
+    penalty any_of when causes_grievous_hurt {
+        imprisonment up to 6 years;
+        fine;
+    }
+    penalty any_of when causes_death {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a crane operator rashly swings a load over workers and one is hurt" {
+        scenario "A operates a crane that is in his care. Knowing men are working below and taking that risk without good reason, he swings a load over them. The load clips B and bruises his shoulder.";
+        given does_act, under_care, rashly, causes_hurt_or_injury;
+        expect made_out;
+    }
+    test "an owner carelessly leaves a saw unguarded and a life is put at risk" {
+        scenario "A owns a circular saw and keeps it in his workshop. He does not fit its blade guard, as a careful owner would have, so that the saw is not made safe. B, working beside it, has his life put at risk.";
+        given omits_measure, in_possession, negligently, endangers_life;
+        expect made_out;
+    }
+    test "a passer-by meddles with someone else's machine" {
+        scenario "A, walking through a factory he has nothing to do with, carelessly pulls a lever on a press that is neither in his possession nor under his care. The press closes on B's hand and breaks a bone.";
+        given does_act, negligently, causes_grievous_hurt;
+        without in_possession, under_care;
+        expect not_made_out;
+    }
+    test "a careful operator and an unforeseeable accident" {
+        scenario "A runs a lathe that is in his possession, taking every precaution a reasonable person would take and running no unreasonable risk. A hidden flaw in the metal throws a splinter that cuts B.";
+        given does_act, in_possession, causes_hurt_or_injury;
+        without rashly, negligently;
+        expect not_made_out;
+    }
+}

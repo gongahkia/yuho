@@ -1,0 +1,50 @@
+/// A mother who kills her baby while her mind is disturbed by the birth or by lactation commits infanticide in place of murder. Section 311 states the punishment.
+statute 310 "Infanticide" {
+    definitions {
+        /// the section applies even where, without it, the killing would be murder
+        in_place_of_murder := "notwithstanding that the circumstances were such that but for this section the offence would have amounted to murder";
+    }
+    elements {
+        all_of {
+            circumstance woman := "any woman";
+            /// the act or omission that kills must be intentional
+            mens_rea intentional_act_or_omission := "by any intentional act or omission";
+            actus_reus causes_death_of_her_child := "causes the death of her child";
+            circumstance child_below_12_months := "being a child below 12 months of age";
+            /// her mind was disturbed when she did it
+            circumstance balance_of_mind_disturbed := "at the time of the act or omission the balance of her mind was disturbed";
+            /// and the disturbance came from one of these two causes
+            any_of {
+                circumstance not_recovered_from_birth := "by reason of her not having fully recovered from the effect of giving birth to the child";
+                circumstance effect_of_lactation := "by reason of the effect of lactation consequent upon the birth of the child";
+            }
+        }
+    }
+    effects {
+        /// what the section declares her guilty of
+        consequence guilty_of_infanticide := "be guilty of the offence of infanticide";
+    }
+    test "a mother three weeks after giving birth" {
+        scenario "A gave birth to Z three weeks ago and has not fully recovered from the effect of the birth, which has disturbed the balance of her mind. In that state A intentionally smothers Z, and Z dies.";
+        given woman, intentional_act_or_omission, causes_death_of_her_child, child_below_12_months, balance_of_mind_disturbed, not_recovered_from_birth;
+        expect made_out;
+    }
+    test "a mother disturbed by lactation who leaves her baby unfed" {
+        scenario "A is the mother of Z, who is five months old. The effect of lactation after Z's birth has disturbed the balance of A's mind. A intentionally stops feeding Z, and Z dies. A had recovered from the birth itself.";
+        given woman, intentional_act_or_omission, causes_death_of_her_child, child_below_12_months, balance_of_mind_disturbed, effect_of_lactation;
+        without not_recovered_from_birth;
+        expect made_out;
+    }
+    test "a child of two years" {
+        scenario "A intentionally drowns her son Z, who is two years old, while the balance of her mind is disturbed.";
+        given woman, intentional_act_or_omission, causes_death_of_her_child, balance_of_mind_disturbed;
+        without child_below_12_months;
+        expect not_made_out;
+    }
+    test "a mother whose mind was not disturbed" {
+        scenario "A intentionally poisons her daughter Z, who is two months old, and Z dies. The balance of A's mind was not disturbed at the time.";
+        given woman, intentional_act_or_omission, causes_death_of_her_child, child_below_12_months;
+        without balance_of_mind_disturbed;
+        expect not_made_out;
+    }
+}

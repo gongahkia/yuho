@@ -1,0 +1,61 @@
+/// The basic offence. Sections 2 to 6 say what each of its words means.
+statute 1 "Basic definition of theft" {
+    definitions {
+        /// the noun and the verb are read from this definition
+        thief_and_steal := "“thief” and “steal” shall be construed accordingly";
+        /// the thief's motive is no part of the offence
+        gain_immaterial := "It is immaterial whether the appropriation is made with a view to gain, or is made for the thief’s own benefit";
+        /// sections 2 to 6 interpret this section
+        interpretation := "The five following sections of this Act shall have effect as regards the interpretation and operation of this section";
+    }
+    elements {
+        /// the Act does not define this; section 2 only lists three beliefs that are not dishonest
+        mens_rea dishonestly := "dishonestly";
+        /// section 3: any assumption of the rights of an owner
+        actus_reus appropriates := "appropriates" refers 3;
+        /// section 4: what can be stolen
+        circumstance property := "property" refers 4;
+        /// section 5: possession, control, a proprietary interest, or one of the deemed cases
+        circumstance belonging_to_another := "belonging to another" refers 5(1) or 5(2) or 5(3) or 5(4) or 5(5);
+        any_of intention {
+            /// he means the other to lose the thing for good
+            mens_rea means_permanent_loss := "with the intention of permanently depriving the other of it";
+            /// or section 6 treats him as having that intention
+            mens_rea treated_as_intending := "intention of permanently depriving" refers 6(1);
+        }
+    }
+    exception not_dishonest {
+        /// a belief listed in section 2(1)
+        condition belief_within_section_2 := "shall have effect as regards the interpretation and operation of this section" refers 2;
+    }
+    test "taking a bicycle to keep it" {
+        given dishonestly, appropriates, property, belonging_to_another, means_permanent_loss;
+        expect made_out;
+    }
+    test "the same facts through sections 3, 4 and 5" {
+        given dishonestly, 3.assumes_rights, 4.is_property, 5(1).possession_or_control, means_permanent_loss;
+        expect made_out;
+    }
+    test "he believed he had a legal right to it" {
+        given dishonestly, appropriates, property, belonging_to_another, means_permanent_loss, 2.belief_in_legal_right;
+        expect excepted;
+    }
+    test "borrowing to return it the same day" {
+        given dishonestly, appropriates, property, belonging_to_another;
+        without means_permanent_loss, 6(1).treats_as_own, 6(1).borrowing_or_lending, 6(1).parts_under_condition;
+        expect not_made_out;
+    }
+    test "a borrowing that amounts to an outright taking" {
+        given dishonestly, appropriates, property, belonging_to_another, 6(1).without_meaning_permanent_loss, 6(1).borrowing_or_lending, 6(1).equivalent_to_outright_taking;
+        without means_permanent_loss;
+        expect made_out;
+    }
+    test "wild mushrooms picked for the table cannot be stolen" {
+        given dishonestly, appropriates, belonging_to_another, means_permanent_loss, 4.is_property, 4.picks_wild;
+        without 4.commercial;
+        expect not_made_out;
+    }
+    test "nothing is known" {
+        expect undetermined;
+    }
+}

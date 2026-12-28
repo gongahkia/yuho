@@ -1,0 +1,48 @@
+/// Three beliefs that are not dishonest. The section does not say what is dishonest.
+statute 2 "Dishonestly" {
+    definitions {
+        /// offering to pay does not make a taking honest
+        willing_to_pay := "may be dishonest notwithstanding that he is willing to pay for the property";
+    }
+    conditions {
+        any_of {
+            condition belief_in_legal_right := "in the belief that he has in law the right to deprive the other of it, on behalf of himself or of a third person";
+            condition belief_in_consent := "in the belief that he would have the other’s consent if the other knew of the appropriation and the circumstances of it";
+            /// limb (c) has a carve-out of its own, so it is a provision of its own
+            condition belief_owner_cannot_be_found := "in the belief that the person to whom the property belongs cannot be discovered" refers 2(1)(c);
+        }
+    }
+    effects {
+        consequence not_dishonest := "is not to be regarded as dishonest";
+    }
+    test "a belief in a legal right is enough" {
+        given belief_in_legal_right;
+        expect applies;
+    }
+    test "none of the three beliefs" {
+        without belief_in_legal_right, belief_in_consent, belief_owner_cannot_be_found;
+        expect does_not_apply;
+    }
+    test "a trustee cannot rely on the owner being untraceable" {
+        given 2(1)(c).cannot_be_discovered, 2(1)(c).came_as_trustee;
+        without belief_in_legal_right, belief_in_consent;
+        expect does_not_apply;
+    }
+}
+
+statute 2(1)(c) "Belief that the owner cannot be found" {
+    conditions {
+        condition cannot_be_discovered := "cannot be discovered by taking reasonable steps";
+    }
+    exception came_as_trustee {
+        "except where the property came to him as trustee or personal representative"
+    }
+    test "a finder who believes the owner is untraceable" {
+        given cannot_be_discovered;
+        expect applies;
+    }
+    test "a trustee" {
+        given cannot_be_discovered, came_as_trustee;
+        expect excepted;
+    }
+}

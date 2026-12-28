@@ -1,0 +1,54 @@
+/// Extends the intention element to one who does not mean the loss to be permanent.
+statute 6(1) "Treating the thing as one's own to dispose of" {
+    conditions {
+        condition without_meaning_permanent_loss := "without meaning the other permanently to lose the thing itself";
+        any_of {
+            condition treats_as_own := "his intention is to treat the thing as his own to dispose of regardless of the other’s rights";
+            all_of {
+                /// the "and" here joins two sentences, not two conditions, so it sits inside the quotation
+                condition borrowing_or_lending := "and a borrowing or lending of it";
+                condition equivalent_to_outright_taking := "the borrowing or lending is for a period and in circumstances making it equivalent to an outright taking or disposal";
+            }
+            /// subsection (2) gives one more case of so treating it
+            condition parts_under_condition := "Without prejudice to the generality of subsection (1) above" refers 6(2);
+        }
+    }
+    effects {
+        consequence regarded_as_intending := "is nevertheless to be regarded as having the intention of permanently depriving the other of it";
+    }
+    test "selling the owner his own goods back" {
+        given without_meaning_permanent_loss, treats_as_own;
+        expect applies;
+    }
+    test "a season ticket returned after the season" {
+        given without_meaning_permanent_loss, borrowing_or_lending, equivalent_to_outright_taking;
+        without treats_as_own;
+        expect applies;
+    }
+    test "an ordinary borrowing" {
+        given without_meaning_permanent_loss, borrowing_or_lending;
+        without treats_as_own, equivalent_to_outright_taking, parts_under_condition;
+        expect does_not_apply;
+    }
+    test "pawning another's watch" {
+        given without_meaning_permanent_loss, 6(2).has_possession_or_control, 6(2).parts_under_condition, 6(2).own_purposes, 6(2).without_authority;
+        without treats_as_own, borrowing_or_lending;
+        expect applies;
+    }
+}
+
+statute 6(2) "Parting with property under a condition" {
+    conditions {
+        condition has_possession_or_control := "having possession or control (lawfully or not) of property belonging to another";
+        condition parts_under_condition := "parts with the property under a condition as to its return which he may not be able to perform";
+        condition own_purposes := "done for purposes of his own";
+        condition without_authority := "without the other’s authority";
+    }
+    effects {
+        consequence treating_as_own := "amounts to treating the property as his own to dispose of regardless of the other’s rights";
+    }
+    test "pawning another's watch" {
+        given has_possession_or_control, parts_under_condition, own_purposes, without_authority;
+        expect applies;
+    }
+}

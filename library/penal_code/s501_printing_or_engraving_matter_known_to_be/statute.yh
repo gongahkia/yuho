@@ -1,0 +1,46 @@
+/// Printing or engraving something, knowing or having good reason to believe it is defamatory of a person.
+statute 501 "Printing or engraving matter known to be defamatory" {
+    elements {
+        all_of {
+            /// he prints the matter, or engraves it
+            any_of {
+                actus_reus prints := "prints";
+                actus_reus engraves := "engraves any matter";
+            }
+            /// his state of mind about the matter: either will do.
+            /// The section asks what he knows or has good reason to believe. Defamation is defined in section 499; the language cannot point a belief at another section, so no reference is made.
+            any_of {
+                mens_rea knows_defamatory := "knowing … that such matter is defamatory of any person";
+                /// good reason to believe the same thing
+                mens_rea has_good_reason_to_believe := "having good reason to believe";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a printer who reads the libel and prints it anyway" {
+        scenario "A, a printer, is handed a leaflet that accuses Z of stealing from a charity. A reads it, knows that it is defamatory of Z, and prints five hundred copies.";
+        given prints, knows_defamatory;
+        expect made_out;
+    }
+    test "an engraver with good reason to believe" {
+        scenario "A engraves a plate for B showing Z picking a pocket. A does not know for certain that the picture is defamatory of Z, but B has told him it is meant to shame Z, so A has good reason to believe that it is.";
+        given engraves, has_good_reason_to_believe;
+        without knows_defamatory;
+        expect made_out;
+    }
+    test "a printer who has no reason to suspect the matter" {
+        scenario "A prints a trade catalogue for B. One page defames Z in a coded way that A cannot understand. A does not know that the matter is defamatory of anyone and has no good reason to believe so.";
+        given prints;
+        without knows_defamatory, has_good_reason_to_believe;
+        expect not_made_out;
+    }
+    test "knowing the matter is defamatory but neither printing nor engraving it" {
+        scenario "A reads a leaflet and knows that it is defamatory of Z. He hands it back to B and refuses the job: he neither prints nor engraves it.";
+        given knows_defamatory;
+        without prints, engraves;
+        expect not_made_out;
+    }
+}

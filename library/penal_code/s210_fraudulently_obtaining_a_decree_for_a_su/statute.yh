@@ -1,0 +1,57 @@
+/// A claimant who by fraud gets a judgment for what is not owed, enforces a satisfied judgment, or lets either be done in his name.
+statute 210 "Fraudulently obtaining a decree for a sum not due" {
+    elements {
+        all_of {
+            /// with intent to defraud (section 25). The section says the word once for each limb; it is needed for all three.
+            mens_rea fraudulently := "fraudulently" refers 25;
+            any_of {
+                /// first limb: the accused obtains a decree or order against someone
+                all_of decree_obtained {
+                    actus_reus obtains_decree := "obtains a decree or an order against any person";
+                    /// what the decree or order is for
+                    any_of {
+                        circumstance sum_not_due := "for a sum not due";
+                        circumstance larger_sum := "for a larger sum than is due";
+                        circumstance property_not_entitled := "for any property or interest in property to which he is not entitled";
+                    }
+                }
+                /// second limb: the accused has a decree or order executed or enforced against someone
+                all_of decree_enforced {
+                    actus_reus causes_execution := "causes a decree or an order to be executed or enforced against any person";
+                    any_of {
+                        circumstance after_satisfied := "after it has been satisfied";
+                        circumstance for_thing_satisfied := "for anything in respect of which it has been satisfied";
+                    }
+                }
+                /// third limb: the accused lets another do any of those things in his name
+                actus_reus suffers_or_permits_in_his_name := "suffers or permits any such act to be done in his name";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "suing on a forged loan note" {
+        scenario "A fraudulently sues B on a loan that was never made and obtains an order against B for the sum claimed. The sum is not due.";
+        given fraudulently, obtains_decree, sum_not_due;
+        expect made_out;
+    }
+    test "enforcing a judgment that has been paid" {
+        scenario "B has paid in full a judgment that A holds against him. A fraudulently has the judgment enforced against B again.";
+        given fraudulently, causes_execution, after_satisfied;
+        expect made_out;
+    }
+    test "lending his name to another's fraudulent suit" {
+        scenario "C wants to obtain a decree against B for a sum that is not due. A fraudulently permits C to bring the suit and obtain the decree in A's name. A does nothing else himself.";
+        given fraudulently, suffers_or_permits_in_his_name;
+        without obtains_decree, causes_execution;
+        expect made_out;
+    }
+    test "a decree for a sum that is due" {
+        scenario "A obtains an order against B for a sum that B owes him, no more, and for no property to which A is not entitled. A does not enforce any satisfied decree and lets nobody use his name.";
+        given obtains_decree;
+        without sum_not_due, larger_sum, property_not_entitled, causes_execution, suffers_or_permits_in_his_name;
+        expect not_made_out;
+    }
+}

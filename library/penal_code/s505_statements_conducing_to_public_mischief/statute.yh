@@ -1,0 +1,92 @@
+/// Making, publishing or circulating a statement, rumour or report that is meant or likely to cause mutiny, public alarm leading to offences, or one community to offend against another.
+statute 505 "Statements conducing to public mischief" {
+    elements {
+        all_of {
+            /// what he does with it: any one will do
+            any_of {
+                actus_reus makes := "makes";
+                actus_reus publishes := "publishes";
+                actus_reus circulates := "circulates";
+            }
+            /// the thing is a statement, rumour or report, in any medium
+            circumstance statement_rumour_or_report := "any statement, rumour or report in written, electronic or other media";
+            /// the mischief it is aimed at or likely to cause: any one of paragraphs (a), (b) and (c)
+            any_of {
+                /// (a) mutiny or failure of duty in the forces or the police
+                all_of mutiny_limb {
+                    any_of {
+                        mens_rea intent_to_cause_mutiny := "with intent to cause";
+                        /// likelihood is a quality of the statement, whatever he intended
+                        circumstance likely_to_cause_mutiny := "or which is likely to cause";
+                    }
+                    /// whose duty is in question: any one will do
+                    any_of {
+                        circumstance singapore_armed_forces := "any officer or serviceman in the Singapore Armed Forces";
+                        circumstance visiting_forces := "or any visiting forces lawfully present in Singapore";
+                        /// members of the Singapore Police Force and forces attached to it. Section 140B also asks for an act like one Chapter 7 punishes, so it fits loosely.
+                        circumstance person_under_section_140b := "or any person to whom section 140B refers" refers 140B;
+                    }
+                    /// what that person is led to do: either will do
+                    any_of {
+                        circumstance to_mutiny := "to mutiny";
+                        circumstance to_fail_in_duty := "or otherwise disregard or fail in his duty as such";
+                    }
+                }
+                /// (b) public fear or alarm that may lead someone to offend against the State or public tranquillity
+                all_of public_alarm_limb {
+                    any_of {
+                        mens_rea intent_to_cause_alarm := "with intent to cause";
+                        circumstance likely_to_cause_alarm := "or which is likely to cause";
+                    }
+                    /// who is alarmed: either will do
+                    any_of {
+                        circumstance alarm_to_public := "fear or alarm to the public";
+                        circumstance alarm_to_section_of_public := "or to any section of the public";
+                    }
+                    /// the alarm is of a kind that may lead someone to commit such an offence
+                    circumstance may_induce_offence := "whereby any person may be induced to commit an offence against the State or against the public tranquillity";
+                }
+                /// (c) inciting one class or community against another
+                all_of incitement_limb {
+                    any_of {
+                        mens_rea intent_to_incite := "with intent to incite";
+                        circumstance likely_to_incite := "or which is likely to incite";
+                    }
+                    circumstance class_against_class := "any class or community of persons to commit any offence against any other class or community of persons";
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    /// The Exception: he had reasonable grounds to believe it true and passed it on with none of the intents in (a) to (c).
+    /// The second condition is the absence of the three intents above; the language cannot tie it to them, so it is a fact of its own.
+    exception believed_true_without_intent {
+        condition reasonable_grounds_for_believing_true := "has reasonable grounds for believing that such statement, rumour or report is true";
+        condition without_any_such_intent := "makes, publishes or circulates it without any such intent as aforesaid";
+    }
+    test "a leaflet urging soldiers to lay down their arms" {
+        scenario "A prints and hands out a leaflet, which is a statement in written media, to servicemen in the Singapore Armed Forces. A publishes it with intent to cause them to mutiny.";
+        given publishes, statement_rumour_or_report, intent_to_cause_mutiny, singapore_armed_forces, to_mutiny;
+        expect made_out;
+    }
+    test "a false rumour likely to set one community on another" {
+        scenario "A circulates in a chat group a report, in electronic media, that members of one community have attacked a place of worship of another. A has no intent to incite anyone, but the report is likely to incite the second community to commit offences against the first.";
+        given circulates, statement_rumour_or_report, likely_to_incite, class_against_class;
+        without intent_to_incite;
+        expect made_out;
+    }
+    test "an alarming report passed on in the honest and reasonable belief that it is true" {
+        scenario "A circulates online a report that the water supply has been poisoned by saboteurs. The report is likely to cause fear to the public, of a kind whereby a person may be induced to commit an offence against the public tranquillity. A has reasonable grounds for believing the report is true, and he circulates it without any intent to cause such fear, mutiny or incitement.";
+        given circulates, statement_rumour_or_report, likely_to_cause_alarm, alarm_to_public, may_induce_offence, reasonable_grounds_for_believing_true, without_any_such_intent;
+        expect excepted;
+    }
+    test "a statement that is neither meant nor likely to cause any of the three mischiefs" {
+        scenario "A publishes a statement on his blog, in electronic media, criticising a new bus route. He has no intent to cause mutiny, public fear or alarm, or to incite any community, and the statement is not likely to cause or incite any of these.";
+        given publishes, statement_rumour_or_report;
+        without intent_to_cause_mutiny, likely_to_cause_mutiny, intent_to_cause_alarm, likely_to_cause_alarm, intent_to_incite, likely_to_incite;
+        expect not_made_out;
+    }
+}

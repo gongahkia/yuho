@@ -1,0 +1,100 @@
+/// Doing an act meant to kill, in circumstances where a death would have been murder.
+statute 307 "Attempt to murder" {
+    elements {
+        all_of {
+            /// some act is done; preparation that could not itself cause death is not yet the act (illustrations (c) and (d))
+            actus_reus does_act := "does any act";
+            mens_rea intention_to_cause_death := "with the intention of causing death";
+            /// a supposed case: had the act killed, it would have been murder under section 300. No death is needed, so this does not refer to section 300 as made out.
+            circumstance would_be_murder := "under such circumstances that if he by that act caused death he would be guilty of murder";
+        }
+    }
+    factors {
+        /// the act in fact hurts someone, the intended victim or another
+        hurt_caused := "if hurt is caused to any person by such act";
+        /// subsection (2): the offender is already serving a life sentence
+        under_life_sentence := "is under sentence of imprisonment for life";
+    }
+    /// the first part of subsection (1), read as the case where no hurt is caused
+    penalty all_of when not hurt_caused {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    /// the latter part of subsection (1): hurt is caused
+    penalty one_of when hurt_caused, not under_life_sentence {
+        all_of {
+            imprisonment for life;
+            optional caning;
+        }
+        all_of {
+            imprisonment up to 20 years;
+            optional any_of {
+                fine;
+                caning;
+            }
+        }
+    }
+    /// subsection (2): a life prisoner who causes hurt "may" be punished with death, so death joins the choices of subsection (1)
+    penalty one_of when hurt_caused, under_life_sentence {
+        death;
+        all_of {
+            imprisonment for life;
+            optional caning;
+        }
+        all_of {
+            imprisonment up to 20 years;
+            optional any_of {
+                fine;
+                caning;
+            }
+        }
+    }
+    illustration a {
+        "A shoots at Z with intention to kill him, under such circumstances that, if death ensued, A would be guilty of murder. A is liable to punishment under this section."
+        given does_act, intention_to_cause_death, would_be_murder;
+        expect made_out;
+    }
+    illustration b {
+        "A, with intention of causing the death of a child of tender years, throws the child into a river. A has committed the offence defined by this section, although the death of the child does not ensue."
+        given does_act, intention_to_cause_death;
+        assume would_be_murder;
+        expect made_out;
+    }
+    /// the illustration has two stages; the facts here are those of the second, when A fires. The first stage (buying and loading the gun is no offence yet) is not run.
+    illustration c {
+        "A, intending to murder Z, buys a gun and loads it. A has not yet committed the offence. A fires the gun at Z. He has committed the offence defined in this section; and if by such firing he wounds Z, he is liable to the punishment provided by the latter part of this section."
+        given does_act, intention_to_cause_death;
+        assume would_be_murder;
+        expect made_out;
+    }
+    /// two stages again; the facts here are those of the second, when the poisoned food is set before Z
+    illustration d {
+        "A, intending to murder Z by poison, purchases poison and mixes the same with food which remains in A’s keeping; A has not yet committed the offence defined in this section. A places the food on Z’s table or delivers it to Z’s servants to place it on Z’s table. A has committed the offence defined in this section."
+        given does_act, intention_to_cause_death;
+        assume would_be_murder;
+        expect made_out;
+    }
+    test "a shot that misses" {
+        scenario "A fires a rifle at Z, intending to kill him. Had Z died, A would have been guilty of murder. The bullet misses and nobody is hurt.";
+        given does_act, intention_to_cause_death, would_be_murder;
+        without hurt_caused;
+        expect made_out;
+    }
+    test "a stabbing meant only to frighten" {
+        scenario "A lunges at Z with a knife and cuts Z's arm, causing hurt. A meant to frighten Z and did not intend to cause death.";
+        given does_act, hurt_caused;
+        without intention_to_cause_death;
+        expect not_made_out;
+    }
+    test "a death that would not have been murder" {
+        scenario "A, intending to kill Z, swings an axe at Z and misses. The circumstances were such that, had Z died, A would not have been guilty of murder.";
+        given does_act, intention_to_cause_death;
+        without would_be_murder;
+        expect not_made_out;
+    }
+    test "whether hurt was caused does not decide guilt" {
+        scenario "A, a prisoner serving a life sentence, attacks a warder Z with a sharpened spoon, intending to kill him. Had Z died it would have been murder. Z is wounded and survives.";
+        given does_act, intention_to_cause_death, would_be_murder, hurt_caused, under_life_sentence;
+        expect made_out;
+    }
+}

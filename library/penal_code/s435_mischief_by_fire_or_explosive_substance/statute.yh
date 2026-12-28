@@ -1,0 +1,47 @@
+/// Mischief by fire or explosive, meaning or knowing it likely to damage property.
+statute 435 "Mischief by fire or explosive substance with intent to cause damage" {
+    elements {
+        all_of {
+            /// mischief as section 425 defines it
+            actus_reus commits_mischief := "commits mischief" refers 425;
+            /// the means used
+            any_of {
+                circumstance by_fire := "by fire";
+                circumstance by_explosive_substance := "any explosive substance";
+            }
+            /// he means to damage property, or knows he is likely to
+            any_of {
+                mens_rea intends_damage := "intending to cause … damage to any property";
+                mens_rea knows_damage_likely := "knowing it to be likely that he will thereby cause";
+            }
+        }
+    }
+    /// imprisonment, and the court may add a fine
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "setting fire to a parked car" {
+        scenario "A commits mischief by fire: he sets Z's parked car alight, intending to cause damage to it.";
+        given commits_mischief, by_fire, intends_damage;
+        expect made_out;
+    }
+    test "a firecracker in a letterbox" {
+        scenario "A commits mischief by pushing a lit firecracker, an explosive substance, into Z's letterbox. A uses no fire apart from that. A does not set out to cause damage, but knows it is likely that he will thereby cause damage to Z's property.";
+        given commits_mischief, by_explosive_substance, knows_damage_likely;
+        without by_fire, intends_damage;
+        expect made_out;
+    }
+    test "mischief with a hammer" {
+        scenario "A commits mischief by smashing Z's window with a hammer, intending to cause damage to it. A uses neither fire nor any explosive substance.";
+        given commits_mischief, intends_damage;
+        without by_fire, by_explosive_substance;
+        expect not_made_out;
+    }
+    test "a fire lit with no thought of damage" {
+        scenario "A commits mischief by fire. A neither intends to cause damage to any property by it nor knows it to be likely that he will.";
+        given commits_mischief, by_fire;
+        without intends_damage, knows_damage_likely;
+        expect not_made_out;
+    }
+}

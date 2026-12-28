@@ -1,0 +1,21 @@
+/// States the punishment for forgery. What forgery is comes from section 463.
+statute 465 "Punishment for forgery" {
+    elements {
+        /// forgery as section 463 defines it
+        actus_reus commits_forgery := "commits forgery" refers 463;
+    }
+    penalty any_of {
+        imprisonment up to 4 years;
+        fine;
+    }
+    test "a letter forged to get a loan" {
+        scenario "A writes a letter in B's name without B's authority, meaning Z to believe B wrote it and to lend A money on the strength of it. In doing so A commits forgery.";
+        given commits_forgery;
+        expect made_out;
+    }
+    test "a true letter in the writer's own name" {
+        scenario "A writes a letter to Z and signs it with his own name. Everything about who wrote it and when is as it appears. A commits no forgery.";
+        without commits_forgery;
+        expect not_made_out;
+    }
+}

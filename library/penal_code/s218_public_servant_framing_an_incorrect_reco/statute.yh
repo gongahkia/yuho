@@ -1,0 +1,69 @@
+/// A public servant whose job is to prepare a record, and who writes it in a way he knows is wrong, to cause loss or injury, or to spare a person punishment or property a forfeiture or charge.
+statute 218 "Public servant framing an incorrect record or writing, with intent to save person from punishment, or property from forfeiture" {
+    elements {
+        all_of {
+            /// the accused is a public servant (section 21)
+            circumstance public_servant := "being a public servant" refers 21;
+            /// preparing the record or writing is part of his duty as one
+            circumstance charged_with_preparation := "being, as such public servant, charged with the preparation of any record or other writing";
+            /// he draws up that record or writing
+            actus_reus frames_record := "frames that record or writing";
+            /// in a way he knows to be incorrect
+            mens_rea knows_incorrect := "in a manner which he knows to be incorrect";
+            /// what he means to bring about, or knows is likely
+            any_of {
+                /// loss or injury
+                all_of cause_loss_or_injury {
+                    any_of {
+                        mens_rea intends_to_cause := "with intent to cause";
+                        mens_rea knows_likely_to_cause := "knowing it to be likely that he will thereby cause";
+                    }
+                    mens_rea loss_or_injury := "loss or injury to the public or to any person";
+                }
+                /// sparing a person punishment
+                all_of save_person {
+                    any_of {
+                        mens_rea intends_to_save_person := "with intent thereby to save";
+                        mens_rea knows_likely_to_save_person := "knowing it to be likely that he will thereby save";
+                    }
+                    mens_rea from_legal_punishment := "any person from legal punishment";
+                }
+                /// sparing property
+                all_of save_property {
+                    any_of {
+                        mens_rea intends_to_save_property := "with intent to save";
+                        mens_rea knows_likely_to_save_property := "knowing that he is likely thereby to save";
+                    }
+                    mens_rea from_forfeiture_or_charge := "any property from forfeiture or other charge to which it is liable by law";
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "a land registrar who records the wrong owner to cheat the true one" {
+        scenario "A is a public servant whose duty is to keep the land register. A enters C as owner of B's land, which A knows to be incorrect, intending to cause loss to B.";
+        given public_servant, charged_with_preparation, frames_record, knows_incorrect, intends_to_cause, loss_or_injury;
+        expect made_out;
+    }
+    test "an investigating officer who leaves the suspect out of his report" {
+        scenario "A is a police officer charged with preparing an investigation report. He writes it so that it wrongly shows B was elsewhere, which A knows to be incorrect. A does not set out to save B, but knows it is likely that B will by this be saved from legal punishment.";
+        given public_servant, charged_with_preparation, frames_record, knows_incorrect, knows_likely_to_save_person, from_legal_punishment;
+        without intends_to_save_person;
+        expect made_out;
+    }
+    test "an honest mistake in a record" {
+        scenario "A is a public servant charged with preparing a tax assessment. The assessment he prepares is wrong and causes loss to B, but A does not know that it is incorrect.";
+        given public_servant, charged_with_preparation, frames_record;
+        without knows_incorrect;
+        expect not_made_out;
+    }
+    test "a record that is not his to prepare" {
+        scenario "A is a public servant. He alters a colleague's register in a way he knows to be incorrect, intending to cause loss to B. A is not himself charged with preparing that register.";
+        given public_servant, frames_record, knows_incorrect, intends_to_cause, loss_or_injury;
+        without charged_with_preparation;
+        expect not_made_out;
+    }
+}

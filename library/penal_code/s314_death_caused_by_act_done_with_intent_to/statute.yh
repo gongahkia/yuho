@@ -1,0 +1,58 @@
+/// Causing a pregnant woman's death by an act meant to make her miscarry.
+statute 314 "Death caused by act done with intent to cause miscarriage" {
+    definitions {
+        /// Explanation: the offender need not know the act is likely to kill
+        knowledge_of_likely_death_not_needed := "It is not essential to this offence that the offender should know that the act is likely to cause death";
+    }
+    elements {
+        all_of {
+            mens_rea intent_to_cause_miscarriage := "with intent to cause the miscarriage of a woman with child";
+            actus_reus does_act := "does any act";
+            actus_reus causes_death := "which causes the death of such woman";
+        }
+    }
+    factors {
+        /// whether she consented only decides which punishment follows
+        without_consent := "if the act is done without the consent of the woman";
+    }
+    /// the first part of the section, read as the case where the woman consented: imprisonment, to which a fine may be added
+    penalty all_of when not without_consent {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    /// without her consent: life imprisonment, or "the punishment above‑mentioned"
+    penalty one_of when without_consent {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 10 years;
+            optional fine;
+        }
+    }
+    /// The section gives way to the Termination of Pregnancy Act 1974, which is not encoded here.
+    exception termination_of_pregnancy_act {
+        "Subject to the provisions of the Termination of Pregnancy Act 1974"
+    }
+    test "a backstreet procedure the woman asked for, from which she dies" {
+        scenario "Z is pregnant and asks A to end the pregnancy. A, intending to cause Z to miscarry, performs a procedure on her. The procedure causes Z's death. Z had consented to it.";
+        given intent_to_cause_miscarriage, does_act, causes_death;
+        without without_consent;
+        expect made_out;
+    }
+    test "a drug given in secret that kills the woman" {
+        scenario "Z is pregnant. A, intending to cause Z to miscarry, secretly gives her a drug without her consent. The drug causes Z's death. A did not know it was likely to kill.";
+        given intent_to_cause_miscarriage, does_act, causes_death, without_consent;
+        expect made_out;
+    }
+    test "the woman survives" {
+        scenario "A, intending to cause the miscarriage of Z, a pregnant woman, gives her a drug. Z falls ill and recovers. The act does not cause her death.";
+        given intent_to_cause_miscarriage, does_act;
+        without causes_death;
+        expect not_made_out;
+    }
+    test "no intent to cause a miscarriage" {
+        scenario "A, a doctor, gives Z, a pregnant woman, a drug for an infection. The drug causes Z's death. A did not intend to cause a miscarriage.";
+        given does_act, causes_death;
+        without intent_to_cause_miscarriage;
+        expect not_made_out;
+    }
+}

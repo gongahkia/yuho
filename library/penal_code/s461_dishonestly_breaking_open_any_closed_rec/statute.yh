@@ -1,0 +1,53 @@
+/// Breaking open or unfastening a closed receptacle that holds, or is believed to hold, property, dishonestly or to commit mischief.
+statute 461 "Dishonestly breaking open any closed receptacle containing or supposed to contain property" {
+    elements {
+        all_of {
+            /// the state of mind
+            any_of {
+                /// "dishonestly" is defined in section 24
+                mens_rea dishonestly := "dishonestly" refers 24;
+                /// mischief is defined in section 425; it need not be committed
+                mens_rea intent_to_commit_mischief := "with intent to commit mischief";
+            }
+            /// what he does
+            any_of {
+                actus_reus breaks_open := "breaks open";
+                actus_reus unfastens := "unfastens";
+            }
+            /// what he does it to
+            circumstance closed_receptacle := "any closed receptacle";
+            /// the receptacle holds property, or he believes it does
+            any_of {
+                circumstance contains_property := "which contains";
+                mens_rea believes_contains_property := "which he believes to contain property";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "forcing a locked cash box" {
+        scenario "A dishonestly breaks open Z's locked cash box, a closed receptacle, which contains money.";
+        given dishonestly, breaks_open, closed_receptacle, contains_property;
+        expect made_out;
+    }
+    test "an empty safe he thought was full" {
+        scenario "A unfastens the door of Z's safe, a closed receptacle, with intent to commit mischief to what is inside. A is not acting dishonestly. The safe is empty, but A believes it to contain property.";
+        given intent_to_commit_mischief, unfastens, closed_receptacle, believes_contains_property;
+        without dishonestly, contains_property;
+        expect made_out;
+    }
+    test "opening a neighbour's parcel to check an address" {
+        scenario "A breaks open a sealed parcel, a closed receptacle that contains property, which was left at his door by mistake, to find out who it is for. A does not act dishonestly and has no intent to commit mischief.";
+        given breaks_open, closed_receptacle, contains_property;
+        without dishonestly, intent_to_commit_mischief;
+        expect not_made_out;
+    }
+    test "a box he knows to be empty" {
+        scenario "A dishonestly breaks open a sealed crate, a closed receptacle. The crate contains nothing and A does not believe it to contain property.";
+        given dishonestly, breaks_open, closed_receptacle;
+        without contains_property, believes_contains_property;
+        expect not_made_out;
+    }
+}

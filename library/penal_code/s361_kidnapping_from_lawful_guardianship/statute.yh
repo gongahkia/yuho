@@ -1,0 +1,71 @@
+/// one of the two kinds of kidnapping named in section 359; section 363 gives the punishment
+statute 361 "Kidnapping from lawful guardianship" {
+    definitions {
+        /// the term this section defines
+        kidnap_from_lawful_guardianship := "is said to kidnap such minor or person from lawful guardianship";
+        /// the Explanation widens "lawful guardian" to anyone lawfully looking after the minor or other person
+        lawful_guardian := "The words “lawful guardian” in this section include any person lawfully entrusted with the care or custody of such minor or other person";
+    }
+    elements {
+        all_of {
+            /// the conduct: taking, or enticing
+            any_of {
+                actus_reus takes := "takes";
+                actus_reus entices := "entices";
+            }
+            /// who is taken or enticed
+            any_of {
+                circumstance minor_below_16 := "any minor below 16 years of age";
+                circumstance person_of_unsound_mind := "any person of unsound mind";
+            }
+            /// the taking or enticing removes that person from the guardian's keeping
+            actus_reus out_of_keeping_of_guardian := "out of the keeping of the lawful guardian of such minor or person of unsound mind";
+            /// the guardian has not agreed; the consent of the minor or person of unsound mind is not what matters
+            circumstance without_guardian_consent := "without the consent of such guardian";
+        }
+    }
+    /// the Exception ("This section does not extend to the act of …"): a good faith belief of either kind takes the act outside the section
+    /// its closing words are a proviso: the exception is lost where the act is done for an immoral or unlawful purpose
+    exception good_faith_claim_to_child {
+        any_of {
+            condition believes_himself_father := "any person who in good faith believes himself to be the father of an illegitimate child";
+            condition believes_entitled_to_custody := "who in good faith believes himself to be entitled to the lawful custody of such child";
+        }
+        unless {
+            condition immoral_or_unlawful_purpose := "unless such act is committed for an immoral or unlawful purpose";
+        }
+    }
+    test "a girl of ten is lured away from her mother" {
+        scenario "B is 10 years old and lives with her mother, her lawful guardian. A entices B away from the playground to his flat with the promise of sweets, out of her mother's keeping. B's mother did not consent.";
+        given entices, minor_below_16, out_of_keeping_of_guardian, without_guardian_consent;
+        expect made_out;
+    }
+    test "a man of unsound mind is taken from the home that looks after him" {
+        scenario "B, an adult of unsound mind, is in the care of a nursing home that is lawfully entrusted with his custody. A takes B out of the home's keeping without the home's consent.";
+        given takes, person_of_unsound_mind, out_of_keeping_of_guardian, without_guardian_consent;
+        without minor_below_16;
+        expect made_out;
+    }
+    test "a youth of seventeen who is of sound mind" {
+        scenario "B is 17 years old and of sound mind. A takes B out of the keeping of B's father, his lawful guardian, without the father's consent.";
+        given takes, out_of_keeping_of_guardian, without_guardian_consent;
+        without minor_below_16, person_of_unsound_mind;
+        expect not_made_out;
+    }
+    test "a man who honestly thinks he has the right to custody" {
+        scenario "A takes B, who is 8 years old, out of the keeping of her aunt, her lawful guardian, without the aunt's consent. A in good faith believes himself to be entitled to the lawful custody of B, and he takes her for no immoral or unlawful purpose.";
+        given takes, minor_below_16, out_of_keeping_of_guardian, without_guardian_consent, believes_entitled_to_custody;
+        without immoral_or_unlawful_purpose;
+        expect excepted;
+    }
+    test "a good faith belief, with the purpose of the taking not yet known" {
+        scenario "A takes B, who is 8 years old, out of the keeping of her mother, her lawful guardian, without the mother's consent. A in good faith believes himself to be the father of B, an illegitimate child. Nothing is known yet about why A took her.";
+        given takes, minor_below_16, out_of_keeping_of_guardian, without_guardian_consent, believes_himself_father;
+        expect undetermined;
+    }
+    test "the same belief, but the child is taken to be put to begging" {
+        scenario "A takes B, who is 8 years old, out of the keeping of her mother, her lawful guardian, without the mother's consent. A in good faith believes himself to be the father of B, an illegitimate child. He takes her in order to put her to begging, which is an unlawful purpose.";
+        given takes, minor_below_16, out_of_keeping_of_guardian, without_guardian_consent, believes_himself_father, immoral_or_unlawful_purpose;
+        expect made_out;
+    }
+}

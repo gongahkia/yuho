@@ -1,0 +1,36 @@
+/// The section has two results on the same conditions: the right stops short of killing, and it reaches any lesser harm.
+/// Only the second result is "subject to the restrictions mentioned in sections 98 and 106A". A condition here would govern both results, so those words are quoted inside the second result and are not weighed as conditions: sections 98 and 106A must be read with it.
+statute 106 "When such right extends to causing any harm other than death" {
+    conditions {
+        all_of {
+            /// An offence, committed or only attempted, is what the defender is acting against.
+            condition offence_occasions_exercise := "the offence, the committing or the attempt to commit of which occasions the exercise of the right of private defence";
+            /// That offence is theft, mischief or criminal trespass. An attempt is enough, so this is asked as a plain fact and is not decided from sections 378, 425 and 441, which would ask whether the offence was made out.
+            condition theft_mischief_or_trespass := "is theft, mischief, or criminal trespass";
+            /// It is not one of the four descriptions in section 105(1), for which the right reaches as far as death.
+            condition not_section_105 := "not of any of the descriptions mentioned in section 105" refers not 105(1).descriptions;
+        }
+    }
+    effects {
+        /// The defender may not kill.
+        consequence no_death := "that right does not extend to the voluntary causing of death";
+        /// The defender may cause any lesser harm, within sections 98 and 106A.
+        permission other_harm := "does extend, subject to the restrictions mentioned in sections 98 and 106A, to the voluntary causing to the wrongdoer of any harm other than death";
+    }
+    test "a bicycle thief who threatens nobody" {
+        scenario "Z is wheeling away A's bicycle in daylight and A acts to stop him. The offence A is acting against is a theft. It is not a theft of a kind described in section 105: nothing leads A to believe anyone will be killed or badly hurt.";
+        given offence_occasions_exercise, theft_mischief_or_trespass, not_section_105;
+        expect applies;
+    }
+    test "a night intruder who picked the lock" {
+        scenario "At 3 a.m. Z gets into A's house by picking the lock on the front door, and A acts against that criminal trespass. A reasonably believes his property is in danger from this house-breaking, uses no more force than he needs, cannot reach the police in time, and Z is not a public servant acting under any authority.";
+        given offence_occasions_exercise, theft_mischief_or_trespass, 105(1).within_section_98, 105(1).within_section_106a, 105(1).reasonable_belief_of_danger, 105(1).night_house_breaking, 105(2).opening_lock;
+        expect does_not_apply;
+    }
+    test "an attack on the person, with no offence against property" {
+        scenario "Z punches A in the street and A acts to defend himself. The offence A is acting against is not theft, mischief or criminal trespass.";
+        given offence_occasions_exercise;
+        without theft_mischief_or_trespass;
+        expect does_not_apply;
+    }
+}

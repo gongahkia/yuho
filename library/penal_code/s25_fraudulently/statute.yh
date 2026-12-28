@@ -1,0 +1,47 @@
+/// An act is done "fraudulently" when it is meant to deceive someone and, through the deception, to benefit one person or harm another.
+statute 25 "“Fraudulently”" {
+    definitions {
+        /// the term this section names
+        fraudulently_term := "A person (A) is said to do an act fraudulently";
+        /// it does not matter how long the advantage or detriment is meant to last
+        temporary_or_permanent := "regardless of whether such advantage or detriment is temporary or permanent";
+        /// Explanation 2, a rule about the charge: no particular victim of the deception need be named
+        general_intent_in_charge := "It is sufficient in any charge for an offence under this Code involving doing an act fraudulently to allege a general intent to act fraudulently without naming any particular person intended to be deceived";
+    }
+    conditions {
+        all_of {
+            condition intent_to_deceive := "A does that act with intent to deceive another person (B)";
+            /// what the deception is meant to bring about; "by means of such deception" governs both
+            any_of {
+                condition intends_advantage := "by means of such deception, that an advantage should accrue to A or another person";
+                condition intends_detriment := "detriment should befall B or another person (other than A)";
+            }
+        }
+    }
+    /// Explanation 1 carves a case out: a trifling advantage or detriment.
+    exception slight_advantage_or_detriment {
+        "Where the advantage or the detriment A intended by means of the act done is so slight that no reasonable person of ordinary sense or temper would complain of it, the act is not done fraudulently"
+    }
+    test "a false reference to get a job" {
+        scenario "A hands B, an employer, a reference that A has written himself, intending to deceive B into believing it came from a former employer. A intends that, by that deception, A should get the job.";
+        given intent_to_deceive, intends_advantage;
+        expect applies;
+    }
+    test "a lie meant only to hurt a rival" {
+        scenario "A tells B, a bank officer, a lie about Z's finances, intending to deceive B. A intends that, by that deception, Z should be refused a loan. A intends no advantage for himself or anyone else.";
+        given intent_to_deceive, intends_detriment;
+        without intends_advantage;
+        expect applies;
+    }
+    test "a deception with nothing meant to follow from it" {
+        scenario "A tells B a tall story about his holiday, intending to deceive B. A does not intend that any advantage should come to anyone, or any detriment to anyone, by that deception.";
+        given intent_to_deceive;
+        without intends_advantage, intends_detriment;
+        expect does_not_apply;
+    }
+    test "a trifling advantage" {
+        scenario "A tells B, a shopkeeper, that it is his birthday, intending to deceive B and so to get a free sweet worth a few cents. The advantage A intends is so slight that no reasonable person of ordinary sense or temper would complain of it.";
+        given intent_to_deceive, intends_advantage, slight_advantage_or_detriment;
+        expect excepted;
+    }
+}

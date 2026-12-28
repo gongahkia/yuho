@@ -1,0 +1,35 @@
+statute 277 "Fouling the water of a public spring or reservoir" {
+    elements {
+        all_of {
+            /// he does it voluntarily, as section 39 uses the word
+            mens_rea voluntarily := "voluntarily";
+            /// he corrupts or fouls water
+            actus_reus corrupts_or_fouls := "corrupts or fouls the water";
+            /// the water is that of a public spring or reservoir
+            circumstance public_spring_or_reservoir := "of any public spring or reservoir";
+            /// with the result that it is less fit for its ordinary use
+            actus_reus renders_less_fit := "so as to render it less fit for the purpose for which it is ordinarily used";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "dumping waste oil into a public reservoir" {
+        scenario "A deliberately pours drums of waste oil into a public reservoir from which a town draws its drinking water. The water is fouled and is less fit for drinking.";
+        given voluntarily, corrupts_or_fouls, public_spring_or_reservoir, renders_less_fit;
+        expect made_out;
+    }
+    test "fouling a private pond" {
+        scenario "A deliberately pours waste oil into the ornamental pond in Z's private garden, fouling the water and making it less fit for keeping fish. It is not a public spring or reservoir.";
+        given voluntarily, corrupts_or_fouls, renders_less_fit;
+        without public_spring_or_reservoir;
+        expect not_made_out;
+    }
+    test "a spill that was not voluntary" {
+        scenario "A's lorry is struck by another vehicle and its load of oil spills into a public reservoir, fouling the water and making it less fit for drinking. A did not cause the spill voluntarily.";
+        given corrupts_or_fouls, public_spring_or_reservoir, renders_less_fit;
+        without voluntarily;
+        expect not_made_out;
+    }
+}

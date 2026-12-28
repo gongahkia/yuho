@@ -1,0 +1,99 @@
+general_exception 92 "Act done in good faith for the benefit of a person without consent" {
+    definitions {
+        /// These words widen the defence: the person's consent is not needed. They are not a condition.
+        consent_not_needed := "even without that person’s consent";
+        /// The Explanation: a benefit in money alone does not count, here or in sections 88 and 89.
+        pecuniary_benefit := "Mere pecuniary benefit is not benefit within the meaning of sections 88, 89 and 92.";
+    }
+    conditions {
+        all_of {
+            /// Only an offence that consists in the harm to the person benefited.
+            condition offence_by_reason_of_harm := "by reason of any harm which it may cause to a person";
+            condition for_benefit := "for whose benefit it is done";
+            /// Good faith needs due care and attention (section 26B).
+            condition good_faith := "in good faith";
+            /// Why consent could not be had. The words "and has no guardian …" are read with the second alternative only:
+            /// illustration (a), the insensible rider, says nothing of a guardian.
+            any_of {
+                condition impossible_to_signify_consent := "the circumstances are such that it is impossible for that person to signify consent";
+                all_of {
+                    condition incapable_of_consent := "that person is incapable of giving consent";
+                    condition no_guardian_in_time := "has no guardian or other person in lawful charge of him from whom it is possible to obtain consent in time for the thing to be done with benefit";
+                }
+            }
+        }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing is an offence";
+    }
+    /// Proviso (a): the defence never covers killing on purpose, or trying to.
+    exception causing_death {
+        any_of {
+            condition intentional_causing_of_death := "the intentional causing of death";
+            condition attempt_to_cause_death := "the attempting to cause death";
+        }
+    }
+    /// Proviso (b): an act known to be likely to kill is covered only if done to prevent death or grievous hurt, or to cure a grievous disease or infirmity.
+    exception known_likely_to_cause_death {
+        condition knows_likely_to_cause_death := "the doing of anything which the person doing it knows to be likely to cause death";
+        condition death_risk_other_purpose := "for any purpose other than the preventing of death or grievous hurt, or the curing of any grievous disease or infirmity";
+    }
+    /// Proviso (c): hurt caused on purpose is covered only if caused to prevent death or hurt. Narrower than section 89, which speaks of grievous hurt.
+    exception hurt {
+        any_of {
+            condition voluntary_hurt := "the voluntary causing of hurt" refers 321;
+            condition attempt_hurt := "the attempting to cause hurt";
+        }
+        condition hurt_other_purpose := "for any purpose other than the preventing of death or hurt";
+    }
+    /// Proviso (d): abetting an offence the defence would not cover is not covered either.
+    exception abetment {
+        condition abets_offence := "the abetment of any offence" refers 107;
+        condition offence_outside_exception := "to the committing of which offence it would not extend";
+    }
+    illustration a {
+        "Z is thrown from his horse, and is insensible. A, a surgeon, finds that Z requires to be trepanned. A, not intending Z’s death, but in good faith, for Z’s benefit, performs the trepan before Z recovers his power of judging for himself. A has committed no offence."
+        given for_benefit, good_faith, impossible_to_signify_consent;
+        without intentional_causing_of_death;
+        /// An attempt to cause death needs the intention the illustration rules out.
+        assume offence_by_reason_of_harm, not attempt_to_cause_death;
+        expect applies;
+    }
+    illustration c {
+        "A, a surgeon, sees a child suffer an accident which is likely to prove fatal unless an operation is immediately performed. There is no time to apply to the child’s guardian. A performs the operation in spite of the entreaties of the child, intending, in good faith, the child’s benefit. A has committed no offence."
+        given for_benefit, good_faith, no_guardian_in_time;
+        assume offence_by_reason_of_harm, incapable_of_consent;
+        expect applies;
+    }
+    illustration d {
+        "A is in a house which is on fire, with Z, a child. People below hold out a blanket. A drops the child from the house‑top, knowing it to be likely that the fall may kill the child, but not intending to kill the child, and intending in good faith, the child’s benefit. Here, even if the child is killed by the fall, A has committed no offence."
+        given for_benefit, good_faith, knows_likely_to_cause_death;
+        without intentional_causing_of_death;
+        /// The illustration does not say in words that A's purpose was to save the child from the fire, or that no guardian could be asked.
+        assume offence_by_reason_of_harm, incapable_of_consent, no_guardian_in_time, not attempt_to_cause_death, not death_risk_other_purpose;
+        expect applies;
+    }
+    test "an unconscious accident victim" {
+        scenario "B is knocked unconscious in a road accident, so it is impossible for him to signify consent. A, a doctor passing by, in good faith and for B's benefit, cuts open B's trouser leg and sets his broken bone. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, for_benefit, good_faith, impossible_to_signify_consent;
+        expect applies;
+    }
+    test "a child whose guardian could have been asked in time" {
+        scenario "B is 6 years old and incapable of giving consent, though she can speak and signify what she wants. A, a dentist, in good faith and for B's benefit, pulls out a decayed tooth. B's mother was sitting in the waiting room and could easily have been asked first. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, for_benefit, good_faith, incapable_of_consent;
+        without impossible_to_signify_consent, no_guardian_in_time;
+        expect does_not_apply;
+    }
+    test "hurt caused on purpose for a reason other than preventing death or hurt" {
+        scenario "B faints at a party and it is impossible for him to signify consent. A, in good faith and thinking it for B's benefit, voluntarily causes B hurt by piercing his ear, because B had once said he wanted an earring. It is not done to prevent death or hurt. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, for_benefit, good_faith, impossible_to_signify_consent, voluntary_hurt, hurt_other_purpose;
+        expect excepted;
+    }
+    test "hurt caused on purpose to prevent death" {
+        scenario "B collapses and stops breathing, so it is impossible for him to signify consent. A, in good faith and for B's benefit, presses hard on B's chest to revive him, voluntarily causing B hurt by bruising his ribs. A's only purpose is to prevent B's death. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, for_benefit, good_faith, impossible_to_signify_consent, voluntary_hurt;
+        without hurt_other_purpose;
+        expect applies;
+    }
+}

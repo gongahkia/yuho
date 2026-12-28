@@ -1,0 +1,25 @@
+/// Limits the consent defences of sections 87, 88 and 89 to offences that consist in the harm done to the person consenting.
+statute 91 "Acts which are offences independently of harm caused to the person consenting are not within the exceptions in sections 87, 88 and 89" {
+    conditions {
+        /// The act is an offence whether or not it harms the person who consented, or for whom consent was given.
+        condition offence_independent_of_harm := "acts which are offences independently of any harm which they may cause, or be intended to cause, or be known to be likely to cause, to the person giving the consent, or on whose behalf the consent is given";
+    }
+    effects {
+        consequence exceptions_do_not_extend := "The exceptions in sections 87, 88 and 89 do not extend to";
+    }
+    illustration a {
+        "Causing miscarriage, unless it is authorised under the Termination of Pregnancy Act 1974 is an offence independently of any harm which it may cause or be intended to cause to the woman. Therefore it is not an offence “by reason of such harm”; and the consent of the woman, or of her guardian, to the causing of such miscarriage does not justify the act."
+        given offence_independent_of_harm;
+        expect applies;
+    }
+    test "an offence that does not depend on harm to the person consenting" {
+        scenario "A causes B to miscarry, with B's consent, in a way the Termination of Pregnancy Act 1974 does not authorise. Causing miscarriage is an offence whether or not it harms the woman.";
+        given offence_independent_of_harm;
+        expect applies;
+    }
+    test "an offence that consists only in harm to the person consenting" {
+        scenario "A and B, both adults, agree to a friendly boxing match and A bruises B's arm. The only offence A could be charged with is one that consists in the harm done to B; it is not an offence independently of that harm.";
+        without offence_independent_of_harm;
+        expect does_not_apply;
+    }
+}

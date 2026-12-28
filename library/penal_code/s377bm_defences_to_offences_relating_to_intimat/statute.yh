@@ -1,0 +1,96 @@
+/// Subsection (1): possession or access that was not intentional and was ended promptly.
+/// This defence answers a charge under another section. It is written as a provision of its own that applies when the defence is made out; the language has no way to attach it to section 377BD as an exception, because that section does not state it.
+statute 377BM(1) "Defence of unintentional possession of or access to image or recording" {
+    definitions {
+        /// the accused must prove the defence. The language has no way to say who must prove a fact.
+        burden_on_accused := "for the accused person to prove that the accused person";
+    }
+    conditions {
+        /// the charge is under section 377BD, for possession of or access to an image or recording within section 377BD(1)(a) or (b)
+        condition charged_under_377bd := "a charge for an offence under section 377BD of having possession of or gained access to an image or a recording obtained through the commission of an offence under section 377BB or an intimate image or recording mentioned in section 377BD(1)(b)" refers 377BD(1);
+        /// paragraph (a): the accused did not mean to come into possession or gain access
+        condition not_intentional := "did not intentionally come into possession of or gain access to the image or recording";
+        /// paragraph (b): once aware, the accused took all reasonable steps, as soon as practicable, to end the possession or access
+        condition took_reasonable_steps := "on becoming aware of having come into possession of or gaining access to the image or recording, as soon as it was practicable to do so, took all reasonable steps in the circumstances to cease possession of or access to the image or recording";
+    }
+    effects {
+        consequence defence := "It is a defence";
+    }
+    test "unintended possession ended as soon as practicable" {
+        scenario "A is charged under section 377BD with having possession of an image obtained through the commission of an offence under section 377BB. A did not intentionally come into possession of the image. On becoming aware of having it, A took all reasonable steps in the circumstances, as soon as it was practicable, to cease possession of it.";
+        given charged_under_377bd, not_intentional, took_reasonable_steps;
+        expect applies;
+    }
+    test "unintended access, but no steps taken to end it" {
+        scenario "A is charged under section 377BD with having gained access to an intimate recording mentioned in section 377BD(1)(b). A did not intentionally gain access to it. On becoming aware of the access, A took no steps to cease it.";
+        given charged_under_377bd, not_intentional;
+        without took_reasonable_steps;
+        expect does_not_apply;
+    }
+    test "possession that was intentional" {
+        scenario "A is charged under section 377BD with having possession of an image obtained through the commission of an offence under section 377BB. A intentionally came into possession of the image. A later took all reasonable steps, as soon as it was practicable, to cease possession of it.";
+        given charged_under_377bd, took_reasonable_steps;
+        without not_intentional;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): an act done for a listed purpose, with reasonable cause and without intent to injure.
+/// This defence answers charges under other sections. It is written as a provision of its own, for the reason given above subsection (1).
+statute 377BM(2) "Defence of act done for certain purposes" {
+    conditions {
+        /// the charge is under section 377BB, 377BC, 377BD or 377BE(1)
+        condition charged_with_listed_offence := "a charge for an offence under section 377BB, 377BC, 377BD or 377BE(1)" refers 377BB(7) or 377BC(3) or 377BD(1) or 377BD(5) or 377BE(1);
+        /// paragraph (a): the act charged was done for one of three purposes
+        any_of purpose {
+            condition purpose_relating_to_offence := "the act that is alleged to constitute the offence was done for any of the following purposes … the prevention, detection, investigation or punishment of any offence";
+            condition purpose_of_proceedings := "the conduct of contemplated or pending proceedings in any court or tribunal or to obtain evidence for the purpose of contemplating such proceedings";
+            condition purpose_of_safety := "safety or national security";
+        }
+        /// there was no intent to injure the person the offence concerns
+        condition no_intent_to_injure := "without intent to cause injury to the person (B) mentioned in section 377BB(1), (2), (3), (4) or (5), 377BC(1) or (2) or 377BE(1) or the person depicted in the intimate image or recording mentioned in section 377BD(1)(b) or (5)";
+        /// and there was reasonable cause
+        condition reasonable_cause := "with reasonable cause";
+        /// paragraph (b): any image or recording was kept no longer than the purpose needed.
+        /// "(if any)": where there is no image or recording, nothing was kept and this is so.
+        condition not_kept_longer_than_necessary := "the image or recording (if any) obtained through the commission of an offence under section 377BB or the intimate image or recording (if any) mentioned in section 377BD(1)(b) or (5) or 377BE(5) was not kept for a period longer than what was reasonably necessary or required for the purposes mentioned in paragraph (a)";
+    }
+    effects {
+        consequence defence := "It is a defence";
+    }
+    illustration a {
+        "A, a caregiver is concerned that B, an elderly person has been in the toilet for an unusually long period of time. Despite A knocking several times, there is no response from B. As A is concerned for B’s safety, A forcefully opens the toilet door to find B in a state of undress. A has committed no offence as the act was done for the purpose of ensuring B’s safety."
+        given purpose_of_safety;
+        assume charged_with_listed_offence, no_intent_to_injure, reasonable_cause, not_kept_longer_than_necessary;
+        expect applies;
+    }
+    illustration b {
+        "A notices that a stranger is using a mobile phone taking an upskirt photograph of a woman in the mall. A confronts the stranger who flees and drops his mobile phone. A keeps the mobile phone with the upskirt photograph with the intention of reporting the offence to the police. A hands over the phone to the police when he makes the police report. A has committed no offence as the act of possession of the upskirt photograph was done for the purpose of assisting the detection or investigation of the offence."
+        given purpose_relating_to_offence;
+        assume charged_with_listed_offence, no_intent_to_injure, reasonable_cause, not_kept_longer_than_necessary;
+        expect applies;
+    }
+    test "an image kept as evidence for pending proceedings and no longer" {
+        scenario "A is charged under section 377BD with having possession of an intimate image of B. A had the image for the conduct of pending proceedings in a court, with reasonable cause and without intent to cause injury to B. A did not keep it for longer than was reasonably necessary for that purpose.";
+        given charged_with_listed_offence, purpose_of_proceedings, no_intent_to_injure, reasonable_cause, not_kept_longer_than_necessary;
+        expect applies;
+    }
+    test "the image is kept for longer than the purpose required" {
+        scenario "A is charged under section 377BD with having possession of an intimate image of B. A had the image for the detection of an offence, with reasonable cause and without intent to cause injury to B. A kept it for a period longer than was reasonably necessary or required for that purpose.";
+        given charged_with_listed_offence, purpose_relating_to_offence, no_intent_to_injure, reasonable_cause;
+        without not_kept_longer_than_necessary;
+        expect does_not_apply;
+    }
+    test "a listed purpose without reasonable cause" {
+        scenario "A is charged under section 377BE(1) with distributing an intimate recording of B. A did the act for the purpose of safety and without intent to cause injury to B, but without reasonable cause. The recording was not kept for longer than was reasonably necessary.";
+        given charged_with_listed_offence, purpose_of_safety, no_intent_to_injure, not_kept_longer_than_necessary;
+        without reasonable_cause;
+        expect does_not_apply;
+    }
+    test "none of the listed purposes" {
+        scenario "A is charged under section 377BC. A did the act with reasonable cause and without intent to cause injury to B, but not for the prevention, detection, investigation or punishment of any offence, not for any proceedings or to obtain evidence for them, and not for safety or national security.";
+        given charged_with_listed_offence, no_intent_to_injure, reasonable_cause;
+        without purpose_relating_to_offence, purpose_of_proceedings, purpose_of_safety;
+        expect does_not_apply;
+    }
+}

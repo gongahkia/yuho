@@ -1,0 +1,33 @@
+statute 225C "Offences against laws of Singapore where no special punishment is provided" {
+    elements {
+        all_of {
+            any_of {
+                /// he does what a law in force in Singapore forbids
+                actus_reus does_prohibited_act := "does anything which by any law in force in Singapore he is prohibited from doing";
+                /// or does not do what such a law requires of him
+                actus_reus omits_enjoined_act := "omits to do anything which he is so enjoined to do";
+            }
+            /// that law itself sets no punishment for the act or omission
+            circumstance no_special_punishment := "when no special punishment is provided by the law for such commission or omission";
+        }
+    }
+    penalty {
+        fine up to $2,000;
+    }
+    test "a forbidden act for which the law sets no punishment" {
+        scenario "A written law in force in Singapore forbids anyone to do a certain act, but states no punishment for doing it. A does that act.";
+        given does_prohibited_act, no_special_punishment;
+        expect made_out;
+    }
+    test "a required act left undone, with no punishment stated" {
+        scenario "A law in force in Singapore requires A to file a certain return and provides no punishment for failing to. A does not file it.";
+        given omits_enjoined_act, no_special_punishment;
+        expect made_out;
+    }
+    test "the law broken carries its own punishment" {
+        scenario "A does an act that a law in force in Singapore forbids. That law itself provides a punishment for the act.";
+        given does_prohibited_act;
+        without no_special_punishment;
+        expect not_made_out;
+    }
+}

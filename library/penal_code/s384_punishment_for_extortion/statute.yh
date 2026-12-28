@@ -1,0 +1,25 @@
+statute 384 "Punishment for extortion" {
+    elements {
+        /// extortion as section 383 defines it
+        actus_reus commits_extortion := "commits extortion" refers 383;
+    }
+    penalty {
+        imprisonment at least 2 years up to 7 years;
+        optional caning;
+    }
+    test "extortion is committed" {
+        scenario "A commits extortion against B.";
+        given commits_extortion;
+        expect made_out;
+    }
+    test "no extortion is committed" {
+        scenario "A asks B for money. What A does is not extortion.";
+        without commits_extortion;
+        expect not_made_out;
+    }
+    test "extortion made out under section 383" {
+        scenario "A intentionally puts B in fear of harm to B's reputation. A thereby dishonestly induces B to deliver property to A.";
+        given 383.puts_in_fear, 383.intention, 383.induces_delivery, 383.dishonesty, 383.property_or_security_delivered;
+        expect made_out;
+    }
+}

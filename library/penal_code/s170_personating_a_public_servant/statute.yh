@@ -1,0 +1,45 @@
+statute 170 "Personating a public servant" {
+    elements {
+        all_of {
+            /// The false character: either of two.
+            any_of {
+                all_of pretends_to_office {
+                    /// He pretends to hold an office as a public servant. Section 21 says who is a public servant.
+                    actus_reus pretends_to_hold_office := "pretends to hold any particular office as a public servant";
+                    /// And knows he does not hold it.
+                    mens_rea knows_not_holder := "knowing that he does not hold such office";
+                }
+                /// Or he passes himself off as another person who does hold such an office.
+                actus_reus personates_holder := "falsely personates any other person holding such office";
+            }
+            /// In that character he does, or tries to do, some act under colour of the office. The pretence alone is not the offence.
+            actus_reus acts_under_colour := "in such assumed character does or attempts to do any act under colour of such office";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a fake inspector searches a shop" {
+        scenario "A is not a health inspector and knows it. A tells a shopkeeper that he is one and, as inspector, goes through the shop's kitchen and orders it closed.";
+        given pretends_to_hold_office, knows_not_holder, acts_under_colour;
+        expect made_out;
+    }
+    test "passing himself off as a named officer" {
+        scenario "A tells Z that he is Sergeant B, a real police officer, which is false. In that character A tries to seize Z's phone as evidence.";
+        given personates_holder, acts_under_colour;
+        expect made_out;
+    }
+    test "a boast with nothing done" {
+        scenario "At a party A says he is a customs officer, knowing he is not. A does nothing, and attempts nothing, under colour of that office.";
+        given pretends_to_hold_office, knows_not_holder;
+        without acts_under_colour;
+        expect not_made_out;
+    }
+    test "a man who believes his appointment is valid" {
+        scenario "A claims to hold the office of bailiff and serves a paper as bailiff. A does not know that he does not hold the office: he believes his appointment took effect. A is not personating anyone else.";
+        given pretends_to_hold_office, acts_under_colour;
+        without knows_not_holder, personates_holder;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,46 @@
+statute 408 "Criminal breach of trust by employees" {
+    definitions {
+        /// Subsection (2)(a): a person engaged in a way that has the basic qualities of employment counts as an employee.
+        employee_includes := "an employee includes a person who is engaged in a capacity with the same fundamental qualities as an employee";
+        /// Subsection (2)(b): being unpaid does not stop a person being an employee.
+        unpaid_employee := "a person may be an employee or engaged in the capacity mentioned in paragraph (a) even though that person does not receive any salary or other remuneration arising from the person’s employment or engagement";
+    }
+    elements {
+        all_of {
+            /// The accused is an employee, in the wide sense of subsection (2).
+            circumstance employee := "being an employee";
+            /// The property, or control over it, was entrusted to him as an employee.
+            circumstance entrusted_as_employee := "being in any manner entrusted in such capacity with property, or with any dominion over property";
+            /// He commits criminal breach of trust (section 405) of that same property.
+            actus_reus commits_criminal_breach_of_trust := "commits criminal breach of trust in respect of that property" refers 405;
+        }
+    }
+    /// The imprisonment is imposed; the court may add a fine.
+    penalty all_of {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "a cashier keeps the day's takings" {
+        scenario "A is an employee of B's shop and works as its cashier. As cashier A is entrusted with the day's takings. A commits criminal breach of trust in respect of the takings by keeping them for himself.";
+        given employee, entrusted_as_employee, commits_criminal_breach_of_trust;
+        expect made_out;
+    }
+    test "an employee entrusted as a friend, not as an employee" {
+        scenario "A is an employee of B's shop. Outside work, B asks A as a friend to look after B's own watch while B is abroad, so A is not entrusted with the watch in his capacity as an employee. A commits criminal breach of trust in respect of the watch by pawning it.";
+        given employee, commits_criminal_breach_of_trust;
+        without entrusted_as_employee;
+        expect not_made_out;
+    }
+    test "a person who is not an employee" {
+        scenario "A is a customer of B's shop and is not an employee of anyone. B asks A to hold the day's takings for a minute. A commits criminal breach of trust in respect of the takings by walking off with them.";
+        given commits_criminal_breach_of_trust;
+        without employee, entrusted_as_employee;
+        expect not_made_out;
+    }
+    test "an employee who accounts for everything" {
+        scenario "A is an employee of B's shop and as cashier is entrusted with the day's takings. A banks all of the takings. A commits no criminal breach of trust.";
+        given employee, entrusted_as_employee;
+        without commits_criminal_breach_of_trust;
+        expect not_made_out;
+    }
+}

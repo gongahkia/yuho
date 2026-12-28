@@ -1,0 +1,203 @@
+/// Subsections (2) and (3): the punishment for an offence under any limb of subsections (1) and (1A). Each limb is a provision of its own below, because subsections (4) and (5) each excuse some limbs and not others.
+statute 375 "Rape" {
+    elements {
+        /// guilty under subsection (1)(a), (1)(b), (1A)(a) or (1A)(b)
+        actus_reus guilty_of_offence := "a man who is guilty of an offence under this section" refers 375(1)(a) or 375(1)(b) or 375(1A)(a) or 375(1A)(b);
+    }
+    factors {
+        /// subsection (3)(a)(i): hurt caused in order to commit the offence or make it easier. "Voluntarily causes hurt" is defined in section 321
+        hurt_to_commit := "in order to commit or to facilitate the commission of an offence under subsection (1) or (1A) … voluntarily causes hurt to any person";
+        /// subsection (3)(a)(ii): the opening words of paragraph (a), "in order to commit or to facilitate the commission of an offence", govern this too
+        fear_to_commit := "puts a person in fear of death or hurt to that person or any other person";
+        /// subsection (3)(b)
+        below_14_without_consent := "commits an offence under subsection (1) or (1A) against a person below 14 years of age without that person’s consent";
+        /// subsection (3)(c). Section 377CA says when a relationship is exploitative
+        below_14_exploitative := "against a person below 14 years of age with whom the offender is in a relationship that is exploitative of that person";
+        /// subsection (6): takes away the punishment under subsection (3)(b) only. The man must prove it
+        believed_consent_below_14 := "if he proves that by reason of mistake of fact in good faith, he believed that the act of penetration against a person below 14 years of age was done with consent";
+    }
+    /// subsection (3)(a) and (c): a minimum term and mandatory caning
+    penalty all_of when hurt_to_commit or fear_to_commit or below_14_exploitative {
+        imprisonment at least 8 years up to 20 years;
+        caning at least 12 strokes;
+    }
+    /// subsection (3)(b), which subsection (6) takes away where the belief is proved
+    penalty all_of when below_14_without_consent, not believed_consent_below_14 {
+        imprisonment at least 8 years up to 20 years;
+        caning at least 12 strokes;
+    }
+    /// subsection (2), "Subject to subsection (3)": imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of otherwise {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "guilty under subsection (1)(a) with no aggravating fact" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis without her consent. A does not cause hurt or put anyone in fear in order to do so, and B is not below 14 years of age.";
+        given 375(1)(a).man, 375(1)(a).penetrates_vagina, 375(1)(a).without_consent;
+        without hurt_to_commit, fear_to_commit, below_14_without_consent, below_14_exploitative;
+        expect made_out;
+    }
+    test "guilty under subsection (1A)(b) with hurt caused to commit the offence" {
+        scenario "A, a man, penetrates with his penis the mouth of B, who is below 14 years of age. In order to commit the offence, A voluntarily causes hurt to B.";
+        given 375(1A)(b).man, 375(1A)(b).penetrates_anus_or_mouth, 375(1A)(b).below_14, hurt_to_commit;
+        expect made_out;
+    }
+    test "no limb of subsection (1) or (1A) is made out" {
+        scenario "A, a man, is not guilty of an offence under subsection (1) or (1A).";
+        without guilty_of_offence;
+        expect not_made_out;
+    }
+    test "the only limb met is excused by a proved belief in consent" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis without her consent. B is not below 14 years of age, and A does not penetrate B's anus or mouth. A proves that by reason of mistake of fact in good faith he believed that the act was done with consent.";
+        given 375(1)(a).man, 375(1)(a).penetrates_vagina, 375(1)(a).without_consent, 375(1)(a).believed_consent;
+        without 375(1)(b).below_14, 375(1A)(a).penetrates_anus_or_mouth, 375(1A)(b).penetrates_anus_or_mouth;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (1)(a): penile penetration of a woman's vagina without her consent.
+statute 375(1)(a) "Rape: penetration of the vagina without consent" {
+    definitions {
+        /// the general exception for mistake of fact (section 79) gives way to subsection (5), under which the man must prove his belief
+        despite_section_79 := "Despite section 79";
+    }
+    elements {
+        all_of {
+            circumstance man := "Any man";
+            actus_reus penetrates_vagina := "penetrates the vagina of a woman with his penis";
+            /// section 90 says when a consent that was given does not count
+            circumstance without_consent := "without her consent";
+        }
+    }
+    /// subsection (5): a defence to this limb and to subsection (1A)(a) only. "Despite section 79" puts the burden of proving the mistake on the man
+    exception mistaken_belief_in_consent {
+        condition believed_consent := "if he proves that by reason of mistake of fact in good faith, he believed that the act of penetration against a person was done with consent";
+    }
+    test "penetration without consent" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis. B does not consent.";
+        given man, penetrates_vagina, without_consent;
+        expect made_out;
+    }
+    test "penetration with consent" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis. B consents.";
+        given man, penetrates_vagina;
+        without without_consent;
+        expect not_made_out;
+    }
+    test "a proved belief in consent by mistake of fact in good faith" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis. B does not consent. A proves that by reason of mistake of fact in good faith he believed that the act was done with consent.";
+        given man, penetrates_vagina, without_consent, believed_consent;
+        expect excepted;
+    }
+}
+
+/// Subsection (1)(b): penile penetration of the vagina of a woman below 14, whether or not she consents.
+statute 375(1)(b) "Rape: penetration of the vagina of a woman below 14" {
+    definitions {
+        /// consent is no answer under this limb
+        consent_immaterial := "with or without her consent";
+    }
+    elements {
+        all_of {
+            circumstance man := "Any man";
+            actus_reus penetrates_vagina := "penetrates the vagina of a woman with his penis";
+            circumstance below_14 := "when she is below 14 years of age";
+        }
+    }
+    /// subsection (4): excuses this limb and subsection (1A)(b) only
+    exception wife_consents {
+        condition against_wife := "for an act of penetration against his wife";
+        condition wife_consent := "with her consent";
+    }
+    test "the woman is below 14" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis. B is below 14 years of age.";
+        given man, penetrates_vagina, below_14;
+        expect made_out;
+    }
+    test "the woman is not below 14" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis. B is not below 14 years of age.";
+        given man, penetrates_vagina;
+        without below_14;
+        expect not_made_out;
+    }
+    test "the woman below 14 is his wife and consents" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis. B is below 14 years of age. B is A's wife and consents to the act.";
+        given man, penetrates_vagina, below_14, against_wife, wife_consent;
+        expect excepted;
+    }
+}
+
+/// Subsection (1A)(a): penile penetration of another person's anus or mouth without that person's consent.
+statute 375(1A)(a) "Rape: penetration of the anus or mouth without consent" {
+    definitions {
+        /// the general exception for mistake of fact (section 79) gives way to subsection (5), under which the man must prove his belief
+        despite_section_79 := "Despite section 79";
+    }
+    elements {
+        all_of {
+            circumstance man := "Any man (A)";
+            actus_reus penetrates_anus_or_mouth := "penetrates, with A’s penis, the anus or mouth of another person (B)";
+            /// section 90 says when a consent that was given does not count
+            circumstance without_consent := "without B’s consent";
+        }
+    }
+    /// subsection (5): a defence to this limb and to subsection (1)(a) only. "Despite section 79" puts the burden of proving the mistake on the man
+    exception mistaken_belief_in_consent {
+        condition believed_consent := "if he proves that by reason of mistake of fact in good faith, he believed that the act of penetration against a person was done with consent";
+    }
+    test "penetration without consent" {
+        scenario "A, a man, penetrates with his penis the anus of B. B does not consent.";
+        given man, penetrates_anus_or_mouth, without_consent;
+        expect made_out;
+    }
+    test "penetration with consent" {
+        scenario "A, a man, penetrates with his penis the mouth of B. B consents.";
+        given man, penetrates_anus_or_mouth;
+        without without_consent;
+        expect not_made_out;
+    }
+    test "a proved belief in consent by mistake of fact in good faith" {
+        scenario "A, a man, penetrates with his penis the anus of B. B does not consent. A proves that by reason of mistake of fact in good faith he believed that the act was done with consent.";
+        given man, penetrates_anus_or_mouth, without_consent, believed_consent;
+        expect excepted;
+    }
+}
+
+/// Subsection (1A)(b): penile penetration of the anus or mouth of a person below 14, whether or not that person consents.
+statute 375(1A)(b) "Rape: penetration of the anus or mouth of a person below 14" {
+    definitions {
+        /// consent is no answer under this limb
+        consent_immaterial := "with or without B’s consent";
+    }
+    elements {
+        all_of {
+            circumstance man := "Any man (A)";
+            actus_reus penetrates_anus_or_mouth := "penetrates, with A’s penis, the anus or mouth of another person (B)";
+            circumstance below_14 := "when B is below 14 years of age";
+        }
+    }
+    /// subsection (4): excuses this limb and subsection (1)(b) only
+    exception wife_consents {
+        condition against_wife := "for an act of penetration against his wife";
+        condition wife_consent := "with her consent";
+    }
+    test "the other person is below 14" {
+        scenario "A, a man, penetrates with his penis the mouth of B. B is below 14 years of age.";
+        given man, penetrates_anus_or_mouth, below_14;
+        expect made_out;
+    }
+    test "the other person is not below 14" {
+        scenario "A, a man, penetrates with his penis the mouth of B. B is not below 14 years of age.";
+        given man, penetrates_anus_or_mouth;
+        without below_14;
+        expect not_made_out;
+    }
+    test "the person below 14 is his wife and consents" {
+        scenario "A, a man, penetrates with his penis the mouth of B. B is below 14 years of age. B is A's wife and consents to the act.";
+        given man, penetrates_anus_or_mouth, below_14, against_wife, wife_consent;
+        expect excepted;
+    }
+}

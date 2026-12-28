@@ -1,0 +1,69 @@
+/// Who is a "judge": anyone so designated, and anyone the law empowers to give a judgment that is or can become final.
+statute 19 "“Judge”" {
+    definitions {
+        /// the word being defined
+        judge_term := "The word “judge” denotes";
+    }
+    conditions {
+        any_of {
+            /// the title is enough
+            condition officially_designated := "every person who is officially designated as a judge";
+            /// a power to decide a case, whatever the person is called
+            all_of empowered_to_give_judgment {
+                condition empowered_by_law := "every person who is empowered by law to give, in any legal proceeding, civil or criminal";
+                /// the judgment is final, or becomes final if left alone or if confirmed
+                any_of kind_of_judgment {
+                    condition definitive_judgment := "a definitive judgment";
+                    condition definitive_if_not_appealed := "a judgment which, if not appealed against, would be definitive";
+                    condition definitive_if_confirmed := "a judgment which, if confirmed by some other authority, would be definitive";
+                }
+            }
+            /// a member of a tribunal that has that power as a body
+            condition member_of_empowered_body := "who is one of a body of persons, which body of persons is empowered by law to give such a judgment";
+        }
+    }
+    /// "with or without appeal": the sentence is definitive at once, or definitive if not appealed against.
+    /// The illustration does not say which, and a group cannot be stated as a fact, so one of the two is assumed.
+    illustration a {
+        "A Magistrate exercising jurisdiction in respect of a charge on which he has power to sentence to fine or imprisonment, with or without appeal, is a judge."
+        given empowered_by_law;
+        assume definitive_if_not_appealed;
+        expect applies;
+    }
+    /// The illustration states only the conclusion. That the officers sit as a body with power to give judgment is assumed.
+    illustration b {
+        "Officers holding an inquiry as to the loss of a ship under the Merchant Shipping Act 1995 are judges."
+        assume member_of_empowered_body;
+        expect applies;
+    }
+    /// A power "only to commit for trial" is no power to give a judgment of any of the three kinds.
+    illustration c {
+        "A Magistrate exercising jurisdiction in respect of a charge on which he has power only to commit for trial to another court, is not a judge."
+        without definitive_judgment, definitive_if_not_appealed, definitive_if_confirmed;
+        assume not officially_designated, not member_of_empowered_body;
+        expect does_not_apply;
+    }
+    test "a person holding the office of judge" {
+        scenario "A holds an office whose official title is Judge of the High Court. A is officially designated as a judge.";
+        given officially_designated;
+        expect applies;
+    }
+    test "a sole arbitrator under a statute whose award is final unless appealed" {
+        scenario "B is not called a judge. A written law empowers B to decide a civil dispute between two traders, and B's decision is a judgment that would be definitive if not appealed against.";
+        given empowered_by_law, definitive_if_not_appealed;
+        without officially_designated;
+        expect applies;
+    }
+    test "one member of a three-member tribunal" {
+        scenario "Z is one of three members of a disciplinary tribunal. Z alone can decide nothing and is not designated a judge, but the tribunal as a body is empowered by law to give a definitive judgment.";
+        given member_of_empowered_body;
+        without officially_designated, empowered_by_law;
+        expect applies;
+    }
+    test "an official who can only report" {
+        scenario "A is an investigator who is empowered by law to take part in a legal proceeding, but only to report findings to someone else. A is not designated a judge, sits on no body that gives judgment, and can give no judgment that is definitive, or that would be definitive if not appealed against or if confirmed.";
+        given empowered_by_law;
+        without officially_designated, definitive_judgment, definitive_if_not_appealed, definitive_if_confirmed, member_of_empowered_body;
+        expect does_not_apply;
+    }
+}

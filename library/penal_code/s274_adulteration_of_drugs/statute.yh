@@ -1,0 +1,52 @@
+statute 274 "Adulteration of drugs" {
+    elements {
+        all_of {
+            /// he adulterates a drug or medical preparation
+            actus_reus adulterates := "adulterates any drug or medical preparation";
+            /// in a way that has one of three effects
+            any_of {
+                /// it works less well
+                actus_reus lessens_efficacy := "in such a manner as to lessen the efficacy";
+                /// or works differently
+                actus_reus changes_operation := "change the operation, of such drug or medical preparation";
+                /// or becomes harmful
+                actus_reus makes_noxious := "to make it noxious";
+            }
+            any_of {
+                /// he means it to be sold or used
+                mens_rea intends_sale_or_use := "intending that it shall be sold or used for";
+                /// or knows that is likely
+                mens_rea knows_sale_or_use_likely := "knowing it to be likely that it will be sold or used for";
+            }
+            /// the sale or use in view is for a medicinal purpose, passing as unadulterated
+            mens_rea medicinal_purpose_as_unadulterated := "any medicinal purpose, as if it had not undergone such adulteration";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "diluting a medicine meant for sale" {
+        scenario "A, a wholesaler, dilutes a batch of antibiotic syrup so that it works less well. He intends it to be sold for treating patients as if it were the undiluted product.";
+        given adulterates, lessens_efficacy, intends_sale_or_use, medicinal_purpose_as_unadulterated;
+        expect made_out;
+    }
+    test "contaminating a preparation knowing it is likely to be used" {
+        scenario "A, a pharmacy assistant, adds a harmful substance to a jar of ointment, making it noxious. He has no intention that it be sold or used, but he knows it is likely that it will be used to treat patients as if it had not been tampered with.";
+        given adulterates, makes_noxious, knows_sale_or_use_likely, medicinal_purpose_as_unadulterated;
+        without intends_sale_or_use;
+        expect made_out;
+    }
+    test "an adulteration with none of the three effects" {
+        scenario "A adds a harmless colouring to a cough mixture that he intends to be sold for medicinal use as if it were unaltered. The colouring does not lessen the mixture's efficacy, change its operation or make it noxious.";
+        given adulterates, intends_sale_or_use, medicinal_purpose_as_unadulterated;
+        without lessens_efficacy, changes_operation, makes_noxious;
+        expect not_made_out;
+    }
+    test "a laboratory sample never meant for sale or use" {
+        scenario "A, a researcher, adulterates a drug sample so that its operation is changed, as part of an experiment. He does not intend it to be sold or used, and does not know of any likelihood that it will be.";
+        given adulterates, changes_operation;
+        without intends_sale_or_use, knows_sale_or_use_likely;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,68 @@
+/// Destroying, defacing or hiding a will, an authority to adopt or a valuable security, or committing mischief to one.
+/// The opening state of mind is read as governing every act in the list, "commits mischief" included.
+/// The other reading, that mischief to such a document is enough with only the state of mind section 425 needs, is not encoded.
+statute 477 "Fraudulent cancellation, destruction, etc., of a will" {
+    elements {
+        all_of {
+            /// state of mind: any one of three
+            any_of {
+                /// section 25
+                mens_rea fraudulently := "fraudulently" refers 25;
+                /// section 24
+                mens_rea dishonestly := "dishonestly" refers 24;
+                mens_rea intends_damage_or_injury := "with intent to cause damage or injury to the public or to any person";
+            }
+            /// the act: an attempt is enough
+            any_of {
+                actus_reus cancels_destroys_or_defaces := "cancels, destroys, or defaces";
+                actus_reus attempts_to_cancel_destroy_or_deface := "attempts to cancel, destroy, or deface";
+                /// hides it
+                actus_reus secretes := "secretes";
+                actus_reus attempts_to_secrete := "attempts to secrete";
+                /// mischief is defined in section 425
+                actus_reus commits_mischief := "commits mischief in respect to such document" refers 425;
+            }
+            /// the kind of document
+            any_of {
+                /// section 31 says what a will is. It is not referred to, because it is enough here that the document purports to be one
+                circumstance will := "any document which is or purports to be a will";
+                circumstance authority_to_adopt := "an authority to adopt a child";
+                /// section 30 says what a valuable security is
+                circumstance valuable_security := "any valuable security" refers 30;
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "a will burnt by a disappointed relative" {
+        scenario "Z's will leaves his house to B. A, who would inherit if there were no will, dishonestly destroys the will by burning it.";
+        given dishonestly, cancels_destroys_or_defaces, will;
+        expect made_out;
+    }
+    test "a share certificate hidden to hurt its owner" {
+        scenario "A hides B's share certificate, a valuable security, where B will not find it. A does so with intent to cause damage to B.";
+        given intends_damage_or_injury, secretes, valuable_security;
+        expect made_out;
+    }
+    test "a failed attempt to tear up an authority to adopt" {
+        scenario "A fraudulently tries to tear up a document that is an authority to adopt a child, but B stops him before he can damage it.";
+        given fraudulently, attempts_to_cancel_destroy_or_deface, authority_to_adopt;
+        without cancels_destroys_or_defaces;
+        expect made_out;
+    }
+    test "a will destroyed by accident" {
+        scenario "A, clearing out old papers, destroys Z's will without realising what it is. He acts neither fraudulently nor dishonestly, and has no intent to cause damage or injury to anyone.";
+        given cancels_destroys_or_defaces, will;
+        without fraudulently, dishonestly, intends_damage_or_injury;
+        expect not_made_out;
+    }
+    test "an ordinary letter destroyed" {
+        scenario "A dishonestly destroys a letter of thanks that B wrote. The letter is not, and does not purport to be, a will. It is not an authority to adopt a child or a valuable security.";
+        given dishonestly, cancels_destroys_or_defaces;
+        without will, authority_to_adopt, valuable_security;
+        expect not_made_out;
+    }
+}

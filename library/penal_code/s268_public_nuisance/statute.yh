@@ -1,0 +1,48 @@
+statute 268 "Public nuisance" {
+    definitions {
+        /// the section names the offence by this phrase; section 290 punishes it where no other section does
+        public_nuisance := "A person is guilty of a public nuisance";
+        /// the Explanation: some convenience or advantage from the nuisance is no excuse
+        convenience_no_excuse := "A common nuisance is not excused on the ground that it causes some convenience or advantage";
+    }
+    elements {
+        all_of {
+            any_of {
+                /// he does something
+                actus_reus does_act := "does any act";
+                /// or fails to do what the law requires
+                actus_reus illegal_omission := "is guilty of an illegal omission";
+            }
+            any_of {
+                all_of causes_common_harm {
+                    /// it in fact causes injury, danger or annoyance that is common, not private to one person
+                    actus_reus causes_common_injury := "which causes any common injury, danger or annoyance";
+                    any_of {
+                        /// to the public at large
+                        circumstance to_the_public := "to the public";
+                        /// or to people generally who live or occupy property nearby
+                        circumstance to_people_in_vicinity := "to the people in general who dwell or occupy property in the vicinity";
+                    }
+                }
+                /// or it is bound to harm or obstruct those who may use a public right, whether or not it yet has
+                actus_reus must_harm_users_of_public_right := "which must necessarily cause injury, obstruction, danger or annoyance to persons who may have occasion to use any public right";
+            }
+        }
+    }
+    test "a factory whose fumes sicken the neighbourhood" {
+        scenario "A runs a workshop that pours acrid fumes over the surrounding streets every evening. The fumes cause annoyance and danger in common to the people in general who live nearby.";
+        given does_act, causes_common_injury, to_people_in_vicinity;
+        expect made_out;
+    }
+    test "a trench dug across a public road" {
+        scenario "A digs a deep trench across a public road and leaves it unlit and unfenced. It must necessarily cause danger and obstruction to anyone who may have occasion to use the road.";
+        given does_act, must_harm_users_of_public_right;
+        expect made_out;
+    }
+    test "an annoyance to one neighbour only" {
+        scenario "A plays his radio so that it annoys Z, who lives next door, and nobody else. It causes no injury, danger or annoyance to the public or to the people in general who live in the vicinity, and does not affect anyone using a public right.";
+        given does_act;
+        without to_the_public, to_people_in_vicinity, must_harm_users_of_public_right;
+        expect not_made_out;
+    }
+}

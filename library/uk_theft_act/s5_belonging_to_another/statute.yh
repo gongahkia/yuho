@@ -1,0 +1,86 @@
+statute 5(1) "Belonging to another: possession, control or a proprietary interest" {
+    conditions {
+        any_of {
+            condition possession_or_control := "having possession or control of it";
+            all_of {
+                condition proprietary_interest := "having in it any proprietary right or interest";
+                /// the section words this as a negative, so the fact is the negative
+                condition not_mere_equitable_interest := "not being an equitable interest arising only from an agreement to transfer or grant an interest";
+            }
+        }
+    }
+    effects {
+        consequence belongs := "Property shall be regarded as belonging to any person";
+    }
+    test "the owner's own car held by a garage belongs to the garage too" {
+        given possession_or_control;
+        expect applies;
+    }
+    test "a buyer under an uncompleted contract has no interest that counts" {
+        given proprietary_interest;
+        without possession_or_control, not_mere_equitable_interest;
+        expect does_not_apply;
+    }
+}
+
+statute 5(2) "Property subject to a trust" {
+    conditions {
+        condition subject_to_trust := "Where property is subject to a trust";
+        condition right_to_enforce := "any person having a right to enforce the trust";
+    }
+    effects {
+        consequence belongs_to_enforcer := "the persons to whom it belongs shall be regarded as including";
+        consequence intention_to_defeat_trust := "an intention to defeat the trust shall be regarded accordingly as an intention to deprive of the property any person having that right";
+    }
+    test "a charitable trust" {
+        given subject_to_trust, right_to_enforce;
+        expect applies;
+    }
+}
+
+statute 5(3) "Property received under an obligation" {
+    conditions {
+        condition receives_from_another := "Where a person receives property from or on account of another";
+        condition obligation_to_deal := "is under an obligation to the other to retain and deal with that property or its proceeds in a particular way";
+    }
+    effects {
+        consequence belongs_to_other := "the property or proceeds shall be regarded (as against him) as belonging to the other";
+    }
+    test "money collected for a named charity" {
+        given receives_from_another, obligation_to_deal;
+        expect applies;
+    }
+    test "a deposit the trader was free to spend" {
+        given receives_from_another;
+        without obligation_to_deal;
+        expect does_not_apply;
+    }
+}
+
+statute 5(4) "Property got by another's mistake" {
+    conditions {
+        condition got_by_mistake := "Where a person gets property by another’s mistake";
+        condition obligation_to_restore := "is under an obligation to make restoration (in whole or in part) of the property or its proceeds or of the value thereof";
+    }
+    effects {
+        consequence belongs_to_person_entitled := "the property or proceeds shall be regarded (as against him) as belonging to the person entitled to restoration";
+        consequence intention_not_to_restore := "an intention not to make restoration shall be regarded accordingly as an intention to deprive that person of the property or proceeds";
+    }
+    test "an overpaid wage" {
+        given got_by_mistake, obligation_to_restore;
+        expect applies;
+    }
+}
+
+statute 5(5) "Corporation sole" {
+    conditions {
+        condition corporation_sole := "Property of a corporation sole";
+    }
+    effects {
+        consequence belongs_to_corporation := "shall be regarded as belonging to the corporation notwithstanding a vacancy in the corporation";
+    }
+    test "a vacant office" {
+        given corporation_sole;
+        expect applies;
+    }
+}

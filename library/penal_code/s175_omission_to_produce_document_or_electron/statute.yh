@@ -1,0 +1,49 @@
+statute 175 "Omission to produce a document or an electronic record to a public servant by a person legally bound to produce such document or electronic record" {
+    elements {
+        all_of {
+            /// The law requires him to produce or hand over a document or electronic record. Section 43 says what "legally bound" means.
+            circumstance bound_to_produce := "being legally bound to produce or deliver up any document or electronic record";
+            /// To a public servant, in that capacity. Section 21 says who is one; by section 21(2), in this section it does not include a judge as defined in the Administration of Justice (Protection) Act 2016.
+            circumstance to_public_servant := "to any public servant, as such" refers 21;
+            /// He means not to.
+            mens_rea intentionally := "intentionally";
+            /// The omission.
+            actus_reus omits_to_produce := "omits so to produce or deliver up the same";
+        }
+    }
+    factors {
+        /// The accused is a human being and not, say, a company.
+        individual := "in the case of an individual";
+    }
+    penalty any_of when individual {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    /// "in any other case"
+    penalty when not individual {
+        fine up to $10,000;
+    }
+    test "a company that withholds records from an inspector" {
+        scenario "A Ltd is legally bound to deliver up its payroll records to a government inspector, a public servant, who has demanded them in that capacity. A Ltd's directors decide not to hand them over and the company does not.";
+        given bound_to_produce, to_public_servant, intentionally, omits_to_produce;
+        without individual;
+        expect made_out;
+    }
+    test "a man who refuses to hand over a ledger" {
+        scenario "A, an individual, is legally bound to produce a ledger to a tax officer, a public servant acting as such. A deliberately keeps it back.";
+        given bound_to_produce, to_public_servant, intentionally, omits_to_produce, individual;
+        expect made_out;
+    }
+    test "a document lost in a fire" {
+        scenario "A is legally bound to produce a contract to a public servant, as such. Before the day for producing it the contract is destroyed in a fire, so A does not produce it. A did not intend the omission.";
+        given bound_to_produce, to_public_servant, omits_to_produce;
+        without intentionally;
+        expect not_made_out;
+    }
+    test "no legal duty to produce" {
+        scenario "A public servant asks A, as a favour, to show him A's private diary. A is not legally bound to produce it and intentionally does not.";
+        given to_public_servant, intentionally, omits_to_produce;
+        without bound_to_produce;
+        expect not_made_out;
+    }
+}

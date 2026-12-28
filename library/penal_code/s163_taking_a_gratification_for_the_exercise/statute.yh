@@ -1,0 +1,55 @@
+/// As section 162, but the public servant is to be moved by personal influence and not by corrupt or illegal means. The punishment is lighter.
+statute 163 "Taking a gratification, for the exercise of personal influence with a public servant" {
+    elements {
+        all_of {
+            /// The conduct: taking, or agreeing or trying to take.
+            any_of {
+                actus_reus accepts_or_obtains := "accepts or obtains";
+                actus_reus agrees_or_attempts := "agrees to accept or attempts to obtain";
+            }
+            /// What is taken: a gratification of any kind, from anyone. It does not matter whether it is for himself or for someone else.
+            circumstance gratification := "from any person, for himself or for any other person, any gratification whatever";
+            /// It is taken as a motive or reward for inducing a public servant. Section 21 says who is a public servant.
+            mens_rea reward_for_inducing := "as a motive or reward for inducing … any public servant";
+            /// The inducing is to be by personal influence. The illustration reads this as exercising or professing to exercise such influence.
+            circumstance personal_influence := "by the exercise of personal influence";
+            /// What the public servant is to be induced to do: any one of three.
+            any_of {
+                /// To do, or not do, an official act.
+                mens_rea to_do_official_act := "to do or to forbear to do any official act";
+                /// To favour or disfavour someone in his official functions.
+                mens_rea to_show_favour := "in the exercise of the official functions of such public servant to show favour or disfavour to any person";
+                /// To serve or disserve someone with the Government, a Member of Parliament or the Cabinet, or a public servant.
+                mens_rea to_render_service := "to render or attempt to render any service or disservice to any person with the Government, or with any Member of Parliament or the Cabinet, or with any public servant, as such";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine;
+    }
+    /// Three people paid for honest work before a public servant. None is within the section, for want of personal influence.
+    illustration {
+        "An advocate who receives a fee for arguing a case before a judge; a person who receives pay for arranging and correcting a memorial addressed to Government, setting forth the services and claims of the memorialist; a paid agent for a condemned criminal, who lays before the Government statements tending to show that the condemnation was unjust — are not within this section, inasmuch as they do not exercise or profess to exercise personal influence."
+        given accepts_or_obtains, gratification;
+        without personal_influence;
+        expect not_made_out;
+    }
+    test "paid to have a word with a friend in office" {
+        scenario "A is an old friend of an officer who awards contracts. B pays A a sum, which A accepts, as a reward for using that friendship to induce the officer to award a contract to B.";
+        given accepts_or_obtains, gratification, reward_for_inducing, personal_influence, to_do_official_act;
+        expect made_out;
+    }
+    test "trying to obtain a reward for a favour" {
+        scenario "A asks B for a gift, which B refuses to give, as a motive for A to induce a public servant, by A's personal influence with him, to show favour to B in the exercise of his official functions.";
+        given agrees_or_attempts, gratification, reward_for_inducing, personal_influence, to_show_favour;
+        without accepts_or_obtains;
+        expect made_out;
+    }
+    test "an advocate's fee" {
+        scenario "A, an advocate, accepts a fee from B for arguing B's case before a judge. A relies on argument alone and neither exercises nor professes to exercise any personal influence over the judge.";
+        given accepts_or_obtains, gratification;
+        without personal_influence;
+        expect not_made_out;
+    }
+}

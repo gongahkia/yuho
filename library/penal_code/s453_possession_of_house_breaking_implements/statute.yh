@@ -1,0 +1,85 @@
+/// Being found armed without lawful excuse, disguised with intent to commit an offence, or equipped for house-breaking.
+/// Subsection (2) puts on the accused the burden of showing lawful authority or a lawful purpose, and subsection (3) presumes lawful authority for certain carriers.
+/// The language cannot say who bears a burden of proof or that a fact is presumed, so both are quoted in definitions only.
+statute 453 "Possession of house-breaking implements or offensive weapons" {
+    definitions {
+        /// subsection (2): the prosecution need only prove he was found armed; he must then show lawful authority or a lawful purpose
+        burden_on_accused := "it is sufficient for the prosecution to allege and prove that the accused was found to be armed with any instrument mentioned in paragraph (a) and the burden is then on the accused to show that he had lawful authority or a lawful purpose to be so armed";
+        /// subsection (3): lawful authority is presumed for these carriers
+        presumed_lawful_authority := "An article or instrument is presumed to be carried with lawful authority if it is carried by";
+        /// subsection (3)(a)
+        carrier_uniformed_services := "any member of the Singapore Armed Forces, the Singapore Police Force, the Singapore Civil Defence Force or any auxiliary police force created under any written law";
+        /// subsection (3)(b)
+        carrier_forensic_or_law_enforcement := "a forensic specialist or law enforcement officer acting in the course of his duty as such in accordance with the Police Force Act 2004";
+        /// subsection (3)(c)
+        carrier_visiting_force := "any visiting force lawfully present in Singapore under the provisions of any law relating to visiting forces";
+        /// subsection (3)(d)
+        carrier_ceremonial_dress := "any person as part of his official or ceremonial dress on any official or ceremonial occasion";
+    }
+    elements {
+        all_of {
+            /// the offence lies in being found in one of these states
+            circumstance is_found := "is found";
+            any_of {
+                /// paragraph (a): armed, with no lawful authority or purpose
+                all_of armed_without_lawful_excuse {
+                    actus_reus armed := "armed with";
+                    any_of {
+                        circumstance shooting_stabbing_or_cutting_instrument := "any instrument for shooting, stabbing or cutting";
+                        circumstance instrument_likely_to_cause_death := "any instrument which, used as a weapon of offence, is likely to cause death";
+                    }
+                    /// the section words this as a negative beside the limb. Under subsection (2) it is for the accused to show the contrary.
+                    circumstance no_lawful_authority_or_purpose := "without lawful authority or a lawful purpose";
+                }
+                /// paragraph (b): face covered or otherwise disguised, with intent to commit an offence
+                all_of disguised_with_intent {
+                    any_of {
+                        actus_reus face_covered := "having his face covered";
+                        actus_reus otherwise_disguised := "otherwise found disguised";
+                    }
+                    mens_rea intent_to_commit_offence := "with intent to commit any offence";
+                }
+                /// paragraph (c): equipped for house-breaking, which section 442 defines
+                actus_reus equipped_for_house_breaking := "equipped with any article or instrument for use in the course of or in connection with any house‑breaking";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// forfeiture follows only under paragraphs (a) and (c).
+    /// A penalty cannot be selected on a named group, so `armed` stands here for the whole of paragraph (a).
+    penalty when armed or equipped_for_house_breaking {
+        other "any instrument or article, mentioned in paragraph (a) or (c), found in the possession of that person shall be forfeited";
+    }
+    test "a knife in the waistband at night" {
+        scenario "Police find A in a back lane at 3 a.m. armed with a dagger, an instrument for stabbing. A has no lawful authority and no lawful purpose for carrying it.";
+        given is_found, armed, shooting_stabbing_or_cutting_instrument, no_lawful_authority_or_purpose;
+        expect made_out;
+    }
+    test "a mask and an intent to rob" {
+        scenario "A is found outside a goldsmith's shop having his face covered with a balaclava, with intent to commit robbery there. A is not armed and is not equipped for house-breaking.";
+        given is_found, face_covered, intent_to_commit_offence;
+        without armed, equipped_for_house_breaking;
+        expect made_out;
+    }
+    test "a bag of lock-picks" {
+        scenario "A is found at the back door of a warehouse equipped with a set of lock-picks and a glass cutter for use in the course of house-breaking. A is not armed and his face is not covered or otherwise disguised.";
+        given is_found, equipped_for_house_breaking;
+        without armed, face_covered, otherwise_disguised;
+        expect made_out;
+    }
+    test "a butcher carrying his knives to work" {
+        scenario "A, a butcher, is found on his way to his stall armed with his cleavers, which are instruments for cutting. A has a lawful purpose for carrying them. A is not disguised and is not equipped for house-breaking.";
+        given is_found, armed, shooting_stabbing_or_cutting_instrument;
+        without no_lawful_authority_or_purpose, face_covered, otherwise_disguised, equipped_for_house_breaking;
+        expect not_made_out;
+    }
+    test "a mask worn for a costume party" {
+        scenario "A is found on the street having his face covered by a party mask. A has no intent to commit any offence. A is not armed and is not equipped for house-breaking.";
+        given is_found, face_covered;
+        without intent_to_commit_offence, armed, equipped_for_house_breaking;
+        expect not_made_out;
+    }
+}

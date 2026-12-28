@@ -1,0 +1,30 @@
+/// "Public" is widened to take in a part of the public.
+/// "Includes" adds to the ordinary meaning: the public at large is the public without this section.
+/// The language reads conditions as the only ways in, so "does not apply" here means only that the section adds nothing.
+statute 12 "“Public”" {
+    definitions {
+        /// the word being widened
+        public_term := "The word “public” includes";
+    }
+    conditions {
+        any_of {
+            condition class_of_public := "any class of the public";
+            condition community := "any community";
+        }
+    }
+    test "the residents of one estate" {
+        scenario "A blocks the only road into a housing estate. The people affected are the residents of that estate, who are a class of the public.";
+        given class_of_public;
+        expect applies;
+    }
+    test "a religious community" {
+        scenario "B disturbs a gathering of the followers of one religion. They are a community.";
+        given community;
+        expect applies;
+    }
+    test "one named individual" {
+        scenario "A annoys Z alone. Z is one individual, and is neither a class of the public nor a community.";
+        without class_of_public, community;
+        expect does_not_apply;
+    }
+}

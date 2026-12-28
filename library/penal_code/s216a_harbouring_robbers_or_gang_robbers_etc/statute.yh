@@ -1,0 +1,52 @@
+/// Sheltering robbers or gang-robbers, before or after the robbery, to help them commit it or to shield them from punishment.
+statute 216A "Harbouring robbers or gang-robbers, etc." {
+    definitions {
+        /// the Explanation: the robbery may be planned or done inside or outside Singapore
+        place_immaterial := "it is immaterial whether the robbery or gang-robbery is intended to be committed or has been committed within or without Singapore";
+    }
+    elements {
+        all_of {
+            /// what the accused knows or ought to see: that the persons are about to rob or have recently robbed
+            any_of {
+                mens_rea knows := "knowing";
+                mens_rea reason_to_believe := "having reason to believe that any persons are about to commit or have recently committed robbery or gang‑robbery";
+            }
+            /// the accused harbours all or any of them ("harbour" is explained in section 216B)
+            actus_reus harbours := "harbours them or any of them" refers 216B;
+            /// the purpose
+            any_of {
+                /// to help the robbery happen
+                mens_rea intention_to_facilitate := "with the intention of facilitating the commission of such robbery or gang‑robbery";
+                /// or to shield them from punishment
+                mens_rea intention_to_screen := "of screening them or any of them from punishment";
+            }
+        }
+    }
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "a safe house the night before a robbery" {
+        scenario "A knows that B and C are about to rob a goldsmith's shop. A gives them a room for the night, intending to make the robbery easier to carry out.";
+        given knows, 216B.supplies_person, intention_to_facilitate;
+        expect made_out;
+    }
+    test "money and a car for a gang after the robbery" {
+        scenario "A does not know for certain, but has reason to believe, that five men have recently committed gang-robbery. A gives them money and a car in order to screen them from punishment, not to help with any robbery.";
+        given reason_to_believe, 216B.supplies_person, intention_to_screen;
+        without knows, intention_to_facilitate;
+        expect made_out;
+    }
+    test "a landlord with no idea who his tenants are" {
+        scenario "A lets a room to B and C, who have recently committed robbery. A does not know this and has no reason to believe it.";
+        given 216B.supplies_person;
+        without knows, reason_to_believe;
+        expect not_made_out;
+    }
+    test "shelter given out of fear, with neither purpose" {
+        scenario "A knows that B and C have recently committed robbery. They demand a meal and A gives it to them. A does not intend to help them commit any robbery or to screen them from punishment.";
+        given knows, 216B.supplies_person;
+        without intention_to_facilitate, intention_to_screen;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,44 @@
+statute 335B "Punishment for act which endangers life or personal safety of others with knowledge or belief that it is likely to cause death" {
+    elements {
+        all_of {
+            /// the accused does an act
+            actus_reus does_act := "does any act";
+            /// the act puts life, or other people's safety, in danger
+            any_of {
+                circumstance endangers_human_life := "that endangers human life";
+                circumstance endangers_personal_safety := "the personal safety of others";
+            }
+            /// he knows, or believes, that the act is likely to cause death
+            any_of {
+                mens_rea knowing_likely_to_cause_death := "knowing … that such act is likely to cause death";
+                mens_rea believing_likely_to_cause_death := "believing that such act is likely to cause death";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a flowerpot dropped from a high floor onto a crowded walkway" {
+        scenario "A drops a heavy flowerpot from the twentieth floor onto a crowded walkway. The act endangers human life, and A knows that it is likely to cause death. Nobody is hit.";
+        given does_act, endangers_human_life, knowing_likely_to_cause_death;
+        expect made_out;
+    }
+    test "a driver who believes his stunt is likely to kill" {
+        scenario "A drives at speed along a pavement where people are walking. The act endangers the personal safety of others, and A believes that it is likely to cause death.";
+        given does_act, endangers_personal_safety, believing_likely_to_cause_death;
+        expect made_out;
+    }
+    test "a dangerous act done without that knowledge or belief" {
+        scenario "A lets off a firework in a car park and it endangers the personal safety of others. A neither knows nor believes that the act is likely to cause death.";
+        given does_act, endangers_personal_safety;
+        without knowing_likely_to_cause_death, believing_likely_to_cause_death;
+        expect not_made_out;
+    }
+    test "an act believed deadly that endangers no one" {
+        scenario "A fires what he believes to be a loaded gun into a crowd, believing it likely to cause death. The gun is a toy, and the act endangers neither human life nor the personal safety of others.";
+        given does_act, believing_likely_to_cause_death;
+        without endangers_human_life, endangers_personal_safety;
+        expect not_made_out;
+    }
+}

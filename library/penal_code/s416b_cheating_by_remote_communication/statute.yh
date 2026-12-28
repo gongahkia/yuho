@@ -1,0 +1,73 @@
+statute 416B "Cheating by remote communication" {
+    definitions {
+        /// The name subsection (1) gives to this kind of cheating.
+        cheat_by_remote_communication := "A person (A) is said to “cheat by remote communication”";
+    }
+    elements {
+        all_of {
+            /// A cheats Z, as section 415 defines it, by deceiving him.
+            actus_reus cheats_by_deceiving := "A cheats by deceiving another person (Z)" refers 415;
+            /// One way of communicating carries most of the deception.
+            circumstance conducted_mainly_by := "the deception is conducted mainly by way of";
+            /// That way is remote communication with Z, as subsection (2) defines it.
+            circumstance remote_communication := "remote communication with Z" refers 416B(2);
+        }
+    }
+    test "a scam run by phone calls" {
+        scenario "A cheats Z by deceiving him into paying a fake fine. The deception is conducted mainly by one means, a series of phone calls to Z, which is remote communication with Z.";
+        given cheats_by_deceiving, conducted_mainly_by, remote_communication;
+        expect made_out;
+    }
+    test "a scam run over the Internet" {
+        scenario "A cheats Z by deceiving him into paying for goods that do not exist. The deception is conducted mainly by messages A sends Z through the Internet. No order of the Minister excludes that method.";
+        given cheats_by_deceiving, conducted_mainly_by, 416B(2).internet;
+        expect made_out;
+    }
+    test "a scam run face to face" {
+        scenario "A cheats Z by deceiving him into paying for goods that do not exist. The deception is conducted mainly by one means: A talking to Z at Z's front door. Talking in person is not remote communication with Z.";
+        given cheats_by_deceiving, conducted_mainly_by;
+        without remote_communication;
+        expect not_made_out;
+    }
+    test "remote messages with no cheating" {
+        scenario "A sends Z a series of joke messages through the Internet, which is remote communication with Z. A does not cheat Z.";
+        given conducted_mainly_by, remote_communication;
+        without cheats_by_deceiving;
+        expect not_made_out;
+    }
+}
+
+statute 416B(2) "Meaning of remote communication" {
+    conditions {
+        /// The communication goes through any one of these.
+        any_of {
+            condition internet := "the Internet";
+            condition telephone_or_device := "telephone or any other communication device";
+            condition television_or_radio := "television or radio";
+            condition other_technology := "any other kind of electronic or other technology for facilitating communication";
+        }
+    }
+    effects {
+        /// Communication through any of them is remote communication.
+        consequence is_remote_communication := "“remote communication” means communication through";
+    }
+    /// The Minister may take a system or method out of the definition by an order in the Gazette.
+    exception excluded_by_minister {
+        "excludes any specific system or method of communication that the Minister, by order in the Gazette, declares is not remote communication for the purposes of this section"
+    }
+    test "a telephone call" {
+        scenario "A wants to talk to Z, who is overseas. A speaks to Z by telephone.";
+        given telephone_or_device;
+        expect applies;
+    }
+    test "a conversation in person" {
+        scenario "A speaks to Z across a shop counter. The communication does not go through the Internet, a telephone or other communication device, television or radio, or any other technology for facilitating communication.";
+        without internet, telephone_or_device, television_or_radio, other_technology;
+        expect does_not_apply;
+    }
+    test "a method the Minister has excluded" {
+        scenario "A writes to Z through a messaging system that works over the Internet. The Minister has declared by order in the Gazette that this system is not remote communication for the purposes of the section.";
+        given internet, excluded_by_minister;
+        expect excepted;
+    }
+}

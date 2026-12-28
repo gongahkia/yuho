@@ -1,0 +1,94 @@
+/// Subsection (1): the rule. A reasonable mistake about a person's age is no defence to a sexual offence, whatever section 79 says.
+statute 377D(1) "Mistake as to age is no defence" {
+    definitions {
+        /// the general exception for mistake of fact gives way to this section
+        despite_section_79 := "despite section 79";
+        /// subsection (4): see section 377CB(2)
+        sexual_offence := "“sexual offence” has the meaning given by section 377CB";
+    }
+    conditions {
+        condition reasonable_mistake_as_to_age := "a reasonable mistake as to the age of a person";
+        condition charge_for_sexual_offence := "any charge for a sexual offence";
+    }
+    effects {
+        consequence no_defence := "cannot be a defence";
+    }
+    /// The one case where the mistake is a defence: subsection (2), unless subsection (3) takes it away.
+    exception defence_for_minor_of_16_or_17 {
+        condition within_subsection_2 := "Subject to subsections (2) and (3)" refers 377D(2);
+    }
+    test "a mistake about the age of a person below 16" {
+        scenario "A is charged with a sexual offence. A reasonably but mistakenly believed that B was older than B was. The offence charged is not one where the minor being of or above 16 but below 18 years of age is a physical element.";
+        given reasonable_mistake_as_to_age, charge_for_sexual_offence;
+        without 377D(2).age_16_to_18_is_physical_element;
+        expect applies;
+    }
+    test "a belief that a minor of 16 or 17 was 18 or older" {
+        scenario "A is charged with a sexual offence of which it is a physical element that the minor is of or above 16 but below 18 years of age. A reasonably but mistakenly believed that B was of or above 18 years of age. A has not previously been charged with any of the listed offences and took all reasonable steps to verify B's age.";
+        given reasonable_mistake_as_to_age, charge_for_sexual_offence, 377D(2).reasonable_mistaken_belief_18_or_above, 377D(2).charge_for_sexual_offence, 377D(2).age_16_to_18_is_physical_element;
+        without 377D(2).previously_charged, 377D(2).failed_to_verify;
+        expect excepted;
+    }
+    test "the same belief held without taking steps to verify" {
+        scenario "A is charged with a sexual offence of which it is a physical element that the minor is of or above 16 but below 18 years of age. A reasonably but mistakenly believed that B was of or above 18 years of age. A failed to take all reasonable steps to verify that B was of or above 18 years of age.";
+        given reasonable_mistake_as_to_age, charge_for_sexual_offence, 377D(2).reasonable_mistaken_belief_18_or_above, 377D(2).charge_for_sexual_offence, 377D(2).age_16_to_18_is_physical_element, 377D(2).failed_to_verify;
+        expect applies;
+    }
+    test "the charge is not for a sexual offence" {
+        scenario "A is charged with theft. A made a reasonable mistake as to B's age.";
+        given reasonable_mistake_as_to_age;
+        without charge_for_sexual_offence;
+        expect does_not_apply;
+    }
+}
+
+/// Subsections (2) and (3): the defence, and the two ways it is lost.
+statute 377D(2) "Reasonable mistaken belief that a minor of 16 or 17 was 18 or older" {
+    definitions {
+        /// Explanation to subsection (3): seeing the minor do things reserved for adults is neither a reasonable basis for the belief nor a reasonable step to verify age
+        adult_activities_not_enough := "The fact that the minor was observed to be participating in activities which are restricted to persons of or above 18 years of age, such as smoking a cigarette or admission to premises with access restricted to persons of or above 18 years of age (such as a nightclub) is neither sufficient to constitute a reasonable basis for the mistaken belief nor reasonable steps to verify that minor’s age";
+        /// subsection (3): the defence falls away on either fact below, judged as at the time of the offence
+        no_longer_available := "the defence under that subsection is no longer available if at the time of the offence, the person charged with that offence";
+    }
+    conditions {
+        condition reasonable_mistaken_belief_18_or_above := "The presence of a reasonable mistaken belief that a minor was of or above 18 years of age";
+        condition charge_for_sexual_offence := "a charge for a sexual offence";
+        /// the defence is confined to offences that make this age band a physical element
+        condition age_16_to_18_is_physical_element := "where the fact that a minor is of or above 16 years of age but below 18 years of age is a physical element of the offence";
+    }
+    effects {
+        consequence valid_defence := "is a valid defence";
+    }
+    /// Subsection (3): either fact takes the defence away.
+    exception defence_no_longer_available {
+        any_of {
+            /// paragraph (a): an earlier charge in court for one of the listed offences. A charge is enough; the paragraph does not ask for a conviction
+            condition previously_charged := "has previously been charged in court for an offence under section 375(1)(b), 375(1A)(b), 376(1) as in force before its deletion by section 23(a) of the Criminal Law (Miscellaneous Amendments) Act 2021 (if the victim B is below 14 years of age), 376(2) (if the victim B is below 14 years of age), 376A, 376AA, 376B, 376C, 376E, 376EA, 376EB, 376EC, 376ED, 376EE, 377BG, 377BH, 377BI, 377BJ, 377BK or 377BL or section 8 of the Children and Young Persons Act 1993 or section 140(1)(i) or 145(1) of the Women’s Charter 1961";
+            /// paragraph (b)
+            condition failed_to_verify := "failed to take all reasonable steps to verify that the minor was of or above 18 years of age";
+        }
+    }
+    test "the belief, with steps taken and no earlier charge" {
+        scenario "A is charged with a sexual offence of which it is a physical element that the minor is of or above 16 but below 18 years of age. A reasonably but mistakenly believed that B was of or above 18 years of age. At the time of the offence A had never been charged in court for any of the listed offences and had taken all reasonable steps to verify B's age.";
+        given reasonable_mistaken_belief_18_or_above, charge_for_sexual_offence, age_16_to_18_is_physical_element;
+        without previously_charged, failed_to_verify;
+        expect applies;
+    }
+    test "an earlier charge for a listed offence" {
+        scenario "A is charged with a sexual offence of which it is a physical element that the minor is of or above 16 but below 18 years of age. A reasonably but mistakenly believed that B was of or above 18 years of age. At the time of the offence A had previously been charged in court for an offence under section 376A.";
+        given reasonable_mistaken_belief_18_or_above, charge_for_sexual_offence, age_16_to_18_is_physical_element, previously_charged;
+        expect excepted;
+    }
+    test "no reasonable steps to verify" {
+        scenario "A is charged with a sexual offence of which it is a physical element that the minor is of or above 16 but below 18 years of age. A reasonably but mistakenly believed that B was of or above 18 years of age. A had no earlier charge but failed to take all reasonable steps to verify that B was of or above 18 years of age.";
+        given reasonable_mistaken_belief_18_or_above, charge_for_sexual_offence, age_16_to_18_is_physical_element, failed_to_verify;
+        without previously_charged;
+        expect excepted;
+    }
+    test "the offence does not turn on the minor being 16 or 17" {
+        scenario "A is charged with a sexual offence. A reasonably but mistakenly believed that B was of or above 18 years of age. It is not a physical element of the offence charged that the minor is of or above 16 but below 18 years of age.";
+        given reasonable_mistaken_belief_18_or_above, charge_for_sexual_offence;
+        without age_16_to_18_is_physical_element;
+        expect does_not_apply;
+    }
+}

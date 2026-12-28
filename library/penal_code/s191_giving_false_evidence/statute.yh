@@ -1,0 +1,83 @@
+statute 191 "Giving false evidence" {
+    definitions {
+        /// the section names the conduct by this phrase
+        false_evidence := "is said to give false evidence";
+        /// Explanation 1: the statement may be spoken, written or made in any other way
+        any_form_of_statement := "A statement is within the meaning of this section whether it is made verbally or otherwise";
+        /// Explanation 2: a false statement about what one believes or knows counts
+        statement_as_to_belief := "A false statement as to the belief of the person attesting is within the meaning of this section, and a person may be guilty of giving false evidence by stating that he believes a thing which he does not believe, as well as by stating that he knows a thing which he does not know";
+    }
+    elements {
+        all_of {
+            /// the accused is under a legal duty to speak truly or to declare. Any one of the three is enough
+            any_of {
+                /// an oath to state the truth
+                circumstance bound_by_oath := "being legally bound by an oath";
+                /// a provision of law that expressly requires the truth
+                circumstance bound_by_express_provision := "by any express provision of law to state the truth";
+                /// a legal duty to make a declaration on a subject
+                circumstance bound_to_make_declaration := "being bound by law to make a declaration upon any subject";
+            }
+            /// he makes a statement
+            actus_reus makes_statement := "makes any statement";
+            /// the statement is false
+            circumstance statement_false := "which is false";
+            /// his state of mind about it. Any one of the three is enough
+            any_of {
+                mens_rea knows_false := "he either knows";
+                mens_rea believes_false := "believes to be false";
+                mens_rea does_not_believe_true := "does not believe to be true";
+            }
+        }
+    }
+    illustration a {
+        "A, in support of a just claim which B has against Z for $1,000, falsely swears on a trial that he heard Z admit the justice of B’s claim. A has given false evidence."
+        given bound_by_oath, makes_statement, statement_false;
+        assume knows_false;
+        expect made_out;
+    }
+    illustration b {
+        "A, being bound by an oath to state the truth, states that he believes a certain signature to be the handwriting of Z, when he does not believe it to be the handwriting of Z. Here A states that which he knows to be false, and therefore gives false evidence."
+        given bound_by_oath, makes_statement, statement_false, knows_false;
+        expect made_out;
+    }
+    illustration c {
+        "A, knowing the general character of Z’s handwriting, states that he believes a certain signature to be the handwriting of Z, A in good faith believing it to be so. Here A’s statement is merely as to his belief, and is true as to his belief, and therefore, although the signature may not be the handwriting of Z, A has not given false evidence."
+        given makes_statement;
+        without statement_false;
+        expect not_made_out;
+    }
+    illustration d {
+        "A, being bound by an oath to state the truth, states that he knows that Z was at a particular place on a particular day, not knowing anything upon the subject. A gives false evidence as to whether Z was at that place on the day named, or not."
+        given bound_by_oath, makes_statement, statement_false;
+        assume knows_false;
+        expect made_out;
+    }
+    illustration e {
+        "A, an interpreter or a translator, gives or certifies as a true interpretation or translation of a statement or document which he is bound by oath to interpret or translate truly, that which is not and which he does not believe to be a true interpretation or translation. A has given false evidence."
+        given bound_by_oath, makes_statement, statement_false, does_not_believe_true;
+        expect made_out;
+    }
+    test "a sworn witness says what he knows to be untrue" {
+        scenario "A takes an oath in court to state the truth. A then says he saw Z sign a cheque. A did not see it and knows that what he says is false.";
+        given bound_by_oath, makes_statement, statement_false, knows_false;
+        expect made_out;
+    }
+    test "a false statement in a declaration the law requires, made without belief in its truth" {
+        scenario "The law binds A to make a declaration about his income. In it A states a figure that is false. A has no idea whether the figure is right and does not believe it to be true.";
+        given bound_to_make_declaration, makes_statement, statement_false, does_not_believe_true;
+        expect made_out;
+    }
+    test "a sworn witness is honestly mistaken" {
+        scenario "A, bound by an oath to state the truth, says the car was red. The car was blue, so the statement is false. A believes it to be true: he neither knows nor believes it to be false.";
+        given bound_by_oath, makes_statement, statement_false;
+        without knows_false, believes_false, does_not_believe_true;
+        expect not_made_out;
+    }
+    test "a lie told with no legal duty to tell the truth" {
+        scenario "A tells his neighbour B that Z stole a bicycle. The statement is false and A knows it. A is under no oath, no express provision of law requires him to state the truth, and he is not bound by law to make any declaration.";
+        given makes_statement, statement_false, knows_false;
+        without bound_by_oath, bound_by_express_provision, bound_to_make_declaration;
+        expect not_made_out;
+    }
+}

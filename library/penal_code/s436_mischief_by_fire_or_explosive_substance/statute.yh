@@ -1,0 +1,61 @@
+/// Mischief by fire or explosive, meaning or knowing it likely to destroy a building of one of the listed kinds.
+statute 436 "Mischief by fire or explosive substance with intent to destroy a house, etc." {
+    elements {
+        all_of {
+            /// mischief as section 425 defines it
+            actus_reus commits_mischief := "commits mischief" refers 425;
+            /// the means used
+            any_of {
+                circumstance by_fire := "by fire";
+                circumstance by_explosive_substance := "any explosive substance";
+            }
+            /// he means to destroy a building, or knows he is likely to
+            any_of {
+                mens_rea intends_destruction := "intending to cause … the destruction of any building";
+                mens_rea knows_destruction_likely := "knowing it to be likely that he will thereby cause";
+            }
+            /// what the building he means, or expects, to destroy is ordinarily used for
+            any_of building_use {
+                circumstance place_for_worship := "which is ordinarily used as a place for worship";
+                circumstance administration_of_justice := "for the administration of justice";
+                circumstance public_affairs := "for the transaction of public affairs";
+                circumstance education := "for education";
+                circumstance art := "art";
+                circumstance public_use_or_ornament := "for public use or ornament";
+                circumstance human_dwelling := "as a human dwelling";
+                circumstance custody_of_property := "as a place for the custody of property";
+            }
+        }
+    }
+    /// life imprisonment or a term of up to 10 years; in either case the court may add a fine
+    penalty {
+        one_of {
+            imprisonment for life;
+            imprisonment up to 10 years;
+        }
+        optional fine;
+    }
+    test "setting fire to a flat" {
+        scenario "A commits mischief by fire: he pours petrol through the door of Z's flat and lights it, intending to cause the destruction of the building. The building is ordinarily used as a human dwelling.";
+        given commits_mischief, by_fire, intends_destruction, human_dwelling;
+        expect made_out;
+    }
+    test "a bomb at a courthouse" {
+        scenario "A commits mischief by setting off an explosive substance beside a courthouse, a building ordinarily used for the administration of justice. A uses no fire. A means only to frighten, but knows it to be likely that he will thereby cause the destruction of the building.";
+        given commits_mischief, by_explosive_substance, knows_destruction_likely, administration_of_justice;
+        without by_fire, intends_destruction;
+        expect made_out;
+    }
+    test "burning an empty garden shed" {
+        scenario "A commits mischief by fire, intending to cause the destruction of a derelict garden shed. The shed is not ordinarily used for worship, the administration of justice, public affairs, education, art, public use or ornament, as a human dwelling, or for the custody of property.";
+        given commits_mischief, by_fire, intends_destruction;
+        without place_for_worship, administration_of_justice, public_affairs, education, art, public_use_or_ornament, human_dwelling, custody_of_property;
+        expect not_made_out;
+    }
+    test "a fire meant only to scorch a school door" {
+        scenario "A commits mischief by fire at a school, a building ordinarily used for education. A neither intends to cause the destruction of the building nor knows it to be likely that he will.";
+        given commits_mischief, by_fire, education;
+        without intends_destruction, knows_destruction_likely;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,46 @@
+/// Hiding the fact that a child was born by secretly getting rid of its dead body.
+statute 318 "Concealment of birth by secret disposal of dead body" {
+    definitions {
+        /// it makes no difference when the child died
+        whenever_child_dies := "whether such child dies before or after or during its birth";
+    }
+    elements {
+        all_of {
+            /// the means: the body is buried or otherwise disposed of, in secret
+            actus_reus secret_disposal := "by secretly burying or otherwise disposing of the dead body of a child";
+            mens_rea intentionally := "intentionally";
+            /// the birth is hidden, or an effort is made to hide it
+            any_of {
+                actus_reus conceals_birth := "conceals";
+                actus_reus endeavours_to_conceal_birth := "endeavours to conceal the birth of such child";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a stillborn child buried in secret so nobody learns of the birth" {
+        scenario "A gives birth alone to a child that died during its birth. A secretly buries the body in a park, intentionally concealing the birth, and nobody learns of it.";
+        given secret_disposal, intentionally, conceals_birth;
+        expect made_out;
+    }
+    test "an attempt to hide the birth that fails" {
+        scenario "A's child dies a day after its birth. A secretly disposes of the body in a canal, intentionally endeavouring to conceal the birth. The body is found the next day and the birth becomes known, so the birth is not concealed.";
+        given secret_disposal, intentionally, endeavours_to_conceal_birth;
+        without conceals_birth;
+        expect made_out;
+    }
+    test "an open burial" {
+        scenario "A's child is stillborn. A buries the body openly at a cemetery with her family present. There was no secret burying or disposal.";
+        given intentionally;
+        without secret_disposal;
+        expect not_made_out;
+    }
+    test "a secret burial with no thought of hiding the birth" {
+        scenario "A's child dies after its birth, and the birth is registered and known. A secretly buries the body in her garden out of grief. A neither conceals nor endeavours to conceal the birth.";
+        given secret_disposal;
+        without conceals_birth, endeavours_to_conceal_birth;
+        expect not_made_out;
+    }
+}

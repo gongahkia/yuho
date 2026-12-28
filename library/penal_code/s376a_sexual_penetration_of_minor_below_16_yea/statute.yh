@@ -1,0 +1,116 @@
+/// Sexual penetration of, or by, a person below 16, whether or not that person consents. It gives way to rape and sexual assault involving penetration where subsection (1A) says so.
+statute 376A "Sexual penetration of minor below 16 years of age" {
+    definitions {
+        /// subsection (1B)(a): consent is no part of the offence
+        consent_need_not_be_proved := "it is not necessary for the prosecution to prove that B did consent to an act of penetration mentioned in subsection (1)";
+        /// subsection (1B)(b): nor is consent a defence
+        consent_no_defence := "it is not a defence that B did consent to that act";
+    }
+    elements {
+        all_of {
+            /// subsection (1): one of four kinds of act
+            any_of {
+                /// (a): A penetrates B with A's penis
+                actus_reus a_penetrates_with_penis := "penetrates, with A’s penis, the vagina, anus or mouth, as the case may be, of a person";
+                /// (b): A penetrates B otherwise
+                actus_reus a_sexually_penetrates := "sexually penetrates, with a part of A’s body (other than A’s penis, if a man) or anything else, the vagina or anus, as the case may be, of a person";
+                /// (c): A causes a man, B, to penetrate someone with B's penis
+                actus_reus causes_b_to_penetrate_with_penis := "causes a man … (B) to penetrate, with B’s penis, the vagina, anus or mouth, as the case may be, of another person including A";
+                /// (d): A causes B to penetrate someone otherwise
+                actus_reus causes_b_to_sexually_penetrate := "causes a person … (B) to sexually penetrate, with a part of B’s body (other than B’s penis, if a man) or anything else, the vagina or anus, as the case may be, of any person including A or B";
+            }
+            /// every paragraph of subsection (1) requires B to be below 16
+            circumstance b_below_16 := "below 16 years of age (B)";
+        }
+    }
+    factors {
+        /// subsection (2)
+        b_14_to_16 := "against a person (B) who is of or above 14 years of age but below 16 years of age";
+        /// subsection (2)(a). Section 377CA says when a relationship is exploitative
+        exploitative_relationship := "in a case where the offender is in a relationship that is exploitative of B";
+        /// subsection (3)
+        b_below_14 := "against a person (B) who is below 14 years of age";
+    }
+    /// subsection (2)(a): imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of when b_14_to_16, exploitative_relationship {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    /// subsection (2)(b), "in any other case"
+    penalty any_of when b_14_to_16, not exploitative_relationship {
+        imprisonment up to 10 years;
+        fine;
+    }
+    /// subsection (3): imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of when b_below_14 {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    /// subsection (1A): the section does not apply to an act that would be rape or sexual assault involving penetration as listed. Whether section 375(3) or 376(4) applies turns on a punishment factor of that section, which a reference cannot reach, so each "read with" is asked as a plain fact
+    exception would_be_rape_or_sexual_assault {
+        any_of {
+            condition rape_1_a := "section 375(1)(a)" refers 375(1)(a);
+            condition rape_1a_a := "375(1A)(a)" refers 375(1A)(a);
+            all_of rape_below_14_aggravated {
+                any_of {
+                    condition rape_1_b := "375(1)(b)" refers 375(1)(b);
+                    condition rape_1a_b := "375(1A)(b)" refers 375(1A)(b);
+                }
+                condition read_with_375_3 := "read with section 375(3)";
+            }
+            all_of sexual_assault {
+                condition sexual_assault_376_2 := "376(2)" refers 376;
+                any_of {
+                    condition victim_14_or_above := "if the victim B is of or above 14 years of age";
+                    all_of {
+                        condition victim_below_14 := "if the victim B is below 14 years of age";
+                        condition read_with_376_4 := "read with section 376(4)";
+                    }
+                }
+            }
+        }
+    }
+    /// subsection (4)
+    exception spouse_consents {
+        condition against_spouse := "for an act of penetration against his or her spouse";
+        condition spouse_consent := "with the consent of that spouse";
+    }
+    test "A penetrates B, who is below 16" {
+        scenario "A penetrates the vagina of B with A's penis. B is below 16 years of age.";
+        given a_penetrates_with_penis, b_below_16;
+        expect made_out;
+    }
+    test "A causes B, who is below 16, to sexually penetrate A" {
+        scenario "A causes B to sexually penetrate A's anus with a part of B's body other than B's penis. B is below 16 years of age.";
+        given causes_b_to_sexually_penetrate, b_below_16;
+        expect made_out;
+    }
+    test "B is not below 16" {
+        scenario "A sexually penetrates the vagina of B with a part of A's body other than A's penis. B is not below 16 years of age.";
+        given a_sexually_penetrates;
+        without b_below_16;
+        expect not_made_out;
+    }
+    test "B is A's spouse and consents" {
+        scenario "A penetrates the vagina of B with A's penis. B is below 16 years of age. B is A's spouse and consents to the act.";
+        given a_penetrates_with_penis, b_below_16, against_spouse, spouse_consent;
+        expect excepted;
+    }
+    test "the same act is penile penetration of a woman's vagina without her consent" {
+        scenario "A, a man, penetrates the vagina of B, a woman, with his penis. B is below 16 years of age. B does not consent.";
+        given a_penetrates_with_penis, b_below_16, 375(1)(a).man, 375(1)(a).penetrates_vagina, 375(1)(a).without_consent;
+        expect excepted;
+    }
+    test "an offence under section 376(2) against a victim below 14, not read with section 376(4)" {
+        scenario "A sexually penetrates the anus of B with a part of A's body other than A's penis. B is below 16 years of age. The act would constitute an offence under section 376(2), the victim B is below 14 years of age, and section 376(4) does not apply. The act would not constitute an offence under section 375.";
+        given a_sexually_penetrates, b_below_16, sexual_assault_376_2, victim_below_14;
+        without read_with_376_4, victim_14_or_above, rape_1_a, rape_1a_a, rape_1_b, rape_1a_b;
+        expect made_out;
+    }
+}

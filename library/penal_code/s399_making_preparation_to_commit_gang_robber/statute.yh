@@ -1,0 +1,33 @@
+statute 399 "Making preparation to commit gang-robbery" {
+    elements {
+        all_of {
+            /// The accused does something to get ready.
+            actus_reus makes_preparation := "makes any preparation";
+            /// What he is getting ready for is gang-robbery (defined in section 391). No gang-robbery need follow.
+            /// Left out: a reference to section 391, because `refers 391` would need a completed gang-robbery.
+            mens_rea for_gang_robbery := "for committing gang‑robbery";
+        }
+    }
+    /// The imprisonment is imposed; the court may add caning.
+    penalty all_of {
+        imprisonment at least 3 years up to 10 years;
+        optional caning;
+    }
+    test "collecting masks and weapons for a planned gang-robbery" {
+        scenario "A buys masks and parangs and stores them in a van. A does this to get ready for committing gang-robbery at a jewellery shop with five others.";
+        given makes_preparation, for_gang_robbery;
+        expect made_out;
+    }
+    test "preparation for something other than gang-robbery" {
+        scenario "A buys masks and stores them in a van. A does this to get ready for a costume party, not for committing gang-robbery.";
+        given makes_preparation;
+        without for_gang_robbery;
+        expect not_made_out;
+    }
+    test "a plan with no preparation" {
+        scenario "A thinks about committing gang-robbery at a jewellery shop. A does nothing at all to prepare for it.";
+        given for_gang_robbery;
+        without makes_preparation;
+        expect not_made_out;
+    }
+}

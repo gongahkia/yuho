@@ -1,0 +1,43 @@
+/// Widens the word "document" beyond writing on paper.
+/// The section says "includes", so the list is not closed. The language cannot mark a list as open:
+/// a thing outside every item comes out as does_not_apply, which says more than the section does.
+statute 29 "“Document”" {
+    definitions {
+        /// the term this section names
+        document := "The word “document” includes";
+    }
+    conditions {
+        any_of {
+            /// the ordinary case, which the section takes as given
+            condition document_in_writing := "a document in writing";
+            /// paragraph (a)
+            condition map_plan_graph_or_drawing := "any map, plan, graph or drawing";
+            /// paragraph (b)
+            condition photograph := "any photograph";
+            /// paragraph (c): a label or marking on or attached to a thing
+            condition label_or_marking := "any label, marking or other writing which identifies or describes anything of which it forms a part, or to which it is attached by any means whatsoever";
+            /// paragraph (d): a sound or data recording
+            condition sound_or_data_recording := "any disc, tape, soundtrack or other device in which sounds or other data (not being visual images) are embodied so as to be capable (with or without the aid of some other equipment) of being reproduced therefrom";
+            /// paragraph (e): a recording of images
+            condition image_recording := "any film (including microfilm), negative, tape, disc or other device in which one or more visual images are embodied so as to be capable (with or without the aid of some other equipment) of being reproduced therefrom";
+            /// paragraph (f): marked material that qualified persons can read. The "and" closes the list of things included; each item is enough alone.
+            condition marked_material := "and (f) any paper or other material on which there are marks, impressions, figures, letters, symbols or perforations having a meaning for persons qualified to interpret them";
+        }
+    }
+    test "a photograph" {
+        scenario "A takes a photograph of B signing a contract and prints it.";
+        given photograph;
+        expect applies;
+    }
+    test "a tape of a telephone call" {
+        scenario "Z records a telephone call on a tape. The tape holds only sound, and the sound can be played back from it with a tape player.";
+        given sound_or_data_recording;
+        without image_recording;
+        expect applies;
+    }
+    test "a blank sheet with nothing on it" {
+        scenario "A hands B a blank sheet of paper. It carries no writing, drawing, photograph, label, recording or marks of any kind.";
+        without document_in_writing, map_plan_graph_or_drawing, photograph, label_or_marking, sound_or_data_recording, image_recording, marked_material;
+        expect does_not_apply;
+    }
+}

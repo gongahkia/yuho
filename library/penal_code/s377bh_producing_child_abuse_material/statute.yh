@@ -1,0 +1,48 @@
+/// The defences to this offence are in section 377BN(2), (3), (4) and (6)(a). They are encoded there, since this section does not state them.
+statute 377BH "Producing child abuse material" {
+    definitions {
+        /// subsection (3): examples of producing. "may include" leaves the list open
+        ways_of_producing := "the ways in which material is produced may include — (a) filming, printing, photographing, recording, writing, drawing or otherwise generating material; (b) altering or manipulating material; or (c) reproducing or copying material";
+    }
+    elements {
+        /// the producing is intentional
+        mens_rea intentionally := "intentionally";
+        /// he produces it
+        actus_reus produces := "produces";
+        /// what is produced is child abuse material, which section 377C(1) defines
+        circumstance child_abuse_material := "child abuse material";
+        /// he knows, or has reason to believe, that it is child abuse material
+        mens_rea knows_child_abuse_material := "knowing or having reason to believe that the material is child abuse material";
+    }
+    /// imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "intentional production with knowledge" {
+        scenario "A intentionally produces material. The material is child abuse material and A knows that it is.";
+        given intentionally, produces, child_abuse_material, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "no knowledge or reason to believe" {
+        scenario "A intentionally produces material that is child abuse material. A does not know, and has no reason to believe, that the material is child abuse material.";
+        given intentionally, produces, child_abuse_material;
+        without knows_child_abuse_material;
+        expect not_made_out;
+    }
+    test "the material is not child abuse material" {
+        scenario "A intentionally produces material, having reason to believe that it is child abuse material. The material is not child abuse material.";
+        given intentionally, produces, knows_child_abuse_material;
+        without child_abuse_material;
+        expect not_made_out;
+    }
+    test "the production is not intentional" {
+        scenario "A produces material that is child abuse material and has reason to believe that it is. A does not produce it intentionally.";
+        given produces, child_abuse_material, knows_child_abuse_material;
+        without intentionally;
+        expect not_made_out;
+    }
+}

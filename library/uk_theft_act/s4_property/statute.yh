@@ -1,0 +1,72 @@
+/// What can be stolen, and three things that cannot unless a stated case applies.
+statute 4 "Property" {
+    definitions {
+        land := "“land” does not include incorporeal hereditaments";
+        tenancy := "“tenancy” means a tenancy for years or any less period and includes an agreement for such a tenancy";
+        mushroom := "“mushroom” includes any fungus";
+        plant := "“plant” includes any shrub or tree";
+        wild_creatures := "Wild creatures, tamed or untamed, shall be regarded as property";
+    }
+    conditions {
+        condition is_property := "money and all other property, real or personal, including things in action and other intangible property";
+    }
+    exception land_cannot_be_stolen {
+        condition land_or_severed := "land, or things forming part of land and severed from it by him or by his directions";
+        unless {
+            any_of {
+                all_of {
+                    condition authorised_to_dispose := "when he is a trustee or personal representative, or is authorised by power of attorney, or as liquidator of a company, or otherwise, to sell or dispose of land belonging to another";
+                    condition breach_of_confidence := "he appropriates the land or anything forming part of it by dealing with it in breach of the confidence reposed in him";
+                }
+                all_of {
+                    condition not_in_possession := "when he is not in possession of the land";
+                    condition severs := "appropriates anything forming part of the land by severing it or causing it to be severed, or after it has been severed";
+                }
+                all_of {
+                    condition tenant := "being in possession of the land under a tenancy";
+                    condition takes_fixture := "he appropriates the whole or part of any fixture or structure let to be used with the land";
+                }
+            }
+        }
+    }
+    exception wild_plants {
+        condition picks_wild := "picks mushrooms growing wild on any land, or who picks flowers, fruit or foliage from a plant growing wild on any land";
+        unless {
+            condition commercial := "he does it for reward or for sale or other commercial purpose";
+        }
+    }
+    exception wild_creature {
+        condition untamed := "a wild creature not tamed nor ordinarily kept in captivity, or the carcase of any such creature";
+        unless {
+            any_of {
+                all_of {
+                    condition reduced_into_possession := "it has been reduced into possession by or on behalf of another person";
+                    condition possession_not_lost := "possession of it has not since been lost or abandoned";
+                }
+                condition being_reduced := "another person is in course of reducing it into possession";
+            }
+        }
+    }
+    test "money" {
+        given is_property;
+        expect applies;
+    }
+    test "a field cannot be stolen by a squatter" {
+        given is_property, land_or_severed;
+        without authorised_to_dispose, not_in_possession, tenant;
+        expect excepted;
+    }
+    test "turf cut and carried off by a passer-by can be" {
+        given is_property, land_or_severed, not_in_possession, severs;
+        expect applies;
+    }
+    test "blackberries picked to sell at market can be" {
+        given is_property, picks_wild, commercial;
+        expect applies;
+    }
+    test "a wild rabbit nobody has caught cannot be" {
+        given is_property, untamed;
+        without reduced_into_possession, being_reduced;
+        expect excepted;
+    }
+}

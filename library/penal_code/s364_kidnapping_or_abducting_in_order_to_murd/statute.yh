@@ -1,0 +1,61 @@
+statute 364 "Kidnapping or abducting in order to murder" {
+    elements {
+        all_of {
+            any_of {
+                /// either kind of kidnapping named in section 359
+                actus_reus kidnaps := "kidnaps" refers 359;
+                /// defined in section 362
+                actus_reus abducts := "abducts any person" refers 362;
+            }
+            /// the purpose of the kidnapping or abduction
+            any_of {
+                /// that the victim be murdered
+                mens_rea in_order_to_be_murdered := "in order that such person may be murdered";
+                /// or that the victim be dealt with in a way that puts him in danger of being murdered
+                mens_rea in_order_to_be_put_in_danger_of_murder := "may be so disposed of as to be put in danger of being murdered";
+            }
+        }
+    }
+    /// death, or imprisonment for life; caning may be added only where death is not the sentence
+    penalty one_of {
+        death;
+        all_of {
+            imprisonment for life;
+            optional caning;
+        }
+    }
+    /// the illustration puts A's state of mind in the alternative ("intending or knowing it to be likely"); the first alternative is stated here
+    illustration a {
+        "A kidnaps Z from Singapore, intending or knowing it to be likely that Z may be sacrificed to an idol. A has committed the offence defined in this section."
+        given kidnaps, in_order_to_be_murdered;
+        expect made_out;
+    }
+    /// forcibly carrying a person away from his home is abduction by force (section 362)
+    illustration b {
+        "A forcibly carries or entices B away from his home in order that B may be murdered. A has committed the offence defined in this section."
+        given abducts, in_order_to_be_murdered;
+        expect made_out;
+    }
+    test "a rival is tricked into a car so that he can be killed" {
+        scenario "A abducts B by tricking him into a car. A does it in order that B may be murdered by A's associates.";
+        given abducts, in_order_to_be_murdered;
+        expect made_out;
+    }
+    test "a child is taken abroad and handed to a gang known to kill its captives" {
+        scenario "A conveys B, a child, beyond the limits of Singapore without the consent of B or of anyone legally authorised to consent for B. A does it in order that B may be handed to a gang and so disposed of as to be put in danger of being murdered.";
+        given 360.conveys_beyond_singapore, 360.without_consent, in_order_to_be_put_in_danger_of_murder;
+        expect made_out;
+    }
+    test "an abduction for ransom, with no such purpose" {
+        scenario "A abducts B to demand a ransom. A does not act in order that B may be murdered, or that B may be so disposed of as to be put in danger of being murdered.";
+        given abducts;
+        without in_order_to_be_murdered, in_order_to_be_put_in_danger_of_murder;
+        expect not_made_out;
+    }
+    test "a murderous purpose, but no kidnapping or abduction" {
+        scenario "A wants B murdered and waits for him outside his home, but B never comes out. A neither kidnaps nor abducts B.";
+        given in_order_to_be_murdered;
+        without kidnaps, abducts;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,32 @@
+statute 130A "“Harbour”" {
+    definitions {
+        /// the meaning holds only for this Chapter of the Code
+        scope := "In this Chapter";
+        /// "includes": the ordinary meaning of harbouring still counts. The conditions below are only the cases the section adds or makes plain
+        harbour := "“harbour” includes";
+    }
+    conditions {
+        any_of {
+            /// giving a person any of these things
+            condition supplies := "the supplying a person with shelter, food, drink, money, clothes, arms, ammunition, or means of conveyance";
+            /// or helping a person, by any means, to avoid being caught
+            condition assists_evasion := "the assisting a person in any way to evade apprehension";
+        }
+    }
+    test "giving money and clothes" {
+        scenario "A gives B money and a change of clothes.";
+        given supplies;
+        expect applies;
+    }
+    test "sending pursuers the wrong way" {
+        scenario "A supplies B with nothing. When officers come looking for B, A sends them down the wrong road so that B is not caught.";
+        given assists_evasion;
+        without supplies;
+        expect applies;
+    }
+    test "doing nothing for the person" {
+        scenario "A sees B pass in the street. A supplies B with nothing and does nothing to help B avoid being caught.";
+        without supplies, assists_evasion;
+        expect does_not_apply;
+    }
+}

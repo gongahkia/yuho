@@ -1,0 +1,44 @@
+statute 121 "Waging or attempting to wage war or abetting the waging of war against the Government" {
+    elements {
+        any_of {
+            /// he takes part in war against the Government
+            actus_reus wages_war := "wages war against the Government";
+            /// the attempt is itself the offence here, so section 511 is not needed
+            actus_reus attempts_to_wage_war := "attempts to wage such war";
+            /// abetting is defined in section 107
+            actus_reus abets_waging_war := "abets the waging of such war" refers 107;
+        }
+    }
+    /// the court chooses between the two
+    penalty one_of {
+        death;
+        imprisonment for life;
+    }
+    illustration {
+        "A joins an insurrection against the Government. A has committed the offence defined in this section."
+        given wages_war;
+        expect made_out;
+    }
+    test "taking up arms against the Government" {
+        scenario "A joins an armed band that attacks army posts with the aim of overthrowing the Government, and fights alongside it.";
+        given wages_war;
+        expect made_out;
+    }
+    test "an attempt that fails" {
+        scenario "A gathers armed men and marches on the capital to overthrow the Government by force. The men are stopped and disarmed before any fighting begins, so A wages no war but has attempted to.";
+        given attempts_to_wage_war;
+        without wages_war;
+        expect made_out;
+    }
+    test "instigating others to wage war" {
+        scenario "A does not fight. A urges B and B's followers to rise in arms against the Government, so instigating them to do it.";
+        given 107.instigation;
+        without wages_war, attempts_to_wage_war;
+        expect made_out;
+    }
+    test "criticism with no part in any rising" {
+        scenario "A publishes an article attacking the Government's policies. A takes no part in any war against the Government, does not attempt to wage one, and does not abet anyone in waging one.";
+        without wages_war, attempts_to_wage_war, abets_waging_war;
+        expect not_made_out;
+    }
+}

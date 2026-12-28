@@ -1,0 +1,59 @@
+statute 187 "Omission to assist public servant when bound by law to give assistance" {
+    elements {
+        all_of {
+            /// the law requires the accused to help a public servant carry out his public duty
+            circumstance bound_to_assist := "being bound by law to render or furnish assistance to any public servant in the execution of the public servant’s public duty";
+            /// the failure to help is deliberate
+            mens_rea intentionally := "intentionally" refers 26C(1);
+            /// he does not give the help
+            actus_reus omits_assistance := "omits to give such assistance";
+        }
+    }
+    factors {
+        /// a natural person, as against a company or other body
+        individual := "in the case of an individual";
+        /// subsection (2): the help was demanded by a public servant with power to demand it, for one of the listed purposes. This raises the punishment of the subsection (1) offence and adds no offence of its own.
+        /// the purposes are alternatives: executing a court's process, preventing an offence, suppressing a riot or affray, or apprehending a person charged with or guilty of an offence or escaped from lawful custody. A factor cannot hold alternatives, so they are quoted as one fact.
+        demanded_for_listed_purpose := "such assistance is demanded of the person mentioned in subsection (1) by a public servant legally competent to make such demand for the purposes of executing any process lawfully issued by a court, or of preventing the commission of an offence, or of suppressing a riot or an affray, or of apprehending a person charged with or guilty of an offence, or of having escaped from lawful custody";
+    }
+    /// subsection (1)(a)
+    penalty any_of when individual, not demanded_for_listed_purpose {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    /// subsection (1)(b): "in any other case"
+    penalty when not individual, not demanded_for_listed_purpose {
+        fine up to $10,000;
+    }
+    /// subsection (2)(a)
+    penalty any_of when individual, demanded_for_listed_purpose {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    /// subsection (2)(b): "in any other case"
+    penalty when not individual, demanded_for_listed_purpose {
+        fine up to $10,000;
+    }
+    test "a person bound to help an officer deliberately does nothing" {
+        scenario "The law binds A to assist B, a public servant, in the execution of B's public duty. A decides not to help and gives no assistance.";
+        given bound_to_assist, intentionally, omits_assistance;
+        expect made_out;
+    }
+    test "a bystander with no legal duty to help" {
+        scenario "B, a public servant, is carrying out his public duty. A is not bound by law to assist him. A deliberately gives no help.";
+        given intentionally, omits_assistance;
+        without bound_to_assist;
+        expect not_made_out;
+    }
+    test "a person bound to help fails to, but not on purpose" {
+        scenario "A is bound by law to assist B, a public servant, in the execution of B's public duty. A gives no assistance because he never learns that it is needed: the omission is not intentional.";
+        given bound_to_assist, omits_assistance;
+        without intentionally;
+        expect not_made_out;
+    }
+    test "help demanded to suppress a riot is refused" {
+        scenario "A, an individual, is bound by law to assist B, a police officer, in the execution of B's public duty. B, who is legally competent to make the demand, demands A's help to suppress a riot. A intentionally gives none.";
+        given bound_to_assist, intentionally, omits_assistance, individual, demanded_for_listed_purpose;
+        expect made_out;
+    }
+}

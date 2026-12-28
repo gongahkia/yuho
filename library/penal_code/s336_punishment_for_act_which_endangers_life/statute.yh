@@ -1,0 +1,50 @@
+statute 336 "Punishment for act which endangers life or the personal safety of others" {
+    elements {
+        all_of {
+            /// the accused does an act
+            actus_reus does_act := "does any act";
+            /// the act is done rashly or negligently; which of the two decides the punishment
+            any_of {
+                mens_rea rash_act := "so rashly";
+                mens_rea negligent_act := "negligently";
+            }
+            /// the rashness or negligence is such that life, or other people's safety, is put in danger
+            any_of {
+                circumstance endangers_human_life := "as to endanger human life";
+                circumstance endangers_personal_safety := "the personal safety of others";
+            }
+        }
+    }
+    /// paragraph (a): "in the case of a rash act"
+    penalty any_of when rash_act {
+        imprisonment up to 6 months;
+        fine up to $2,500;
+    }
+    /// paragraph (b): "in the case of a negligent act"
+    penalty any_of when negligent_act {
+        imprisonment up to 3 months;
+        fine up to $1,500;
+    }
+    test "a rash act that endangers life" {
+        scenario "A throws a glass bottle from an upper floor into a busy street, aware that it may hit someone and not caring. He does the act rashly, and it endangers human life. Nobody is hurt.";
+        given does_act, rash_act, endangers_human_life;
+        expect made_out;
+    }
+    test "a negligent act that endangers others' safety" {
+        scenario "A leaves an open manhole unmarked on a footpath without thinking about it. He does the act negligently, and it endangers the personal safety of others.";
+        given does_act, negligent_act, endangers_personal_safety;
+        expect made_out;
+    }
+    test "a careful act that still puts someone in danger" {
+        scenario "A, taking all proper care, fells a tree, and a freak gust carries it towards a passer-by so that the passer-by's safety is endangered. A acted neither rashly nor negligently.";
+        given does_act, endangers_personal_safety;
+        without rash_act, negligent_act;
+        expect not_made_out;
+    }
+    test "a rash act that endangers no one" {
+        scenario "A rashly swings an axe about in an empty field. The act endangers neither human life nor the personal safety of others.";
+        given does_act, rash_act;
+        without endangers_human_life, endangers_personal_safety;
+        expect not_made_out;
+    }
+}

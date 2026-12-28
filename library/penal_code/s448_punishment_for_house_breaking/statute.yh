@@ -1,0 +1,26 @@
+/// The punishment for house-breaking, which section 442 defines.
+statute 448 "Punishment for house-breaking" {
+    elements {
+        /// house-breaking as section 442 defines it
+        actus_reus commits_house_breaking := "commits house-breaking" refers 442;
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "house-breaking is committed" {
+        scenario "A commits house-breaking by climbing into Z's flat through a window to annoy Z.";
+        given commits_house_breaking;
+        expect made_out;
+    }
+    test "no house-breaking" {
+        scenario "A walks across Z's open field. What A did is not house-breaking.";
+        without commits_house_breaking;
+        expect not_made_out;
+    }
+    test "house-breaking made out under section 442" {
+        scenario "A commits criminal trespass by entering into Z's house, a building used as a human dwelling.";
+        given 442.commits_criminal_trespass, 442.entering, 442.human_dwelling;
+        expect made_out;
+    }
+}

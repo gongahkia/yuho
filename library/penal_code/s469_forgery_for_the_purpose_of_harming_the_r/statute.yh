@@ -1,0 +1,37 @@
+/// Forgery meant to harm someone's reputation, or known to be likely to be used for that.
+statute 469 "Forgery for the purpose of harming the reputation of any person" {
+    elements {
+        all_of {
+            /// forgery as section 463 defines it
+            actus_reus commits_forgery := "commits forgery" refers 463;
+            any_of {
+                /// he means the forged thing to harm a reputation
+                mens_rea intends_harm_to_reputation := "intending that the document or electronic record forged shall harm the reputation of any person";
+                /// or he knows it is likely to be used to do so
+                mens_rea knows_likely_use := "knowing that it is likely to be used for that purpose";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 5 years;
+        optional fine;
+    }
+    test "a forged confession meant to disgrace" {
+        scenario "A commits forgery by making a letter in Z's name in which Z seems to admit to stealing from his employer. A intends the letter to harm Z's reputation.";
+        given commits_forgery, intends_harm_to_reputation;
+        expect made_out;
+    }
+    test "a forgery made for someone known to be out to smear" {
+        scenario "A commits forgery by making a false letter in Z's name for B. A does not himself intend the letter to harm Z's reputation, but he knows it is likely that B will use it for that purpose.";
+        given commits_forgery, knows_likely_use;
+        without intends_harm_to_reputation;
+        expect made_out;
+    }
+    test "a forgery with nothing to do with reputation" {
+        scenario "A commits forgery by making a false receipt in B's name to support a claim for money. A neither intends the receipt to harm anyone's reputation nor knows that it is likely to be used for that purpose.";
+        given commits_forgery;
+        without intends_harm_to_reputation, knows_likely_use;
+        expect not_made_out;
+    }
+}

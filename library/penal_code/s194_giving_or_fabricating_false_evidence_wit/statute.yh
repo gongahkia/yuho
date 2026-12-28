@@ -1,0 +1,60 @@
+statute 194 "Giving or fabricating false evidence with intent to procure conviction of a capital offence" {
+    elements {
+        all_of {
+            any_of {
+                /// he gives false evidence, as section 191 defines it
+                actus_reus gives_false_evidence := "gives" refers 191;
+                /// he fabricates false evidence, as section 192 defines it
+                actus_reus fabricates_false_evidence := "fabricates false evidence" refers 192;
+            }
+            /// he means to bring about the conviction, or knows he is likely to
+            any_of {
+                mens_rea intends_to_cause := "intending thereby to cause";
+                mens_rea knows_likely_to_cause := "knowing it to be likely that he will thereby cause";
+            }
+            /// what he aims at or expects is that someone be convicted of an offence
+            mens_rea conviction_of_offence := "any person to be convicted of an offence";
+            /// that offence carries death, under this Code or any other law in force
+            circumstance capital_offence := "which is capital by this Code, or under any other law for the time being in force";
+        }
+    }
+    factors {
+        /// an innocent person is convicted and executed because of the false evidence
+        innocent_person_executed := "if an innocent person is convicted and executed in consequence of such false evidence";
+    }
+    /// life imprisonment, or up to 20 years; a fine may be added only to the term of years
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 20 years;
+            optional fine;
+        }
+    }
+    /// where an innocent person is executed, the one who gave the false evidence (the section does not say "fabricates" here) may instead be sentenced to death
+    penalty one_of when gives_false_evidence, innocent_person_executed {
+        death;
+        other "the punishment hereinbefore described";
+    }
+    test "a witness lies on oath so that an innocent man is convicted of murder" {
+        scenario "At Z's trial for murder, an offence that carries death, A swears to tell the truth and then says he saw Z stab the victim. That is false and A knows it. A says it intending that Z be convicted.";
+        given 191.bound_by_oath, 191.makes_statement, 191.statement_false, 191.knows_false, intends_to_cause, conviction_of_offence, capital_offence;
+        expect made_out;
+    }
+    test "evidence fabricated knowing it will likely lead to a capital conviction" {
+        scenario "A fabricates false evidence against Z, knowing it to be likely that Z will be convicted of an offence that carries death because of it.";
+        given fabricates_false_evidence, knows_likely_to_cause, conviction_of_offence, capital_offence;
+        expect made_out;
+    }
+    test "false evidence aimed at a conviction for an offence that is not capital" {
+        scenario "A gives false evidence intending that Z be convicted of theft. Theft is not a capital offence under the Penal Code or any other law in force.";
+        given gives_false_evidence, intends_to_cause, conviction_of_offence;
+        without capital_offence;
+        expect not_made_out;
+    }
+    test "false evidence in a capital trial with no aim or expectation of a conviction" {
+        scenario "A gives false evidence at Z's trial for a capital offence, to hide where A himself was that night. A does not intend that anyone be convicted and does not know it to be likely.";
+        given gives_false_evidence;
+        without intends_to_cause, knows_likely_to_cause;
+        expect not_made_out;
+    }
+}

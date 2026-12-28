@@ -1,0 +1,67 @@
+/// Subsection (1): the accused's own sexual penetration of, or by, an animal. Punished under subsection (2).
+statute 377B(1) "Sexual penetration with living animal" {
+    elements {
+        any_of {
+            actus_reus penetrates_animal := "penetrates, with A’s penis, the vagina, anus or any orifice of an animal";
+            actus_reus penetrated_by_animal := "causes or permits A’s vagina, anus or mouth, as the case may be, to be penetrated by the penis of an animal";
+        }
+    }
+    /// subsection (2)
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "A's own act under paragraph (a)" {
+        scenario "A penetrates, with A's penis, an orifice of an animal.";
+        given penetrates_animal;
+        expect made_out;
+    }
+    test "A permits the act under paragraph (b)" {
+        scenario "A permits A's mouth to be penetrated by the penis of an animal.";
+        given penetrated_by_animal;
+        expect made_out;
+    }
+    test "neither act" {
+        scenario "A does not penetrate an animal with A's penis, and does not cause or permit A's vagina, anus or mouth to be penetrated by the penis of an animal.";
+        without penetrates_animal, penetrated_by_animal;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (3): the accused causes another person, B, to penetrate or be penetrated by an animal, and B did not consent. Punished under subsection (4).
+statute 377B(3) "Causing another person to sexually penetrate, or be penetrated by, a living animal without consent" {
+    elements {
+        all_of {
+            any_of {
+                actus_reus causes_b_to_penetrate_animal := "causes any man (B) to penetrate, with B’s penis, the vagina, anus or any orifice of an animal";
+                actus_reus causes_b_penetrated_by_animal := "causes the vagina, anus or mouth, as the case may be, of another person (B) to be penetrated with the penis of an animal";
+            }
+            circumstance b_did_not_consent := "if B did not consent to the penetration";
+        }
+    }
+    /// subsection (4): imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 20 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "A causes B to penetrate an animal without B's consent" {
+        scenario "A causes B, a man, to penetrate, with B's penis, the anus of an animal. B did not consent to the penetration.";
+        given causes_b_to_penetrate_animal, b_did_not_consent;
+        expect made_out;
+    }
+    test "B consented" {
+        scenario "A causes B's mouth to be penetrated with the penis of an animal. B consented to the penetration.";
+        given causes_b_penetrated_by_animal;
+        without b_did_not_consent;
+        expect not_made_out;
+    }
+    test "A causes neither act" {
+        scenario "B did not consent to anything A did. A did not cause B to penetrate an animal, and did not cause B to be penetrated with the penis of an animal.";
+        given b_did_not_consent;
+        without causes_b_to_penetrate_animal, causes_b_penetrated_by_animal;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,64 @@
+/// A sentencing rule: an offence against a child below 14 may be punished up to twice as severely.
+/// Subsection (4), on which court may try the offence and impose the doubled punishment, is procedure and is left out.
+statute 74B "Enhanced penalties for offences against person below 14 years of age" {
+    conditions {
+        all_of {
+            /// subsection (1): the offence is one in the Penal Code that can have a child as its victim
+            condition offence_may_be_against_child := "any offence under this Code which may be committed against a person below 14 years of age";
+            /// subsection (2): it was in fact committed against a child below 14
+            condition committed_against_child := "any person commits an offence under this Code against a person below 14 years of age";
+            /// the offender's knowledge of the victim's age, actual or constructive, when the offence was committed
+            any_of {
+                condition knew_age := "at the time of committing the offence the offender knew";
+                condition ought_to_have_known_age := "ought reasonably to have known that the victim was a person below 14 years of age";
+            }
+        }
+    }
+    effects {
+        /// The court may go up to double the maximum. It is a ceiling the court may use, not a punishment it must impose.
+        permission double_maximum := "the court may sentence the person convicted of the offence to punishment not exceeding twice the maximum punishment that the court could, but for this section, impose for the offence";
+    }
+    /// subsection (1)(a): the offence already has its own harsher sentence for a child victim
+    exception own_enhanced_sentence {
+        "it is expressly provided that an enhanced or mandatory minimum sentence will apply to the offence when it is committed against a person below 14 years of age"
+    }
+    /// subsection (1)(b): the listed offences, which are built around a child or vulnerable victim
+    exception listed_offence {
+        condition offence_is_listed := "the offence is under section 304B, 304C, 377BG, 377BH, 377BI, 377BJ or 377BK" refers 304B or 304C or 377BG or 377BH or 377BI or 377BJ(1) or 377BJ(2) or 377BK;
+    }
+    /// subsection (1)(c): the maximum cannot be doubled
+    exception death_or_life {
+        "the offence is punishable with death or imprisonment for life"
+    }
+    /// subsection (3): the offender bears the burden of proving this
+    exception victim_could_protect_himself {
+        "the offender proves that the victim despite being a person below 14 years of age, was capable of protecting himself from the offender in respect of the harm caused by the offence in the same manner as a person of or above 14 years of age"
+    }
+    test "the offender knew the victim was below 14" {
+        scenario "A slaps B, his neighbour's son, who is 9 years old. A has known B since birth and knows how old he is. Slapping a person is an offence under the Penal Code that can be committed against a child.";
+        given offence_may_be_against_child, committed_against_child, knew_age;
+        expect applies;
+    }
+    test "the offender ought to have known the victim's age" {
+        scenario "A pushes B to the ground outside a primary school. B is 8 years old and is wearing the school's uniform. A did not actually know B's age, but any reasonable person would have known B was below 14. The offence is one under the Penal Code that can be committed against a child.";
+        given offence_may_be_against_child, committed_against_child, ought_to_have_known_age;
+        without knew_age;
+        expect applies;
+    }
+    test "the offender neither knew nor ought to have known" {
+        scenario "A punches B in a dimly lit bar that admits adults only. B is 13 but looks much older and had shown a false identity card at the door. A did not know B's age and had no reason to know it. The offence is one under the Penal Code that can be committed against a child.";
+        given offence_may_be_against_child, committed_against_child;
+        without knew_age, ought_to_have_known_age;
+        expect does_not_apply;
+    }
+    test "the offence already carries its own sentence for a child victim" {
+        scenario "A commits an offence under the Penal Code against B, who is 12, knowing B's age. The section creating that offence itself says that a mandatory minimum sentence applies when the victim is below 14.";
+        given offence_may_be_against_child, committed_against_child, knew_age, own_enhanced_sentence;
+        expect excepted;
+    }
+    test "the victim could protect himself as well as an older person" {
+        scenario "A cheats B, who is 13, of a sum of money, knowing B's age. Cheating is an offence under the Penal Code that can be committed against a child. A proves that B was as capable of protecting himself from the deception as a person of 14 or older.";
+        given offence_may_be_against_child, committed_against_child, knew_age, victim_could_protect_himself;
+        expect excepted;
+    }
+}

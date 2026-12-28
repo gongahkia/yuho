@@ -1,0 +1,40 @@
+/// Hurt voluntarily caused that turns out grievous, though only lesser hurt was meant or foreseen. It sits between section 323 (hurt) and section 325 (grievous hurt meant and caused).
+statute 323A "Punishment for voluntarily causing hurt which causes grievous hurt" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// what he meant to cause, or knew he was likely to cause, fell short of grievous hurt
+            mens_rea aimed_at_hurt_not_grievous := "the hurt which he intends to cause or knows himself to be likely to cause is not grievous";
+            /// what he in fact caused is grievous hurt, as section 320 lists it
+            actus_reus hurt_caused_is_grievous := "the hurt which he actually causes is grievous" refers 320;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine up to $10,000;
+    }
+    /// the illustration ends on the two findings the section turns on and does not say in terms that A is guilty; every element is in its words
+    illustration {
+        "At a club, A notices one of A’s friends fighting with Z. A runs towards Z and punches Z in the face intending or knowing himself to be likely to cause minor injuries to Z’s face. Z loses his balance, falls and hits his head against a ledge. Z suffers from severe brain injuries and is permanently paralysed. A did not intend to cause grievous hurt but A’s action has actually caused grievous hurt to Z."
+        given voluntarily_causes_hurt, aimed_at_hurt_not_grievous, hurt_caused_is_grievous;
+        expect made_out;
+    }
+    test "a slap that leaves the victim deaf in one ear" {
+        scenario "A slaps Z across the face, voluntarily causing hurt. A intended only a sting and did not know anything worse was likely. The slap bursts Z's eardrum and Z permanently loses the hearing of that ear, which is grievous hurt.";
+        given voluntarily_causes_hurt, aimed_at_hurt_not_grievous, hurt_caused_is_grievous;
+        expect made_out;
+    }
+    test "only slight hurt results" {
+        scenario "A pushes Z, voluntarily causing hurt, intending no more than a bruise. Z is bruised and nothing more; the hurt caused is not grievous.";
+        given voluntarily_causes_hurt, aimed_at_hurt_not_grievous;
+        without hurt_caused_is_grievous;
+        expect not_made_out;
+    }
+    test "grievous hurt was intended all along" {
+        scenario "A voluntarily causes hurt to Z by striking Z's arm with a bat, intending to break it. The arm is fractured, which is grievous hurt. The hurt A intended was grievous.";
+        given voluntarily_causes_hurt, hurt_caused_is_grievous;
+        without aimed_at_hurt_not_grievous;
+        expect not_made_out;
+    }
+}

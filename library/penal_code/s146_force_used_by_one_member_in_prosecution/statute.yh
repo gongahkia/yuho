@@ -1,0 +1,42 @@
+statute 146 "Force used by one member in prosecution of common object" {
+    definitions {
+        /// the section names the offence; section 147 punishes it
+        rioting := "is guilty of the offence of rioting";
+    }
+    elements {
+        all_of {
+            any_of {
+                /// force or violence used by the assembly as a body
+                actus_reus force_by_assembly := "force or violence is used by an unlawful assembly";
+                /// or by any one member: the accused need not use force himself
+                actus_reus force_by_member := "by any member thereof";
+            }
+            /// the force is used to carry out the object the assembly shares
+            circumstance in_prosecution_of_common_object := "in prosecution of the common object of such assembly";
+            /// the accused is a member of that assembly; membership is defined in section 142
+            circumstance member_of_assembly := "every member of such assembly" refers 142;
+        }
+    }
+    test "one member strikes a blow and another is charged" {
+        scenario "A is a member of an unlawful assembly whose common object is to drive Z off his land. Another member, B, strikes Z with a stick to make him go. A strikes nobody.";
+        given force_by_member, in_prosecution_of_common_object, member_of_assembly;
+        expect made_out;
+    }
+    test "the whole assembly charges a police line" {
+        scenario "A is a member of an unlawful assembly whose common object is to resist the execution of a court order. The assembly as a body uses violence against the officers carrying out the order, in prosecution of that object.";
+        given force_by_assembly, in_prosecution_of_common_object, member_of_assembly;
+        expect made_out;
+    }
+    test "a member settles a private score" {
+        scenario "A is a member of an unlawful assembly whose common object is to resist the execution of a court order. Another member, B, punches a bystander over a private debt, which is not in prosecution of that common object. No other force or violence is used.";
+        given force_by_member, member_of_assembly;
+        without in_prosecution_of_common_object;
+        expect not_made_out;
+    }
+    test "an unlawful assembly that stays peaceful" {
+        scenario "A is a member of an unlawful assembly. Neither the assembly nor any member of it uses any force or violence.";
+        given member_of_assembly;
+        without force_by_assembly, force_by_member;
+        expect not_made_out;
+    }
+}

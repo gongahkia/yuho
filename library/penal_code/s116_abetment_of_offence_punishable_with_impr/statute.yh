@@ -1,0 +1,103 @@
+/// Subsection (1): abetting an offence punishable with imprisonment, where the offence does not follow from the abetment.
+statute 116(1) "Abetment of offence punishable with imprisonment" {
+    elements {
+        all_of {
+            /// he abets an offence, as sections 108, 108A and 108B define that
+            actus_reus abets_offence := "abets an offence" refers 108 or 108A or 108B;
+            /// the offence abetted carries imprisonment
+            circumstance punishable_with_imprisonment := "punishable with imprisonment";
+            /// the offence is not committed because of the abetment
+            circumstance not_committed_in_consequence := "if that offence is not committed in consequence of the abetment";
+            /// neither the Code nor any other written law has a provision of its own punishing this abetment
+            circumstance no_express_provision := "no express provision is made by this Code or any other written law for the punishment of such abetment";
+        }
+    }
+    /// the abettor is liable to the punishment of the offence abetted, as varied by subsection (2)
+    penalty {
+        other "in the same manner as if the abettor had committed the offence";
+    }
+    illustration a {
+        "A offers a bribe to B, a public servant, as a reward for showing A some favour in the exercise of B’s official functions. B refuses to accept the bribe. A is punishable under this section for abetting the offence in section 161."
+        given 107.instigation, 108.commission_of_offence, not_committed_in_consequence;
+        assume punishable_with_imprisonment, no_express_provision;
+        expect made_out;
+    }
+    illustration b {
+        "A instigates B to give false evidence. Here, if B does not give false evidence, A has nevertheless committed the offence defined in this section, and is punishable accordingly."
+        given 107.instigation, 108.commission_of_offence, not_committed_in_consequence;
+        assume punishable_with_imprisonment, no_express_provision;
+        expect made_out;
+    }
+    illustration c {
+        "A, a police officer, whose duty it is to prevent robbery, abets the commission of robbery. Here, though the robbery is not committed, A is liable to the maximum term of imprisonment provided for that offence."
+        given abets_offence, punishable_with_imprisonment, not_committed_in_consequence;
+        assume no_express_provision;
+        expect made_out;
+    }
+    illustration d {
+        "B abets the commission of a robbery by A, a police officer, whose duty it is to prevent that offence. Here, though the robbery is not committed, B is liable to the same punishment as if he had committed the offence of robbery."
+        given abets_offence, not_committed_in_consequence;
+        assume punishable_with_imprisonment, no_express_provision;
+        expect made_out;
+    }
+    test "urging a theft that is never carried out" {
+        scenario "A urges B to steal Z's bicycle, which is abetting an offence, and one punishable with imprisonment. B does not do it. No provision of the Code or of any other written law separately punishes that abetment.";
+        given abets_offence, punishable_with_imprisonment, not_committed_in_consequence, no_express_provision;
+        expect made_out;
+    }
+    test "the theft urged is carried out" {
+        scenario "A urges B to steal Z's bicycle, which is abetting an offence punishable with imprisonment. B steals it because A urged him to, so the offence is committed in consequence of the abetment. No other provision punishes that abetment.";
+        given abets_offence, punishable_with_imprisonment, no_express_provision;
+        without not_committed_in_consequence;
+        expect not_made_out;
+    }
+    test "the offence abetted carries a fine only" {
+        scenario "A urges B to commit an offence for which the only punishment is a fine, which is abetting an offence. B does not do it, and no other provision punishes that abetment.";
+        given abets_offence, not_committed_in_consequence, no_express_provision;
+        without punishable_with_imprisonment;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): where the offence abetted carries a fixed or minimum sentence, the court sentencing the abettor is freed from it, up to the offence's maximum.
+statute 116(2) "Sentencing the abettor where the offence carries a fixed or minimum sentence" {
+    definitions {
+        /// Subsection (3): the court still may not impose a kind of punishment the offence does not carry.
+        no_other_type_of_punishment := "nothing in subsection (2)(b) empowers a court to impose a type of punishment that is not prescribed for an offence mentioned in subsection (1) or otherwise provided by any written law for that offence";
+    }
+    conditions {
+        all_of {
+            /// the punishment for the offence abetted is one of these kinds
+            any_of {
+                condition fixed_by_law := "the punishment prescribed for an offence mentioned in that subsection is fixed by law";
+                condition specified_minimum := "is a specified minimum sentence";
+                condition mandatory_minimum := "a mandatory minimum sentence of imprisonment or fine or caning";
+            }
+            /// a court is sentencing a person for abetment under subsection (1)
+            condition sentencing_abettor := "the court sentencing the person who abetted the offence" refers 116(1);
+        }
+    }
+    effects {
+        /// the court need not pass the fixed or minimum sentence
+        consequence not_bound := "shall not be bound to impose the fixed, specified minimum or mandatory minimum sentence";
+        /// it may pass any sentence up to the offence's maximum
+        permission sentence_as_court_thinks_fit := "may sentence the abettor to such sentence or combination of sentences as the court thinks fit but not exceeding the maximum punishment prescribed for that offence";
+    }
+    test "abetting an offence with a mandatory minimum term" {
+        scenario "A is convicted under subsection (1) of abetting an offence that was not committed. The offence A abetted carries a mandatory minimum sentence of imprisonment. The court is now sentencing A.";
+        given mandatory_minimum, sentencing_abettor;
+        expect applies;
+    }
+    test "abetting an offence with only a maximum term" {
+        scenario "A is convicted under subsection (1) of abetting an offence that was not committed, and the court is sentencing him. The offence A abetted carries a maximum term only: its punishment is not fixed by law and it has no specified or mandatory minimum.";
+        given sentencing_abettor;
+        without fixed_by_law, specified_minimum, mandatory_minimum;
+        expect does_not_apply;
+    }
+    test "the offence abetted was in fact committed" {
+        scenario "A urges B to commit an offence punishable with imprisonment, which is abetting an offence, and the offence carries a mandatory minimum sentence of imprisonment. B commits it because A urged him to, so it is committed in consequence of the abetment.";
+        given mandatory_minimum, 116(1).abets_offence, 116(1).punishable_with_imprisonment;
+        without 116(1).not_committed_in_consequence;
+        expect does_not_apply;
+    }
+}

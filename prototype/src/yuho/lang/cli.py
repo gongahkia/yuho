@@ -12,7 +12,13 @@ from .compile import Checked, bundle, check_file, stated
 from .draft import claude, command, draft
 from .english import english
 from .evaluate import decide
-from .export import TRANSPILE_VERSION, decision_data, statute_data
+from .export import (
+    TRANSPILE_VERSION,
+    case_from,
+    decision_data,
+    others_from,
+    statute_data,
+)
 from .fmt import unparse
 from .ladder import ladder
 from .library import ACT_FILE, load
@@ -43,11 +49,17 @@ def register(commands) -> None:
             type=Path,
             help="the section's text; default: source.txt beside the file",
         )
+        command.add_argument(
+            "--strict",
+            action="store_true",
+            default=None,
+            help="every string must be the Act's wording; default: what act.toml says",
+        )
         return command
 
     add(
         "check",
-        "check .yh provisions against the Act's words and run their tests",
+        "check .yh provisions by the language's rules and run their tests",
         "a .yh file, or an Act folder",
     )
     add("test", "run the tests written in a .yh provision and show each trace")
@@ -73,6 +85,14 @@ def register(commands) -> None:
         )
         command.add_argument(
             "--without", default="", help="comma-separated facts that are not so"
+        )
+        command.add_argument(
+            "--about",
+            action="append",
+            default=[],
+            metavar="PERSON",
+            help="another person, the role they fill and what is so of them: "
+            '"A as principal: 378.moves_property, not 378.consent"; repeat for each',
         )
         command.add_argument(
             "--raise",
@@ -235,13 +255,13 @@ def _tally(results: list[Checked], illustrations: bool) -> dict[str, int]:
     return tally
 
 
-def _check_folder(folder: Path) -> int:
+def _check_folder(folder: Path, strict: bool | None = None) -> int:
     files = (
         sorted(folder.glob("*/*.yh"))
         if (folder / ACT_FILE).exists()
         else sorted(folder.rglob("*.yh"))
     )
-    results = [check_file(path) for path in files]
+    results = [check_file(path, strict=strict) for path in files]
     for checked in results:
         if not checked.ok:
             _show(checked)
@@ -283,8 +303,8 @@ def run(args) -> int:
     if args.command in {"lsp", "mcp"}:
         return _serve(args)
     if args.command == "check" and args.file.is_dir():
-        return _check_folder(args.file)
-    checked = check_file(args.file, args.source)
+        return _check_folder(args.file, args.strict)
+    checked = check_file(args.file, args.source, args.strict)
     if args.command in {"check", "test"}:
         _show(checked)
         for result in checked.tests if args.command == "test" else ():
@@ -317,6 +337,11 @@ def run(args) -> int:
                 f"{checked.path}: error TEST_NAME: section {section} has nothing named “{name}”\n"
             )
             return 2
+    try:
+        case = case_from(checked.provisions, statute.section, others_from(args.about))
+    except ValueError as error:
+        sys.stderr.write(f"{checked.path}: error TEST_NAME: {error}\n")
+        return 2
     weigh = frozenset(number for number in args.weigh.split(",") if number)
     for number in weigh:
         other = checked.provisions.get(number)
@@ -327,7 +352,7 @@ def run(args) -> int:
             return 2
     if args.command == "trace":
         decision = decide(
-            checked.provisions, statute.section, facts, frozenset(), True, weigh
+            checked.provisions, statute.section, facts, frozenset(), True, weigh, case
         )
         text = (
             json.dumps(decision_data(decision), indent=2, ensure_ascii=False)
@@ -343,7 +368,9 @@ def run(args) -> int:
             sys.stderr.flush()
             return sys.stdin.readline() or None
 
-        decision = interview(checked.provisions, statute.section, answer, facts, weigh)
+        decision = interview(
+            checked.provisions, statute.section, answer, facts, weigh, case
+        )
         text = (
             json.dumps(decision_data(decision), indent=2, ensure_ascii=False)
             if args.json
@@ -352,7 +379,7 @@ def run(args) -> int:
         sys.stdout.write("\n" + text + "\n")
         if not checked.ok:
             sys.stderr.write(
-                "This file has errors against the Act's words: run `yuho check` before relying on it.\n"
+                "This file has errors: run `yuho check` before relying on it.\n"
             )
         return 0
     if not checked.ok or not checked.groundings:
@@ -360,8 +387,10 @@ def run(args) -> int:
         return 1
     grounding = next(g for g in checked.groundings if g.statute is statute)
     decided = (
-        decide(checked.provisions, statute.section, facts, frozenset(), True, weigh)
-        if facts or weigh
+        decide(
+            checked.provisions, statute.section, facts, frozenset(), True, weigh, case
+        )
+        if facts or weigh or args.about
         else None
     )
     graph, diagram = ladder(
@@ -369,7 +398,7 @@ def run(args) -> int:
     )
     map_path = Path(f"{args.output}.map.json")
     view_path = Path(f"{args.output}.workbench.json")  # open this in `yuho serve`
-    view = bundle(args.file, args.source, given, without)
+    view = bundle(args.file, args.source, given, without, args.strict)
     for path, text in (
         (args.output, diagram),
         (map_path, json.dumps(source_map(graph), indent=2) + "\n"),

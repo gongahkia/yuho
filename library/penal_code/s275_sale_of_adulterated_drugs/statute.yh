@@ -1,0 +1,39 @@
+statute 275 "Sale of adulterated drugs" {
+    elements {
+        all_of {
+            /// he knows the drug has been adulterated so that it works less well, works differently or is harmful
+            mens_rea knows_adulterated := "knowing any drug or medical preparation to have been adulterated in such a manner as to lessen its efficacy, to change its operation, or to render it noxious";
+            any_of {
+                /// he sells it
+                actus_reus sells := "sells the same";
+                /// or puts it up or sets it out for sale
+                actus_reus offers_or_exposes_for_sale := "offers or exposes it for sale";
+                /// or hands it out from a dispensary for medicinal use as if it were unadulterated
+                actus_reus issues_from_dispensary := "issues it from any dispensary for medicinal purposes as unadulterated";
+                /// or gets it used as medicine by someone who does not know of the adulteration
+                actus_reus causes_use_by_unknowing_person := "causes it to be used for medicinal purposes by any person not knowing of the adulteration";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "selling a batch he knows was diluted" {
+        scenario "A, a pharmacist, knows that a batch of tablets has been adulterated so that they work less well. He sells a box of them to Z.";
+        given knows_adulterated, sells;
+        expect made_out;
+    }
+    test "giving a known adulterated medicine to an unsuspecting patient" {
+        scenario "A knows that a bottle of medicine has been adulterated so as to make it noxious. He does not sell it, but gives it to Z to take for a fever. Z does not know of the adulteration.";
+        given knows_adulterated, causes_use_by_unknowing_person;
+        without sells;
+        expect made_out;
+    }
+    test "a pharmacist who does not know of the adulteration" {
+        scenario "A, a pharmacist, sells Z a box of tablets that someone else had adulterated so that they work less well. A does not know of the adulteration.";
+        given sells;
+        without knows_adulterated;
+        expect not_made_out;
+    }
+}

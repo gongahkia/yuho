@@ -1,0 +1,34 @@
+/// The Code governs punishment for whatever is done against it inside Singapore.
+statute 2 "Punishment of offences committed within Singapore" {
+    conditions {
+        all_of {
+            /// the rule reaches everyone
+            condition person := "Every person";
+            /// something done, or left undone, against a provision of the Code
+            condition act_or_omission_contrary_to_code := "every act or omission contrary to the provisions thereof";
+            /// the person is guilty of it, and it happened in Singapore
+            condition guilty_within_singapore := "of which he is guilty within Singapore";
+        }
+    }
+    effects {
+        /// punishment follows the Code and no other rule
+        consequence liable_under_code := "shall be liable to punishment under this Code and not otherwise";
+    }
+    test "an act against the Code done in Singapore" {
+        scenario "A takes B's bicycle from a void deck in Singapore in a way that a provision of the Penal Code forbids. A is guilty of that act, and all of it happened in Singapore.";
+        given person, act_or_omission_contrary_to_code, guilty_within_singapore;
+        expect applies;
+    }
+    test "an act against the Code done wholly abroad" {
+        scenario "A does something in another country that a provision of the Penal Code forbids. Nothing A did took place within Singapore.";
+        given person, act_or_omission_contrary_to_code;
+        without guilty_within_singapore;
+        expect does_not_apply;
+    }
+    test "an act in Singapore that the Code does not forbid" {
+        scenario "A walks his dog in a park in Singapore. Nothing A does or leaves undone is contrary to any provision of the Penal Code.";
+        given person;
+        without act_or_omission_contrary_to_code;
+        expect does_not_apply;
+    }
+}

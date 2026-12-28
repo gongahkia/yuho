@@ -1,0 +1,40 @@
+/// "stamp" here includes a stamp certificate under the Stamp Duties Act 1929: section 255(2)
+statute 256 "Having possession of an instrument or material for the purpose of counterfeiting a Government stamp" {
+    elements {
+        all_of {
+            /// he has a tool or material in his possession
+            actus_reus possesses := "has in his possession any instrument or material";
+            any_of {
+                /// he has it so that it can be used
+                mens_rea for_use := "for the purpose of being used";
+                /// or he knows that it is intended to be used
+                mens_rea knows_intended_use := "knowing";
+                /// or he has reason to believe that it is
+                mens_rea reason_to_believe_intended_use := "having reason to believe that it is intended to be used";
+            }
+            /// the use in view, in each case, is counterfeiting a Government revenue stamp
+            mens_rea use_is_counterfeiting_stamp := "for the purpose of counterfeiting any stamp issued by the Government for the purpose of revenue";
+        }
+    }
+    penalty all_of {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "keeping a die in order to counterfeit revenue stamps" {
+        scenario "A keeps in his workshop a die cut to imitate a stamp issued by the Government for the purpose of revenue. He keeps it so that it can be used to counterfeit that stamp.";
+        given possesses, for_use, use_is_counterfeiting_stamp;
+        expect made_out;
+    }
+    test "storing special paper for a friend who he has reason to believe is a counterfeiter" {
+        scenario "B asks A to store a stock of watermarked paper. A does not know for certain what it is for, but what B has told him gives A reason to believe it is intended to be used for counterfeiting a Government revenue stamp. A keeps the paper in his flat.";
+        given possesses, reason_to_believe_intended_use, use_is_counterfeiting_stamp;
+        without knows_intended_use;
+        expect made_out;
+    }
+    test "an innocent holder of a printing plate" {
+        scenario "A buys a box of old printing equipment at an auction and keeps it. One plate in it could print an imitation of a Government revenue stamp. A does not keep it for any such use, and neither knows nor has any reason to believe that anyone intends such use.";
+        given possesses;
+        without for_use, knows_intended_use, reason_to_believe_intended_use;
+        expect not_made_out;
+    }
+}

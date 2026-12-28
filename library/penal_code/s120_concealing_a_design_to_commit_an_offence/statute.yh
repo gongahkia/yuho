@@ -1,0 +1,65 @@
+statute 120 "Concealing a design to commit an offence punishable with imprisonment" {
+    elements {
+        all_of {
+            any_of {
+                /// he means to make the offence easier to commit
+                mens_rea intends_to_facilitate := "intending to facilitate";
+                /// or knows his act is likely to make it easier
+                mens_rea knows_likely_to_facilitate := "knowing it to be likely that he will thereby facilitate";
+            }
+            /// the offence helped along must be one that carries imprisonment
+            circumstance offence_punishable_with_imprisonment := "the commission of an offence punishable with imprisonment";
+            any_of {
+                all_of concealment {
+                    /// the concealing is voluntary
+                    mens_rea voluntarily := "voluntarily";
+                    /// he hides that a plan to commit the offence exists, by doing something or by an illegal omission
+                    actus_reus conceals_design := "conceals, by any act or illegal omission, the existence of a design to commit such offence";
+                }
+                all_of false_representation {
+                    /// he says something about the plan
+                    actus_reus makes_representation := "makes any representation … respecting such design";
+                    /// and knows that what he says is false
+                    mens_rea knows_false := "which he knows to be false";
+                }
+            }
+        }
+    }
+    factors {
+        /// whether the offence concealed was in fact committed only sets the term of imprisonment
+        offence_committed := "if the offence is committed";
+    }
+    /// a fraction of the longest term for the offence concealed: the figure depends on that other offence, so it is quoted and not computed
+    penalty any_of when offence_committed {
+        other "imprisonment for a term which may extend to one-fourth … of the longest term provided for that offence";
+        other "such fine as is provided for the offence";
+    }
+    /// "and if the offence is not committed"
+    penalty any_of when not offence_committed {
+        other "to one-eighth of the longest term provided for that offence";
+        other "such fine as is provided for the offence";
+    }
+    test "hiding a planned burglary that then takes place" {
+        scenario "A knows that B plans to break into a shop, an offence that carries imprisonment. Meaning to make the break-in easier, A deliberately hides B's tools and plan from the watchman. B then breaks into the shop.";
+        given intends_to_facilitate, offence_punishable_with_imprisonment, voluntarily, conceals_design, offence_committed;
+        expect made_out;
+    }
+    test "a knowingly false statement about a plan that is never carried out" {
+        scenario "B plans to assault Z, an offence that carries imprisonment. A tells Z's guard that B has no such plan, which A knows to be false, knowing this is likely to make the assault easier. B never goes through with it.";
+        given knows_likely_to_facilitate, offence_punishable_with_imprisonment, makes_representation, knows_false;
+        without offence_committed;
+        expect made_out;
+    }
+    test "a statement about the plan that A believes to be true" {
+        scenario "B plans a theft, an offence that carries imprisonment. A, meaning to help, tells the owner something about the plan that A believes to be true. A hides nothing.";
+        given intends_to_facilitate, offence_punishable_with_imprisonment, makes_representation;
+        without knows_false, conceals_design;
+        expect not_made_out;
+    }
+    test "concealment with no intention or knowledge of helping" {
+        scenario "A deliberately keeps quiet about B's plan to commit an offence that carries imprisonment. A neither means to make the offence easier nor knows that his silence is likely to do so.";
+        given offence_punishable_with_imprisonment, voluntarily, conceals_design;
+        without intends_to_facilitate, knows_likely_to_facilitate;
+        expect not_made_out;
+    }
+}

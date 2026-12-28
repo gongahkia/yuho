@@ -1,0 +1,45 @@
+statute 148 "Rioting, armed with a deadly weapon" {
+    elements {
+        all_of {
+            /// rioting is defined in section 146
+            actus_reus guilty_of_rioting := "is guilty of rioting" refers 146;
+            any_of {
+                circumstance armed_with_deadly_weapon := "being armed with a deadly weapon";
+                /// a thing that is not a weapon by nature but is likely to kill if used as one; section 144's illustration gives a sharpened wooden pole
+                circumstance armed_with_thing_likely_to_cause_death := "with anything which, used as a weapon of offence, is likely to cause death";
+            }
+        }
+    }
+    /// imprisonment, to which the court may add caning
+    penalty {
+        imprisonment up to 10 years;
+        optional caning;
+    }
+    /// a pointer to section 144's illustration; it states no case, so it is quoted and not run
+    illustration {
+        "The last section is subject to the same illustration as section 144."
+    }
+    test "a rioter with a parang" {
+        scenario "A is guilty of rioting and is armed with a parang, a deadly weapon, while doing so.";
+        given guilty_of_rioting, armed_with_deadly_weapon;
+        expect made_out;
+    }
+    test "a rioter with a sharpened pole" {
+        scenario "A is guilty of rioting. A carries no weapon as such but is armed with a wooden pole sharpened at the end, a thing likely to cause death if used as a weapon.";
+        given guilty_of_rioting, armed_with_thing_likely_to_cause_death;
+        without armed_with_deadly_weapon;
+        expect made_out;
+    }
+    test "an unarmed rioter" {
+        scenario "A is guilty of rioting. A is armed with no deadly weapon and with nothing likely to cause death if used as a weapon.";
+        given guilty_of_rioting;
+        without armed_with_deadly_weapon, armed_with_thing_likely_to_cause_death;
+        expect not_made_out;
+    }
+    test "an armed man who is not rioting" {
+        scenario "A carries a parang, a deadly weapon, home from his plantation. A is not guilty of rioting.";
+        given armed_with_deadly_weapon;
+        without guilty_of_rioting;
+        expect not_made_out;
+    }
+}

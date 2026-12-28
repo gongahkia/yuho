@@ -1,0 +1,49 @@
+/// Holding forged or counterfeit currency or bank notes, knowing or having reason to believe what they are, and meaning them to be used as genuine.
+statute 489C "Possession of forged or counterfeit currency or bank notes" {
+    elements {
+        all_of {
+            actus_reus possesses := "has in his possession";
+            /// the currency or note is in fact forged or counterfeit. Section 489A defines "currency" and "bank note"
+            circumstance forged_or_counterfeit_currency := "any forged or counterfeit currency or bank note";
+            any_of {
+                mens_rea knows_forged_or_counterfeit := "knowing … the same to be forged or counterfeit";
+                /// section 26
+                mens_rea has_reason_to_believe := "having reason to believe" refers 26;
+            }
+            any_of {
+                /// he means to use it himself
+                mens_rea intends_to_use_as_genuine := "intending to use the same as genuine";
+                /// or means that someone may
+                mens_rea intends_it_may_be_used := "that it may be used as genuine";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "a wallet of counterfeit notes kept for spending" {
+        scenario "A has in his possession ten counterfeit fifty-dollar notes. He knows they are counterfeit and intends to use them as genuine at shops.";
+        given possesses, forged_or_counterfeit_currency, knows_forged_or_counterfeit, intends_to_use_as_genuine;
+        expect made_out;
+    }
+    test "notes held for someone else to pass" {
+        scenario "A has in his possession a bundle of counterfeit bank notes that he has reason to believe are counterfeit, though he does not know it for certain. He does not intend to use them himself, but he holds them intending that B may use them as genuine.";
+        given possesses, forged_or_counterfeit_currency, has_reason_to_believe, intends_it_may_be_used;
+        without knows_forged_or_counterfeit, intends_to_use_as_genuine;
+        expect made_out;
+    }
+    test "a counterfeit note kept as a curiosity" {
+        scenario "A has in his possession a counterfeit note that he knows to be counterfeit. He keeps it framed on his wall. He does not intend to use it as genuine or that anyone may use it as genuine.";
+        given possesses, forged_or_counterfeit_currency, knows_forged_or_counterfeit;
+        without intends_to_use_as_genuine, intends_it_may_be_used;
+        expect not_made_out;
+    }
+    test "a holder with no reason to suspect" {
+        scenario "A has in his possession a counterfeit note that he received in his change and means to spend as genuine. He neither knows nor has reason to believe that it is counterfeit.";
+        given possesses, forged_or_counterfeit_currency, intends_to_use_as_genuine;
+        without knows_forged_or_counterfeit, has_reason_to_believe;
+        expect not_made_out;
+    }
+}

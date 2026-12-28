@@ -1,0 +1,59 @@
+statute 130 "Aiding escape of, rescuing, or harbouring such prisoner" {
+    definitions {
+        /// Explanation: a prisoner let out on parole escapes when he goes outside the limits set for him
+        escape_on_parole := "A prisoner of State or prisoner of war who is permitted to be at large on his parole within certain limits in Singapore, is said to escape from lawful custody if he goes beyond the limits within which he is allowed to be at large.";
+    }
+    elements {
+        all_of {
+            /// read here as governing every limb that follows, not only aiding or assisting
+            mens_rea knowingly := "knowingly";
+            any_of {
+                /// he helps the prisoner to get away
+                actus_reus aids_escape := "aids or assists any prisoner of State or prisoner of war in escaping from lawful custody";
+                /// he frees the prisoner, or tries to
+                actus_reus rescues := "rescues or attempts to rescue any such prisoner";
+                all_of harbouring {
+                    any_of {
+                        /// section 130A says what "harbour" includes
+                        actus_reus harbours := "harbours" refers 130A;
+                        actus_reus conceals := "conceals";
+                    }
+                    /// the person sheltered or hidden is such a prisoner who has already escaped
+                    circumstance escaped_prisoner := "any such prisoner who has escaped from lawful custody";
+                }
+                /// he resists the prisoner's recapture, or offers or tries to
+                actus_reus resists_recapture := "offers or attempts to offer any resistance to the recapture of such prisoner";
+            }
+        }
+    }
+    /// life imprisonment, or a term of up to 15 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 15 years;
+            optional fine;
+        }
+    }
+    test "passing a file to a prisoner of war" {
+        scenario "Z is a prisoner of war held in lawful custody. A, knowing what he is doing, passes Z a file with which Z cuts the bars and gets away.";
+        given knowingly, aids_escape;
+        expect made_out;
+    }
+    test "giving an escaped prisoner food and a bed" {
+        scenario "Z, a prisoner of State, has escaped from lawful custody. A, knowing this, supplies Z with shelter and food in A's house.";
+        given knowingly, 130A.supplies, escaped_prisoner;
+        expect made_out;
+    }
+    test "sheltering a man without knowing who he is" {
+        scenario "Z, a prisoner of war, has escaped from lawful custody. A lets Z sleep in his barn, taking him for a stranded traveller. A does not act knowingly.";
+        given harbours, escaped_prisoner;
+        without knowingly;
+        expect not_made_out;
+    }
+    test "hiding a prisoner who has not escaped" {
+        scenario "A knowingly hides Z, a prisoner of war, in a storeroom of the camp for a few hours as a prank. Z has not escaped from lawful custody, and A does nothing else for him.";
+        given knowingly, conceals;
+        without escaped_prisoner, aids_escape, rescues, resists_recapture;
+        expect not_made_out;
+    }
+}

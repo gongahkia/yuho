@@ -1,0 +1,39 @@
+general_exception 93 "Communication made in good faith" {
+    conditions {
+        all_of {
+            /// What was done is a communication, and it was made in good faith: with due care and attention (section 26B).
+            condition communication_in_good_faith := "communication made in good faith";
+            /// Only an offence that consists in the harm to the person told.
+            condition offence_by_reason_of_harm := "by reason of any harm to the person to whom it is made";
+            /// Mere pecuniary benefit is not named for this section in the Explanation to section 92.
+            condition for_benefit := "it is made for the benefit of that person";
+        }
+    }
+    effects {
+        /// When the conditions are met, the communication is not an offence.
+        consequence no_offence := "No communication … is an offence";
+    }
+    illustration a {
+        "A, a surgeon, in good faith, communicates to a patient his opinion that he cannot live. The patient dies in consequence of the shock. A has committed no offence, though he knew it to be likely that the communication might cause the patient’s death."
+        given communication_in_good_faith, offence_by_reason_of_harm;
+        assume for_benefit;
+        expect applies;
+    }
+    test "a doctor tells a patient the truth for the patient's good" {
+        scenario "A, a doctor, in good faith tells her patient B that his illness cannot be cured, so that B can put his affairs in order. She tells him for his benefit. B collapses from the shock. A is charged with an offence that consists in the harm done to B.";
+        given communication_in_good_faith, offence_by_reason_of_harm, for_benefit;
+        expect applies;
+    }
+    test "a communication made to hurt, not to help" {
+        scenario "A in good faith believes that B's business is about to fail and tells B so. A does not tell him for B's benefit, but to enjoy B's distress. B collapses from the shock. A is charged with an offence that consists in the harm done to B.";
+        given communication_in_good_faith, offence_by_reason_of_harm;
+        without for_benefit;
+        expect does_not_apply;
+    }
+    test "a communication not made in good faith" {
+        scenario "A tells B that B's son has died in an accident, without taking any care to find out whether it is true. A says he told B for B's benefit. B collapses from the shock. A is charged with an offence that consists in the harm done to B.";
+        given offence_by_reason_of_harm, for_benefit;
+        without communication_in_good_faith;
+        expect does_not_apply;
+    }
+}

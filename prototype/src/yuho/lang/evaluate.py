@@ -8,6 +8,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
 from .tree import (
+    ANY_OFFENCE,
+    selected,
+    SYMBOLS,
+    Bind,
+    Fact,
     Effect,
     Element,
     Exception_,
@@ -18,10 +23,46 @@ from .tree import (
     Ref,
     Statute,
     elements_of,
+    groups_of,
+    limbs,
+    punishments_of,
 )
 
 Truth = bool | None
 Key = tuple[str, str]  # section, name
+Facts = Mapping[Key, bool]
+Who = tuple[str, str]  # a person, and a provision being decided for them
+
+
+@dataclass(frozen=True, slots=True)
+class Case:
+    """The other people a set of facts is about.
+
+    The facts handed to `decide` are about one unnamed person. `people` holds what is so of
+    each person named, and `roles` says who fills a role of a provision for whom:
+    (whose, section, role) -> who.
+    """
+
+    people: Mapping[str, Facts] = field(default_factory=dict)
+    roles: Mapping[tuple[str, str, str], str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class _Shared:
+    """What the evaluators of one case have in common: one evaluator a person."""
+
+    case: Case
+    unnamed: Facts
+    evaluators: dict[str, "Evaluator"] = field(default_factory=dict)
+    active: list[Who] = field(
+        default_factory=list
+    )  # being decided now, outermost first
+    loops: int = 0  # times a reference came back to something still being decided
+    trail: list[set[Who]] = field(
+        default_factory=list
+    )  # what each of `active` has looked at
+
+
 CANON = {"made_out": "applies", "not_made_out": "does_not_apply"}
 HOLDS = {"applies", "breached", "complied"}
 _SHOWN = {True: "yes", False: "no", None: "unknown"}
@@ -78,6 +119,16 @@ class Duty:
     status: str  # complied, breached or unknown
 
 
+@dataclass(frozen=True, slots=True)
+class Taken:
+    """A penalty this person is liable to because it is the penalty of another's offence."""
+
+    role: str  # the role of this provision whose filler committed the offence
+    section: str  # the offence made out against that person
+    penalty: Penalty
+    follows: Truth  # so, or unknown while what selects either penalty is
+
+
 @dataclass(slots=True)
 class Result:
     statute: Statute
@@ -88,6 +139,9 @@ class Result:
     open_exceptions: list[str] = field(default_factory=list)
     duties: list[Duty] = field(default_factory=list)
     penalties: list[tuple[Penalty, Truth]] = field(default_factory=list)
+    taken: list["Taken"] = field(
+        default_factory=list
+    )  # penalties of another person's offences, where a penalty `refers offence of role`
     questions: list[Question] = field(default_factory=list)
     unresolved: list[str] = field(
         default_factory=list
@@ -95,6 +149,7 @@ class Result:
     general: list[str] = field(
         default_factory=list
     )  # general exceptions of the Act that no stated fact has raised
+    who: str = ""  # the person it was decided for; "" is the one the facts are about
 
     @property
     def section(self) -> str:
@@ -115,6 +170,7 @@ class Result:
         lines = []
         for step in self.steps:
             see = f"  (section {step.see})" if step.see else ""
+            see = see.replace("section any offence", "any offence")
             lines.append(f"{'  ' * step.depth}{_SHOWN[step.value]:8}{step.label}{see}")
         return "\n".join([*lines, f"=> {self.wording()}"])
 
@@ -141,8 +197,8 @@ def _or(values: list[Truth]) -> Truth:
 def amount(punishment: Punishment) -> str:
     def said(value) -> str:
         return (
-            f"${value.value:,}"
-            if value.unit == "dollars"
+            f"{SYMBOLS[value.unit]}{value.value:,}"
+            if value.unit in SYMBOLS
             else f"{value.value} {value.unit if value.value != 1 else value.unit[:-1]}"
         )
 
@@ -150,7 +206,7 @@ def amount(punishment: Punishment) -> str:
     if low and high and low == high:
         return said(low)
     if low and high:
-        return f"{said(low).split()[0] if low.unit == high.unit and low.unit != 'dollars' else said(low)} to {said(high)}"
+        return f"{said(low).split()[0] if low.unit == high.unit and low.unit not in SYMBOLS else said(low)} to {said(high)}"
     return f"up to {said(high)}" if high else f"at least {said(low)}" if low else ""
 
 
@@ -171,6 +227,11 @@ def describe(penalty: Penalty | PunishmentGroup) -> str:
             parts.append("death")
         elif member.kind == "other":
             parts.append(f"“{member.text.value}”" if member.text else "")
+        elif member.kind == "refers" and member.of:
+            role = member.of.replace("_", " ")
+            parts.append(f"the punishment for the offence made out against the {role}")
+        elif member.kind == "refers":
+            parts.append(f"the punishment section {member.section} provides")
         elif member.life:
             parts.append("imprisonment for life")
         elif member.kind == "imprisonment":
@@ -206,18 +267,29 @@ class Evaluator:
         facts: Mapping[Key, bool],
         skipped: frozenset[Key] = frozenset(),
         weigh: frozenset[str] = frozenset(),
+        case: Case | None = None,
+        who: str = "",
+        shared: _Shared | None = None,
     ) -> None:
-        self.provisions, self.facts, self.skipped = provisions, facts, skipped
+        """`facts` are those of the unnamed person; `who` is the person to decide for."""
+        self.provisions, self.skipped, self.who = provisions, skipped, who
+        self.shared = shared or _Shared(case or Case(), facts)
+        self.shared.evaluators.setdefault(who, self)
+        self.facts = facts if not who else self.shared.case.people.get(who, {})
         self.weigh = (
             weigh  # general exceptions raised though no fact of them is stated yet
         )
         self.done: dict[str, Result] = {}
+        self.looked: dict[
+            str, frozenset[Who]
+        ] = {}  # what each of `done` was decided by
         self.stack: list[str] = []
         self.charged: dict[str, Result] = {}
         self.charging: str | None = (
             None  # the offence a general exception is weighed for
         )
         self.weighed: dict[tuple[str, str], Result] = {}
+        self.parts: list[Key] = []  # parts of a provision being decided for itself
 
     def result(self, section: str) -> Result | None:
         """The provision's result, or None if it is not encoded or refers back to itself."""
@@ -227,21 +299,56 @@ class Evaluator:
             if statute is not None and statute.kind == "general_exception"
             else None
         )  # a general exception can come out differently for each offence charged
+        shared, me = self.shared, (self.who, section)
         if charge is not None and (section, charge) in self.weighed:
             return self.weighed[section, charge]
-        if charge is None and section in self.done:
-            return self.done[section]
-        if statute is None or section in self.stack:
+        if statute is None:
             return None
-        self.stack.append(section)
-        result = self._decide(statute)
-        self.stack.pop()
-        if charge is not None:
+        if me in shared.active:  # it comes back to what is still being decided
+            shared.loops += 1
+            return None
+        if charge is None and section in self.done:
+            # kept only while nothing it was decided by is being decided now: then deciding
+            # it again here would go the same way
+            if self.looked[section].isdisjoint(shared.active):
+                if shared.trail:
+                    shared.trail[-1] |= {me, *self.looked[section]}
+                return self.done[section]
+            return self._fresh(statute, me)[0]
+        result, clean, looked = self._fresh(statute, me)
+        if clean and charge is not None:
             self.weighed[section, charge] = result
-            self.done.setdefault(section, result)
-        else:
-            self.done[section] = result
+        if clean and (charge is None or section not in self.done):
+            self.done[section], self.looked[section] = result, looked
         return result
+
+    def _fresh(self, statute: Statute, me: Who) -> tuple[Result, bool, frozenset[Who]]:
+        """Decide it now. Clean means no reference under it came back to something unfinished."""
+        shared, loops = self.shared, self.shared.loops
+        self.stack.append(statute.section)
+        shared.active.append(me)
+        shared.trail.append(set())
+        result = self._decide(statute)
+        looked = frozenset(shared.trail.pop())
+        shared.active.pop()
+        self.stack.pop()
+        if shared.trail:
+            shared.trail[-1] |= {me, *looked}
+        result.who = self.who
+        return result, shared.loops == loops, looked
+
+    def other(self, who: str) -> "Evaluator":
+        """The evaluator for another person of the same case."""
+        found = self.shared.evaluators.get(who)
+        if found is None:
+            found = Evaluator(
+                self.provisions, self.shared.unnamed, who=who, shared=self.shared
+            )
+        return found
+
+    def filler(self, section: str, role: str | None) -> str | None:
+        """Who fills a role of a provision for this person, if the facts say."""
+        return self.shared.case.roles.get((self.who, section, str(role)))
 
     def _reaches(self, section: str, target: str, seen: frozenset[str]) -> bool:
         """Whether the provision is the target, or is built on it through a reference."""
@@ -256,30 +363,114 @@ class Evaluator:
             for ref in element.refers
             if not ref.negated
             and not ref.breach  # a named part needs the whole to hold too
+            and not ref.part  # unless it is asked for alone
+            and not ref.of  # another person's offence is not this one's
         )
 
     # every helper returns (value, settled, questions): settled means nothing unknown can change it
 
     def _refer(
-        self, refs: tuple[Ref, ...], result: Result
+        self, element: Element, result: Result
     ) -> tuple[Truth, bool, list[Question]] | None:
-        """Any one of the provisions referred to is enough."""
-        parts = [self._one(ref, result) for ref in refs]
+        """Joined by `or`, any one of the provisions referred to is enough; by `and`, each is needed."""
+        parts = [self._one(ref, result) for ref in element.refers]
         if not parts or None in parts:
             return None
         found = [part for part in parts if part is not None]
-        if any(value is True and settled for value, settled, _ in found):
-            return True, True, []
+        closing = element.joined == "or"  # the value that settles it on its own
+        if any(value is closing and settled for value, settled, _ in found):
+            return closing, True, []
         questions: list[Question] = []
         for _, _, asked in found:
             questions += [
                 q for q in asked if q.key not in {seen.key for seen in questions}
             ]
-        return _or([value for value, _, _ in found]), not questions, questions
+        value = (_or if closing else _and)([value for value, _, _ in found])
+        return value, not questions, questions
+
+    def _alone(
+        self, ref: Ref, result: Result
+    ) -> tuple[Truth, bool, list[Question]] | None:
+        """`refers part N.name`: whether that part is so, whatever becomes of section N."""
+        if ref.section == result.statute.section:  # a part of this very provision
+            statute, key = result.statute, (ref.section, str(ref.name))
+            trees = (
+                *statute.elements,
+                *(m for e in statute.exceptions for m in e.trees),
+            )
+            nodes: list[Member] = [*elements_of(trees), *groups_of(trees)]
+            node = next((m for m in nodes if m.name == ref.name), None)
+            if node is None or key in self.parts:
+                return None
+            self.parts.append(key)
+            value, _, questions = self._member(node, 0, "condition", Result(statute))
+            self.parts.pop()
+        else:
+            target = self.result(ref.section)
+            if target is None or ref.name not in target.values:
+                if ref.section not in (*result.unresolved, *self.provisions):
+                    result.unresolved.append(ref.section)
+                return None
+            value = target.values[ref.name]
+            questions = self._part(target, str(ref.name)) if value is None else []
+        return (_not(value) if ref.negated else value), not questions, questions
+
+    def _theirs(
+        self, ref: Ref, result: Result
+    ) -> tuple[Truth, bool, list[Question]] | None:
+        """`refers 378 of principal`: the provision decided for whoever fills the role.
+
+        It is decided on that person's facts and asks nothing about them: while it is
+        unknown, the condition itself is what is asked.
+        """
+        who = self.filler(result.statute.section, ref.of)
+        if who is None:
+            return None  # nobody is said to fill the role
+        them = self.other(who)
+        if ref.section == ANY_OFFENCE:
+            found = [
+                them.result(section)
+                for section, statute in self.provisions.items()
+                if is_offence(statute)
+            ]
+            value = _or(
+                [
+                    None if f is None or f.outcome == "undetermined" else f.holds
+                    for f in found
+                ]
+            )
+            return (_not(value) if ref.negated else value), True, []
+        target = them.result(ref.section)
+        if target is None:
+            if (
+                ref.section not in self.provisions
+                and ref.section not in result.unresolved
+            ):
+                result.unresolved.append(ref.section)
+            return None
+        if ref.part:
+            if ref.name not in target.values:
+                return None
+            value = target.values[ref.name]
+        elif ref.breach:
+            value = (
+                True if target.outcome == "breached"
+                else None if target.outcome in {"applies", "undetermined"}
+                else False
+            )  # fmt: skip
+        else:
+            value = None if target.outcome == "undetermined" else target.holds
+            if ref.name is not None:
+                value = _and([value, target.values.get(ref.name)])
+        return (_not(value) if ref.negated else value), True, []
 
     def _one(
         self, ref: Ref, result: Result
     ) -> tuple[Truth, bool, list[Question]] | None:
+        if ref.of:
+            return self._theirs(ref, result)
+        if ref.part:
+            return self._alone(ref, result)
         named = self.provisions.get(ref.section)
         if (
             self.charging is not None
@@ -293,7 +484,7 @@ class Evaluator:
             return (not charged if ref.negated else charged), True, []
         target = self.result(ref.section)
         if target is None:
-            if ref.section not in result.unresolved:
+            if ref.section not in (*result.unresolved, *self.provisions):
                 result.unresolved.append(ref.section)
             return None
         if ref.breach:
@@ -307,10 +498,33 @@ class Evaluator:
             )  # one broken duty settles it
         else:
             value = None if target.outcome == "undetermined" else target.holds
+            questions = [q for q in target.questions if q.phase != "duty"]
             if ref.name is not None:
                 value = _and([value, target.values.get(ref.name)])
-            questions = [q for q in target.questions if q.phase != "duty"]
+                if value is None and target.values.get(ref.name) is None:
+                    asked = {q.key for q in questions}
+                    questions += [
+                        q for q in self._part(target, ref.name) if q.key not in asked
+                    ]
         return (_not(value) if ref.negated else value), not questions, questions
+
+    def _part(self, target: Result, name: str) -> list[Question]:
+        """Questions for a named part that its own provision had no need to ask about.
+
+        Once one member of an `any_of` is so the provision stops asking about the others,
+        yet another provision may refer to one of them by name.
+        """
+        statute = target.statute
+        trees = (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
+        found = [e for e in elements_of(trees) if e.name == name]
+        if not found and name in (groups := limbs(statute)):
+            found = elements_of(groups[name].members)
+        return [
+            Question(statute.section, e.name, e.kind, e.text.value, e.note, "condition")
+            for e in found
+            if target.values.get(e.name) is None
+            and (statute.section, e.name) not in self.skipped
+        ]
 
     def _element(self, element: Element, depth: int, phase: str, result: Result):
         statute = result.statute
@@ -318,9 +532,7 @@ class Evaluator:
         stated = self.facts.get(key)
         role = _ROLE.get(element.kind, element.kind.upper())
         referred = (
-            self._refer(element.refers, result)
-            if stated is None and element.refers
-            else None
+            self._refer(element, result) if stated is None and element.refers else None
         )
         value: Truth
         settled: bool
@@ -330,8 +542,9 @@ class Evaluator:
         elif referred is not None:
             value, settled, questions = referred
             if (
-                value is None and len(element.refers) > 1
-            ):  # ask the condition itself, not every provision behind it
+                value is None
+                and (len(element.refers) > 1 or any(r.of for r in element.refers))
+            ):  # ask the condition itself, not every provision behind it or another's facts
                 settled = key in self.skipped
                 questions = (
                     []
@@ -365,7 +578,7 @@ class Evaluator:
             )
         result.values[element.name] = value
         see = (
-            " or ".join(dict.fromkeys(r.section for r in element.refers))
+            f" {element.joined} ".join(dict.fromkeys(_seen(r) for r in element.refers))
             if referred is not None
             else None
         )
@@ -431,14 +644,57 @@ class Evaluator:
             result.outcome = "undetermined"
         else:
             result.outcome = self._duties(statute, result)
+        selectors = {
+            o.name for p in statute.penalties for s in p.selectors for o in s.options
+        }
+        for (
+            factor
+        ) in statute.factors:  # they grade the penalty and never decide the outcome
+            key = (statute.section, factor.name)
+            value = result.values[factor.name] = self.facts.get(key)
+            result.steps.append(Step(0, f"FACTOR {factor.name}", value, factor.name))
+            if (
+                value is None
+                and result.holds
+                and factor.name in selectors
+                and key not in self.skipped
+            ):
+                result.questions.append(
+                    Question(
+                        statute.section,
+                        factor.name,
+                        "factor",
+                        factor.text.value,
+                        factor.note,
+                        "factor",
+                    )
+                )
         if result.holds:
             for penalty in statute.penalties:
-                selected = (
-                    True if penalty.when is None else result.values.get(penalty.when)
-                )
-                if selected is not False:
-                    result.penalties.append((penalty, selected))
+                follows = selected(penalty, statute.penalties, result.values)
+                if follows is not False:
+                    result.penalties.append((penalty, follows))
+                    for punishment in punishments_of(penalty.members):
+                        if punishment.of:
+                            result.taken += self._taken(statute, punishment.of, follows)
         return result
+
+    def _taken(self, statute: Statute, role: str, follows: Truth) -> list["Taken"]:
+        """`refers offence of role` in a penalty: what that person's offences are punished with."""
+        who = self.filler(statute.section, role)
+        if who is None:
+            return []
+        them, found = self.other(who), []
+        for section, other in self.provisions.items():
+            theirs = them.result(section) if is_offence(other) else None
+            if theirs is None or not theirs.holds:
+                continue  # not made out for them, or it comes back to what is being decided
+            for penalty, chosen in theirs.penalties:
+                found.append(Taken(role, section, penalty, _and([follows, chosen])))
+            for more in theirs.taken:  # their own punishment is someone else's again
+                value = _and([follows, more.follows])
+                found.append(Taken(role, more.section, more.penalty, value))
+        return found
 
     def charge(self, section: str) -> Result | None:
         """The provision as the thing being decided: the Act's general exceptions are weighed too.
@@ -463,8 +719,9 @@ class Evaluator:
             contested = self._general(result)
             if result.raised:  # one exception is enough
                 result.outcome, result.questions, result.penalties = "excepted", [], []
+                result.taken = []
             elif contested:  # a defence was raised and cannot be decided yet
-                result.outcome, result.penalties = "undetermined", []
+                result.outcome, result.penalties, result.taken = "undetermined", [], []
             result.questions = _distinct(result.questions)
         self.charged[section] = result
         return result
@@ -605,7 +862,9 @@ def followers(provisions: Mapping[str, Statute], section: str) -> list[str]:
         for other in provisions.values():
             trees = (*other.elements, *(m for e in other.exceptions for m in e.trees))
             builds = any(
-                ref.section == current for e in elements_of(trees) for ref in e.refers
+                ref.section == current and not ref.of
+                for e in elements_of(trees)
+                for ref in e.refers
             )
             if builds and other.section != section and other.section not in found:
                 found.append(other.section)
@@ -639,17 +898,21 @@ def decide(
     skipped: frozenset[Key] = frozenset(),
     follow: bool = True,
     weigh: frozenset[str] = frozenset(),
+    case: Case | None = None,
+    who: str = "",
 ) -> Decision:
     """`follow` also asks what the provisions that build on this one still need.
 
     `weigh` names general exceptions to raise: each is then weighed, and asked about.
+    `facts` are about one unnamed person. `case` holds what is so of anyone else and who
+    fills which role; `who` names the person to decide for, when it is one of them.
     """
     for number in weigh:
         if number not in provisions or provisions[number].kind != "general_exception":
             raise ValueError(
                 f"Section {number} is not a general exception of this Act."
             )
-    evaluator = Evaluator(provisions, facts, skipped, weigh)
+    evaluator = Evaluator(provisions, facts, skipped, weigh, case, who)
     result = evaluator.charge(section)
     if result is None:
         raise KeyError(section)
@@ -666,17 +929,85 @@ def decide(
                 ]
                 questions = _distinct([*questions, *(asked if follow else [])])
     unknown = (
-        decide(provisions, section, facts, frozenset(), follow, weigh).questions
+        decide(
+            provisions, section, facts, frozenset(), follow, weigh, case, who
+        ).questions
         if skipped
         else questions
     )
     return Decision(result, follow_on, questions, evaluator.done, unknown)
 
 
+def reach(provisions: Mapping[str, Statute], section: str) -> set[str]:
+    """The provision and every provision it is decided by, through its references."""
+    found: set[str] = set()
+    frontier = [section]
+    while frontier:
+        current = frontier.pop()
+        statute = provisions.get(current)
+        if current in found or statute is None:
+            continue
+        found.add(current)
+        trees = (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
+        frontier += [
+            ref.section for e in elements_of(trees) for ref in e.refers if not ref.of
+        ]
+    return found
+
+
+_RANK = {"applies": 0, "excepted": 1, "undetermined": 2, "does_not_apply": 3}
+
+
+def survey(
+    provisions: Mapping[str, Statute], facts: Mapping[Key, bool]
+) -> list[Result]:
+    """Every offence the stated facts bear on: those made out first, then by how little is missing.
+
+    An offence none of whose own words, or the words of a provision it is built on, has been
+    stated is left out: nothing is known about it.
+    """
+    stated = {section for section, _ in facts}
+    evaluator = Evaluator(provisions, facts)
+    found = []
+    for section, statute in provisions.items():
+        if is_offence(statute) and stated & reach(provisions, section):
+            result = evaluator.charge(section)
+            if result is not None:
+                found.append(result)
+    return sorted(found, key=lambda r: (_RANK.get(r.outcome, 2), len(r.questions)))
+
+
 def facts_of(section: str, given, without) -> dict[Key, bool]:
-    """Facts as a test writes them: a bare name belongs to the provision being tested."""
+    """Facts as a test writes them: a bare name belongs to the provision being tested.
+
+    Only those about the person the test is about; `case_of` gives the others.
+    """
     facts: dict[Key, bool] = {}
     for value, names in ((True, given), (False, without)):
         for fact in names:
-            facts[(fact.section or section, fact.name)] = value
+            if not fact.who:
+                facts[(fact.section or section, fact.name)] = value
     return facts
+
+
+def _seen(ref: Ref) -> str:
+    """A reference in a trace: the section, and whose facts decided it."""
+    where = "any offence" if ref.section == ANY_OFFENCE else ref.section
+    return f"{where} for the {ref.of.replace('_', ' ')}" if ref.of else where
+
+
+def case_of(
+    section: str,
+    given: tuple[Fact, ...],
+    without: tuple[Fact, ...],
+    binds: tuple[Bind, ...] = (),
+) -> Case:
+    """The other people of a test: what it states of each, and who fills which role."""
+    people: dict[str, dict[Key, bool]] = {}
+    for value, names in ((True, given), (False, without)):
+        for fact in names:
+            if fact.who:
+                found = people.setdefault(fact.who, {})
+                found[(fact.section or section, fact.name)] = value
+    roles = {(b.of, b.section or section, b.role): b.who for b in binds}
+    return Case(people, roles)

@@ -1,0 +1,52 @@
+/// the case between sections 334 and 335: he meant only simple hurt under provocation, but grievous hurt resulted
+statute 334A "Punishment for voluntarily causing hurt on provocation which causes grievous hurt" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// he acts under provocation that is both grave and sudden
+            circumstance on_provocation := "on grave and sudden provocation";
+            /// the Explanation printed under section 335: the provocation counts only if it clears the three provisos of Exception 1 to section 300
+            circumstance provocation_within_provisos := "Sections 334, 334A and 335 are subject to the same provisos as exception 1 of section 300" from 335 refers part 300.not_sought and part 300.unaware_provocation_lawful and part 300.not_private_defence;
+            /// he does not mean to hurt, and does not know he is likely to hurt, anyone but the person who provoked him
+            mens_rea no_hurt_meant_for_others := "if he neither intends nor knows himself to be likely to cause hurt to any person other than the person who gave the provocation";
+            /// the hurt he meant, or knew to be likely, falls short of grievous hurt
+            mens_rea hurt_meant_not_grievous := "if the hurt which he intends to cause or knows himself to be likely to cause is not grievous";
+            /// yet the hurt that results is grievous hurt, as section 320 lists it
+            actus_reus hurt_caused_is_grievous := "the hurt which he actually causes is grievous" refers 320;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine up to $7,500;
+    }
+    test "a provoked slap that breaks a bone" {
+        scenario "B gravely and suddenly provokes A. On that provocation A voluntarily causes hurt to B by slapping him, meaning to hurt B only and no one else, and neither intending nor knowing himself likely to cause grievous hurt. B falls and the hurt A actually causes is grievous.";
+        given voluntarily_causes_hurt, on_provocation, provocation_within_provisos, no_hurt_meant_for_others, hurt_meant_not_grievous, hurt_caused_is_grievous;
+        expect made_out;
+    }
+    test "a provoked slap that causes only simple hurt" {
+        scenario "B gravely and suddenly provokes A. On that provocation A voluntarily causes hurt to B by slapping him, meaning to hurt B only and not meaning grievous hurt. The hurt A actually causes is not grievous.";
+        given voluntarily_causes_hurt, on_provocation, provocation_within_provisos, no_hurt_meant_for_others, hurt_meant_not_grievous;
+        without hurt_caused_is_grievous;
+        expect not_made_out;
+    }
+    test "a provoked man who meant grievous hurt" {
+        scenario "B gravely and suddenly provokes A. On that provocation A voluntarily causes hurt to B, meaning to hurt B only. The hurt A intends is grievous, and the hurt he actually causes is grievous.";
+        given voluntarily_causes_hurt, on_provocation, provocation_within_provisos, no_hurt_meant_for_others, hurt_caused_is_grievous;
+        without hurt_meant_not_grievous;
+        expect not_made_out;
+    }
+    test "grievous hurt results but there was no provocation" {
+        scenario "A voluntarily causes hurt to B, meaning only simple hurt to B and none to anyone else, and the hurt he actually causes is grievous. B had done nothing to provoke A.";
+        given voluntarily_causes_hurt, no_hurt_meant_for_others, hurt_meant_not_grievous, hurt_caused_is_grievous;
+        without on_provocation;
+        expect not_made_out;
+    }
+    test "he sought the provocation as an excuse" {
+        scenario "A taunts B so that B will insult him and give A an excuse to hit him. B gravely and suddenly insults A. On that provocation A voluntarily causes hurt to B and means it for no one else.";
+        given voluntarily_causes_hurt, on_provocation, no_hurt_meant_for_others, hurt_meant_not_grievous, hurt_caused_is_grievous;
+        without 300.not_sought;
+        expect not_made_out;
+    }
+}

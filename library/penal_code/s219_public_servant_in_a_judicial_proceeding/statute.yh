@@ -1,0 +1,48 @@
+/// A public servant who, corruptly or to injure someone, gives a ruling in a judicial proceeding that he knows is against the law.
+statute 219 "Public servant in a judicial proceeding making an order, etc., which he knows to be contrary to law" {
+    elements {
+        all_of {
+            /// the accused is a public servant (section 21)
+            circumstance public_servant := "being a public servant" refers 21;
+            /// his motive
+            any_of {
+                mens_rea corruptly := "corruptly";
+                /// "injury" is defined in section 44
+                mens_rea intent_to_injure := "with intent to cause injury to any person";
+            }
+            /// he makes or pronounces a report, order, verdict or decision
+            actus_reus makes_or_pronounces := "makes or pronounces … any report, order, verdict or decision";
+            /// at some stage of a judicial proceeding
+            circumstance in_judicial_proceeding := "in any stage of a judicial proceeding";
+            /// he knows it is against the law
+            mens_rea knows_contrary_to_law := "which he knows to be contrary to law";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a magistrate who convicts for a bribe" {
+        scenario "A is a magistrate, a public servant. At the end of a trial A, who has been paid by the complainant, corruptly pronounces a verdict of guilty that he knows to be contrary to law.";
+        given public_servant, corruptly, makes_or_pronounces, in_judicial_proceeding, knows_contrary_to_law;
+        expect made_out;
+    }
+    test "an order made out of spite" {
+        scenario "A is a public servant hearing a case. To injure B, whom he dislikes, A makes an order against B in the proceeding that he knows to be contrary to law. A is not acting corruptly.";
+        given public_servant, intent_to_injure, makes_or_pronounces, in_judicial_proceeding, knows_contrary_to_law;
+        without corruptly;
+        expect made_out;
+    }
+    test "a wrong decision honestly reached" {
+        scenario "A is a public servant who, intending to cause injury to B, pronounces a decision against B in a judicial proceeding. The decision is wrong in law, but A does not know that.";
+        given public_servant, intent_to_injure, makes_or_pronounces, in_judicial_proceeding;
+        without knows_contrary_to_law;
+        expect not_made_out;
+    }
+    test "an unlawful report outside any judicial proceeding" {
+        scenario "A is a public servant who corruptly makes a report in an internal office review, knowing it to be contrary to law. The review is not a judicial proceeding.";
+        given public_servant, corruptly, makes_or_pronounces, knows_contrary_to_law;
+        without in_judicial_proceeding;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,33 @@
+/// House-breaking done in order to commit an offence that carries imprisonment for life.
+statute 450 "House-breaking in order to commit an offence punishable with imprisonment for life" {
+    elements {
+        all_of {
+            /// house-breaking as section 442 defines it
+            actus_reus commits_house_breaking := "commits house-breaking" refers 442;
+            /// his purpose is to commit an offence punishable with life imprisonment. The offence itself need not be committed.
+            mens_rea to_commit_offence_punishable_with_life := "in order to commit any offence punishable with imprisonment for life";
+        }
+    }
+    /// imprisonment, and the court may add a fine
+    penalty {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    test "breaking in to commit an offence carrying life imprisonment" {
+        scenario "A commits house-breaking at Z's house in order to commit an offence against Z that is punishable with imprisonment for life.";
+        given commits_house_breaking, to_commit_offence_punishable_with_life;
+        expect made_out;
+    }
+    test "breaking in to commit a lesser offence" {
+        scenario "A commits house-breaking at Z's shop in order to steal cigarettes. Theft is not punishable with imprisonment for life, and A has no other purpose.";
+        given commits_house_breaking;
+        without to_commit_offence_punishable_with_life;
+        expect not_made_out;
+    }
+    test "the purpose without the house-breaking" {
+        scenario "A plans an offence punishable with imprisonment for life and walks towards Z's house in order to commit it, but turns back at the gate. A does not commit house-breaking.";
+        given to_commit_offence_punishable_with_life;
+        without commits_house_breaking;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,24 @@
+/// Widens the word "writing". The section says "includes", so other things may be writing too; the language cannot mark that.
+statute 29A "“Writing”" {
+    definitions {
+        /// the term this section names
+        writing := "The word “writing” includes";
+    }
+    conditions {
+        /// any way of setting down or copying these marks
+        condition mode_of_representing := "any mode of representing or reproducing words, figures, drawings or symbols";
+        /// so that they can be seen
+        condition visible_form := "in a visible form";
+    }
+    test "words printed on a page" {
+        scenario "A types a letter and prints it. The printed page reproduces A's words so that anyone can see them.";
+        given mode_of_representing, visible_form;
+        expect applies;
+    }
+    test "words spoken onto a tape" {
+        scenario "B dictates a message onto an audio tape. The tape reproduces B's words, but only as sound and not in any form that can be seen.";
+        given mode_of_representing;
+        without visible_form;
+        expect does_not_apply;
+    }
+}

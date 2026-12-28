@@ -1,0 +1,43 @@
+statute 142 "Being a member of an unlawful assembly" {
+    definitions {
+        /// the section names the status that sections 143 to 149 build on
+        member := "is said to be a member of an unlawful assembly";
+    }
+    elements {
+        all_of {
+            /// he knows the facts that make the assembly unlawful; he need not know the law calls it so
+            mens_rea aware_of_facts := "being aware of facts which render any assembly an unlawful assembly";
+            /// the assembly he joins or stays in is an unlawful assembly, as section 141 defines it
+            circumstance unlawful_assembly := "that assembly" refers 141;
+            /// read as governing both joining and continuing
+            mens_rea intentionally := "intentionally";
+            any_of {
+                actus_reus joins := "joins";
+                actus_reus continues := "continues in it";
+            }
+        }
+    }
+    test "joining a mob knowing what it is about" {
+        scenario "Six men gather to beat Z, which makes them an unlawful assembly. A, aware of all this, deliberately walks over and joins them.";
+        given aware_of_facts, unlawful_assembly, intentionally, joins;
+        expect made_out;
+    }
+    test "staying on after a meeting turns unlawful" {
+        scenario "A is at a gathering of six people who come to share the object of committing an offence. A did not join it as an unlawful assembly, but once aware of those facts A deliberately stays with it.";
+        given 141.five_or_more, 141.common_object, 141.commit_offence, aware_of_facts, intentionally, continues;
+        without joins;
+        expect made_out;
+    }
+    test "a passer-by who does not know what the crowd intends" {
+        scenario "Six men gather to beat Z, which makes them an unlawful assembly. A deliberately joins the crowd out of curiosity, unaware of the facts that make it unlawful.";
+        given unlawful_assembly, intentionally, joins;
+        without aware_of_facts;
+        expect not_made_out;
+    }
+    test "a man swept along by the crowd" {
+        scenario "Six men form an unlawful assembly, as A is aware. A is caught in the press of people and carried along with them; he neither joins nor continues in the assembly intentionally.";
+        given aware_of_facts, unlawful_assembly;
+        without intentionally;
+        expect not_made_out;
+    }
+}

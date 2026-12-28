@@ -1,0 +1,44 @@
+statute 196 "Using evidence known to be false" {
+    elements {
+        all_of {
+            /// the use is corrupt
+            mens_rea corruptly := "corruptly";
+            /// he uses the evidence, or tries to
+            any_of {
+                actus_reus uses := "uses";
+                actus_reus attempts_to_use := "attempts to use";
+            }
+            /// he puts it forward as true or genuine
+            circumstance as_true_or_genuine := "as true or genuine evidence";
+            /// he knows the evidence is false (section 191) or fabricated (section 192). He need not be the one who gave or fabricated it
+            mens_rea knows_false_or_fabricated := "any evidence which he knows to be false or fabricated";
+        }
+    }
+    /// the punishment is the one section 193 gives for giving or fabricating false evidence. The language cannot take a punishment from another section, so the words are quoted.
+    penalty {
+        other "shall be punished in the same manner as if he gave or fabricated false evidence";
+    }
+    test "a litigant puts in a letter he knows to be fabricated" {
+        scenario "A is suing Z. B gives A a letter that B has fabricated. A knows it is fabricated and, to win the case dishonestly, corruptly tenders it to the court as a genuine letter.";
+        given corruptly, uses, as_true_or_genuine, knows_false_or_fabricated;
+        expect made_out;
+    }
+    test "an attempt to use false evidence that the court refuses to admit" {
+        scenario "A corruptly tries to put a statement he knows to be false before a court as true evidence. The court refuses to receive it, so it is never used.";
+        given corruptly, attempts_to_use, as_true_or_genuine, knows_false_or_fabricated;
+        without uses;
+        expect made_out;
+    }
+    test "a litigant puts in a fabricated letter he believes to be genuine" {
+        scenario "A tenders a letter to a court as genuine evidence. The letter was fabricated by B. A does not know that it is false or fabricated.";
+        given uses, as_true_or_genuine;
+        without knows_false_or_fabricated;
+        expect not_made_out;
+    }
+    test "known false evidence produced, but not corruptly" {
+        scenario "A, a clerk, is told by his employer to file a bundle of papers with a court as genuine evidence. A knows that one letter in the bundle is fabricated and files it with the rest. A does not act corruptly.";
+        given uses, as_true_or_genuine, knows_false_or_fabricated;
+        without corruptly;
+        expect not_made_out;
+    }
+}

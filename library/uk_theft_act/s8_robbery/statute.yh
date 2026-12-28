@@ -1,0 +1,57 @@
+statute 8 "Robbery" {
+    elements {
+        actus_reus steals := "he steals" refers 1;
+        circumstance timing := "immediately before or at the time of doing so";
+        mens_rea in_order_to_steal := "in order to do so";
+        any_of force_or_fear {
+            actus_reus uses_force := "he uses force on any person";
+            actus_reus puts_in_fear := "puts or seeks to put any person in fear of being then and there subjected to force";
+        }
+    }
+    factors {
+        on_indictment := "on conviction on indictment";
+    }
+    penalty when on_indictment {
+        imprisonment for life;
+    }
+    test "snatching a bag after pushing its owner over" {
+        given steals, timing, in_order_to_steal, uses_force;
+        expect made_out;
+    }
+    test "a threat of force at the till" {
+        given steals, timing, in_order_to_steal, puts_in_fear;
+        without uses_force;
+        expect made_out;
+    }
+    test "force used only to escape afterwards" {
+        given steals, uses_force;
+        without timing;
+        expect not_made_out;
+    }
+    test "force with no theft" {
+        given timing, in_order_to_steal, uses_force;
+        without steals;
+        expect not_made_out;
+    }
+    test "the force is a named part" {
+        given uses_force;
+        expect force_or_fear;
+    }
+}
+
+/// Subsection (2) punishes this as robbery is punished.
+statute 8(2) "Assault with intent to rob" {
+    elements {
+        actus_reus assault_with_intent_to_rob := "an assault with intent to rob";
+    }
+    factors {
+        on_indictment := "on conviction on indictment";
+    }
+    penalty when on_indictment {
+        imprisonment for life;
+    }
+    test "an assault meant to rob" {
+        given assault_with_intent_to_rob;
+        expect made_out;
+    }
+}

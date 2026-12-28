@@ -1,0 +1,57 @@
+/// Dealing in a person as a slave, or taking or holding a person as a slave against his will.
+statute 370 "Buying or disposing of any person as a slave" {
+    elements {
+        all_of {
+            any_of {
+                /// first limb: moving or trading a person
+                any_of dealing {
+                    actus_reus imports := "imports";
+                    actus_reus exports := "exports";
+                    actus_reus removes := "removes";
+                    actus_reus buys := "buys";
+                    actus_reus sells := "sells";
+                    actus_reus disposes_of := "disposes of";
+                }
+                /// second limb: taking or holding a person
+                all_of holding {
+                    any_of {
+                        actus_reus accepts := "accepts";
+                        actus_reus receives := "receives";
+                        actus_reus detains := "detains";
+                    }
+                    /// read here as governing accepting, receiving and detaining alike
+                    circumstance against_his_will := "against his will";
+                }
+            }
+            /// both limbs: the person is dealt with or held as a slave
+            circumstance as_a_slave := "any person as a slave";
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine
+    penalty all_of {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "selling a person as a slave" {
+        scenario "A sells B to another person as a slave.";
+        given sells, as_a_slave;
+        expect made_out;
+    }
+    test "detaining a person as a slave against his will" {
+        scenario "A detains B as a slave. B is detained against his will.";
+        given detains, against_his_will, as_a_slave;
+        expect made_out;
+    }
+    test "detaining a person, but not against his will" {
+        scenario "A detains B as a slave, and it is not against B's will. A does not import, export, remove, buy, sell or dispose of B.";
+        given detains, as_a_slave;
+        without against_his_will, imports, exports, removes, buys, sells, disposes_of;
+        expect not_made_out;
+    }
+    test "removing a person, but not as a slave" {
+        scenario "A removes B from one place to another. B is not removed as a slave.";
+        given removes;
+        without as_a_slave;
+        expect not_made_out;
+    }
+}

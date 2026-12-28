@@ -1,0 +1,38 @@
+/// "stamp" here includes a stamp certificate under the Stamp Duties Act 1929: section 255(2)
+statute 262 "Using a Government stamp known to have been before used" {
+    elements {
+        all_of {
+            any_of {
+                /// he acts fraudulently, as section 25 defines it
+                mens_rea fraudulently := "fraudulently" refers 25;
+                /// or means the Government to lose by it
+                mens_rea intent_to_cause_loss := "with intent to cause loss to the Government";
+            }
+            /// he uses a Government revenue stamp, for whatever purpose
+            actus_reus uses_stamp := "uses for any purpose a stamp issued by the Government for the purpose of revenue";
+            /// he knows the stamp has already been used
+            mens_rea knows_used_before := "which he knows to have been before used";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "reusing a stamp to avoid paying duty" {
+        scenario "A fixes to a new lease a Government revenue stamp that he knows was used before on another document. He does it meaning the Government to lose the duty on the lease.";
+        given intent_to_cause_loss, uses_stamp, knows_used_before;
+        expect made_out;
+    }
+    test "he does not know the stamp was used before" {
+        scenario "A, intending to cause loss to the Government by understating the duty payable, fixes a Government revenue stamp to a lease. The stamp had been used before, but A does not know that.";
+        given intent_to_cause_loss, uses_stamp;
+        without knows_used_before;
+        expect not_made_out;
+    }
+    test "using a used stamp with no fraud or intent to cause loss" {
+        scenario "A pastes a Government revenue stamp that he knows has been used before into a scrapbook as decoration. He does not act fraudulently and does not intend any loss to the Government.";
+        given uses_stamp, knows_used_before;
+        without fraudulently, intent_to_cause_loss;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,26 @@
+statute 406 "Punishment of criminal breach of trust" {
+    elements {
+        /// The accused commits criminal breach of trust, as section 405 defines it.
+        actus_reus commits_criminal_breach_of_trust := "commits criminal breach of trust" refers 405;
+    }
+    /// Imprisonment, a fine, or both.
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a criminal breach of trust" {
+        scenario "B gives A money to pay B's rent. A spends it on himself. What A did was criminal breach of trust.";
+        given commits_criminal_breach_of_trust;
+        expect made_out;
+    }
+    test "no criminal breach of trust" {
+        scenario "B gives A money to pay B's rent, and A pays the rent. What A did was not criminal breach of trust.";
+        without commits_criminal_breach_of_trust;
+        expect not_made_out;
+    }
+    test "a criminal breach of trust built from section 405" {
+        scenario "B entrusts A with money to pay B's rent. A dishonestly converts the money to his own use.";
+        given 405.entrusted, 405.dishonestly, 405.converts_to_own_use;
+        expect made_out;
+    }
+}

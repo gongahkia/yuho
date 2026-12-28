@@ -1,0 +1,40 @@
+statute 270 "Intentional or rash act likely to spread infection of any disease dangerous to life" {
+    elements {
+        all_of {
+            any_of {
+                /// the act is done on purpose
+                mens_rea intentionally := "intentionally";
+                /// or in conscious disregard of the risk
+                mens_rea rashly := "rashly";
+            }
+            /// the act is in fact likely to spread a life-threatening disease
+            actus_reus act_likely_to_spread_infection := "does any act which is … likely to spread the infection of any disease dangerous to life";
+            /// and he is aware of that likelihood, or ought to be
+            any_of {
+                mens_rea knows_likely := "which he knows";
+                mens_rea reason_to_believe_likely := "has reason to believe to be";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 4 years;
+        fine;
+    }
+    test "deliberately coughing on others while infectious" {
+        scenario "A knows he has a disease dangerous to life that spreads through the air. He intentionally coughs in the faces of passengers on a bus, an act likely to spread the infection, as he knows.";
+        given intentionally, act_likely_to_spread_infection, knows_likely;
+        expect made_out;
+    }
+    test "rashly ignoring a doctor's warning" {
+        scenario "A's doctor warns him that his symptoms are probably those of a disease dangerous to life and that he should stay home, which gives A reason to believe that going out is likely to spread the infection. Aware of the risk, A rashly goes to work in a crowded office anyway, an act in fact likely to spread it. He does not know for certain that he is infected.";
+        given rashly, act_likely_to_spread_infection, reason_to_believe_likely;
+        without knows_likely;
+        expect made_out;
+    }
+    test "neither intentional nor rash" {
+        scenario "A knows that he carries a disease dangerous to life and that sitting close to others is likely to spread it. Through plain forgetfulness he leaves his mask at home and sits among other patients in a waiting room, an act likely to spread the infection. He did not mean to expose them and did not consciously run the risk: he acted neither intentionally nor rashly.";
+        given act_likely_to_spread_infection, knows_likely;
+        without intentionally, rashly;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,56 @@
+statute 130B(1) "Piracy by law of nations" {
+    definitions {
+        /// the subsection names the offence
+        piracy := "A person commits piracy who";
+    }
+    elements {
+        /// what counts as piracy is left to international law; the Code does not list the acts
+        actus_reus act_of_piracy := "does any act that, by the law of nations, is piracy";
+    }
+    test "seizing a ship on the high seas" {
+        scenario "A and his crew board a merchant ship on the high seas and rob it by force. By the law of nations that act is piracy.";
+        given act_of_piracy;
+        expect made_out;
+    }
+    test "an act that the law of nations does not treat as piracy" {
+        scenario "A, a ship's cook, takes a watch from a shipmate's locker in port. That act is not piracy by the law of nations.";
+        without act_of_piracy;
+        expect not_made_out;
+    }
+}
+
+statute 130B(2) "Punishment for piracy" {
+    elements {
+        /// piracy is defined in subsection (1)
+        actus_reus commits_piracy := "Whoever commits piracy" refers 130B(1);
+    }
+    factors {
+        /// murder (section 300), attempted murder, or an act likely to endanger life, in the course of the piracy or of attempting it. The section's "he" is read as the person who commits piracy, so this grades the punishment and is no offence of its own
+        endangers_life := "if while committing or attempting to commit piracy he murders or attempts to murder another person or does any act that is likely to endanger the life of another person";
+    }
+    /// life imprisonment, to which the court may add caning
+    penalty when not endangers_life {
+        imprisonment for life;
+        optional caning;
+    }
+    /// "but if …": death displaces the life sentence
+    penalty when endangers_life {
+        death;
+    }
+    test "piracy with nobody's life put at risk" {
+        scenario "A commits piracy by boarding and robbing a ship on the high seas. While doing so A kills nobody, tries to kill nobody and does nothing likely to endanger anyone's life.";
+        given commits_piracy;
+        without endangers_life;
+        expect made_out;
+    }
+    test "piracy in which a sailor is murdered" {
+        scenario "A boards a ship on the high seas and robs it, an act that by the law of nations is piracy. While doing so A murders one of the crew.";
+        given 130B(1).act_of_piracy, endangers_life;
+        expect made_out;
+    }
+    test "no piracy" {
+        scenario "A is a passenger on a ship that is robbed by others. A commits no piracy.";
+        without commits_piracy;
+        expect not_made_out;
+    }
+}

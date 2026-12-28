@@ -1,0 +1,51 @@
+/// The companion of section 155: here the agent or manager is fined for his own failure to stop a riot that serves his principal.
+statute 156 "Liability of agent of owner or occupier for whose benefit a riot is committed" {
+    elements {
+        all_of {
+            /// A riot takes place. Section 146 says what rioting is.
+            circumstance riot_committed := "a riot is committed" refers 146;
+            /// The riot serves some person (the principal) or is carried out for him.
+            circumstance for_principals_benefit := "for the benefit or on behalf of any person";
+            /// What ties the principal to the riot: any one of four.
+            any_of {
+                /// The principal owns or occupies the land the riot is about.
+                circumstance owner_or_occupier := "who is the owner or occupier of any land respecting which such riot takes place";
+                /// The principal claims an interest in that land.
+                circumstance claims_interest_in_land := "who claims any interest in such land";
+                /// The principal claims an interest in whatever the dispute behind the riot was about.
+                circumstance claims_interest_in_dispute := "in the subject of any dispute which gave rise to the riot";
+                /// The principal has taken or gained a benefit from the riot.
+                circumstance accepted_benefit := "who has accepted or derived any benefit therefrom";
+            }
+            /// The accused is that person's agent or manager.
+            circumstance agent_or_manager := "the agent or manager of such person";
+            /// The agent or manager had reason to expect the riot or the assembly behind it.
+            any_of {
+                mens_rea reason_to_believe_riot := "if such agent or manager, having reason to believe that such riot was likely to be committed";
+                mens_rea reason_to_believe_assembly := "that the unlawful assembly by which such riot was committed was likely to be held";
+            }
+            /// The omission: he did not use every lawful means in his power to prevent, suppress and disperse it.
+            actus_reus omits_lawful_means := "shall not use all lawful means in his power to prevent such riot or assembly from taking place, and for suppressing and dispersing the same";
+        }
+    }
+    penalty {
+        fine;
+    }
+    test "an estate manager who expected the riot and did nothing" {
+        scenario "B manages an estate that A owns. A crowd riots on the estate on A's behalf. B had reason to believe the riot was likely to be committed and used no means at all to prevent it or to disperse the crowd.";
+        given riot_committed, for_principals_benefit, owner_or_occupier, agent_or_manager, reason_to_believe_riot, omits_lawful_means;
+        expect made_out;
+    }
+    test "a bystander who is nobody's agent" {
+        scenario "A riot is committed for the benefit of A, who occupies the land it concerns. Z lives next door and is not A's agent or manager. Z had reason to believe the riot was likely and did nothing to prevent it.";
+        given riot_committed, for_principals_benefit, owner_or_occupier, reason_to_believe_riot, omits_lawful_means;
+        without agent_or_manager;
+        expect not_made_out;
+    }
+    test "the agent did all he lawfully could" {
+        scenario "B is the agent of A, who has derived a benefit from a riot committed on A's behalf. B had reason to believe that the unlawful assembly behind the riot was likely to be held. B warned the police and used every lawful means in his power to prevent the assembly and to disperse it.";
+        given riot_committed, for_principals_benefit, accepted_benefit, agent_or_manager, reason_to_believe_assembly;
+        without omits_lawful_means;
+        expect not_made_out;
+    }
+}

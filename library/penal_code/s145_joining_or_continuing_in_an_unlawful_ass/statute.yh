@@ -1,0 +1,40 @@
+statute 145 "Joining or continuing in an unlawful assembly, knowing that it has been commanded to disperse" {
+    elements {
+        all_of {
+            any_of {
+                actus_reus joins := "joins";
+                actus_reus continues := "continues in";
+            }
+            /// unlawful assembly is defined in section 141
+            circumstance unlawful_assembly := "an unlawful assembly" refers 141;
+            /// he knows the assembly has been ordered, in the way the law lays down, to break up
+            mens_rea knows_commanded_to_disperse := "knowing that such unlawful assembly has been commanded in the manner prescribed by law to disperse";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "staying after the order to disperse" {
+        scenario "A is in an unlawful assembly when a police officer, in the manner prescribed by law, commands it to disperse. A hears the command and stays where he is with the others.";
+        given continues, unlawful_assembly, knows_commanded_to_disperse;
+        expect made_out;
+    }
+    test "joining after the order has been given" {
+        scenario "Six men gathered with the common object of committing an offence have been commanded in the manner prescribed by law to disperse. A, knowing of the command, walks up and joins them.";
+        given joins, 141.five_or_more, 141.common_object, 141.commit_offence, knows_commanded_to_disperse;
+        expect made_out;
+    }
+    test "a member who never learns of the order" {
+        scenario "A continues in an unlawful assembly at the back of a large crowd. An order to disperse is given at the front, but A does not know that the assembly has been commanded to disperse.";
+        given continues, unlawful_assembly;
+        without knows_commanded_to_disperse;
+        expect not_made_out;
+    }
+    test "a member who leaves at once" {
+        scenario "A is in an unlawful assembly when it is commanded in the manner prescribed by law to disperse. A knows of the command and leaves at once; he neither joins nor continues in the assembly after it.";
+        given unlawful_assembly, knows_commanded_to_disperse;
+        without joins, continues;
+        expect not_made_out;
+    }
+}

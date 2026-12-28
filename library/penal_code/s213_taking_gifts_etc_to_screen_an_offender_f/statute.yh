@@ -1,0 +1,69 @@
+/// Taking, or bargaining for, a reward in return for hushing up an offence or letting an offender off. The punishment is graded by how grave that offence is.
+/// LEFT OUT: the exception for offences that may lawfully be compounded. Its words ("Sections 213 and 214 do not extend to …") are printed under section 214, not in this section's text, so they cannot be quoted here. It is encoded in section 214 only.
+statute 213 "Taking gifts, etc., to screen an offender from punishment" {
+    elements {
+        all_of {
+            /// what the accused does about the reward
+            any_of {
+                actus_reus accepts := "accepts";
+                actus_reus agrees_to_accept := "agrees to accept";
+                actus_reus attempts_to_obtain := "attempts to obtain";
+            }
+            /// the reward
+            any_of {
+                circumstance gratification := "any gratification for himself or any other person";
+                circumstance restitution := "any restitution of property to himself or any other person";
+            }
+            /// what the reward is the price of
+            any_of {
+                circumstance for_concealing_offence := "in consideration of his concealing an offence";
+                circumstance for_screening_person := "of his screening any person from legal punishment for any offence";
+                circumstance for_not_proceeding := "of his not proceeding against any person for the purpose of bringing him to legal punishment";
+            }
+        }
+    }
+    factors {
+        /// paragraph (a)
+        punishable_with_death := "if the offence is punishable with death";
+        /// paragraph (b)
+        punishable_with_life_or_20_years := "if the offence is punishable with imprisonment for life, or with imprisonment which may extend to 20 years";
+        /// paragraph (c)
+        punishable_with_under_20_years := "if the offence is punishable with imprisonment not extending to 20 years";
+    }
+    penalty when punishable_with_death {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    penalty when punishable_with_life_or_20_years {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// the term is a fraction of another offence's maximum, so it is quoted and not computed
+    penalty any_of when punishable_with_under_20_years {
+        other "imprisonment for a term which may extend to one‑fourth part of the longest term of imprisonment provided for that offence";
+        fine;
+    }
+    test "taking money to keep quiet about a murder" {
+        scenario "A saw B commit murder, an offence punishable with death. A accepts $10,000 from B in return for concealing the offence.";
+        given accepts, gratification, for_concealing_offence, punishable_with_death;
+        expect made_out;
+    }
+    test "agreeing to drop a complaint if the stolen goods come back" {
+        scenario "B stole A's watch, an offence punishable with up to 3 years' imprisonment. A agrees to accept the return of the watch in exchange for not proceeding against B to have him punished. Nothing has been handed over yet.";
+        given agrees_to_accept, restitution, for_not_proceeding, punishable_with_under_20_years;
+        without accepts;
+        expect made_out;
+    }
+    test "a gift with no such bargain" {
+        scenario "A knows that B has committed an offence. B gives A a present, which A accepts. It is not given in return for A concealing the offence, screening anyone from punishment or not proceeding against anyone.";
+        given accepts, gratification;
+        without for_concealing_offence, for_screening_person, for_not_proceeding;
+        expect not_made_out;
+    }
+    test "a promise of silence for no reward" {
+        scenario "A promises B that he will conceal B's offence. A neither accepts, agrees to accept nor tries to obtain anything in return.";
+        given for_concealing_offence;
+        without accepts, agrees_to_accept, attempts_to_obtain;
+        expect not_made_out;
+    }
+}

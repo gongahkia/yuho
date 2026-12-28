@@ -1,0 +1,42 @@
+/// Defines "injury": harm of any of four kinds, illegally caused to a person.
+statute 44 "“Injury”" {
+    definitions {
+        /// the term this section names
+        injury := "The word “injury” denotes";
+    }
+    conditions {
+        condition harm := "any harm whatever";
+        /// "illegally" takes its meaning from section 43
+        condition illegally := "illegally" refers 43.illegal;
+        condition caused_to_a_person := "caused to any person";
+        /// the harm may fall on any of these
+        any_of {
+            condition in_body := "in body";
+            condition in_mind := "mind";
+            condition in_reputation := "reputation";
+            condition in_property := "property";
+        }
+    }
+    test "a false rumour that ruins a trader's name" {
+        scenario "A spreads a false rumour about Z, which is an offence. It causes harm to Z's reputation.";
+        given harm, illegally, caused_to_a_person, in_reputation;
+        expect applies;
+    }
+    test "harm lawfully caused" {
+        scenario "B, a creditor, lawfully seizes Z's car under a court order. Z suffers harm in property, but it is not illegally caused.";
+        given harm, caused_to_a_person, in_property;
+        without illegally;
+        expect does_not_apply;
+    }
+    test "illegality decided from section 43" {
+        scenario "A breaks Z's window. Doing so is prohibited by law. It causes harm to Z in Z's property.";
+        given harm, caused_to_a_person, in_property, 43.prohibited_by_law;
+        expect applies;
+    }
+    test "no harm is caused" {
+        scenario "A illegally throws a stone at Z, a person, and misses. Z suffers no harm whatever.";
+        given illegally;
+        without harm;
+        expect does_not_apply;
+    }
+}

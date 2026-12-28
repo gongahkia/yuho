@@ -1,0 +1,70 @@
+/// The defences to this offence are in section 377BN(1), (2), (3), (4) and (6)(d). They are encoded there, since this section does not state them.
+/// "child abuse material" is defined in section 377C(1).
+statute 377BK "Possession of or gaining access to child abuse material" {
+    definitions {
+        /// subsection (3)(b): examples of gaining access. "may include" leaves the list open
+        ways_of_gaining_access := "the ways in which a person gains access to material may include viewing material or displaying material by an electronic medium or any other output of the material by an electronic medium";
+    }
+    elements {
+        any_of {
+            any_of possession {
+                /// he has it
+                actus_reus has_possession := "has in the person’s possession";
+                /// subsection (3)(a): where it is electronic material, controlling access to it is possessing it.
+                /// "whether or not the person has physical possession" widens this and adds no fact.
+                all_of {
+                    circumstance electronic_material := "a person has in the person’s possession child abuse material that is electronic material";
+                    actus_reus controls_access := "if the person controls access to the material whether or not the person has physical possession of the electronic material";
+                }
+            }
+            /// or he has gained access to it
+            actus_reus gained_access := "has gained access to";
+        }
+        /// what he has or reaches is child abuse material
+        circumstance child_abuse_material := "child abuse material";
+        /// paragraph (b): he knows, or has reason to believe, that it is child abuse material
+        mens_rea knows_child_abuse_material := "knows or has reason to believe that the material is child abuse material";
+    }
+    /// imprisonment, to which the court may add either a fine or caning
+    penalty {
+        imprisonment up to 5 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    /// The illustration concludes only that Y has possession, so it is run against that part.
+    illustration {
+        "Y has an online storage account for electronic material accessible with a username and password. Y has control of what is stored in the account and can upload to, copy from or delete material from the account. Y has an electronic folder in the account to which Y uploads and stores electronic child abuse material. Y has in his possession child abuse material."
+        given electronic_material, controls_access, child_abuse_material;
+        expect possession;
+    }
+    test "possession with knowledge" {
+        scenario "A has material in A's possession. The material is child abuse material and A knows that it is.";
+        given has_possession, child_abuse_material, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "access gained with reason to believe" {
+        scenario "A has gained access to material that is child abuse material. A has reason to believe that it is child abuse material.";
+        given gained_access, child_abuse_material, knows_child_abuse_material;
+        expect made_out;
+    }
+    test "control of access to electronic material" {
+        scenario "Child abuse material that is electronic material is stored where A controls access to it. A does not have physical possession of it. A knows that it is child abuse material.";
+        given electronic_material, controls_access, child_abuse_material, knows_child_abuse_material;
+        without has_possession;
+        expect made_out;
+    }
+    test "no knowledge or reason to believe" {
+        scenario "A has material in A's possession that is child abuse material. A does not know, and has no reason to believe, that it is child abuse material.";
+        given has_possession, child_abuse_material;
+        without knows_child_abuse_material;
+        expect not_made_out;
+    }
+    test "neither possession nor access" {
+        scenario "A knows that certain material is child abuse material. A does not have it in A's possession, does not control access to it and has not gained access to it.";
+        given child_abuse_material, knows_child_abuse_material;
+        without has_possession, controls_access, gained_access;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,99 @@
+/// Sheltering or hiding an offender in order to screen him from punishment. The punishment is graded by how grave the offender's offence is.
+/// An offence punishable with less than one year's imprisonment, or with fine only, falls within none of paragraphs (a) to (c): the section then states no punishment. The factors below cannot show that.
+statute 212 "Harbouring an offender" {
+    definitions {
+        /// subsection (2): "offence" also covers these acts done outside Singapore
+        offence_abroad := "“offence” includes any act committed at any place out of Singapore which if committed in Singapore would be punishable under any of the following sections, namely, 302, 304, 382, 392, 393, 394, 395, 396, 397, 399, 402, 435, 436, 449, 450, 459 and 460";
+        /// subsection (2): such an act is graded as if it had been done in Singapore
+        deemed_punishable := "every such act shall for the purposes of this section be deemed to be punishable as if the accused person had been guilty of it in Singapore";
+    }
+    roles {
+        /// the person harboured or concealed, who committed the offence
+        offender := "to be the offender";
+    }
+    elements {
+        all_of {
+            /// an offence has in fact been committed, decided on the offender's facts
+            circumstance offence_committed := "Whenever an offence has been committed" refers offence of offender;
+            /// what the accused does for the person ("harbour" is explained in section 216B)
+            any_of {
+                actus_reus harbours := "harbours" refers 216B;
+                actus_reus conceals := "conceals a person";
+            }
+            /// the accused's view of who that person is
+            any_of {
+                mens_rea knows_offender := "whom he knows";
+                mens_rea reason_to_believe_offender := "has reason to believe to be the offender";
+            }
+            /// the purpose is to shield him from punishment
+            mens_rea intention_to_screen := "with the intention of screening him from legal punishment";
+        }
+    }
+    factors {
+        /// paragraph (a)
+        punishable_with_death := "if the offence is punishable with death";
+        /// paragraph (b)
+        punishable_with_life_or_20_years := "if the offence is punishable with imprisonment for life, or with imprisonment which may extend to 20 years";
+        /// paragraph (c)
+        punishable_with_1_to_20_years := "if the offence is punishable with imprisonment which may extend to one year and not to 20 years";
+    }
+    penalty when punishable_with_death {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    penalty when punishable_with_life_or_20_years {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// the term is a fraction of another offence's maximum, so it is quoted and not computed
+    penalty any_of when punishable_with_1_to_20_years {
+        other "imprisonment for a term which may extend to one‑fourth part of the longest term of imprisonment provided for that offence";
+        fine;
+    }
+    illustration a {
+        "A, knowing that B has committed gang‑robbery, knowingly conceals B in order to screen him from legal punishment. Here, as B is liable to imprisonment for a term of not less than 5 years and not more than 20 years, A is liable to imprisonment for a term not exceeding 7 years, and is also liable to fine."
+        given offence_committed, conceals, knows_offender, intention_to_screen, punishable_with_life_or_20_years;
+        expect made_out;
+    }
+    illustration b {
+        "A and B are married to each other, and live in their matrimonial home. A knows that B has committed house‑breaking. A provides food and shelter to B, with no intention to screen B from legal punishment. A is not guilty of the offence of harbouring."
+        given offence_committed, 216B.supplies_person, knows_offender;
+        without intention_to_screen;
+        expect not_made_out;
+    }
+    illustration c {
+        "A and B are married to each other, and live in their matrimonial home. A knows that B has committed gang‑robbery and is preparing to leave Singapore to evade arrest. A provides food and shelter to B for the purposes of helping B evade detection by the police before he leaves Singapore. A is guilty of the offence of harbouring."
+        given offence_committed, 216B.supplies_person, knows_offender, intention_to_screen;
+        expect made_out;
+    }
+    test "hiding a murderer in the attic" {
+        scenario "B has committed murder, an offence punishable with death. A knows this and hides B in his attic so that B will escape punishment.";
+        given offence_committed, conceals, knows_offender, intention_to_screen, punishable_with_death;
+        expect made_out;
+    }
+    test "feeding a man he has reason to believe is the thief" {
+        scenario "A theft has been committed, an offence punishable with up to 3 years' imprisonment. B turns up at A's flat with the stolen goods, which gives A reason to believe that B is the thief, though A does not know it. A gives B food and a bed in order to screen him from punishment.";
+        given offence_committed, 216B.supplies_person, reason_to_believe_offender, intention_to_screen, punishable_with_1_to_20_years;
+        without knows_offender;
+        expect made_out;
+    }
+    test "the offence is shown on the offender's own facts" {
+        scenario "B, intending to take Z's watch dishonestly out of Z's possession without Z's consent, walks off with it. A, who knows B did so, hides B in his attic so that B will not be punished.";
+        given B as offender;
+        given conceals, knows_offender, intention_to_screen;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect made_out;
+    }
+    test "no offence was in fact committed" {
+        scenario "A believes that his friend B has robbed a shop and hides him to screen him from punishment. In fact no offence has been committed at all.";
+        given conceals, reason_to_believe_offender, intention_to_screen;
+        without offence_committed;
+        expect not_made_out;
+    }
+    test "a lodger nobody suspects" {
+        scenario "B has committed an offence. A lets B a room. A does not know that B is the offender and has no reason to believe it.";
+        given offence_committed, harbours;
+        without knows_offender, reason_to_believe_offender;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,38 @@
+/// Two terms defined together: each is one way this provision applies, and each can be referred to by name.
+statute 10 "“Man” and “woman”" {
+    definitions {
+        /// the first term
+        man_term := "The word “man” denotes";
+        /// the second term
+        woman_term := "“woman” denotes";
+    }
+    conditions {
+        any_of {
+            /// "of any age": a boy is a man for the Code
+            condition man := "a male human being of any age";
+            /// "of any age": a girl is a woman for the Code
+            condition woman := "a female human being of any age";
+        }
+    }
+    test "a boy of six" {
+        scenario "Z is a boy aged six. He is a male human being.";
+        given man;
+        expect man;
+    }
+    test "a girl of twelve, asked whether a man" {
+        scenario "B is a girl aged twelve. She is a female human being and not a male human being.";
+        given woman;
+        without man;
+        expect not man;
+    }
+    test "a girl of twelve, asked whether a woman" {
+        scenario "B is a girl aged twelve. She is a female human being.";
+        given woman;
+        expect woman;
+    }
+    test "an animal" {
+        scenario "A owns a male dog. The dog is neither a male human being nor a female human being.";
+        without man, woman;
+        expect does_not_apply;
+    }
+}

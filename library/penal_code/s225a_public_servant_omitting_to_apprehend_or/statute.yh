@@ -1,0 +1,63 @@
+statute 225A "Public servant omitting to apprehend or suffering other persons to escape in cases not already provided for" {
+    elements {
+        all_of {
+            /// the accused holds public office, as section 21 defines it
+            circumstance public_servant := "being a public servant" refers 21;
+            /// and that office carries a legal duty to arrest or to hold the person
+            circumstance legally_bound := "legally bound as such public servant to apprehend or to keep in confinement any person";
+            /// a residual offence: the case must fall outside each of sections 221, 222 and 223 and outside every other law
+            all_of not_provided_for_elsewhere {
+                /// section 221 does not cover the case
+                circumstance not_under_221 := "in any case not provided for in section 221" refers not 221;
+                /// nor does section 222
+                circumstance not_under_222 := "not provided for in section … 222" refers not 222;
+                /// nor does section 223
+                circumstance not_under_223 := "not provided for in section … 223" refers not 223;
+                /// nor does any other law in force
+                circumstance not_under_other_law := "or in any other law for the time being in force";
+            }
+            any_of {
+                /// does not arrest the person
+                actus_reus omits_to_apprehend := "omits to apprehend that person";
+                /// or lets him get away from confinement
+                actus_reus suffers_escape := "suffers him to escape from confinement";
+            }
+            any_of {
+                /// paragraph (a): on purpose
+                mens_rea intentionally := "if he does so intentionally";
+                /// paragraph (b): through carelessness
+                mens_rea negligently := "if he does so negligently";
+            }
+        }
+    }
+    penalty any_of when intentionally {
+        imprisonment up to 3 years;
+        fine;
+    }
+    penalty any_of when negligently {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "an officer deliberately does not arrest a person he is bound to arrest" {
+        scenario "A is a public servant bound by law to apprehend Z under an arrest warrant in a civil matter. The case is not one that section 221, 222 or 223 or any other law provides for. A meets Z and, on purpose, does not arrest him.";
+        given public_servant, legally_bound, not_under_221, not_under_222, not_under_223, not_under_other_law, omits_to_apprehend, intentionally;
+        expect made_out;
+    }
+    test "a careless officer lets a detained person walk out" {
+        scenario "A is a public servant bound by law to keep Z confined under a detention order. Sections 221, 222 and 223 do not cover the case and no other law does. Through carelessness A leaves the door open and Z escapes from confinement.";
+        given public_servant, legally_bound, not_under_221, not_under_222, not_under_223, not_under_other_law, suffers_escape, negligently;
+        expect made_out;
+    }
+    test "a case that section 222 already covers" {
+        scenario "A is a prison officer, a public servant bound by law to keep Z confined. A intentionally lets Z escape from confinement. Z was under sentence of a court for an offence, so the case is one section 222 provides for.";
+        given public_servant, legally_bound, suffers_escape, intentionally;
+        without not_under_222;
+        expect not_made_out;
+    }
+    test "neither intention nor negligence" {
+        scenario "A is a public servant bound by law to keep Z confined, in a case no other section or law provides for. Z escapes from confinement by a trick that A neither intended nor could have prevented by taking care.";
+        given public_servant, legally_bound, not_under_221, not_under_222, not_under_223, not_under_other_law, suffers_escape;
+        without intentionally, negligently;
+        expect not_made_out;
+    }
+}

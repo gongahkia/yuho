@@ -1,0 +1,68 @@
+/// Getting a paid-for service, dishonestly or fraudulently, without paying or without paying in full, and meaning not to pay.
+statute 420A "Obtaining services dishonestly or fraudulently" {
+    definitions {
+        /// the Explanation: a service is still a service where goods or other things come with it
+        services_with_goods := "The services obtained are not excluded from this section merely because such services also involve the provision of goods or other things";
+    }
+    elements {
+        all_of {
+            /// he gets the services, for himself or for someone else
+            actus_reus obtains_services := "obtains services for himself or another person";
+            /// the state of mind in which he gets them (sections 24 and 25)
+            any_of {
+                mens_rea dishonestly := "dishonestly" refers 24;
+                mens_rea fraudulently := "fraudulently" refers 25;
+            }
+            /// paragraph (a): the services are offered for payment, whether paid before, at the time or after
+            circumstance payment_basis := "the services are made available on the basis that payment has been, is being or will be made for or in respect of them";
+            /// paragraph (b): nothing was paid, or less than the whole
+            any_of {
+                circumstance no_payment := "the person obtains the services without any payment having been made for or in respect of them";
+                circumstance not_paid_in_full := "without payment having been made in full";
+            }
+            /// paragraph (c)(i): at the time of obtaining them he knows they are offered for payment, or that they might be
+            any_of {
+                mens_rea knows_payment_basis := "when the person obtains the services … the person knows that they are being made available on the basis mentioned in paragraph (a)";
+                mens_rea knows_might_be_payment_basis := "that they might be";
+            }
+            /// paragraph (c)(ii): at that time he means that payment will not be made, or not in full
+            any_of {
+                mens_rea intends_no_payment := "the person intends that payment will not be made";
+                mens_rea intends_not_in_full := "will not be made in full";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 10 years;
+        fine;
+    }
+    /// the illustration concludes only that what A got was services
+    illustration {
+        "A obtains services in the form of air transportation on an airline from Singapore to an overseas destination. A is also served food and beverages on the airline. A has obtained services even though A has also been provided with food and beverages."
+        given obtains_services;
+        expect obtains_services;
+    }
+    test "leaving a hotel without paying" {
+        scenario "A dishonestly stays three nights at a hotel that lets its rooms on the basis that guests will pay on leaving. A knows this when he checks in, and means all along that no payment will be made. A leaves by a side door without any payment having been made.";
+        given obtains_services, dishonestly, payment_basis, no_payment, knows_payment_basis, intends_no_payment;
+        expect made_out;
+    }
+    test "part payment for another person's course" {
+        scenario "A fraudulently enrols his brother B in a training course that is offered on the basis that the fee will be paid. A does not know for certain that a fee is charged but knows that it might be. A pays a small deposit and intends that the fee will not be paid in full, and it is not paid in full.";
+        given obtains_services, fraudulently, payment_basis, not_paid_in_full, knows_might_be_payment_basis, intends_not_in_full;
+        without dishonestly, no_payment, knows_payment_basis, intends_no_payment;
+        expect made_out;
+    }
+    test "a customer who means to pay and forgets" {
+        scenario "A has his car washed at a car wash that offers the service on the basis that payment will be made afterwards, and A knows this. A drives off without any payment having been made. When A obtained the service he did not intend that payment would not be made, or would not be made in full.";
+        given obtains_services, payment_basis, no_payment, knows_payment_basis;
+        without intends_no_payment, intends_not_in_full;
+        expect not_made_out;
+    }
+    test "a free service" {
+        scenario "A fraudulently gives a false name to obtain a haircut at a charity event. The haircuts are not made available on the basis that payment has been, is being or will be made for them.";
+        given obtains_services, fraudulently;
+        without payment_basis;
+        expect not_made_out;
+    }
+}

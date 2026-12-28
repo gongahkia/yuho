@@ -1,0 +1,74 @@
+/// Subsection (2) creates no second offence. It raises the punishment where the information concerns an offence, so it is a factor here.
+statute 177 "Furnishing false information" {
+    definitions {
+        /// Explanation: certain acts done outside Singapore count as an "offence" here and in section 176.
+        offence_meaning := "In this section and section 176, “offence” includes any act committed at any place out of Singapore, which if committed in Singapore would be punishable under any of the following sections, namely, 302, 304, 382, 392, 393, 394, 395, 396, 397, 399, 402, 435, 436, 449, 450, 459 and 460";
+        /// Explanation: a person only alleged to have done such an act counts as an "offender".
+        offender_meaning := "“offender” includes any person who is alleged to have been guilty of any such act";
+    }
+    elements {
+        all_of {
+            /// The law requires him to supply information on a subject. Section 43 says what "legally bound" means.
+            circumstance bound_to_inform := "being legally bound to furnish information on any subject";
+            /// To a public servant, in that capacity. Section 21 says who is one.
+            circumstance to_public_servant := "to any public servant, as such" refers 21;
+            /// The conduct: he supplies information on that subject and puts it forward as true.
+            actus_reus furnishes_as_true := "furnishes, as true, information on the subject";
+            /// He knows it is false, or has reason to believe so.
+            mens_rea knows_false := "which the person knows or has reason to believe to be false";
+        }
+    }
+    factors {
+        /// The accused is a human being and not, say, a company.
+        individual := "in the case of an individual";
+        /// Subsection (2): the information he must supply is about an offence committed, or is needed to prevent one or to catch an offender.
+        concerns_offence := "If the information which the person mentioned in subsection (1) is legally bound to furnish respects the commission of an offence, or is required for the purpose of preventing the commission of an offence, or in order to the apprehension of an offender";
+    }
+    penalty any_of when individual, not concerns_offence {
+        imprisonment up to 6 months;
+        fine up to $5,000;
+    }
+    /// "in any other case"
+    penalty when not individual, not concerns_offence {
+        fine up to $10,000;
+    }
+    penalty any_of when individual, concerns_offence {
+        imprisonment up to 3 years;
+        fine;
+    }
+    /// "in any other case"
+    penalty when not individual, concerns_offence {
+        fine;
+    }
+    /// The illustration does not say in words that A was legally bound to inform the police. Its conclusion needs it.
+    illustration {
+        "A, a landholder, knowing of the commission of a murder, within the limits of his commercial property, intentionally misinforms the police that the death has occurred by accident in consequence of the bite of a snake. A is guilty of the offence defined in this section."
+        given to_public_servant, furnishes_as_true, knows_false, concerns_offence;
+        assume bound_to_inform;
+        expect made_out;
+    }
+    test "a false figure in a compulsory return" {
+        scenario "A, an individual, is legally bound to state his income to a tax officer, a public servant acting as such. A writes down, as his true income, a figure he knows to be false. The information has nothing to do with any offence.";
+        given bound_to_inform, to_public_servant, furnishes_as_true, knows_false, individual;
+        without concerns_offence;
+        expect made_out;
+    }
+    test "a company misreports a theft it must report" {
+        scenario "A Ltd is legally bound to inform the police, who are public servants, about a theft on its premises. It tells them, as true, that nothing was taken, which it knows to be false.";
+        given bound_to_inform, to_public_servant, furnishes_as_true, knows_false, concerns_offence;
+        without individual;
+        expect made_out;
+    }
+    test "an honest error" {
+        scenario "A is legally bound to furnish information to a public servant, as such. A furnishes information as true that turns out to be wrong. A did not know it was false and had no reason to believe so.";
+        given bound_to_inform, to_public_servant, furnishes_as_true;
+        without knows_false;
+        expect not_made_out;
+    }
+    test "a volunteer with no duty to inform" {
+        scenario "A, who is under no legal duty to furnish any information, walks into a government office and tells a public servant, as true, a story he knows to be false.";
+        given to_public_servant, furnishes_as_true, knows_false;
+        without bound_to_inform;
+        expect not_made_out;
+    }
+}

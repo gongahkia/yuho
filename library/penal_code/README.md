@@ -1,6 +1,6 @@
 # Penal Code 1871: encoded sections
 
-Forty-one sections, each a folder with `statute.yh` (the encoding) and `source.txt` (the section's text). `act.toml` records where the text came from.
+The whole Code: 523 sections, each a folder with `statute.yh` (the encoding) and `source.txt` (the section's text). `act.toml` records where the text came from.
 
 ```console
 $ yuho check library/penal_code
@@ -12,13 +12,38 @@ The Penal Code is the proof that Yuho's criminal vocabulary works: `actus_reus`,
 
 ## Status
 
-- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 157 tests in the source files.
-- 103 of the 105 illustrations in these sections are run against the encoding on every check, and all 103 agree with it. 57 run on the facts the illustration states alone; the other 46 also need a fact it leaves unsaid, written on an `assume` line. Two conclude about another section and are checked against that section. The two not run are section 300 Exception 1 (f), which has two accused, and section 415 (k), which explains a term.
-- The split between stated and assumed facts was made by three Claude agents, who were not equally strict. Read an `assume` line as a prompt to check the illustration, not as settled.
-- Forty were drafted by Claude Sonnet through `yuho draft`; section 415 was written by hand.
-- Claude then read each draft's elements, exceptions and penalty against its text and corrected eleven: sections 85, 88, 300, 302, 304, 304A, 322, 323, 325, 351 and 420.
-- Three Claude agents then audited the sections against Singapore case law and reports found by web search. See "The audit" below.
-- **No section has been reviewed by a lawyer.** Tests were read less closely than elements.
+- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 617 provisions and 2,232 tests in the source files.
+- 269 of the Code's 283 illustrations are run against the encoding on every check, and all 269 agree with it. 134 run on the facts the illustration states alone; the others also need a fact it leaves unsaid, written on an `assume` line.
+- **Two tiers.** The 41 sections named under "The audit" below were drafted by Claude Sonnet through `yuho draft` (section 415 by hand), read against their text, corrected and audited. The other 482 were drafted by twenty Claude agents in batches and have only passed the check and their own tests. Nobody has read them against their sections.
+- The split between stated and assumed facts was made by Claude agents, who were not equally strict. Read an `assume` line as a prompt to check the illustration, not as settled.
+- **No section has been reviewed by a lawyer.**
+
+## Known in the unread drafts
+
+The agents who drafted the 482 sections reported these, and none is fixed:
+
+- **Uneven style.** "Fine or caning" is `optional one_of` in most sections and `any_of` in section 420. Some agents link a fault word such as "intentionally" to its definition in sections 26A to 26H and some do not. Definition sections use `conditions` in some files and `elements` in others.
+- **`refers` where `cites` fits.** Sections 411, 413 and 414 use `refers 410` for what a person believes about the property. A belief does not need the other section made out.
+- **New constructs barely used.** `cites`, `refers part`, `from` and a penalty's `refers` were added after most drafts were written. Only sections 97, 334, 334A and 335 use them so far.
+- **A stale illustration.** Section 118's illustration speaks of a punishment section 395 no longer carries.
+
+## Other people
+
+Five sections turn on what someone else did, and say so with `roles`:
+
+| Section | Role | Decided on that person's facts |
+|---|---|---|
+| 109 Abetment where the act is committed | `principal`, the person abetted | "the act abetted is committed": any offence |
+| 149 Offence by a member of an unlawful assembly | `member` | "an offence is committed by any member": any offence |
+| 212 Harbouring an offender | `offender` | "an offence has been committed": any offence |
+| 396 Gang-robbery with murder | `killer`, the one who commits murder | section 300 |
+| 410 Stolen property | `offender`, whoever committed the tainting offence | sections 378, 383, 390, 403, 405, 415 |
+
+- Before this, section 410 asked whether the person holding the property had stolen it, and section 396 whether the accused had committed the murder. Both were wrong on their face.
+- Section 109's tests show the point of section 108: a child of 8 who takes the watch is excepted, and the abettor is still liable.
+- Section 109's penalty is `refers offence of principal`: with the person abetted named, the answer gives the punishment of each offence made out against that person, such as section 379's for a theft.
+- Each section keeps tests that state the condition directly, with nobody named.
+- **Not converted.** Other sections speak of another person's act in the same way and still take it as a plain fact: 110 to 116, 132, 134, 138, 201 to 203, 216 and 216A among them. A rough search found these; the Code has not been read through for the full list.
 
 ## Illustrations
 
@@ -29,21 +54,20 @@ Running them found two encodings that passed the check and were wrong, both now 
 - **Section 403.** The finder's exception stopped before its proviso, so a finder who kept the property knowing the owner came out excused. It now has an `unless` block. Its illustrations are labelled by the Explanation they belong to, as the Act has them.
 - **Section 99.** The right of private defence, which is the section's result, was listed as a condition. It is now an effect.
 
-Eleven illustrations are quoted but not run:
+Fourteen illustrations are quoted but not run, because the language cannot yet state what they conclude:
 
-| Section | Illustrations | Why |
-|---|---|---|
-| 79, 80 | 79(f), 80(b) | Each concludes about another offence, not this section |
-| 84 | (a) | Negates one limb of three and is silent on the others, so the encoding says undetermined |
-| 300 | Exception 1 (f) | The accused is guilty through another's act, which needs abetment |
-| 378 | (m), (n) | Turn on a belief in consent that the section has no words for |
-| 390 | (d) | Negates one way of committing robbery and is silent on the other |
-| 403 | Explanation 2 (a) | Reaches "no offence" without negating a named element |
-| 415 | (i), (j), (k) | (i) and (j) state no mental element; (k) explains what deceiving means |
+| Section | Illustrations |
+|---|---|
+| 144, 148, 158, 407 | The section's one illustration |
+| 300 | Exception 1 (f): guilt through another's act |
+| 377BN(3), 377C(3) | Each illustration |
+| 415 | (k): explains what deceiving means |
+| 427 | (a), (b) |
+| 499 | Sixth Exception (a), (b), (c) |
 
 ## The audit
 
-Three Claude agents compared these sections with Singapore sources found by web search: Court of Appeal and High Court judgments, the Penal Code Review Committee's report and the 2020 Revised Edition. They did not fetch Singapore Statutes Online. Fixes they had tried on a copy are applied. The encodings that passed every check and gave a wrong answer:
+Three Claude agents compared the first 41 sections with Singapore sources found by web search: Court of Appeal and High Court judgments, the Penal Code Review Committee's report and the 2020 Revised Edition. They did not fetch Singapore Statutes Online. Fixes they had tried on a copy are applied. The encodings that passed every check and gave a wrong answer:
 
 | Section | What was wrong |
 |---|---|
@@ -64,18 +88,17 @@ Section 34 is now a rule of liability with a consequence, not an offence, and ne
 
 Left for a lawyer, because the agents found no authority or the point is open:
 
-- Section 107 defines abetment and is still written as an offence, like sections 299, 378 and 415. Sections 108 to 116, which make it punishable, are not encoded.
+- Section 107 defines abetment and is still written as an offence, like sections 299, 378 and 415.
 - Sections 319 to 322 are definitions written as offences.
 - Whether "fine or caning" in sections 304 and 325 allows both.
 - Whether an assault needs the victim to apprehend force in fact.
 - The date "below 10" in sections 82 and 83 took effect.
-- Sections 90, 91, 92, 98 and 106A limit the general exceptions and are not encoded. Notes say so where they bite.
 
 The agents read many judgments through a summarising tool. Check a paragraph reference before relying on it.
 
 ## References between sections
 
-Written by hand, since drafts rarely link sections:
+There are 530 references across the Code and every one names an encoded provision. These were written by hand for the first 41 sections:
 
 | Section | Refers to |
 |---|---|
@@ -94,7 +117,7 @@ Written by hand, since drafts rarely link sections:
 
 ## General exceptions
 
-Sections 79, 80, 81, 82, 83, 84, 85, 87, 88, 94 and 96 are written as `general_exception`. Each is weighed for every offence here once a fact of it is stated:
+Sections 76 to 85, 87 to 89 and 92 to 96 are written as `general_exception`. Each is weighed for every offence here once a fact of it is stated:
 
 ```console
 $ yuho trace library/penal_code/s378_theft/statute.yh --given dishonest_intention,movable_property,in_possession,no_consent,moves_property,82.child_under_ten
@@ -109,8 +132,7 @@ Sections 97, 99 and 100 describe the right of private defence and are ordinary p
 `source.txt` comes from the whole-Act page of Singapore Statutes Online saved on 25 December 2026, which states "Current version as at 25 Dec 2026". It may not be the law in force when you read this: check <https://sso.agc.gov.sg/Act/PC1871>.
 
 - The text was taken from the saved page by `yuho import-sso`. No words were changed.
-- Section 90 is not encoded. An earlier export was missing words there; the present text is complete, and the section has not been drafted again.
 - Amendment notes and footnotes are not included.
-- About 65% of the operative words of these sections are quoted by an encoding. `yuho check` lists the rest for each file.
+- About 85% of the operative words of the Code are quoted by an encoding. `yuho check` lists the rest for each file.
 
 Singapore legislation is subject to copyright of the Singapore Government. See [NOTICE](../../NOTICE).

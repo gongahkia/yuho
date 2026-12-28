@@ -19,7 +19,7 @@ _SEVERITY = {
     "info": types.DiagnosticSeverity.Information,
 }
 _REFERS = re.compile(
-    r"\b(?:refers|or)\s+(?:not\s+)?(?:breach\s+)?(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)"
+    r"\b(?:refers|or|and|cites|from|,)\s+(?:not\s+)?(?:breach\s+|part\s+)?(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)"
 )
 _checked: dict[str, Checked] = {}
 
@@ -51,7 +51,12 @@ def _check(uri: str, text: str) -> Checked:
         else None
     )
     checked = check_text(
-        text, str(path), source.read_bytes() if source else None, others
+        text,
+        str(path),
+        source.read_bytes() if source else None,
+        others,
+        act is not None and act.strict,
+        act.words if act else None,
     )
     _checked[uri] = checked
     return checked
@@ -151,6 +156,13 @@ def hover(ls: LanguageServer, params: types.HoverParams) -> types.Hover | None:
                 size = (quote.span.end_line - quote.span.line) if quote.span else 0
                 if best is None or size < best[0]:
                     best = (size, quote)
+        if best and best[1].section:  # words quoted from another section
+            quote = best[1]
+            body = [
+                f"**{quote.role.replace('_', ' ')}** `{quote.name}`",
+                f"Section {quote.section} says: **{quote.text}**",
+            ]
+            return _markdown(*body, *([f"_Note:_ {quote.note}"] if quote.note else []))
         if best:
             quote, text = best[1], grounding.source.text
             start = len(text.encode()[: quote.anchors[0].start].decode())
@@ -196,10 +208,22 @@ def completion(
     items: list[types.CompletionItem] = []
     dotted = re.search(r"(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)\.\w*$", line)
     if dotted and dotted.group(1) in checked.provisions:  # names of another section
+        other = checked.provisions[dotted.group(1)]
+        filling = re.search(r"\bas\s+[^;]*$", line)  # `given A as 107.` wants a role
         items = [
             types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
-            for name in named(checked.provisions[dotted.group(1)])
+            for name in ([r.name for r in other.roles] if filling else named(other))
         ]
+    elif re.search(r"\b(?:of|as)\s+\w*$", line):  # a role: whose facts, or who fills it
+        for statute in checked.statutes:
+            items += [
+                types.CompletionItem(
+                    role.name,
+                    kind=types.CompletionItemKind.Variable,
+                    detail=role.text.value,
+                )
+                for role in statute.roles
+            ]
     elif first in {"given", "without", "assume"}:  # offer the names this file defines
         for statute in checked.statutes:
             items += [
@@ -216,7 +240,9 @@ def completion(
                 types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
                 for name in (*named(statute), *limbs(statute))
             ]
-    elif re.search(r"\b(?:refers|or)\s+(?:not\s+)?(?:breach\s+)?$", line):
+    elif re.search(
+        r"\b(?:refers|or|and|cites|from)\s+(?:not\s+)?(?:breach\s+|part\s+)?$", line
+    ):
         items = [
             types.CompletionItem(
                 number, kind=types.CompletionItemKind.Reference, detail=other.title

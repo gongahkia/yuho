@@ -1,0 +1,92 @@
+/// A carer, employer or household member who kills a child, domestic worker or vulnerable person by repeated or protracted abuse.
+statute 304B "Causing death of child below 14 years of age, domestic worker or vulnerable person by sustained abuse" {
+    definitions {
+        /// who counts as a child
+        child := "“child” means a person below 14 years of age";
+        /// these four terms take their meaning from section 73(4)
+        domestic_worker_terms := "“domestic worker”, “employer”, “employment agent” and “member of the employer’s household” have the meanings given by section 73(4)";
+        /// neglect is a failure to give essential care, to the point of injury or pain
+        neglect := "“neglect” means the failure by a relevant person to provide any or adequate essential care (such as but not limited to food, clothing, medical aid, lodging and other necessities of life) to the extent of causing personal injury or physical pain to, or injury to the physical health of any child, domestic worker or vulnerable person";
+        /// the term the three relationships below make up
+        relevant_person := "“relevant person” means";
+        /// the term the course of conduct below makes up
+        sustained_abuse := "“sustained abuse” means";
+        /// this term takes its meaning from section 74A(5)
+        vulnerable_person := "“vulnerable person” has the meaning given by section 74A(5)";
+    }
+    elements {
+        all_of {
+            /// the accused stands in the stated relationship to the victim; which relationship counts depends on who the victim is
+            any_of is_relevant_person {
+                all_of child_case {
+                    /// the victim is a child (below 14)
+                    circumstance victim_is_child := "in the case of a child";
+                    circumstance has_care_of_child := "a person who has custody, charge or care of the child";
+                }
+                all_of domestic_worker_case {
+                    circumstance victim_is_domestic_worker := "in the case of a domestic worker";
+                    circumstance employer_household_or_agent := "the employer of the domestic worker, a member of the employer’s household or the employment agent of the domestic worker";
+                }
+                all_of vulnerable_person_case {
+                    /// the "and" closes the list of meanings in the definition; a person need fit only the one that matches the victim
+                    circumstance victim_is_vulnerable_person := "and (c) in the case of a vulnerable person";
+                    circumstance has_care_of_vulnerable_person := "a person who has custody, charge or care of the vulnerable person";
+                }
+            }
+            /// the victim dies, and the sustained abuse is what causes the death
+            actus_reus causes_death := "causes the death of any child, domestic worker or vulnerable person by sustained abuse";
+            /// the abuse is a course of conduct made up of one or both of these
+            any_of abusive_conduct {
+                /// hurt voluntarily caused, as section 321 defines it
+                actus_reus voluntarily_causes_hurt := "a course of conduct which consists of voluntarily causing hurt" refers 321;
+                all_of knowing_neglect {
+                    mens_rea knowingly := "knowingly";
+                    /// neglect as defined above
+                    actus_reus causes_neglect := "causing neglect";
+                }
+            }
+            /// the conduct is repeated, or is one drawn-out occasion
+            any_of sustained {
+                circumstance two_or_more_occasions := "2 or more occasions";
+                circumstance single_protracted_occasion := "a single occasion if the conduct is protracted";
+            }
+        }
+    }
+    /// life imprisonment with possible caning, or up to 30 years with a possible fine or caning
+    penalty one_of {
+        all_of {
+            imprisonment for life;
+            optional caning;
+        }
+        all_of {
+            imprisonment up to 30 years;
+            optional one_of {
+                fine;
+                caning;
+            }
+        }
+    }
+    test "a mother beats her child on many occasions and the child dies" {
+        scenario "A has the care of her son Z, who is six years old. Over several months A voluntarily causes hurt to Z on more than two occasions. Z dies from the abuse.";
+        given victim_is_child, has_care_of_child, causes_death, voluntarily_causes_hurt, two_or_more_occasions;
+        expect made_out;
+    }
+    test "an employer knowingly starves a domestic worker over one long stretch" {
+        scenario "Z is a domestic worker and A is her employer. A knowingly withholds food from Z, causing neglect, during a single stretch of weeks without a break. Z was never struck. Z dies of it.";
+        given victim_is_domestic_worker, employer_household_or_agent, causes_death, knowingly, causes_neglect, single_protracted_occasion;
+        without voluntarily_causes_hurt, two_or_more_occasions;
+        expect made_out;
+    }
+    test "a single brief blow" {
+        scenario "A has the custody of Z, a child of nine. On one occasion, in a moment, A voluntarily causes hurt to Z and Z dies. It did not happen on two or more occasions and the conduct was not protracted.";
+        given victim_is_child, has_care_of_child, causes_death, voluntarily_causes_hurt;
+        without two_or_more_occasions, single_protracted_occasion;
+        expect not_made_out;
+    }
+    test "a stranger to the child" {
+        scenario "Z is a child of ten. A, a neighbour, does not have custody, charge or care of Z. On several occasions A voluntarily causes hurt to Z, and Z dies. Z is neither a domestic worker nor a vulnerable person.";
+        given victim_is_child, causes_death, voluntarily_causes_hurt, two_or_more_occasions;
+        without has_care_of_child, victim_is_domestic_worker, victim_is_vulnerable_person;
+        expect not_made_out;
+    }
+}

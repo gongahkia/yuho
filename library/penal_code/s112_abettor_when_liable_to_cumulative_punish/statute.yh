@@ -1,0 +1,41 @@
+/// Where the further act an abettor answers for under section 111 is done on top of the act abetted and is a separate offence, he may be punished for both.
+statute 112 "Abettor, when liable to cumulative punishment for act abetted and for act done" {
+    conditions {
+        all_of {
+            /// section 111 makes the abettor liable for a different act that was done
+            condition liable_under_111 := "the act for which the abettor is liable under section 111" refers 111;
+            /// that act is done as well as the act abetted, not in place of it
+            condition in_addition_to_act_abetted := "is committed in addition to the act abetted";
+            /// and it is an offence separate from the one abetted
+            condition distinct_offence := "constitutes a distinct offence";
+        }
+    }
+    effects {
+        /// he may be punished for the offence abetted and for the further offence
+        consequence punishment_for_each := "the abettor is liable to punishment for each of the offences";
+    }
+    /// The illustration puts section 111's test as what A knew B was likely to do. That, and the grievous hurt being done under the influence of A's instigation, are taken as section 111's proviso and so are assumed.
+    illustration a {
+        "A instigates B to resist by force a distress made by a public servant. B, in consequence, resists that distress. In offering the resistance, B voluntarily caused grievous hurt to the officer executing the distress. As B has committed both the offence of resisting the distress, and the offence of voluntarily causing grievous hurt, B is liable to punishment for both these offences; and if A knew that B was likely voluntarily to cause grievous hurt in resisting the distress, A will also be liable to punishment for each of the offences."
+        given 107.instigation, 111.different_act_done, in_addition_to_act_abetted, distinct_offence;
+        assume 111.probable_consequence, 111.under_instigation;
+        expect applies;
+    }
+    test "the act urged is done, and a further offence with it" {
+        scenario "A urges B to break into Z's shop. B breaks in and, while there, also beats the watchman. Section 111 makes A liable for the beating. The beating was done as well as the break-in, and it is an offence separate from the break-in.";
+        given liable_under_111, in_addition_to_act_abetted, distinct_offence;
+        expect applies;
+    }
+    test "the different act is done in place of the act urged" {
+        scenario "A urges B to break into Z's shop. B does not break in, and beats the watchman instead. Section 111 makes A liable for the beating, but it was not done in addition to the break-in, which never happened.";
+        given liable_under_111, distinct_offence;
+        without in_addition_to_act_abetted;
+        expect does_not_apply;
+    }
+    test "the abettor is not liable for the further act" {
+        scenario "A urges B to break into Z's shop. B breaks in and also forges a cheque he finds there, which is a separate offence done as well as the break-in. Section 111 does not make A liable for the forgery.";
+        given in_addition_to_act_abetted, distinct_offence;
+        without liable_under_111;
+        expect does_not_apply;
+    }
+}

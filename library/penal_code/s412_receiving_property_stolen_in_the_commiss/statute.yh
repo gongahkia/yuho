@@ -1,0 +1,71 @@
+statute 412 "Receiving property stolen in the commission of a gang-robbery" {
+    definitions {
+        /// Subsection (2) puts the burden on the accused: he must prove both parts of the defence.
+        defence_for_accused_to_prove := "It is a defence for a person charged with an offence under subsection (1) to prove that";
+    }
+    elements {
+        any_of {
+            /// First way: stolen property that he knows or has reason to believe came from a gang-robbery.
+            all_of property_from_gang_robbery {
+                /// The accused takes the property in, or keeps it.
+                any_of {
+                    actus_reus receives := "receives";
+                    actus_reus retains := "retains";
+                }
+                /// The property is stolen property, as section 410 defines it.
+                circumstance stolen_property := "any stolen property" refers 410;
+                /// He knows, or has reason to believe, that its possession passed by a gang-robbery (defined in section 391).
+                mens_rea believes_from_gang_robbery := "the possession whereof he knows or has reason to believe to have been transferred by the commission of gang‑robbery";
+            }
+            /// Second way: property received from a person he knows or has reason to believe is or was a gang-robber.
+            all_of property_from_gang_robber {
+                /// The accused takes the property from that person.
+                actus_reus receives_from_person := "receives from a person";
+                /// He knows, or has reason to believe, that the person belongs or belonged to gang-robbers.
+                mens_rea believes_person_gang_robber := "whom he knows or has reason to believe to belong or to have belonged to gang‑robbers";
+                /// He knows, or has reason to believe, that the property was stolen.
+                mens_rea believes_property_stolen := "property which he knows or has reason to believe to have been stolen";
+            }
+        }
+    }
+    /// The imprisonment is imposed; the court may add a fine.
+    penalty all_of {
+        imprisonment up to 20 years;
+        optional fine;
+    }
+    /// Subsection (2): the defence of reasonable excuse and reasonable care. Both parts are needed.
+    exception reasonable_excuse_and_care {
+        condition has_reasonable_excuse := "he has a reasonable excuse to receive or retain the property";
+        condition exercised_reasonable_care := "he exercised reasonable care as soon as practicable after having the knowledge or reason to believe mentioned in that subsection";
+    }
+    /// The illustration's last sentence states both parts of the defence, so they are listed as stated.
+    /// It says what A has reason to believe, not that the jewels were in fact stolen property, so that is assumed.
+    illustration {
+        "A box of valuable jewels is delivered by courier to A’s office. A later discovers the jewels and learns from the news reports that there was a gang robbery of jewels in the vicinity. A has reason to believe that the jewels were stolen in the gang robbery. As soon as practicable after this discovery, A keeps the jewels in the safe and travels to the police station to make a report of the jewels and express his belief that the jewels were stolen by gang‑robbers. A has a reasonable excuse for receiving and retaining the jewels pending their retrieval by the police and has exercised reasonable care."
+        given receives, retains, believes_from_gang_robbery, has_reasonable_excuse, exercised_reasonable_care;
+        assume stolen_property;
+        expect excepted;
+    }
+    test "buying jewels known to come from a gang-robbery" {
+        scenario "Six men commit gang-robbery at a jeweller's and take a tray of rings, which is stolen property. A buys the rings from one of them, so A receives them. A knows their possession was transferred by the commission of that gang-robbery.";
+        given receives, stolen_property, believes_from_gang_robbery;
+        expect made_out;
+    }
+    test "taking stolen goods from a known former gang-robber" {
+        scenario "Z hands A a bag of watches and A receives it from him. A knows that Z used to belong to gang-robbers. A has reason to believe the watches have been stolen, though not how.";
+        given receives_from_person, believes_person_gang_robber, believes_property_stolen;
+        expect made_out;
+    }
+    test "stolen property with no known link to gang-robbery or gang-robbers" {
+        scenario "A keeps a bicycle that is stolen property. A has no knowledge or reason to believe that its possession was transferred by gang-robbery. A did not receive it from anyone he knows or has reason to believe to be or have been a gang-robber.";
+        given retains, stolen_property;
+        without believes_from_gang_robbery, believes_person_gang_robber;
+        expect not_made_out;
+    }
+    test "from a gang-robber, but no reason to think the thing stolen" {
+        scenario "Z, whom A knows to have belonged to gang-robbers, sells A his own old motorcycle and A receives it from him. A does not know and has no reason to believe that the motorcycle has been stolen, and it is not stolen property.";
+        given receives, receives_from_person, believes_person_gang_robber;
+        without believes_property_stolen, stolen_property;
+        expect not_made_out;
+    }
+}

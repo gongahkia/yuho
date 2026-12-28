@@ -1,0 +1,21 @@
+/// Says what "imprisonment for life" means wherever a law prescribes it.
+statute 54 "Imprisonment for life" {
+    definitions {
+        /// the term this section names, and where the meaning holds
+        imprisonment_for_life := "“Imprisonment for life”, in relation to any prescribed punishment under this Code or any other written law, means";
+    }
+    conditions {
+        /// the imprisonment lasts until the person dies
+        condition for_natural_life := "imprisonment for the duration of a person’s natural life";
+    }
+    test "imprisonment until death" {
+        scenario "A is sentenced to imprisonment that is to last for the duration of A's natural life.";
+        given for_natural_life;
+        expect applies;
+    }
+    test "imprisonment for a fixed term" {
+        scenario "B is sentenced to imprisonment for 20 years. It is not imprisonment for the duration of B's natural life.";
+        without for_natural_life;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,26 @@
+/// Persons who take part in one criminal act need not all be guilty of the same offence.
+statute 38 "Several persons engaged in the commission of a criminal act may be guilty of different offences" {
+    conditions {
+        /// more than one person takes part in a single criminal act
+        condition several_engaged_or_concerned := "several persons are engaged or concerned in the commission of a criminal act";
+    }
+    effects {
+        /// "may" here states a possibility, not a permission: each person's offence depends on his own state of mind and circumstances
+        consequence may_be_guilty_of_different_offences := "they may be guilty of different offences by means of that act";
+    }
+    illustration {
+        "A attacks Z under such circumstances of grave provocation that his killing of Z would be only culpable homicide not amounting to murder. B, having ill will towards Z, and intending to kill him, and not having been subject to the provocation, assists A in killing Z. Here, though A and B are both engaged in causing Z’s death, B is guilty of murder, and A is guilty only of culpable homicide."
+        given several_engaged_or_concerned;
+        expect applies;
+    }
+    test "two persons join in one assault" {
+        scenario "A and B together attack Z. Both are engaged in the commission of that one criminal act.";
+        given several_engaged_or_concerned;
+        expect applies;
+    }
+    test "one person acts alone" {
+        scenario "A attacks Z alone. Nobody else is engaged or concerned in the act.";
+        without several_engaged_or_concerned;
+        expect does_not_apply;
+    }
+}

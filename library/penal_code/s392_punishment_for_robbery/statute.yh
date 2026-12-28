@@ -1,0 +1,42 @@
+statute 392 "Punishment for robbery" {
+    elements {
+        /// The accused commits robbery, as section 390 defines it.
+        actus_reus commits_robbery := "commits robbery" refers 390;
+    }
+    factors {
+        /// The robbery happens at night. This only raises the punishment.
+        at_night := "if the robbery is committed after 7 p.m. and before 7 a.m.";
+    }
+    /// The ordinary punishment. Both the imprisonment and the caning are imposed.
+    penalty all_of when not at_night {
+        imprisonment at least 2 years up to 10 years;
+        caning at least 6 strokes;
+    }
+    /// The heavier punishment for a robbery at night.
+    penalty all_of when at_night {
+        imprisonment at least 3 years up to 14 years;
+        caning at least 12 strokes;
+    }
+    test "a robbery in the afternoon" {
+        scenario "At three in the afternoon A commits robbery on B in a car park.";
+        given commits_robbery;
+        without at_night;
+        expect made_out;
+    }
+    test "a robbery at eleven at night" {
+        scenario "At eleven at night A commits robbery on B in a car park. The time is after 7 p.m. and before 7 a.m.";
+        given commits_robbery, at_night;
+        expect made_out;
+    }
+    test "no robbery was committed" {
+        scenario "At eleven at night A asks B for money and B refuses. A walks away. What A did was not robbery.";
+        given at_night;
+        without commits_robbery;
+        expect not_made_out;
+    }
+    test "a robbery by theft with force, built from sections 378 and 390" {
+        scenario "A, intending to take B's phone dishonestly, snatches it from B's hand without B's consent. In committing that theft, and for that end, A voluntarily pushes B to the ground and hurts him.";
+        given 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property, 390.theft_timing, 390.for_that_end, 390.theft_violence;
+        expect made_out;
+    }
+}

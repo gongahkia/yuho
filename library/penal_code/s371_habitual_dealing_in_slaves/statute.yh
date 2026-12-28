@@ -1,0 +1,44 @@
+/// Making a habit of importing, exporting, removing, buying, selling, trafficking or dealing in slaves.
+statute 371 "Habitual dealing in slaves" {
+    elements {
+        all_of {
+            /// the dealing is habitual, not a single act (a single act falls under section 370)
+            circumstance habitually := "habitually";
+            any_of {
+                actus_reus imports := "imports";
+                actus_reus exports := "exports";
+                actus_reus removes := "removes";
+                actus_reus buys := "buys";
+                actus_reus sells := "sells";
+                actus_reus traffics := "traffics";
+                actus_reus deals := "deals";
+            }
+            /// every verb above takes this object
+            circumstance in_slaves := "in slaves";
+        }
+    }
+    /// imprisonment for life or for up to 10 years; the court may add a fine
+    penalty all_of {
+        one_of {
+            imprisonment for life;
+            imprisonment up to 10 years;
+        }
+        optional fine;
+    }
+    test "habitually buying slaves" {
+        scenario "A habitually buys persons as slaves.";
+        given habitually, buys, in_slaves;
+        expect made_out;
+    }
+    test "habitually trafficking in slaves" {
+        scenario "A habitually traffics in slaves.";
+        given habitually, traffics, in_slaves;
+        expect made_out;
+    }
+    test "a single sale, not habitual" {
+        scenario "A sells one slave on one occasion. A does not do so habitually.";
+        given sells, in_slaves;
+        without habitually;
+        expect not_made_out;
+    }
+}

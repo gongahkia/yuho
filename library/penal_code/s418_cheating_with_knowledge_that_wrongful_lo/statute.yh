@@ -1,0 +1,44 @@
+statute 418 "Cheating with knowledge that wrongful loss may be thereby caused to a person whose interest the offender is bound to protect" {
+    elements {
+        all_of {
+            /// The accused cheats, as section 415 defines it.
+            actus_reus cheats := "cheats" refers 415;
+            /// He knows the cheating is likely to cause wrongful loss (a term of section 23) to a particular person.
+            mens_rea knowledge_of_likely_wrongful_loss := "with the knowledge that he is likely thereby to cause wrongful loss to a person";
+            /// He was bound to protect that person's interest in the very transaction, in one of two ways.
+            any_of {
+                /// The duty comes from the law.
+                circumstance bound_by_law := "whose interest, in the transaction to which the cheating relates, he was bound either by law … to protect";
+                /// The duty comes from a legal contract.
+                circumstance bound_by_contract := "whose interest, in the transaction to which the cheating relates, he was bound … by a legal contract to protect";
+            }
+        }
+    }
+    /// Imprisonment, a fine, or both.
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "an agent cheats in a sale he was hired to handle for his principal" {
+        scenario "B engages A under a contract to sell B's flat at the best price. A cheats the buyer and B over the price so as to pocket the difference. A knows this is likely to cause wrongful loss to B, whose interest in the sale A was bound by the contract to protect.";
+        given cheats, knowledge_of_likely_wrongful_loss, bound_by_contract;
+        expect made_out;
+    }
+    test "a trustee cheats in a transaction for the beneficiary" {
+        scenario "A is the trustee of a fund for B and is bound by law to protect B's interest when the fund's shares are sold. A cheats in the sale, knowing that he is likely to cause wrongful loss to B.";
+        given cheats, knowledge_of_likely_wrongful_loss, bound_by_law;
+        expect made_out;
+    }
+    test "cheating a stranger" {
+        scenario "A cheats B, a stranger, by selling him a brass ring as gold, knowing that B is likely to suffer wrongful loss. A was not bound by law or by any legal contract to protect B's interest in the sale.";
+        given cheats, knowledge_of_likely_wrongful_loss;
+        without bound_by_law, bound_by_contract;
+        expect not_made_out;
+    }
+    test "no knowledge that the protected person would lose" {
+        scenario "B engages A under a contract to sell B's flat, so A is bound by the contract to protect B's interest in the sale. A cheats the buyer in a way that A believes can only benefit B. A has no knowledge that he is likely to cause wrongful loss to B.";
+        given cheats, bound_by_contract;
+        without knowledge_of_likely_wrongful_loss;
+        expect not_made_out;
+    }
+}

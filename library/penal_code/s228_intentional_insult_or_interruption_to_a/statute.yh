@@ -1,0 +1,48 @@
+statute 228 "Intentional insult or interruption to a public servant sitting in any stage of a judicial proceeding or mediation or other alternative dispute resolution process" {
+    elements {
+        all_of {
+            /// the insult or interruption must be meant
+            mens_rea intentional := "intentionally";
+            any_of {
+                /// he insults the public servant
+                actus_reus offers_insult := "offers any insult";
+                /// or interrupts him
+                actus_reus causes_interruption := "causes any interruption";
+            }
+            /// the person insulted or interrupted is a public servant, as section 21 defines it
+            circumstance to_public_servant := "to any public servant" refers 21;
+            any_of {
+                /// at the time, the public servant is sitting in a judicial proceeding, at any stage of it
+                circumstance sitting_in_judicial_proceeding := "while such public servant is sitting in any stage of a judicial proceeding";
+                /// or is conducting a mediation or other dispute resolution process under a written law
+                circumstance conducting_dispute_resolution := "conducting any mediation or other alternative dispute resolution process under any written law";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    test "shouting abuse at a judge during a hearing" {
+        scenario "B is a District Judge, a public servant, sitting at the hearing of a trial. A stands up in the gallery and deliberately shouts insults at B.";
+        given intentional, offers_insult, to_public_servant, sitting_in_judicial_proceeding;
+        expect made_out;
+    }
+    test "deliberately disrupting a statutory mediation" {
+        scenario "B is a public servant conducting a mediation under a written law. A, meaning to disrupt it, keeps banging on the table so that the mediation has to stop.";
+        given intentional, causes_interruption, to_public_servant, conducting_dispute_resolution;
+        expect made_out;
+    }
+    test "a phone rings by accident in court" {
+        scenario "B is a judge, a public servant, sitting in a judicial proceeding. A's phone rings loudly and interrupts the hearing. A had forgotten to silence it and did not mean to interrupt.";
+        given causes_interruption, to_public_servant, sitting_in_judicial_proceeding;
+        without intentional;
+        expect not_made_out;
+    }
+    test "insulting a judge outside any sitting" {
+        scenario "B is a judge, a public servant. A meets B at a market on a Sunday and deliberately insults him. B is not sitting in any proceeding or conducting any mediation or other dispute resolution process.";
+        given intentional, offers_insult, to_public_servant;
+        without sitting_in_judicial_proceeding, conducting_dispute_resolution;
+        expect not_made_out;
+    }
+}

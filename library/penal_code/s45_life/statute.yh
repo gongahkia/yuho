@@ -1,0 +1,29 @@
+/// "Life" means human life, unless the context shows otherwise.
+statute 45 "“Life”" {
+    definitions {
+        /// the term this section names
+        life := "The word “life” denotes";
+    }
+    conditions {
+        condition life_of_a_human_being := "the life of a human being";
+    }
+    /// the meaning gives way where the context shows another was meant
+    exception contrary_context {
+        "unless the contrary appears from the context"
+    }
+    test "a person's life" {
+        scenario "A is charged with endangering the life of Z, who is a human being.";
+        given life_of_a_human_being;
+        expect applies;
+    }
+    test "a dog's life" {
+        scenario "A endangers the life of Z's dog. It is not the life of a human being.";
+        without life_of_a_human_being;
+        expect does_not_apply;
+    }
+    test "the context shows another meaning" {
+        scenario "A section speaks of the life of a human being, but the contrary appears from its context.";
+        given life_of_a_human_being, contrary_context;
+        expect excepted;
+    }
+}

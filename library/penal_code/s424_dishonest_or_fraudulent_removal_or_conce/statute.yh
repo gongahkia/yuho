@@ -1,0 +1,62 @@
+/// Hiding or removing property, helping someone else to, or giving up a claim one is entitled to, with a dishonest (or, for property, fraudulent) mind.
+statute 424 "Dishonest or fraudulent removal or concealment of property or release of claim" {
+    elements {
+        any_of {
+            /// first and second limbs: concealing or removing property, or assisting in it
+            all_of deals_with_property {
+                /// the state of mind (sections 24 and 25). The section says "dishonestly or fraudulently" for each of these two limbs.
+                any_of {
+                    mens_rea dishonestly := "dishonestly" refers 24;
+                    mens_rea fraudulently := "fraudulently" refers 25;
+                }
+                any_of {
+                    /// he hides property, his own or another's
+                    actus_reus conceals := "conceals";
+                    /// he removes property, his own or another's
+                    actus_reus removes := "removes any property of himself or any other person";
+                    /// he helps in the hiding or removing
+                    actus_reus assists := "assists in the concealment or removal thereof";
+                }
+            }
+            /// third limb: giving up a demand or claim. Here the section says "dishonestly" only, not "fraudulently".
+            all_of releases_claim {
+                /// the section's third "dishonestly", kept apart because fraud alone is not enough for this limb
+                mens_rea dishonestly_releases := "dishonestly" refers 24;
+                actus_reus releases_demand_or_claim := "releases any demand or claim to which he is entitled";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "hiding one's own jewellery" {
+        scenario "A dishonestly conceals his own jewellery in a friend's safe.";
+        given dishonestly, conceals;
+        expect made_out;
+    }
+    test "helping to remove another person's goods" {
+        scenario "B is moving his stock out of his shop at night. A fraudulently assists in the removal by lending a lorry and driving it. A does not conceal or remove anything himself and releases no claim.";
+        given fraudulently, assists;
+        without conceals, removes, releases_demand_or_claim;
+        expect made_out;
+    }
+    test "dishonestly giving up a claim" {
+        scenario "Z owes A a sum that A is entitled to claim. A dishonestly releases the claim. A does not conceal, remove or assist in concealing or removing any property.";
+        given dishonestly_releases, releases_demand_or_claim;
+        without conceals, removes, assists;
+        expect made_out;
+    }
+    test "a claim released fraudulently but not dishonestly" {
+        scenario "Z owes A a sum that A is entitled to claim. A releases the claim fraudulently, but not dishonestly. A does not conceal, remove or assist in concealing or removing any property.";
+        given fraudulently, releases_demand_or_claim;
+        without dishonestly, dishonestly_releases, conceals, removes, assists;
+        expect not_made_out;
+    }
+    test "property removed openly and honestly" {
+        scenario "A removes his own furniture from his flat when he moves house. A acts neither dishonestly nor fraudulently, and releases no claim.";
+        given removes;
+        without dishonestly, fraudulently, releases_demand_or_claim;
+        expect not_made_out;
+    }
+}

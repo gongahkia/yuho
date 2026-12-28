@@ -1,0 +1,32 @@
+statute 341 "Punishment for wrongful restraint" {
+    elements {
+        all_of {
+            /// defined in section 339
+            actus_reus wrongfully_restrains := "wrongfully restrains any person" refers 339;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 1 month;
+        fine up to $1,500;
+    }
+    test "the accused wrongfully restrains someone" {
+        scenario "A wrongfully restrains B.";
+        given wrongfully_restrains;
+        expect made_out;
+    }
+    test "wrongful restraint made out under section 339 is punishable here" {
+        scenario "A stands across a public footpath and voluntarily obstructs B, so that B is prevented from proceeding along the path, a direction in which B has a right to proceed.";
+        given 339.obstructs, 339.prevents_proceeding;
+        expect made_out;
+    }
+    test "no wrongful restraint" {
+        scenario "A asks B to wait, and B walks on. A does not wrongfully restrain B.";
+        without wrongfully_restrains;
+        expect not_made_out;
+    }
+    test "a private way obstructed in good faith is no wrongful restraint" {
+        scenario "A voluntarily obstructs B so that B cannot proceed in a direction in which B has a right to proceed. What A obstructs is a private way over land, and A in good faith believes himself to have a lawful right to obstruct it.";
+        given 339.obstructs, 339.prevents_proceeding, 339.private_way, 339.good_faith_belief;
+        expect not_made_out;
+    }
+}

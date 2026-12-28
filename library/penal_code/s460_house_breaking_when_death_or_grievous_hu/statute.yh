@@ -1,0 +1,53 @@
+/// Where one house-breaker voluntarily causes, or tries to cause, death or grievous hurt during the house-breaking, every person jointly concerned in it is punished.
+statute 460 "House-breaking when death or grievous hurt caused" {
+    elements {
+        all_of {
+            /// house-breaking, which section 442 defines, is being committed
+            circumstance at_time_of_house_breaking := "at the time of the committing of house‑breaking" refers 442;
+            /// the violence is done by one of the house-breakers, who need not be the accused
+            circumstance by_person_guilty_of_it := "any person guilty of such offence";
+            /// what that person does
+            any_of {
+                all_of {
+                    /// "voluntarily" is defined in section 39
+                    mens_rea voluntarily := "voluntarily";
+                    actus_reus causes := "causes";
+                }
+                actus_reus attempts_to_cause := "attempts to cause";
+            }
+            /// what is caused or attempted. Grievous hurt is listed in section 320.
+            any_of {
+                circumstance death := "death";
+                circumstance grievous_hurt := "grievous hurt to any person";
+            }
+            /// the accused is one of those jointly concerned in the house-breaking
+            circumstance jointly_concerned := "every person jointly concerned in committing such house‑breaking";
+        }
+    }
+    penalty {
+        imprisonment at least 3 years up to 20 years;
+    }
+    test "the lookout, when his partner stabs the occupant" {
+        scenario "A and B break into Z's house together, and A keeps watch at the door, so A is jointly concerned in the house-breaking. While it is being committed B, who is guilty of the house-breaking, voluntarily stabs Z and causes him grievous hurt.";
+        given at_time_of_house_breaking, by_person_guilty_of_it, voluntarily, causes, grievous_hurt, jointly_concerned;
+        expect made_out;
+    }
+    test "a partner who tries to kill and fails" {
+        scenario "A and B commit house-breaking at a shop together, so A is jointly concerned in it. While it is being committed B, who is guilty of the house-breaking, attempts to cause the death of the watchman by firing at him and misses. Nobody is hurt.";
+        given at_time_of_house_breaking, by_person_guilty_of_it, attempts_to_cause, death, jointly_concerned;
+        without causes;
+        expect made_out;
+    }
+    test "a bystander to the break-in" {
+        scenario "B commits house-breaking at Z's house and, while doing so, voluntarily causes grievous hurt to Z. A lives next door and sees it happen. A is not jointly concerned in committing the house-breaking.";
+        given at_time_of_house_breaking, by_person_guilty_of_it, voluntarily, causes, grievous_hurt;
+        without jointly_concerned;
+        expect not_made_out;
+    }
+    test "the occupant is hurt by a third person" {
+        scenario "A and B commit house-breaking at Z's house together, so A is jointly concerned in it. At that time Z suffers grievous hurt, which is voluntarily caused by a stranger who has nothing to do with the house-breaking and is not guilty of it.";
+        given at_time_of_house_breaking, voluntarily, causes, grievous_hurt, jointly_concerned;
+        without by_person_guilty_of_it;
+        expect not_made_out;
+    }
+}

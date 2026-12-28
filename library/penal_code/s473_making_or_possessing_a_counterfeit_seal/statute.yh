@@ -1,0 +1,47 @@
+/// Making, counterfeiting or holding a seal or plate meant for any forgery in this Chapter that section 467 does not cover.
+statute 473 "Making or possessing a counterfeit seal, plate, etc., with intent to commit a forgery punishable otherwise" {
+    elements {
+        any_of {
+            /// first limb: making or counterfeiting the instrument
+            all_of making {
+                any_of {
+                    actus_reus makes := "makes";
+                    /// section 28 says what it is to counterfeit
+                    actus_reus counterfeits := "counterfeits" refers 28;
+                }
+                circumstance impression_instrument := "any seal, plate or other instrument for making an impression";
+                /// he means it to be used for a forgery punishable under this Chapter, but not one under section 467; no forgery need have happened
+                mens_rea intends_use_for_forgery := "intending that the same shall be used for the purpose of committing any forgery which would be punishable under any section of this Chapter other than section 467";
+            }
+            /// second limb: holding a counterfeit one
+            all_of possession {
+                /// the same intent as in the first limb
+                mens_rea possesses_with_such_intent := "with such intent";
+                actus_reus possesses_instrument := "has in his possession any such seal, plate or other instrument";
+                mens_rea knows_counterfeit := "knowing the same to be counterfeit";
+            }
+        }
+    }
+    /// "and shall also be liable to fine"
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "a counterfeit court seal" {
+        scenario "A counterfeits the seal of a court, an instrument for making an impression. He intends it to be used to forge court orders, a forgery punishable under section 466 of this Chapter and not under section 467.";
+        given counterfeits, impression_instrument, intends_use_for_forgery;
+        expect made_out;
+    }
+    test "holding a counterfeit stamp for the same purpose" {
+        scenario "A keeps in his possession a counterfeit stamp of a government office, knowing it to be counterfeit. He did not make or counterfeit it. He holds it with the intent that it be used to forge official certificates, a forgery punishable under this Chapter otherwise than under section 467.";
+        given possesses_with_such_intent, possesses_instrument, knows_counterfeit;
+        without makes, counterfeits;
+        expect made_out;
+    }
+    test "a stamp kept as a curiosity" {
+        scenario "A has a counterfeit stamp in his possession and knows it to be counterfeit. He did not make or counterfeit it, and he does not intend it to be used for any forgery.";
+        given possesses_instrument, knows_counterfeit;
+        without makes, counterfeits, possesses_with_such_intent;
+        expect not_made_out;
+    }
+}

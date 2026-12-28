@@ -1,0 +1,58 @@
+/// Kidnapping or abducting a woman so that she is compelled to marry, or forced or seduced to illicit intercourse or a life of prostitution.
+statute 366 "Kidnapping or abducting a woman to compel her marriage, etc." {
+    elements {
+        all_of {
+            any_of {
+                /// kidnapping is of two kinds: from Singapore (section 360) and from lawful guardianship (section 361)
+                actus_reus kidnaps := "kidnaps" refers 360 or 361;
+                /// abduction is defined in section 362
+                actus_reus abducts := "abducts" refers 362;
+            }
+            /// the person taken is a woman
+            circumstance woman := "any woman";
+            /// one of two aims, each held either as a purpose or as knowledge that it is likely
+            any_of {
+                all_of compelled_marriage {
+                    any_of {
+                        mens_rea intends_compelled := "with intent that she may be compelled";
+                        mens_rea knows_likely_compelled := "knowing it to be likely that she will be compelled";
+                    }
+                    /// the closing words govern both the intent and the knowledge
+                    mens_rea to_marry_against_will := "to marry any person against her will";
+                }
+                mens_rea in_order_forced_or_seduced := "in order that she may be forced or seduced to illicit intercourse, or to a life of prostitution";
+                mens_rea knows_likely_forced_or_seduced := "knowing it to be likely that she will be forced or seduced to illicit intercourse, or to a life of prostitution";
+            }
+        }
+    }
+    /// imprisonment is mandatory; the court may add a fine or caning
+    penalty all_of {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "abduction with intent that she be compelled to marry" {
+        scenario "A abducts B, a woman. A does so with intent that B may be compelled to marry a person against her will.";
+        given abducts, woman, intends_compelled, to_marry_against_will;
+        expect made_out;
+    }
+    test "kidnapping knowing she is likely to be forced to illicit intercourse" {
+        scenario "A kidnaps B, a woman. A knows it to be likely that B will be forced or seduced to illicit intercourse.";
+        given kidnaps, woman, knows_likely_forced_or_seduced;
+        expect made_out;
+    }
+    test "abduction with none of the aims or knowledge" {
+        scenario "A abducts B, a woman. A has no intent that B be compelled to marry anyone and no purpose that she be forced or seduced to illicit intercourse or a life of prostitution, and does not know either to be likely.";
+        given abducts, woman;
+        without intends_compelled, knows_likely_compelled, in_order_forced_or_seduced, knows_likely_forced_or_seduced;
+        expect not_made_out;
+    }
+    test "neither kidnapping nor abduction" {
+        scenario "A intends that B, a woman, may be compelled to marry a person against her will. A neither kidnaps nor abducts B.";
+        given woman, intends_compelled, to_marry_against_will;
+        without kidnaps, abducts;
+        expect not_made_out;
+    }
+}

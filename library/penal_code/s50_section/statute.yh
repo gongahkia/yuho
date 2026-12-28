@@ -1,0 +1,23 @@
+/// "Section" means a numbered portion of a Chapter of the Code.
+statute 50 "“Section”" {
+    definitions {
+        /// the term this section names
+        section := "The word “section” denotes";
+    }
+    conditions {
+        condition portion_of_a_chapter := "one of those portions of a Chapter of this Code";
+        /// it is marked off by a number at its head
+        condition distinguished_by_numerals := "which are distinguished by prefixed numeral figures";
+    }
+    test "the portion numbered 378" {
+        scenario "A reads the portion of Chapter 17 of the Code that begins with the figure 378. It is one of the portions of a Chapter and is distinguished by a prefixed numeral figure.";
+        given portion_of_a_chapter, distinguished_by_numerals;
+        expect applies;
+    }
+    test "an illustration marked with a letter" {
+        scenario "B reads illustration (a) under a provision of the Code. It is a portion of a Chapter, but it is marked by a letter and not by prefixed numeral figures.";
+        given portion_of_a_chapter;
+        without distinguished_by_numerals;
+        expect does_not_apply;
+    }
+}

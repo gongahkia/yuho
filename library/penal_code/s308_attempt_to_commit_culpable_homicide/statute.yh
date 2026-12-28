@@ -1,0 +1,48 @@
+/// Doing an act meant to kill, in circumstances where a death would have been culpable homicide but not murder.
+statute 308 "Attempt to commit culpable homicide" {
+    elements {
+        all_of {
+            actus_reus does_act := "does any act";
+            mens_rea intention_to_cause_death := "with the intention to cause death";
+            /// a supposed case: had the act killed, it would have been culpable homicide falling short of murder (sections 299 and 300). No death is needed, so this does not refer to those sections as made out.
+            circumstance would_be_culpable_homicide_not_murder := "under such circumstances that if he by that act caused death he would be guilty of culpable homicide not amounting to murder";
+        }
+    }
+    factors {
+        /// the act in fact hurts someone, the intended victim or another
+        hurt_caused := "if hurt is caused to any person by such act";
+    }
+    /// the first part of the section, read as the case where no hurt is caused
+    penalty any_of when not hurt_caused {
+        imprisonment up to 7 years;
+        fine;
+    }
+    /// hurt is caused: imprisonment, fine, caning, or any combination
+    penalty any_of when hurt_caused {
+        imprisonment up to 15 years;
+        fine;
+        caning;
+    }
+    illustration {
+        "A, on grave and sudden provocation, fires a pistol at Z intending to kill Z, under such circumstances that if he thereby caused death he would be guilty of culpable homicide not amounting to murder. A has committed the offence defined in this section."
+        given does_act, intention_to_cause_death, would_be_culpable_homicide_not_murder;
+        expect made_out;
+    }
+    test "a provoked blow that misses" {
+        scenario "Z gravely and suddenly provokes A. A at once swings an iron bar at Z's head, intending to kill him, and misses. Had Z died, A would have been guilty of culpable homicide not amounting to murder. Nobody is hurt.";
+        given does_act, intention_to_cause_death, would_be_culpable_homicide_not_murder;
+        without hurt_caused;
+        expect made_out;
+    }
+    test "a provoked blow that wounds" {
+        scenario "In a sudden fight A strikes Z with a chopper, intending to kill him. Had Z died, A would have been guilty of culpable homicide not amounting to murder. Z is hurt and survives.";
+        given does_act, intention_to_cause_death, would_be_culpable_homicide_not_murder, hurt_caused;
+        expect made_out;
+    }
+    test "no intention to cause death" {
+        scenario "Z provokes A, and A shoves Z hard, causing hurt. A did not intend to cause Z's death.";
+        given does_act, hurt_caused;
+        without intention_to_cause_death;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,34 @@
+/// A rule of reading: where the Code speaks of an act, it also covers an illegal omission.
+statute 32 "Words referring to acts include illegal omissions" {
+    definitions {
+        /// the rule runs through the whole Code
+        scope := "In every part of this Code";
+    }
+    conditions {
+        /// the Code's words speak of something done
+        condition words_refer_to_acts := "words which refer to acts done";
+    }
+    effects {
+        /// those words also cover an illegal failure to act
+        consequence extend_to_illegal_omissions := "extend also to illegal omissions";
+    }
+    /// the rule gives way where the context shows it was not meant
+    exception contrary_intention {
+        "except where a contrary intention appears from the context"
+    }
+    test "a section that speaks of an act" {
+        scenario "A is charged under a section of the Code that punishes whoever does an act causing a certain harm. The charge says A caused the harm by illegally failing to act.";
+        given words_refer_to_acts;
+        expect applies;
+    }
+    test "the context shows only positive acts are meant" {
+        scenario "B is charged under a section of the Code that speaks of acts done. The context of that section shows an intention that it should not reach omissions.";
+        given words_refer_to_acts, contrary_intention;
+        expect excepted;
+    }
+    test "the words do not refer to acts" {
+        scenario "Z points to a section of the Code that only defines a kind of property. Its words do not refer to acts done.";
+        without words_refer_to_acts;
+        expect does_not_apply;
+    }
+}

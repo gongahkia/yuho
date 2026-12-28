@@ -1,0 +1,52 @@
+statute 124 "Assaulting President, etc., with intent to compel or restrain the exercise of any lawful power" {
+    elements {
+        all_of {
+            /// his aim is to make the President, a Member of Parliament or a Cabinet member use, or not use, a lawful power
+            mens_rea intention_to_induce_or_compel := "with the intention of inducing or compelling the President or a Member of Parliament or the Cabinet, to exercise or refrain from exercising in any manner any of the lawful powers of the President, or such Member";
+            any_of {
+                /// assault is defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                /// wrongful restraint is defined in section 339
+                actus_reus wrongfully_restrains := "wrongfully restrains" refers 339;
+                /// the attempt is itself the offence here
+                actus_reus attempts_to_restrain := "attempts wrongfully to restrain";
+                /// criminal force is defined in section 350; a show of it is enough
+                actus_reus overawes := "overawes by means of criminal force, or the show of criminal force";
+                /// the attempt is itself the offence here
+                actus_reus attempts_to_overawe := "attempts so to overawe";
+            }
+            /// the person assaulted, restrained or overawed is the President or that Member
+            circumstance president_or_member := "the President or such Member";
+        }
+    }
+    /// life imprisonment, or a term of up to 20 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 20 years;
+            optional fine;
+        }
+    }
+    test "blocking a Member's way to force a vote" {
+        scenario "A stands in the doorway and wrongfully restrains Z, a Member of Parliament, from entering the chamber. A does it to compel Z not to vote on a Bill, which Z has the lawful power to do.";
+        given intention_to_induce_or_compel, wrongfully_restrains, president_or_member;
+        expect made_out;
+    }
+    test "a show of force to overawe the President" {
+        scenario "A brings armed men to the President's office and makes a show of criminal force to overawe him. A's aim is to compel the President to exercise one of his lawful powers in the way A wants.";
+        given intention_to_induce_or_compel, overawes, president_or_member;
+        expect made_out;
+    }
+    test "an assault for a private grudge" {
+        scenario "A assaults Z, a Member of Parliament, over an unpaid private debt. A has no intention of inducing or compelling Z to exercise or refrain from exercising any lawful power.";
+        given assaults, president_or_member;
+        without intention_to_induce_or_compel;
+        expect not_made_out;
+    }
+    test "a letter urging a vote" {
+        scenario "A wants to induce Z, a Member of Parliament, to vote against a Bill and writes Z a letter. A does not assault, restrain or overawe Z, and does not attempt to.";
+        given intention_to_induce_or_compel, president_or_member;
+        without assaults, wrongfully_restrains, attempts_to_restrain, overawes, attempts_to_overawe;
+        expect not_made_out;
+    }
+}

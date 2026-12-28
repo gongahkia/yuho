@@ -1,0 +1,33 @@
+statute 342 "Punishment for wrongful confinement" {
+    elements {
+        all_of {
+            /// defined in section 340
+            actus_reus wrongfully_confines := "wrongfully confines any person" refers 340;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "the accused wrongfully confines someone" {
+        scenario "A wrongfully confines B.";
+        given wrongfully_confines;
+        expect made_out;
+    }
+    test "wrongful confinement made out under section 340 is punishable here" {
+        scenario "A wrongfully restrains B by locking B in a room, so that B is prevented from proceeding beyond the walls of the room.";
+        given 340.wrongful_restraint, 340.prevents_proceeding;
+        expect made_out;
+    }
+    test "no wrongful confinement" {
+        scenario "A shuts a door behind B, and B leaves by another door. A does not wrongfully confine B.";
+        without wrongfully_confines;
+        expect not_made_out;
+    }
+    test "a restraint that leaves other ways open" {
+        scenario "A wrongfully restrains B by blocking one path. B is not prevented from proceeding beyond any circumscribing limits, since every other way is open to him.";
+        given 340.wrongful_restraint;
+        without 340.prevents_proceeding;
+        expect not_made_out;
+    }
+}

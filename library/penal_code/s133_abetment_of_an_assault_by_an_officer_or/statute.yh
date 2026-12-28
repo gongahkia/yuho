@@ -1,0 +1,34 @@
+statute 133 "Abetment of an assault by an officer or a serviceman on his superior officer, when in the execution of his office" {
+    elements {
+        all_of {
+            /// abetting is defined in section 107
+            actus_reus abets := "abets" refers 107;
+            /// what he abets is an assault (defined in section 351) by a member of the Singapore Armed Forces or of visiting forces lawfully here. The assault need not happen: section 134 covers the case where it does
+            circumstance assault_by_serviceman := "an assault by an officer or any serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore";
+            /// the assault is aimed at that person's superior officer while the superior is carrying out his office
+            circumstance on_superior_in_office := "on any superior officer being in the execution of his office";
+        }
+    }
+    /// imprisonment, to which the court may add a fine
+    penalty {
+        imprisonment up to 3 years;
+        optional fine;
+    }
+    test "egging a private on to strike his sergeant on parade" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, by urging him to assault his sergeant, B's superior officer, while the sergeant is taking a parade.";
+        given abets, assault_by_serviceman, on_superior_in_office;
+        expect made_out;
+    }
+    test "the superior officer is off duty" {
+        scenario "A abets B, a serviceman in the Singapore Armed Forces, by urging him to assault his sergeant at a private dinner. The sergeant is not then in the execution of his office.";
+        given abets, assault_by_serviceman;
+        without on_superior_in_office;
+        expect not_made_out;
+    }
+    test "a bystander who abets nothing" {
+        scenario "B, a serviceman in the Singapore Armed Forces, is minded to assault his superior officer who is in the execution of his office. A watches and does not abet B in any way.";
+        given assault_by_serviceman, on_superior_in_office;
+        without abets;
+        expect not_made_out;
+    }
+}

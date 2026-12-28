@@ -1,0 +1,64 @@
+/// A public servant who knowingly breaks a legal direction about how to do his job, in order to spare a person punishment or property a forfeiture or charge, or knowing that this is the likely result.
+statute 217 "Public servant disobeying a direction of law, with intent to save person from punishment or property from forfeiture" {
+    elements {
+        all_of {
+            /// the accused is a public servant (section 21)
+            circumstance public_servant := "being a public servant" refers 21;
+            /// the disobedience is knowing
+            mens_rea knowingly := "knowingly";
+            /// he disobeys a direction of the law about how he must act as a public servant
+            actus_reus disobeys_direction := "disobeys any direction of the law as to the way in which he is to conduct himself as such public servant";
+            /// what he means to bring about, or knows is likely
+            any_of {
+                /// sparing a person
+                all_of save_person {
+                    any_of {
+                        mens_rea intends_to_save_person := "intending thereby to save";
+                        mens_rea knows_likely_to_save_person := "knowing it to be likely that he will thereby save";
+                    }
+                    /// the benefit to the person
+                    any_of {
+                        mens_rea from_legal_punishment := "any person from legal punishment";
+                        mens_rea to_lesser_punishment := "subject him to a lesser punishment than that to which he is liable";
+                    }
+                }
+                /// sparing property
+                all_of save_property {
+                    any_of {
+                        mens_rea intends_to_save_property := "with intent to save";
+                        mens_rea knows_likely_to_save_property := "knowing that he is likely thereby to save";
+                    }
+                    /// the benefit to the property
+                    mens_rea from_forfeiture_or_charge := "any property from forfeiture or any charge to which it is liable by law";
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "an officer who skips a mandatory report to spare a friend" {
+        scenario "A is a police officer. The law directs him to record every arrest. A knowingly leaves his friend B's arrest unrecorded, intending by that to save B from legal punishment.";
+        given public_servant, knowingly, disobeys_direction, intends_to_save_person, from_legal_punishment;
+        expect made_out;
+    }
+    test "a customs officer who knows goods will escape forfeiture" {
+        scenario "A is a customs officer. The law directs him to seize undeclared goods. A knowingly lets a shipment through. He does not set out to save it, but he knows that by this it is likely to be saved from forfeiture.";
+        given public_servant, knowingly, disobeys_direction, knows_likely_to_save_property, from_forfeiture_or_charge;
+        without intends_to_save_property;
+        expect made_out;
+    }
+    test "a careless breach of procedure" {
+        scenario "A is a public servant who fails to follow a direction of the law about how to file a report, with the result that B is likely to escape punishment. A did not know he was disobeying the direction.";
+        given public_servant, disobeys_direction;
+        without knowingly;
+        expect not_made_out;
+    }
+    test "a knowing breach with neither aim nor knowledge of such a result" {
+        scenario "A is a public servant who knowingly disobeys a direction of the law in order to go home early. He does not intend to save any person or property by it, and does not know that this is likely.";
+        given public_servant, knowingly, disobeys_direction;
+        without intends_to_save_person, knows_likely_to_save_person, intends_to_save_property, knows_likely_to_save_property;
+        expect not_made_out;
+    }
+}

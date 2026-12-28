@@ -1,0 +1,75 @@
+/// The other side of section 213: giving or offering a reward, or offering to give property back, in return for an offence being hushed up or an offender let off.
+statute 214 "Offering gift or restoration of property in consideration of screening offender" {
+    elements {
+        all_of {
+            /// what is given or offered
+            any_of {
+                /// handing over a gratification, or causing one to be given
+                actus_reus gives_gratification := "gives or causes … any gratification to any person";
+                /// or offering or agreeing to do one of two things
+                all_of offer_or_agreement {
+                    actus_reus offers_or_agrees := "offers or agrees";
+                    any_of {
+                        /// to give a gratification
+                        actus_reus to_give_gratification := "to give or cause, any gratification to any person";
+                        /// or to give property back. As printed these words hang on "offers or agrees": the limb is an offer or agreement to restore, not the restoring itself.
+                        actus_reus to_restore_property := "to restore or cause the restoration of any property to any person";
+                    }
+                }
+            }
+            /// what it is the price of
+            any_of {
+                circumstance for_concealing_offence := "in consideration of that person’s concealing an offence";
+                circumstance for_screening_person := "of his screening any person from legal punishment for any offence";
+                circumstance for_not_proceeding := "of his not proceeding against any person for the purpose of bringing him to legal punishment";
+            }
+        }
+    }
+    factors {
+        /// paragraph (a)
+        punishable_with_death := "if the offence is punishable with death";
+        /// paragraph (b)
+        punishable_with_life_or_20_years := "if the offence is punishable with imprisonment for life, or with imprisonment which may extend to 20 years";
+        /// paragraph (c)
+        punishable_with_under_20_years := "if the offence is punishable with imprisonment not extending to 20 years";
+    }
+    penalty when punishable_with_death {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    penalty when punishable_with_life_or_20_years {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// the term is a fraction of another offence's maximum, so it is quoted and not computed
+    penalty any_of when punishable_with_under_20_years {
+        other "imprisonment for a term which may extend to one-fourth part of the longest term of imprisonment provided for that offence";
+        fine;
+    }
+    /// The Exceptions cover section 213 too. Section 213's own text does not hold these words, so the exception is written here only.
+    exception compoundable_offence {
+        "Sections 213 and 214 do not extend to any case in which the offence may lawfully be compounded"
+    }
+    test "paying a witness to hide a murder" {
+        scenario "A has committed murder, an offence punishable with death. A gives B, who saw it, $10,000 in return for B concealing the offence.";
+        given gives_gratification, for_concealing_offence, punishable_with_death;
+        expect made_out;
+    }
+    test "offering to give back the loot if the victim drops the matter" {
+        scenario "A stole B's bicycle, an offence punishable with up to 3 years' imprisonment. A offers to restore the bicycle to B in return for B not proceeding against him to have him punished. A gives and offers B nothing else.";
+        given offers_or_agrees, to_restore_property, for_not_proceeding, punishable_with_under_20_years;
+        without gives_gratification, to_give_gratification;
+        expect made_out;
+    }
+    test "a payment with no such bargain" {
+        scenario "A, who has committed an offence, gives B a sum of money as a present. It is not given in return for B concealing the offence, screening anyone from punishment or not proceeding against anyone.";
+        given gives_gratification;
+        without for_concealing_offence, for_screening_person, for_not_proceeding;
+        expect not_made_out;
+    }
+    test "compensation for an offence that may be compounded" {
+        scenario "A has committed an offence that the law allows to be compounded. A agrees to give B, the victim, a sum of money in return for B not proceeding against him.";
+        given offers_or_agrees, to_give_gratification, for_not_proceeding, compoundable_offence;
+        expect excepted;
+    }
+}

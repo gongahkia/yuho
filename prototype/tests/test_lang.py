@@ -148,9 +148,9 @@ OFFENCE = """statute 5 "Offence" {
 """
 
 
-def _check(yh: str = YH, text: str | None = TEXT, others=None):
+def _check(yh: str = YH, text: str | None = TEXT, others=None, strict: bool = True):
     return check_text(
-        yh, "stall.yh", text.encode() if text is not None else None, others
+        yh, "stall.yh", text.encode() if text is not None else None, others, strict
     )
 
 
@@ -253,6 +253,168 @@ def test_unquoted_operative_words_are_reported_once_and_not_refused() -> None:
     )
     both = _check(DUTY + OFFENCE, DUTY_TEXT + OFFENCE_TEXT)  # two provisions, one text
     assert both.ok and _codes(both).count("NOT_ENCODED") <= 1
+
+
+def test_the_language_alone_decides_a_file_that_has_no_act_text() -> None:
+    alone = _check(text=None, strict=False)
+    assert alone.ok and [
+        f.severity for f in alone.findings if f.code == "NO_SOURCE"
+    ] == ["info"]
+    assert (
+        all(t.passed for t in alone.tests) and len(alone.tests) >= 2
+    )  # tests still run
+    grounding = alone.groundings[0]
+    assert not grounding.has_text and not grounding.matches and not grounding.quotes
+    data = statute_data(grounding)
+    keeper = data["conditions"]["all_of"][0]["all_of"][0]
+    assert (
+        keeper["in_statute"] is False
+        and keeper["text"] == "being the keeper of a stall"
+    )
+    assert data["checked_against_statute"] is False and data["operative_words"] == 0
+    diagram = ladder(grounding)[
+        1
+    ]  # a box shows the drafter's wording, with nothing to open
+    assert (
+        "being the keeper of a stall" in diagram and "not in the statute" not in diagram
+    )
+    # the language's own rules are errors with or without the Act's words
+    twice = _check(
+        YH.replace("actus_reus illness", "actus_reus bread"), None, strict=False
+    )
+    assert not twice.ok and "DUPLICATE_NAME" in _codes(twice)
+    wrong = _check(
+        YH.replace("expect made_out;", "expect not_made_out;", 1), None, strict=False
+    )
+    assert not wrong.ok and "ILLUSTRATION_FAILED" in _codes(wrong)
+    lost = _check(
+        YH.replace("penalty any_of {", "penalty any_of when nobody {"),
+        None,
+        strict=False,
+    )
+    assert not lost.ok and "PENALTY_WHEN" in _codes(lost)
+
+
+def test_own_wording_is_a_warning_and_an_error_only_when_strict() -> None:
+    own = YH.replace("sour milk", "spoilt milk").replace(
+        "up to 2 years", "up to 9 years"
+    )
+    lenient, strict = _check(own, strict=False), _check(own)
+    for checked, level in ((lenient, "warning"), (strict, "error")):
+        found = {f.code: f.severity for f in checked.findings}
+        assert found["NOT_IN_STATUTE"] == found["PENALTY_FIGURE"] == level
+    assert lenient.ok and not strict.ok
+    assert "your own wording" in next(
+        f.message for f in lenient.findings if f.code == "NOT_IN_STATUTE"
+    )
+    grounding = lenient.groundings[0]
+    assert grounding.has_text and not grounding.matches
+    assert not statute_data(grounding)["checked_against_statute"]
+    assert _check(strict=False).groundings[0].matches  # every string is the Act's
+
+
+GRADED_TEXT = (
+    "12.  (1) A person who keeps a stall without a licence is guilty of an offence.\n"
+    "(2) A person guilty of an offence under this section shall on conviction on "
+    "indictment be liable to imprisonment for a term not exceeding—\n"
+    "  (a) where the stall was kept in a market, fourteen years;\n"
+    "  (b) in any other case, ten years, or to a fine not exceeding £5,000.\n"
+)
+GRADED = """statute 12 "Unlicensed stall" {
+    elements {
+        actus_reus keeps_stall := "keeps a stall";
+        circumstance no_licence := "without a licence";
+    }
+    factors {
+        /// tried by a jury
+        on_indictment := "on conviction on indictment";
+        market := "where the stall was kept in a market";
+    }
+    penalty when on_indictment, market {
+        imprisonment up to 14 years;
+    }
+    penalty one_of when on_indictment, not market {
+        imprisonment up to 10 years;
+        fine up to £5,000;
+    }
+    test "where it was kept does not decide guilt" {
+        given keeps_stall, no_licence;
+        without market;
+        expect made_out;
+    }
+    test "a licensed stall in a market" {
+        given keeps_stall, market, on_indictment;
+        without no_licence;
+        expect not_made_out;
+    }
+}
+"""
+
+
+def test_factors_grade_the_penalty_without_deciding_the_outcome() -> None:
+    checked = _check(GRADED, GRADED_TEXT)
+    assert checked.ok, (
+        checked.findings
+    )  # "fourteen years" is found for 14 years, and £ is read
+    statute = checked.statutes[0]
+    assert [f.name for f in statute.factors] == ["on_indictment", "market"]
+    assert [p.when for p in statute.penalties] == [
+        "on_indictment, market",
+        "on_indictment, not market",
+    ]
+    act, made = (
+        {"12": statute},
+        {("12", "keeps_stall"): True, ("12", "no_licence"): True},
+    )
+
+    def penalties(**factors: bool) -> list[tuple[str, object]]:
+        facts = {**made, **{("12", name): value for name, value in factors.items()}}
+        result = decide(act, "12", facts).result
+        assert result.outcome == "applies"  # a factor never changes the outcome
+        return [(describe(p), chosen) for p, chosen in result.penalties]
+
+    fourteen, ten = (
+        "imprisonment for up to 14 years",
+        "imprisonment for up to 10 years or a fine of up to £5,000",
+    )
+    assert penalties() == [(fourteen, None), (ten, None)]  # unknown: both stay possible
+    assert penalties(on_indictment=True) == [(fourteen, None), (ten, None)]
+    assert penalties(on_indictment=True, market=True) == [(fourteen, True)]
+    assert penalties(on_indictment=True, market=False) == [(ten, True)]
+    assert (
+        penalties(on_indictment=False) == []
+    )  # the section's figures are for indictment only
+    asked = decide(
+        act, "12", made
+    ).questions  # once liable, the interview asks what grades it
+    assert [(q.name, q.phase, q.note) for q in asked] == [
+        ("on_indictment", "factor", "tried by a jury"),
+        ("market", "factor", None),
+    ]
+    assert not decide(
+        act, "12", {("12", "keeps_stall"): False}
+    ).questions  # not when it fails
+    data = statute_data(checked.groundings[0])
+    assert [f["name"] for f in data["factors"]] == ["on_indictment", "market"]
+    assert data["penalties"][1]["when"] == "on_indictment, not market"
+    assert data["penalties"][1]["selectors"] == [
+        {"name": "on_indictment", "so": True},
+        {"name": "market", "so": False},
+    ]
+    said = english(statute)
+    assert "Which penalty follows depends on:" in said
+    assert "where “on indictment” is met and “market” is not so" in said
+    assert '|"when on indictment, not market"|' in ladder(checked.groundings[0])[1]
+    assert "FACTOR market" in decide(act, "12", made).result.text()
+    wrong = _check(
+        GRADED.replace("when on_indictment, market", "when on_indictment, fair"),
+        GRADED_TEXT,
+    )
+    assert "PENALTY_WHEN" in _codes(wrong)
+    figure = _check(GRADED.replace("up to 14 years", "up to 15 years"), GRADED_TEXT)
+    assert "PENALTY_FIGURE" in _codes(figure)
+    twice = _check(GRADED.replace("market := ", "keeps_stall := "), GRADED_TEXT)
+    assert "DUPLICATE_NAME" in _codes(twice)
 
 
 def test_no_statute_text_and_a_repeated_name_are_errors() -> None:
@@ -882,7 +1044,7 @@ def library(tmp_path: Path) -> Path:
         (act / folder / "statute.yh").write_text(yh)
         (act / folder / "source.txt").write_text(text)
     (act / "act.toml").write_text(
-        'title = "Hawker Stalls Act 2099"\nversion = "Fictional"\n'
+        'title = "Hawker Stalls Act 2099"\nversion = "Fictional"\nstrict = true\n'
     )
     return tmp_path / "library"
 
@@ -1041,6 +1203,7 @@ def test_mcp_serves_checked_sections_and_decides_them(library: Path) -> None:
             "title": "Hawker Stalls Act 2099",
             "sections": 3,
             "version": "Fictional",
+            "strict": True,
         }
     ]
     listed = call("list_sections")["result"]
@@ -1088,6 +1251,29 @@ def test_mcp_serves_checked_sections_and_decides_them(library: Path) -> None:
     assert (
         not draft_check["ok"] and draft_check["findings"][0]["code"] == "NOT_IN_STATUTE"
     )
+    assert [
+        s["section"] for s in call("list_sections", search="licence display")["result"]
+    ] == ["4"]
+    assert call("list_sections", search="no such words")["result"] == []
+    survey = call(
+        "assess_facts",
+        given=["4.stallholder", "4.sells_food"],
+        without=["4.display_licence"],
+    )
+    offences = {o["section"]: o for o in survey["offences"]}
+    assert (
+        set(offences) == {"5"} and survey["left_out"] == 0
+    )  # section 9 is untouched by these facts
+    assert offences["5"]["outcome"] == "undetermined"
+    assert [q["name"] for q in offences["5"]["missing"]] == ["stallholder"]
+    made = call(
+        "assess_facts",
+        given=["4.stallholder", "4.sells_food", "5.stallholder"],
+        without=["4.display_licence", "4.private_function"],
+    )["offences"][0]
+    assert (made["liability"], made["missing"]) == ("liable", []) and made["penalty"]
+    with pytest.raises(Exception, match="as section.name"):
+        call("assess_facts", given=["stallholder"])
     with pytest.raises(Exception, match="nothing named “nobody”"):
         call("decide_section", section="9", given=["nobody"])
     with pytest.raises(Exception, match="Name one of these Acts: stalls"):
@@ -1403,3 +1589,545 @@ def test_an_illustration_about_one_part_runs_and_is_counted_apart(
     assert cli.main(["check", str(folder / "statute.yh")]) == 0
     tally = json.loads(capsys.readouterr().out)["illustrations"]
     assert (tally["on_stated_facts"], tally["whole_outcome"]) == (0, 1)
+
+
+def test_a_test_can_tell_its_facts_as_a_story_and_becomes_an_exercise(
+    library: Path,
+) -> None:
+    from yuho.lang import playground
+    from yuho.lang.fmt import unparse_file
+
+    told = DUTY.replace(
+        "given stallholder, sells_food, display_licence;",
+        'scenario "Mei runs a noodle stall and sells food from it. Her licence hangs by the till.";\n'
+        "        given stallholder, sells_food, display_licence;",
+        1,
+    )
+    assert told != DUTY
+    (statute,), problems = parse(told)
+    assert not problems and statute.tests[0].scenario.value.startswith("Mei runs")
+    assert 'scenario "Mei runs' in unparse_file((statute,))  # the layout keeps it
+    assert parse(unparse_file((statute,)))[0][0].tests[0].scenario is not None
+    assert parse(
+        told.replace("given stallholder", 'scenario "twice"; given stallholder', 1)
+    )[1]
+    (library / "stalls" / "s4_display" / "statute.yh").write_text(told)
+    (act,) = playground.practice_data(library)["acts"]
+    kinds = [(p["section"], p["kind"]) for p in act["problems"]]
+    assert kinds == [
+        ("4", "problem"),
+        ("9", "illustration"),
+    ]  # a test with no story is no exercise
+    problem = act["problems"][0]
+    assert problem["story"].startswith("Mei runs") and problem["duty"]
+    assert (problem["outcome"], problem["in_words"]) == ("complied", "complied")
+    answers = {
+        part["name"]: (part["group"], part["answer"]) for part in problem["parts"]
+    }
+    assert answers["stallholder"] == ("element", "so")
+    assert answers["display_licence"] == ("duty", "so")
+    assert answers["private_function"] == ("exception", "unstated")
+    assert "=> complied" in problem["trace"]
+    worked = act["problems"][1]
+    assert worked["offence"] and worked["outcome"] == "applies"
+
+
+FERRY = """statute 30 "Boarding" {
+    elements {
+        any_of way {
+            actus_reus no_ticket := "boards without a ticket";
+            actus_reus forged := "uses a forged ticket";
+        }
+        circumstance on_ferry := "on a ferry";
+    }
+
+    penalty when way {
+        fine up to $100;
+    }
+}
+
+statute 31 "Forged tickets" {
+    conditions {
+        condition forged_ticket := "the ticket is forged" refers part 30.forged;
+        condition honest := "an honest traveller" refers not part 30.way;
+        condition both := "boards and is caught" refers 30 and not 32;
+        condition means := "intending to evade" cites 30.no_ticket, 32;
+    }
+
+    penalty {
+        refers 30;
+    }
+}
+
+statute 32 "Staff" {
+    conditions {
+        condition staff := "is a member of staff";
+    }
+}
+
+statute 33 "Own part" {
+    conditions {
+        any_of harm {
+            condition hurt := "causes hurt";
+            condition loss := "causes loss";
+        }
+        condition none := "no such harm" refers not part 33.harm;
+    }
+}
+"""
+
+
+def test_a_reference_can_ask_for_a_part_alone_join_with_and_or_only_cite() -> None:
+    from yuho.lang.fmt import unparse_file
+
+    statutes, problems = parse(FERRY)
+    assert not problems and unparse_file(statutes) == FERRY
+    checked = _check(FERRY, None, strict=False)
+    assert checked.ok and "PENALTY_WHEN" not in _codes(checked)  # `when` names a group
+    act = checked.provisions
+
+    def values(section: str, **stated: bool) -> dict:
+        return decide(act, section, _facts(**stated)).result.values
+
+    # the part alone: section 30 does not apply, yet its “forged” is so
+    off_ferry = values("31", s30_forged=True, s30_on_ferry=False)
+    assert (off_ferry["forged_ticket"], off_ferry["honest"]) == (True, False)
+    assert values("31", s30_forged=False, s30_no_ticket=False)["honest"] is True
+    # joined by `and`, every one is needed
+    boarded = {"s30_no_ticket": True, "s30_on_ferry": True}
+    assert values("31", **boarded, s32_staff=False)["both"] is True
+    assert values("31", **boarded, s32_staff=True)["both"] is False
+    assert values("31", **boarded)["both"] is None
+    assert (
+        values("31", s30_on_ferry=False)["both"] is False
+    )  # one that fails settles it
+    # a citation decides nothing: the fact is still asked
+    rest = {"s31_forged_ticket": True, "s31_honest": True, "s31_both": True}
+    asked = decide(act, "31", _facts(**rest)).result
+    assert [q.name for q in asked.questions] == ["means"] and asked.values[
+        "means"
+    ] is None
+    assert decide(act, "31", _facts(**rest, s31_means=True)).result.outcome == "applies"
+    # a part of the provision itself
+    assert values("33", s33_hurt=False, s33_loss=False)["none"] is True
+    assert values("33", s33_hurt=True)["none"] is False
+    assert values("33")["none"] is None
+
+    said = english(act["31"])
+    assert "the “forged” of section 30 is so" in said
+    assert "section 30 applies and it is not the case that section 32 applies" in said
+    assert "(see section 30, “no ticket” and section 32)" in said
+    assert describe(act["31"].penalties[0]) == "the punishment section 30 provides"
+    data = statute_data(
+        next(g for g in checked.groundings if g.statute.section == "31")
+    )
+    by_name = {c["name"]: c for c in data["conditions"]["all_of"]}
+    assert [r["section"] for r in by_name["both"]["refers_all_of"]] == ["30", "32"]
+    assert by_name["forged_ticket"]["refers_any_of"][0]["part"] is True
+    assert by_name["means"]["cites"] == [
+        {"section": "30", "name": "no_ticket"},
+        {"section": "32", "name": None},
+    ]
+    assert data["penalties"][0]["refers"] == ["30"]
+
+    def codes(old: str, new: str) -> list[str]:
+        return _codes(_check(FERRY.replace(old, new), None, strict=False))
+
+    assert "REF_NAME" in codes("part 30.forged", "part 30.torn")
+    assert "REF_NAME" in codes("cites 30.no_ticket", "cites 30.torn")
+    assert "REF_NAME" in codes("part 33.harm", "part 33.damage")
+    assert "REF_SELF" in codes("part 33.harm", "part 33.none")
+    assert "REF_PENALTY" in codes("refers 30;", "refers 32;")
+    assert "PENALTY_WHEN" in codes("when way", "when wayside")
+    assert "SYNTAX" in codes("refers 30 and not 32", "refers 30 and not 32 or 33")
+    assert "SYNTAX" in codes("refers part 30.forged", "refers part 30")
+
+
+def test_words_can_be_quoted_from_another_section_and_are_found_in_their_own_subsection() -> (
+    None
+):
+    text = (
+        "5.—(1) Whoever does an act and causes harm or uses force shall be punished.\n"
+        "(2) Whoever does an act in a place shall be punished with a fine.\n"
+    ).encode()
+    yh = """statute 5(1) "One" {
+    elements {
+        actus_reus acts := "does an act";
+        actus_reus force := "uses";
+    }
+}
+
+statute 5(2) "Two" {
+    definitions {
+        stamp := "a stamp includes a certificate" from 7;
+    }
+
+    elements {
+        actus_reus acts_there := "does an act";
+        circumstance place := "in a place";
+    }
+}
+"""
+    texts = {"7": b"7. In sections 5 and 6, a stamp includes a certificate."}
+    checked = check_text(yh, "five.yh", text, None, True, texts.get)
+    assert checked.ok and "NOT_IN_STATUTE" not in _codes(checked)
+    first, second = checked.groundings
+    spans = {
+        q.name: (q.section, [(a.start, a.end) for a in q.anchors])
+        for q in second.quotes.values()
+    }
+    assert spans["stamp"] == (
+        "7",
+        [],
+    )  # found in section 7; nothing to mark in section 5
+    assert spans["acts_there"][1][0][0] > text.index(b"(2)")  # its own subsection
+    used = next(q for q in first.quotes.values() if q.name == "force").anchors[0]
+    assert (
+        text[used.start : used.end] == b"uses"
+    )  # a whole word, not the end of “causes”
+    assert "(section 7)" in english(checked.statutes[1])
+    assert statute_data(second)["definitions"][0]["from"] == "7"
+
+    def findings(changed: str, strict: bool, known=texts.get) -> list[tuple[str, str]]:
+        found = check_text(changed, "five.yh", text, None, strict, known).findings
+        return [(f.severity, f.code) for f in found]
+
+    wrong = yh.replace("includes a certificate", "includes a licence")
+    assert ("error", "NOT_IN_STATUTE") in findings(wrong, True)
+    assert ("warning", "NOT_IN_STATUTE") in findings(wrong, False)
+    absent = yh.replace("from 7", "from 9")
+    assert ("error", "NO_SOURCE") in findings(absent, True)
+    assert ("info", "NO_SOURCE") in findings(
+        absent, True, None
+    )  # no other texts at hand
+
+
+ABET = """statute 10 "Theft" {
+    elements {
+        actus_reus moves := "moves the property";
+        mens_rea dishonest := "dishonestly";
+    }
+
+    penalty {
+        imprisonment up to 3 years;
+    }
+
+    test "plain theft" {
+        given moves, dishonest;
+        expect made_out;
+    }
+}
+
+general_exception 20 "Act of a child" {
+    conditions {
+        condition child := "a child under 10";
+    }
+
+    effects {
+        consequence no_offence := "Nothing is an offence";
+    }
+}
+
+statute 30 "Abetment" {
+    roles {
+        /// the person abetted
+        principal := "any person";
+    }
+
+    elements {
+        actus_reus instigates := "instigates any person";
+        circumstance committed := "the act abetted is committed" refers offence of principal;
+    }
+
+    penalty {
+        refers offence of principal;
+    }
+
+    test "B sets A to steal" {
+        given A as principal;
+        given instigates;
+        given A: 10.moves, 10.dishonest;
+        expect made_out;
+    }
+
+    test "the child is excused" {
+        given A as principal;
+        given instigates;
+        given A: 10.moves, 10.dishonest, 20.child;
+        expect A: 10 excepted;
+    }
+
+    test "and the adult is not" {
+        given A as principal;
+        given instigates;
+        given A: 10.moves, 10.dishonest, 20.child;
+        expect made_out;
+    }
+
+    test "A took it honestly, and whether A did anything else is not said" {
+        given A as principal;
+        given instigates;
+        given A: 10.moves;
+        without A: 10.dishonest;
+        expect undetermined;
+    }
+
+    test "A committed no offence of the Act: one part of each is not so" {
+        given A as principal;
+        given instigates;
+        without A: 10.dishonest, instigates, 40.receives;
+        expect not_made_out;
+    }
+
+    test "nobody is named" {
+        given instigates;
+        expect undetermined;
+    }
+
+    test "nobody is named, and the act is said to be committed" {
+        given instigates, committed;
+        expect made_out;
+    }
+
+    test "each abets the other" {
+        given A as principal;
+        given B as principal of A;
+        given A: instigates;
+        given B: instigates;
+        expect B: undetermined;
+    }
+}
+
+statute 40 "Receiving" {
+    roles {
+        taker := "the person who took it";
+    }
+
+    elements {
+        actus_reus receives := "receives the property";
+        circumstance stolen := "stolen property" refers 10 of taker;
+        circumstance honest_taker := "taken without dishonesty" refers not part 10.dishonest of taker;
+    }
+
+    test "what the taker stole is stolen" {
+        given T as taker;
+        given receives;
+        given T: 10.moves, 10.dishonest;
+        expect stolen;
+    }
+
+    test "one part of the taker's theft" {
+        given T as taker;
+        without T: 10.dishonest;
+        expect honest_taker;
+    }
+}
+"""
+
+
+def test_a_fact_is_about_a_person_and_a_role_says_whose_facts_decide() -> None:
+    from yuho.lang.evaluate import Case
+    from yuho.lang.fmt import unparse_file
+
+    statutes, problems = parse(ABET)
+    assert not problems and unparse_file(statutes) == ABET
+    checked = _check(ABET, None, strict=False)
+    assert checked.ok and len(checked.tests) == 11
+    assert all(ran.passed for ran in checked.tests)
+    acts = checked.provisions
+    stole = {("10", "moves"): True, ("10", "dishonest"): True}
+    told = {("30", "instigates"): True}
+    filled = {("", "30", "principal"): "A"}
+
+    made = decide(acts, "30", told, case=Case({"A": stole}, filled))
+    assert made.result.outcome == "applies" and made.next is None
+    assert made.result.values == {"instigates": True, "committed": True}
+
+    # a child's defence is the child's: it excuses A and leaves the abettor liable
+    child = Case({"A": {**stole, ("20", "child"): True}}, filled)
+    assert decide(acts, "10", {}, case=child, who="A").result.outcome == "excepted"
+    assert decide(acts, "30", told, case=child).result.outcome == "applies"
+    # and what is so of A is not so of the person the question is about
+    assert decide(acts, "10", {}, case=child).result.outcome == "undetermined"
+
+    # with nobody in the role, the condition is asked as a plain fact of this person
+    alone = decide(acts, "30", told)
+    assert alone.result.outcome == "undetermined"
+    assert [q.key for q in alone.questions] == [("30", "committed")]
+    assert alone.next is not None and alone.next.text == "the act abetted is committed"
+    said = decide(acts, "30", {**told, ("30", "committed"): True})
+    assert said.result.outcome == "applies"
+
+    # while A's facts leave it open, the question is still about this person, never about A
+    open_ = decide(acts, "30", told, case=Case({"A": {("10", "moves"): True}}, filled))
+    assert [q.key for q in open_.questions] == [("30", "committed")]
+
+    # the abettor's punishment is that of the offence made out against the principal
+    (taken,) = made.result.taken
+    assert (taken.role, taken.section, taken.follows) == ("principal", "10", True)
+    assert describe(taken.penalty) == "imprisonment for up to 3 years"
+    assert [describe(p) for p, _ in made.result.penalties] == [
+        "the punishment for the offence made out against the principal"
+    ]
+    assert (
+        "Section 10, made out against the principal: imprisonment for up to 3 years"
+        in (summary(made))
+    )
+    assert decision_data(made)["penalty_of_anothers_offence"] == [
+        {
+            "role": "principal",
+            "section": "10",
+            "in_words": "imprisonment for up to 3 years",
+            "applies": "yes",
+        }
+    ]
+    # it is taken though the principal is excused, and from nobody when nobody is named
+    assert [t.section for t in decide(acts, "30", told, case=child).result.taken] == [
+        "10"
+    ]
+    assert not said.result.taken and "penalty_of_anothers_offence" not in decision_data(
+        said
+    )
+    # one who abets an abettor takes A's penalty, and through it the thief's
+    chain = Case(
+        {"A": told, "B": stole},
+        {("", "30", "principal"): "A", ("A", "30", "principal"): "B"},
+    )
+    removed = decide(acts, "30", told, case=chain).result.taken
+    assert [t.section for t in removed] == ["30", "10"]
+
+    # each said to have abetted the other: neither can be decided from the other
+    both = Case(
+        {"A": told, "B": told},
+        {("", "30", "principal"): "A", ("A", "30", "principal"): "B"},
+    )
+    assert decide(acts, "30", {}, case=both, who="B").result.outcome == "undetermined"
+
+
+def test_people_and_roles_reach_every_output(tmp_path: Path, capsys) -> None:
+    from yuho.lang.export import case_from, others_from
+
+    checked = _check(ABET, None, strict=False)
+    abetment = next(g for g in checked.groundings if g.statute.section == "30")
+    said = english(abetment.statute)
+    assert "It speaks of others besides the person it applies to:" in said
+    assert "  - the principal: “any person”\n    That is: the person abetted" in said
+    assert "(decided where an offence is made out against the principal)" in said
+    receiving = next(g for g in checked.groundings if g.statute.section == "40")
+    assert "(decided where section 10 applies, for the taker)" in english(
+        receiving.statute
+    )
+
+    data = statute_data(abetment)
+    assert data["roles"][0]["name"] == "principal"
+    committed = data["conditions"]["all_of"][1]
+    assert committed["refers_any_of"] == [
+        {
+            "section": "offence",
+            "name": None,
+            "negated": False,
+            "breach": False,
+            "of": "principal",
+        }
+    ]
+    assert data["penalties"][0]["refers_offence_of"] == ["principal"]
+    assert "refers" not in data["penalties"][0]
+    assert (
+        "Penalty: the punishment for the offence made out against the principal."
+        in said
+    )
+    excused = data["tests"][1]
+    assert excused["given"] == ["instigates"] and excused["without"] == []
+    assert excused["people"] == {
+        "A": {"as": ["principal"], "given": ["10.moves", "10.dishonest", "20.child"]}
+    }
+    assert excused["expect"] == {
+        "text": "A: 10 excepted",
+        "section": "10",
+        "who": "A",
+        "outcome": "excepted",
+    }
+    mutual = data["tests"][-1]["people"]
+    assert mutual["B"] == {"as": ["principal of A"], "given": ["instigates"]}
+
+    _, diagram = ladder(abetment, None, checked.provisions)
+    assert "(see any offence for the principal)" in diagram
+    assert "(see section 10 for the taker)" in ladder(receiving, None)[1]
+
+    others = others_from(["A as principal: 10.moves, 10.dishonest, not 20.child"])
+    assert others == {
+        "A": {
+            "as": ["principal"],
+            "given": ["10.moves", "10.dishonest"],
+            "without": ["20.child"],
+        }
+    }
+    case = case_from(checked.provisions, "30", others)
+    assert case.roles == {("", "30", "principal"): "A"}
+    assert case.people["A"][("20", "child")] is False
+    with pytest.raises(ValueError, match="has no role “victim”. It has: principal."):
+        case_from(checked.provisions, "30", {"A": {"as": ["victim"]}})
+    with pytest.raises(ValueError, match="one person fills a role"):
+        case_from(
+            checked.provisions,
+            "30",
+            {"A": {"as": ["principal"]}, "C": {"as": ["principal"]}},
+        )
+
+    path = tmp_path / "abet.yh"
+    path.write_text(ABET)
+    about = ["--about", "A as principal: 10.moves, 10.dishonest"]
+    trace = ["trace", str(path), "--section", "30", "--given", "instigates", "--json"]
+    assert cli.main([*trace, *about]) == 0
+    assert json.loads(capsys.readouterr().out)["outcome"] == "applies"
+    assert cli.main(trace) == 0
+    alone = json.loads(capsys.readouterr().out)
+    assert alone["outcome"] == "undetermined"
+    assert alone["next_question"]["name"] == "committed"
+    assert cli.main([*trace, "--about", "A as victim"]) == 2
+    assert "has no role “victim”" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("broken", "code", "message"),
+    [
+        (
+            'circumstance committed := "the act abetted is committed" refers offence of nobody;',
+            "REF_ROLE",
+            "nobody",
+        ),
+        ("refers offence of nobody;", "REF_ROLE", "nobody"),
+        ("given A as victim;", "TEST_NAME", "has no role named “victim”"),
+        ("given A as 10.principal;", "TEST_NAME", "Section 10 names no roles"),
+        ("given A as 99.principal;", "TEST_NAME", "Section 99 is not encoded"),
+        (
+            "given A as principal;\n        given C as principal;",
+            "TEST_NAME",
+            "one person fills a role",
+        ),
+        ("without A as principal;", "SYNTAX", "Say who fills a role with `given`"),
+        ("given A: 10.nothing;", "TEST_NAME", "nothing"),
+    ],
+)
+def test_a_wrong_role_or_person_is_reported(
+    broken: str, code: str, message: str
+) -> None:
+    if broken.startswith("refers"):
+        yh = ABET.replace("refers offence of principal;\n    }", f"{broken}\n    }}")
+    elif code == "REF_ROLE":
+        yh = ABET.replace(
+            'circumstance committed := "the act abetted is committed" refers offence of principal;',
+            broken,
+        )
+    else:
+        yh = ABET.replace(
+            '    test "nobody is named" {\n        given instigates;',
+            f'    test "nobody is named" {{\n        {broken}\n        given instigates;',
+        )
+    assert yh != ABET
+    checked = _check(yh, None, strict=False)
+    found = [f for f in checked.findings if f.code == code]
+    assert found and any(message in f.message for f in found), [
+        (f.code, f.message) for f in checked.findings if f.severity == "error"
+    ]
+    assert not checked.ok

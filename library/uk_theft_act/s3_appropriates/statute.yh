@@ -1,0 +1,37 @@
+statute 3 "Appropriates" {
+    conditions {
+        any_of {
+            condition assumes_rights := "Any assumption by a person of the rights of an owner";
+            all_of later_assumption {
+                condition came_by_without_stealing := "where he has come by the property (innocently or not) without stealing it";
+                condition keeps_or_deals_as_owner := "any later assumption of a right to it by keeping or dealing with it as owner";
+            }
+        }
+    }
+    effects {
+        consequence appropriation := "amounts to an appropriation";
+    }
+    /// a buyer in good faith who later finds the seller had no title
+    exception purchaser_in_good_faith {
+        condition transferred_for_value := "Where property or a right or interest in property is or purports to be transferred for value";
+        condition good_faith := "to a person acting in good faith";
+        condition believed_acquiring := "no later assumption by him of rights which he believed himself to be acquiring";
+    }
+    test "taking goods from a shelf" {
+        given assumes_rights;
+        expect applies;
+    }
+    test "keeping what was found" {
+        given came_by_without_stealing, keeps_or_deals_as_owner;
+        without assumes_rights;
+        expect applies;
+    }
+    test "a buyer in good faith keeps what he bought" {
+        given assumes_rights, transferred_for_value, good_faith, believed_acquiring;
+        expect excepted;
+    }
+    test "no assumption of an owner's rights" {
+        without assumes_rights, keeps_or_deals_as_owner;
+        expect does_not_apply;
+    }
+}

@@ -1,0 +1,50 @@
+/// A parent or carer who exposes or leaves a young child somewhere, meaning to abandon it for good.
+statute 317 "Exposure and abandonment of a child below 12 years of age by parent or person having care of it" {
+    definitions {
+        /// Explanation: a charge of murder or culpable homicide remains open if the child dies of the exposure
+        other_charges_remain := "This section is not intended to prevent the trial of the offender for murder or culpable homicide as the case may be, if the child dies in consequence of the exposure";
+    }
+    elements {
+        all_of {
+            circumstance child_below_12 := "a child below 12 years of age";
+            /// the accused is the child's parent, or has its care
+            any_of {
+                circumstance father_or_mother := "being the father or mother of";
+                circumstance has_care := "having the care of such child";
+            }
+            any_of {
+                actus_reus exposes := "exposes";
+                actus_reus leaves := "leaves such child in any place";
+            }
+            /// the abandonment intended must be complete
+            mens_rea intention_of_wholly_abandoning := "with the intention of wholly abandoning such child";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a mother leaves her baby at a void deck and goes away for good" {
+        scenario "A is the mother of Z, who is three months old. A leaves Z at a void deck, intending to abandon Z wholly and never return.";
+        given child_below_12, father_or_mother, leaves, intention_of_wholly_abandoning;
+        expect made_out;
+    }
+    test "a nanny who exposes the child in her care" {
+        scenario "Z is four years old and A, who is not Z's parent, has the care of Z. A exposes Z on a hillside at night, intending to abandon Z wholly.";
+        given child_below_12, has_care, exposes, intention_of_wholly_abandoning;
+        without father_or_mother;
+        expect made_out;
+    }
+    test "a father who leaves his child in a shop for an hour" {
+        scenario "A is the father of Z, who is six years old. A leaves Z in a toy shop while he runs an errand, meaning to come back for Z, and does. A had no intention of wholly abandoning Z.";
+        given child_below_12, father_or_mother, leaves;
+        without intention_of_wholly_abandoning;
+        expect not_made_out;
+    }
+    test "a child of fourteen" {
+        scenario "A is the mother of Z, who is fourteen years old. A leaves Z at a bus interchange, intending to abandon Z wholly.";
+        given father_or_mother, leaves, intention_of_wholly_abandoning;
+        without child_below_12;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,38 @@
+statute 393 "Attempt to commit robbery" {
+    elements {
+        all_of {
+            /// The accused attempts an offence. Section 511 says what an attempt is.
+            actus_reus attempts := "attempts to commit" refers 511;
+            /// The offence he attempts is robbery, which section 390 defines.
+            /// Left out: a reference to section 390, because `refers 390` would need a completed robbery.
+            circumstance offence_is_robbery := "robbery";
+        }
+    }
+    /// The imprisonment is imposed; the court may add caning.
+    penalty all_of {
+        imprisonment at least 2 years up to 7 years;
+        optional caning;
+    }
+    test "an attempted robbery" {
+        scenario "A makes an attempt on B's wallet at knifepoint, but B runs away before A can take anything. The offence A was attempting to commit was robbery.";
+        given attempts, offence_is_robbery;
+        expect made_out;
+    }
+    test "an attempt at a different offence" {
+        scenario "A makes an attempt to pick B's pocket while B is not looking, and fails. The offence A was attempting to commit was theft, not robbery.";
+        given attempts;
+        without offence_is_robbery;
+        expect not_made_out;
+    }
+    test "no attempt at all" {
+        scenario "A thinks about how he might commit robbery on B. A does nothing that amounts to attempting to commit it.";
+        given offence_is_robbery;
+        without attempts;
+        expect not_made_out;
+    }
+    test "an attempt built from section 511" {
+        scenario "A, with the intention of committing robbery on B, lies in wait for him in a stairwell with a knife. That is a substantial step towards an offence punishable by the Code, and the offence is robbery.";
+        given 511.punishable_offence, 511.intention_to_commit, 511.substantial_step_taken, offence_is_robbery;
+        expect made_out;
+    }
+}

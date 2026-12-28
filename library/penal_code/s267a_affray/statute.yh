@@ -1,0 +1,41 @@
+statute 267A "Affray" {
+    definitions {
+        /// the section names the offence by this phrase; section 267B punishes it
+        affray := "they are said to “commit an affray”";
+    }
+    elements {
+        all_of {
+            /// at least two people take part
+            circumstance two_or_more_persons := "2 or more persons";
+            /// they fight
+            actus_reus fighting := "by fighting";
+            /// the fight is in a public place
+            circumstance public_place := "in a public place";
+            /// and it disturbs the public peace
+            actus_reus disturbs_public_peace := "disturb the public peace";
+        }
+    }
+    test "two men brawl outside a coffee shop" {
+        scenario "A and B trade punches on the pavement outside a busy coffee shop, a public place. Passers-by scatter and the peace of the street is disturbed.";
+        given two_or_more_persons, fighting, public_place, disturbs_public_peace;
+        expect made_out;
+    }
+    test "a fight inside a private flat" {
+        scenario "A and B come to blows in A's living room with the door shut. It is not a public place.";
+        given two_or_more_persons, fighting;
+        without public_place;
+        expect not_made_out;
+    }
+    test "a loud quarrel without blows" {
+        scenario "A and B shout at each other in a public square and disturb the public peace, but neither strikes or grapples with the other: there is no fighting.";
+        given two_or_more_persons, public_place, disturbs_public_peace;
+        without fighting;
+        expect not_made_out;
+    }
+    test "one man attacks another who does not fight back" {
+        scenario "A beats Z in a public street and disturbs the public peace. Z only shields himself. There are not two or more persons fighting.";
+        given public_place, disturbs_public_peace;
+        without two_or_more_persons;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,45 @@
+/// Selling, or offering for sale, a printed or engraved thing that contains defamatory matter, knowing that it does.
+statute 502 "Sale of printed or engraved substance containing defamatory matter" {
+    elements {
+        all_of {
+            /// he sells the thing, or offers it for sale
+            any_of {
+                actus_reus sells := "sells";
+                actus_reus offers_for_sale := "offers for sale";
+            }
+            /// the thing is printed or engraved
+            circumstance printed_or_engraved_substance := "any printed or engraved substance";
+            /// it in fact contains defamatory matter, which is matter that defames a person under section 499
+            circumstance contains_defamatory_matter := "containing defamatory matter" refers 499;
+            /// he knows that it does
+            mens_rea knows_it_contains := "knowing that it contains such matter";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a bookseller who knows what is in the pamphlet" {
+        scenario "A, a bookseller, sells B a printed pamphlet. The pamphlet contains matter defamatory of Z, and A knows that it does.";
+        given sells, printed_or_engraved_substance, contains_defamatory_matter, knows_it_contains;
+        expect made_out;
+    }
+    test "putting the pamphlet on the counter with a price" {
+        scenario "A puts copies of a printed pamphlet on his shop counter with a price on them, offering them for sale. Nobody buys one. The pamphlet contains matter defamatory of Z, and A knows that it does.";
+        given offers_for_sale, printed_or_engraved_substance, contains_defamatory_matter, knows_it_contains;
+        without sells;
+        expect made_out;
+    }
+    test "a newsvendor who does not know" {
+        scenario "A, a newsvendor, sells B a printed magazine. One article in it contains matter defamatory of Z. A has not read it and does not know that the magazine contains such matter.";
+        given sells, printed_or_engraved_substance, contains_defamatory_matter;
+        without knows_it_contains;
+        expect not_made_out;
+    }
+    test "giving the pamphlet away" {
+        scenario "A hands out free copies of a printed pamphlet in the street. The pamphlet contains matter defamatory of Z, and A knows that it does. A neither sells the copies nor offers them for sale.";
+        given printed_or_engraved_substance, contains_defamatory_matter, knows_it_contains;
+        without sells, offers_for_sale;
+        expect not_made_out;
+    }
+}

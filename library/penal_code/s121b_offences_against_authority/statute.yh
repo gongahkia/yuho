@@ -1,0 +1,38 @@
+statute 121B "Offences against authority" {
+    elements {
+        all_of {
+            /// planning is enough: the plan need not be carried out
+            actus_reus plans := "plans";
+            any_of {
+                /// what is planned is to remove the President from office unlawfully
+                actus_reus deprivation_or_deposition_planned := "the unlawful deprivation or deposition of the President from the sovereignty of Singapore";
+                /// or to overawe the Government by criminal force (criminal force is defined in section 350)
+                actus_reus overawing_planned := "the overawing by criminal force of the Government";
+            }
+        }
+    }
+    /// life imprisonment, or a term of up to 20 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 20 years;
+            optional fine;
+        }
+    }
+    test "a plan to depose the President unlawfully" {
+        scenario "A draws up a plan to remove the President from office by a means the law does not allow.";
+        given plans, deprivation_or_deposition_planned;
+        expect made_out;
+    }
+    test "a plan to overawe the Government by force" {
+        scenario "A plans to surround Parliament with armed men and use force on ministers so that the Government is frightened into giving way.";
+        given plans, overawing_planned;
+        expect made_out;
+    }
+    test "a plan for a lawful petition" {
+        scenario "A plans to collect signatures for a petition asking the Government to change a law. The plan is not to remove the President and not to overawe the Government by criminal force.";
+        given plans;
+        without deprivation_or_deposition_planned, overawing_planned;
+        expect not_made_out;
+    }
+}

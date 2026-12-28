@@ -1,0 +1,31 @@
+/// a classifying section: "kidnaps" elsewhere in the Code means either kind
+statute 359 "Kidnapping" {
+    definitions {
+        /// the opening words: there are two kinds and no others
+        two_kinds := "Kidnapping is of 2 kinds";
+    }
+    conditions {
+        any_of {
+            /// defined in section 360
+            condition from_singapore := "kidnapping from Singapore" refers 360;
+            /// defined in section 361. The section's "and" lists the second kind; it does not ask for both, so the quotation begins with it
+            condition from_lawful_guardianship := "and kidnapping from lawful guardianship" refers 361;
+        }
+    }
+    test "kidnapping from Singapore is kidnapping" {
+        scenario "A conveys B beyond the limits of Singapore without B's consent, and without the consent of anyone legally authorised to consent on B's behalf.";
+        given 360.conveys_beyond_singapore, 360.without_consent;
+        expect applies;
+    }
+    test "kidnapping from lawful guardianship is kidnapping" {
+        scenario "A entices B, who is 9 years old, out of the keeping of her father, her lawful guardian, without the father's consent. A never takes B out of Singapore.";
+        given 361.entices, 361.minor_below_16, 361.out_of_keeping_of_guardian, 361.without_guardian_consent;
+        without from_singapore;
+        expect applies;
+    }
+    test "neither kind" {
+        scenario "A by force compels B, an adult of sound mind, to go from one street in Singapore to the next. It is neither kidnapping from Singapore nor kidnapping from lawful guardianship.";
+        without from_singapore, from_lawful_guardianship;
+        expect does_not_apply;
+    }
+}

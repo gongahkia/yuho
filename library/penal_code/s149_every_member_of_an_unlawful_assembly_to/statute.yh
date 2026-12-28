@@ -1,0 +1,55 @@
+/// A rule of liability, like section 34: it makes each member answer for an offence another member commits. It states no offence or punishment of its own.
+statute 149 "Every member of an unlawful assembly to be deemed guilty of any offence committed in prosecution of common object" {
+    roles {
+        /// the member who commits the offence; in a case, one named person
+        member := "any member of an unlawful assembly";
+    }
+    conditions {
+        all_of {
+            /// some member of the unlawful assembly commits an offence, decided on that member's facts
+            condition offence_by_member := "an offence is committed by any member of an unlawful assembly" refers offence of member;
+            any_of {
+                /// the offence is committed to carry out the assembly's common object
+                condition in_prosecution_of_common_object := "in prosecution of the common object of that assembly";
+                /// or is one the members knew was likely to be committed in carrying it out
+                condition known_likely := "such as the members of that assembly knew to be likely to be committed in prosecution of that object";
+            }
+            /// the person is a member of the same assembly when the offence is committed; membership is defined in section 142
+            condition member_at_the_time := "at the time of the committing of that offence, is a member of the same assembly" refers 142;
+        }
+    }
+    effects {
+        /// each such member is guilty of the offence the other committed
+        consequence guilty_of_that_offence := "is guilty of that offence";
+    }
+    test "a member answers for a blow struck by another" {
+        scenario "A is a member of an unlawful assembly whose common object is to beat Z. Another member, B, causes Z grievous hurt in carrying out that object. A is still a member of the assembly when B does so.";
+        given offence_by_member, in_prosecution_of_common_object, member_at_the_time;
+        expect applies;
+    }
+    test "an offence the members knew was likely" {
+        scenario "A is a member of an unlawful assembly whose common object is to seize Z's cart. The members bring knives and know that someone is likely to be stabbed in carrying that out. B, a member, stabs Z while A is still a member. Stabbing was not itself the common object.";
+        given offence_by_member, known_likely, member_at_the_time;
+        without in_prosecution_of_common_object;
+        expect applies;
+    }
+    test "another member's theft, shown on that member's facts" {
+        scenario "A is a member of an unlawful assembly whose common object is to seize Z's cart. B, another member, intending to take the cart dishonestly out of Z's possession without Z's consent, pulls it away in carrying out that object. A is still a member when B does so.";
+        given B as member;
+        given in_prosecution_of_common_object, member_at_the_time;
+        given B: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect applies;
+    }
+    test "a member who had left before the offence" {
+        scenario "A joins an unlawful assembly whose common object is to beat Z, then goes home. An hour later B, a member, causes Z grievous hurt in carrying out that object. A is no longer a member at that time.";
+        given offence_by_member, in_prosecution_of_common_object;
+        without member_at_the_time;
+        expect does_not_apply;
+    }
+    test "a member's private crime" {
+        scenario "A is a member of an unlawful assembly whose common object is to resist a court order. B, another member, picks a bystander's pocket while A is still a member. The theft is not in prosecution of the common object, and the members did not know it was likely to be committed.";
+        given offence_by_member, member_at_the_time;
+        without in_prosecution_of_common_object, known_likely;
+        expect does_not_apply;
+    }
+}

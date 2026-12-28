@@ -1,0 +1,40 @@
+general_exception 76 "Act done by person bound or justified by law" {
+    conditions {
+        any_of {
+            /// The law requires the person to do the act.
+            condition bound_by_law := "bound by law to do it";
+            /// The law allows the person to do the act.
+            condition justified_by_law := "justified by law in doing it";
+        }
+    }
+    effects {
+        /// When either condition is met, what was done is not an offence.
+        consequence no_offence := "Nothing is an offence which is done by a person";
+    }
+    illustration a {
+        "A, a soldier, fires on a mob by the order of his superior officer, in conformity with the commands of the law. A has committed no offence."
+        given bound_by_law;
+        expect applies;
+    }
+    illustration b {
+        "A sees Z repeatedly stabbing Y with a knife on a public road. Y dies. A, in the exercise of the power which the law gives to all persons apprehending murderers in the act, forcefully seizes Z, in order to detain Z so that Z can be arrested by the police officers when they arrive. A has committed no offence."
+        given justified_by_law;
+        expect applies;
+    }
+    test "a soldier obeying a lawful command" {
+        scenario "A is a soldier. His superior officer, acting as the law commands, orders him to fire on a violent mob, and A fires. The law binds A to obey that order.";
+        given bound_by_law;
+        expect applies;
+    }
+    test "a bystander using a power of arrest" {
+        scenario "A sees B stab a man to death in the street. A grabs B and holds him until the police arrive. The law does not oblige A to do this, but it gives every person the power to apprehend a murderer in the act.";
+        given justified_by_law;
+        without bound_by_law;
+        expect applies;
+    }
+    test "neither bound nor justified by law" {
+        scenario "A dislikes his neighbour B and locks B in a storeroom for an afternoon. No law required A to do this, and no law allowed it.";
+        without bound_by_law, justified_by_law;
+        expect does_not_apply;
+    }
+}

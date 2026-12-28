@@ -1,0 +1,47 @@
+/// Deliberately running a vessel aground or ashore so that property in it can be stolen or misappropriated, by oneself or by others.
+statute 439 "Punishment for intentionally running vessel aground or ashore with intent to commit theft, etc." {
+    elements {
+        all_of {
+            /// the grounding is deliberate
+            mens_rea intentionally := "intentionally";
+            actus_reus runs_vessel_aground := "runs any vessel aground or ashore";
+            /// the purpose. Theft is defined in section 378 and dishonest misappropriation in section 403; neither need be committed.
+            any_of {
+                /// he means to steal property in the vessel
+                mens_rea intends_theft := "intending to commit theft of any property contained therein";
+                /// or to misappropriate it dishonestly
+                mens_rea intends_misappropriation := "to dishonestly misappropriate any such property";
+                /// or he means that someone may do either
+                mens_rea intends_theft_or_misappropriation_by_others := "with intent that such theft or misappropriation of property may be committed";
+            }
+        }
+    }
+    /// imprisonment, and the court may add a fine
+    penalty {
+        imprisonment up to 10 years;
+        optional fine;
+    }
+    test "a master who beaches his ship to steal the cargo" {
+        scenario "A, the master of a cargo ship, intentionally runs it aground on a sandbank, intending to commit theft of the cargo it contains.";
+        given intentionally, runs_vessel_aground, intends_theft;
+        expect made_out;
+    }
+    test "a pilot who grounds a ship for a gang" {
+        scenario "A, a pilot, intentionally runs a ship ashore at a quiet beach. A does not intend to steal or misappropriate anything himself, but does it with intent that a waiting gang may commit theft of the cargo.";
+        given intentionally, runs_vessel_aground, intends_theft_or_misappropriation_by_others;
+        without intends_theft, intends_misappropriation;
+        expect made_out;
+    }
+    test "a grounding in a storm" {
+        scenario "A's ship runs aground when A misjudges the channel in a storm. A did not run it aground intentionally.";
+        given runs_vessel_aground;
+        without intentionally;
+        expect not_made_out;
+    }
+    test "beaching a ship to save it" {
+        scenario "A intentionally runs his leaking ship ashore to stop it sinking. A does not intend to commit theft of anything in it or to dishonestly misappropriate it, and has no intent that anyone else may.";
+        given intentionally, runs_vessel_aground;
+        without intends_theft, intends_misappropriation, intends_theft_or_misappropriation_by_others;
+        expect not_made_out;
+    }
+}

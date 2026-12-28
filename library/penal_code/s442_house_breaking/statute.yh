@@ -1,0 +1,55 @@
+/// Defines house-breaking: criminal trespass by entering or remaining in a dwelling, a place of worship or a place where property is kept.
+statute 442 "House-breaking" {
+    definitions {
+        /// the term this section names
+        house_breaking := "is said to commit “house‑breaking”";
+        /// the Explanation: putting any part of the body in is enough of an entry
+        entering_by_part_of_body := "The introduction of any part of the criminal trespasser’s body is entering sufficient to constitute house-breaking";
+    }
+    elements {
+        all_of {
+            /// criminal trespass as section 441 defines it
+            actus_reus commits_criminal_trespass := "commits criminal trespass" refers 441;
+            /// how the trespass is committed
+            any_of {
+                actus_reus entering := "by entering into";
+                actus_reus remaining := "remaining in";
+            }
+            /// the kind of place
+            any_of {
+                /// a building, tent, container or vessel that people live in
+                circumstance human_dwelling := "any building, tent, container or vessel used as a human dwelling";
+                circumstance place_for_worship := "any building used as a place for worship";
+                circumstance place_for_custody_of_property := "as a place for the custody of property";
+            }
+        }
+    }
+    test "reaching through a bedroom window" {
+        scenario "A commits criminal trespass by putting his arm through the open window of Z's flat to take a purse, which is an entering into the flat. The flat is a building used as a human dwelling.";
+        given commits_criminal_trespass, entering, human_dwelling;
+        expect made_out;
+    }
+    test "hiding in a warehouse after closing" {
+        scenario "A walks into a warehouse lawfully during business hours and then commits criminal trespass by remaining in it overnight to steal. The warehouse is a building used as a place for the custody of property. It is not a dwelling or a place for worship.";
+        given commits_criminal_trespass, remaining, place_for_custody_of_property;
+        without human_dwelling, place_for_worship;
+        expect made_out;
+    }
+    test "trespass in an open field" {
+        scenario "A commits criminal trespass by entering into Z's open field. The field is not a building, tent, container or vessel used as a human dwelling, nor a building used as a place for worship or for the custody of property.";
+        given commits_criminal_trespass, entering;
+        without human_dwelling, place_for_worship, place_for_custody_of_property;
+        expect not_made_out;
+    }
+    test "an invited guest in a house" {
+        scenario "A enters into Z's house, a building used as a human dwelling, at Z's invitation and for dinner. A does not commit criminal trespass.";
+        given entering, human_dwelling;
+        without commits_criminal_trespass;
+        expect not_made_out;
+    }
+    test "house-breaking decided through section 441" {
+        scenario "A enters into Z's house, which is in Z's possession and is used as a human dwelling, with intent to commit an offence there.";
+        given 441.in_possession_of_another, 441.enters, 441.enters_to_commit_offence, entering, human_dwelling;
+        expect made_out;
+    }
+}

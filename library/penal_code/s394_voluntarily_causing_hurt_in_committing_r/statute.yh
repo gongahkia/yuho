@@ -1,0 +1,50 @@
+statute 394 "Voluntarily causing hurt in committing robbery" {
+    elements {
+        all_of {
+            /// There is a robbery, or an attempt at one.
+            any_of {
+                /// A completed robbery, as section 390 defines it.
+                circumstance in_committing_robbery := "in committing … robbery" refers 390;
+                /// An attempt to commit robbery (section 393).
+                circumstance in_attempting_robbery := "in attempting to commit robbery" refers 393;
+            }
+            /// Some person taking part voluntarily causes hurt in the course of it (section 321).
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// The section punishes both kinds of person, so its word is "and". For any one accused it is enough to be either.
+            any_of {
+                /// The accused is the one who caused the hurt.
+                circumstance caused_the_hurt := "such person";
+                /// The accused did not cause the hurt but took part in the same robbery or attempt.
+                circumstance jointly_concerned := "and any other person, jointly concerned in committing or attempting to commit such robbery";
+            }
+        }
+    }
+    /// Both the imprisonment and the caning are imposed.
+    penalty all_of {
+        imprisonment at least 5 years up to 20 years;
+        caning at least 12 strokes;
+    }
+    test "the robber himself hurts the victim" {
+        scenario "A commits robbery on B. In committing it A voluntarily causes hurt to B by punching him. A is the person who caused the hurt.";
+        given in_committing_robbery, voluntarily_causes_hurt, caused_the_hurt;
+        expect made_out;
+    }
+    test "a companion in an attempted robbery where another causes hurt" {
+        scenario "A and Z together attempt to commit robbery on B. In the attempt Z voluntarily causes hurt to B. A does not touch B, but A is jointly concerned with Z in attempting the robbery.";
+        given in_attempting_robbery, voluntarily_causes_hurt, jointly_concerned;
+        without caused_the_hurt;
+        expect made_out;
+    }
+    test "a robbery in which nobody is hurt" {
+        scenario "A commits robbery on B by threatening him. Nobody voluntarily causes hurt to anyone in the robbery.";
+        given in_committing_robbery;
+        without voluntarily_causes_hurt;
+        expect not_made_out;
+    }
+    test "hurt caused where there is no robbery or attempt" {
+        scenario "A voluntarily causes hurt to B in a quarrel. A was not committing robbery and was not attempting to commit robbery.";
+        given voluntarily_causes_hurt, caused_the_hurt;
+        without in_committing_robbery, in_attempting_robbery;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,21 @@
+statute 395 "Punishment for gang-robbery" {
+    elements {
+        /// The accused commits gang-robbery, as section 391 defines it.
+        actus_reus commits_gang_robbery := "commits gang-robbery" refers 391;
+    }
+    /// Both the imprisonment and the caning are imposed.
+    penalty all_of {
+        imprisonment at least 5 years up to 20 years;
+        caning at least 12 strokes;
+    }
+    test "a gang-robbery" {
+        scenario "A and five others together rob a goldsmith's shop. What A did was gang-robbery.";
+        given commits_gang_robbery;
+        expect made_out;
+    }
+    test "no gang-robbery" {
+        scenario "A alone takes a ring from a goldsmith's shop. What A did was not gang-robbery.";
+        without commits_gang_robbery;
+        expect not_made_out;
+    }
+}

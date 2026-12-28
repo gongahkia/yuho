@@ -1,0 +1,59 @@
+statute 397 "Robbery when armed or with attempt to cause death or grievous hurt" {
+    elements {
+        all_of {
+            /// There is a robbery, or an attempt at one.
+            any_of {
+                /// A completed robbery, as section 390 defines it.
+                circumstance committing_robbery := "at the time of committing … robbery" refers 390;
+                /// An attempt to commit robbery (section 393).
+                circumstance attempting_robbery := "at the time of … attempting to commit robbery" refers 393;
+            }
+            /// At that time the offender does one of these things.
+            any_of {
+                /// He carries a deadly weapon.
+                actus_reus armed_with_deadly_weapon := "the offender is armed with … any deadly weapon";
+                /// He uses a deadly weapon.
+                actus_reus uses_deadly_weapon := "uses any deadly weapon";
+                /// He causes grievous hurt, as section 320 defines it.
+                actus_reus causes_grievous_hurt := "causes grievous hurt to any person" refers 320;
+                /// He attempts to cause death or grievous hurt.
+                actus_reus attempts_death_or_grievous_hurt := "attempts to cause death or grievous hurt to any person";
+            }
+            /// The section punishes both kinds of person, so its word is "and". For any one accused it is enough to be either.
+            any_of {
+                /// The accused is the offender who was armed or caused or attempted the harm.
+                circumstance is_that_offender := "such offender";
+                /// The accused took part in the same robbery or attempt.
+                circumstance jointly_concerned := "and any other person jointly concerned in committing or attempting to commit such robbery";
+            }
+        }
+    }
+    /// The caning is added to whatever punishment another section gives for the robbery or attempt.
+    penalty all_of {
+        caning at least 12 strokes;
+        other "in addition to any other punishment to which he may be liable under any other section of this Code";
+    }
+    test "a robber armed with a parang" {
+        scenario "A commits robbery on B. At the time A is armed with a parang, which is a deadly weapon. A is the offender who carried it.";
+        given committing_robbery, armed_with_deadly_weapon, is_that_offender;
+        expect made_out;
+    }
+    test "a lookout in an attempted robbery where another uses a knife" {
+        scenario "A and Z together attempt to commit robbery on B. In the attempt Z uses a knife, a deadly weapon, against B. A carries nothing but is jointly concerned with Z in attempting the robbery.";
+        given attempting_robbery, uses_deadly_weapon, jointly_concerned;
+        without is_that_offender;
+        expect made_out;
+    }
+    test "an unarmed robbery with threats only" {
+        scenario "A commits robbery on B by threatening him with his fists, and A is the only offender. A is not armed with and does not use any deadly weapon. A causes no grievous hurt and does not attempt to cause death or grievous hurt.";
+        given committing_robbery, is_that_offender;
+        without armed_with_deadly_weapon, uses_deadly_weapon, causes_grievous_hurt, attempts_death_or_grievous_hurt;
+        expect not_made_out;
+    }
+    test "armed, but no robbery or attempt" {
+        scenario "A is armed with a parang, a deadly weapon, while walking home. A was not committing robbery and was not attempting to commit robbery.";
+        given armed_with_deadly_weapon, is_that_offender;
+        without committing_robbery, attempting_robbery;
+        expect not_made_out;
+    }
+}

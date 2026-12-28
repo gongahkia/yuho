@@ -1,0 +1,195 @@
+/// Section 377C gives meanings for sections 375 to 377BO. It has no offence and no punishment.
+/// Subsection (1) defines terms; they are not lettered, so they sit in one provision as named groups, and another
+/// section can refer to 377C(1).child_abuse_material, 377C(1).distribute, 377C(1).image_of_person, 377C(1).material
+/// or 377C(1).touching. The provision "applies" when any one of the terms is satisfied.
+statute 377C(1) "Interpretation of sections 375 to 377BO (sexual offences)" {
+    definitions {
+        /// where these meanings hold
+        scope := "In this section and in sections 375 to 377BO";
+        buttocks := "“buttocks”, in relation to a person, includes the anal region of the person";
+        /// the term defined by paragraphs (a) to (c) below
+        child_abuse_material_term := "“child abuse material” means";
+        /// no real child need have been involved in making the material; this is not a fact that must be shown
+        child_need_not_be_involved := "whether or not any child was involved in the production of the material";
+        /// paragraph (a)(i) covers abuse that is not sexual
+        abuse_need_not_be_sexual := "whether or not the torture, cruelty or abuse is sexual";
+        /// paragraph (a)(iii) covers a person depicted alone
+        alone_or_with_another := "whether or not in the presence of another person";
+        /// the list that follows is not exhaustive
+        distribute_term := "“distribute” includes any of the following conduct";
+        /// the means of distributing does not matter
+        distribute_by_any_means := "whether done in person, electronically, digitally or in any other way";
+        /// subsection (2): distribution is complete though nobody looks
+        distributed_though_not_viewed := "a person is treated as having distributed an image or recording whether or not another person views or gains access to the image";
+        /// the general meaning of “image”
+        image := "“image” means a still, moving, recorded or unrecorded image and includes an image produced by any means and, where the context requires, a three‑dimensional image";
+        /// the narrower meaning, defined by paragraphs (a) and (b) below
+        image_of_person_term := "“image”, in relation to a person, means";
+        material_term := "“material” means";
+        structure := "“structure” includes a tent, vehicle or vessel or other temporary or movable structure";
+        /// the list that follows is not exhaustive
+        touching_term := "“touching” includes touching";
+        vagina := "“vagina” includes vulva";
+    }
+    conditions {
+        any_of {
+            /// “child abuse material”: material depicting an image within paragraph (a), (b) or (c)
+            all_of child_abuse_material {
+                condition material_depicts_image := "material that depicts an image of any of the following";
+                any_of {
+                    /// paragraph (a): a person who is, appears to be or is implied to be below 16, shown in one of four ways
+                    all_of {
+                        condition person_below_16 := "a person who is, or who appears to a reasonable observer to be, or who is implied to be, below 16 years of age";
+                        any_of {
+                            condition victim_of_torture_cruelty_or_abuse := "as a victim of torture, cruelty or physical abuse";
+                            condition victim_of_sexual_abuse := "as a victim of sexual abuse";
+                            condition in_sexual_pose_or_activity := "engaged in, or apparently engaging in, a sexual pose or sexual activity";
+                            condition in_presence_of_sexual_pose_or_activity := "in the presence of another person who is engaged in, or apparently engaged in a sexual pose or sexual activity";
+                        }
+                    }
+                    /// paragraphs (b) and (c): the body part named, shown sexually and offensively. The closing words are the same in both
+                    all_of {
+                        any_of {
+                            condition genital_region_or_buttocks := "the genital region or buttocks (whether exposed or covered) of a person who is, or who appears to a reasonable observer to be, or who is implied to be, a person below 16 years of age";
+                            condition breasts_of_female_below_16 := "the breasts (whether exposed or covered) of a person who is, or who appears to a reasonable observer to be, or who is implied to be, a female below 16 years of age";
+                        }
+                        condition depiction_is_sexual := "where the depiction is sexual";
+                        condition offensive_circumstances := "in circumstances (whether or not apparent from the depiction) which reasonable persons would regard as being offensive";
+                    }
+                }
+            }
+            /// “distribute”: either kind of conduct is included
+            any_of distribute {
+                condition sends_or_communicates := "send, publish, supply, show, exhibit, transmit or communicate to another person";
+                condition makes_available := "make available for viewing or access by another person";
+            }
+            /// “image”, in relation to a person: a real human being, or a fictional one hard to tell from real
+            any_of image_of_person {
+                condition real_human_being := "an image of a human being who is not fictional or imaginary (whether identifiable or not)";
+                condition lifelike_fictional_human_being := "an image of a fictional or imaginary human being that so closely resembles an image of a human being who is not fictional or imaginary (whether identifiable or not) as to make it difficult for an ordinary person to distinguish the firstmentioned image from an image of a human being who is not fictional or imaginary";
+            }
+            /// “material”: anything that depicts an image
+            any_of material {
+                condition film_photograph_print_or_game := "any film, photograph, printed matter or computer game depicting an image";
+                condition electronic_record := "any electronic record depicting an image";
+                condition any_other_thing := "any other thing of any kind depicting an image";
+            }
+            /// “touching”: each of these is included
+            any_of touching {
+                condition with_part_of_body := "with any part of the body";
+                condition with_anything_else := "with anything else";
+                condition through_anything := "through anything";
+                condition penetration_of_vagina_or_anus := "penetration of the vagina or anus, as the case may be, with a part of the body or anything else";
+                condition penetration_of_mouth := "penetration of the mouth with the penis";
+            }
+        }
+    }
+    test "material within paragraph (a)(ii)" {
+        scenario "A thing is material that depicts an image. The image is of a person who appears to a reasonable observer to be below 16 years of age, as a victim of sexual abuse.";
+        given material_depicts_image, person_below_16, victim_of_sexual_abuse;
+        expect child_abuse_material;
+    }
+    test "a depiction within paragraph (b) that is not sexual" {
+        scenario "A thing is material that depicts an image of the covered buttocks of a person below 16 years of age. The depiction is not sexual. The image does not show the person in any of the ways listed in paragraph (a).";
+        given material_depicts_image, genital_region_or_buttocks, person_below_16;
+        without depiction_is_sexual, victim_of_torture_cruelty_or_abuse, victim_of_sexual_abuse, in_sexual_pose_or_activity, in_presence_of_sexual_pose_or_activity;
+        expect not child_abuse_material;
+    }
+    test "making an image available that nobody views" {
+        scenario "A makes an image available for access by B. A does not send, show or otherwise communicate it to B, and B never views it.";
+        given makes_available;
+        without sends_or_communicates;
+        expect distribute;
+    }
+    test "a lifelike image of an imaginary person" {
+        scenario "An image is of an imaginary human being, not a real one. It so closely resembles an image of a real human being that an ordinary person would find it difficult to tell the two apart.";
+        given lifelike_fictional_human_being;
+        without real_human_being;
+        expect image_of_person;
+    }
+    test "an image of an imaginary person that is plainly not real" {
+        scenario "An image is of an imaginary human being, not a real one. An ordinary person would have no difficulty telling it from an image of a real human being.";
+        without real_human_being, lifelike_fictional_human_being;
+        expect not image_of_person;
+    }
+}
+
+/// Subsection (3): rules for reading sections 375 to 377BO. Paragraphs (a), (b), (c) and (e) are statements, kept as
+/// definitions. Paragraphs (d) and (f) set conditions, kept as the named groups 377C(3).sexual and 377C(3).private_act.
+statute 377C(3) "“Sexual”, “private act” and other rules for sections 375 to 377BO" {
+    definitions {
+        /// where these rules hold
+        scope := "In sections 375 to 377BO";
+        /// paragraph (a)
+        penetration_continues := "penetration is a continuing act from entry to withdrawal";
+        /// paragraph (b)
+        surgically_constructed_part := "a reference to a part of the body includes a reference to a part which is surgically constructed (in particular, through a sex reassignment procedure)";
+        /// paragraph (c)(i): a rule of evidence
+        sex_on_identity_card := "the sex of a person as stated in that person’s identity card issued under the National Registration Act 1965 at the time the sexual activity took place is prima facie evidence of the sex of that person";
+        /// paragraph (c)(ii)
+        sex_after_reassignment := "a person who has undergone a sex reassignment procedure is identified as being of the sex to which that person has been reassigned";
+        /// paragraph (d): what the word is applied to
+        sexual_term := "penetration, touching, communication or other activity is “sexual” if";
+        /// paragraph (d)(i): where the nature of the act settles it, nothing else is looked at
+        whatever_circumstances_or_purpose := "whatever its circumstances or any person’s purpose in relation to it may be";
+        /// paragraph (e)
+        observation := "references to observation (however expressed) are to observation whether direct or by looking at an image";
+        /// paragraph (f): the term
+        private_act_term := "a person is doing a private act if";
+    }
+    conditions {
+        any_of {
+            /// paragraph (d): sexual by nature alone, or possibly sexual by nature and made so by circumstances or purpose
+            any_of sexual {
+                condition sexual_by_nature := "because of its nature it is sexual";
+                all_of {
+                    condition may_be_sexual_by_nature := "because of its nature it may be sexual";
+                    condition sexual_by_circumstances_or_purpose := "because of its circumstances or the purpose of any person in relation to it (or both) it is sexual";
+                }
+            }
+            /// paragraph (f): a reasonable expectation of privacy, and one of three states
+            all_of private_act {
+                condition reasonable_expectation_of_privacy := "under circumstances in which the person has a reasonable expectation of privacy";
+                any_of {
+                    condition exposed_or_in_underwear := "is in a state where the person’s genital region, buttocks or breasts (if the person is a female) are exposed or covered only in underwear";
+                    condition using_toilet_showering_or_bathing := "is using a toilet, showering or bathing";
+                    condition sexual_act_not_done_in_public := "is doing a sexual act that is not of a kind ordinarily done in public";
+                }
+            }
+        }
+    }
+    /// Quoted only. It states no conclusion, and its point is that A's expectation of privacy holds against being
+    /// recorded but not against being casually seen. A condition here is yes or no; it cannot hold against one kind
+    /// of intrusion and fail against another.
+    illustration {
+        "A is showering in an open-concept shower cubicle at the changing room of a swimming pool and cannot reasonably expect not to be casually observed. However, A has a reasonable expectation that A will not be surreptitiously recorded by a video camera."
+    }
+    test "an activity sexual by its nature" {
+        scenario "A does an act to B. Because of its nature the act is sexual, whatever A's purpose was.";
+        given sexual_by_nature;
+        expect sexual;
+    }
+    test "an activity that may be sexual and is made so by its purpose" {
+        scenario "A touches B. The touching is not by its nature necessarily sexual, but by its nature it may be. Because of A's purpose in relation to it, it is sexual.";
+        given may_be_sexual_by_nature, sexual_by_circumstances_or_purpose;
+        without sexual_by_nature;
+        expect sexual;
+    }
+    test "an activity that by its nature cannot be sexual" {
+        scenario "A touches B. The touching is not sexual by its nature and by its nature may not be sexual. A's purpose in relation to it was sexual.";
+        given sexual_by_circumstances_or_purpose;
+        without sexual_by_nature, may_be_sexual_by_nature;
+        expect not sexual;
+    }
+    test "bathing where privacy is reasonably expected" {
+        scenario "A is bathing in circumstances in which A has a reasonable expectation of privacy.";
+        given reasonable_expectation_of_privacy, using_toilet_showering_or_bathing;
+        expect private_act;
+    }
+    test "undressed where no privacy can reasonably be expected" {
+        scenario "A is in a state where A's buttocks are exposed. A is in circumstances in which A has no reasonable expectation of privacy.";
+        given exposed_or_in_underwear;
+        without reasonable_expectation_of_privacy;
+        expect not private_act;
+    }
+}

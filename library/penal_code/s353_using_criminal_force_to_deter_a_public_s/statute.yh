@@ -1,0 +1,50 @@
+statute 353 "Using criminal force to deter a public servant from discharge of his duty" {
+    elements {
+        all_of {
+            any_of {
+                /// defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                /// defined in section 350
+                actus_reus uses_criminal_force := "uses criminal force" refers 350;
+            }
+            /// the victim is a public servant: "that person" and "such person" in the limbs below are this person
+            circumstance victim_public_servant := "to any person being a public servant";
+            /// the assault or force is tied to the victim's duty in one of three ways
+            any_of {
+                /// the victim is carrying out his duty at the time
+                circumstance in_execution_of_duty := "in the execution of his duty as such public servant";
+                /// the aim is to stop or put off the victim from doing his duty
+                mens_rea intent_to_prevent_or_deter := "with intent to prevent or deter that person from discharging his duty as such public servant";
+                /// it is done because of something the victim lawfully did, or tried to do, as a public servant
+                circumstance in_consequence_of_duty_done := "in consequence of anything done or attempted to be done by such person in the lawful discharge of his duty as such public servant";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 4 years;
+        fine;
+    }
+    test "an enforcement officer is shoved while issuing a summons" {
+        scenario "B, an enforcement officer and so a public servant, is issuing a summons in the execution of his duty. A uses criminal force to B by shoving him.";
+        given uses_criminal_force, victim_public_servant, in_execution_of_duty;
+        expect made_out;
+    }
+    test "a fist raised at an off-duty inspector to scare him off tomorrow's inspection" {
+        scenario "B is a public servant and is off duty. A assaults B by raising a fist at him, with intent to deter B from discharging his duty of inspecting A's shop the next day.";
+        given assaults, victim_public_servant, intent_to_prevent_or_deter;
+        without in_execution_of_duty;
+        expect made_out;
+    }
+    test "an off-duty officer is shoved over a private quarrel" {
+        scenario "A uses criminal force to B, a police officer who is off duty, in a quarrel over a parking space. A has no intent to prevent or deter B from his duty, and it is not in consequence of anything B did or tried to do in his duty.";
+        given uses_criminal_force, victim_public_servant;
+        without in_execution_of_duty, intent_to_prevent_or_deter, in_consequence_of_duty_done;
+        expect not_made_out;
+    }
+    test "the person shoved is not a public servant" {
+        scenario "A uses criminal force to Z, a private security guard who is not a public servant, while Z is doing his job.";
+        given uses_criminal_force;
+        without victim_public_servant;
+        expect not_made_out;
+    }
+}

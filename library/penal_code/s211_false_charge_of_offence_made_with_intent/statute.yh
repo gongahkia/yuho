@@ -1,0 +1,52 @@
+/// Starting criminal proceedings against a person, or falsely charging him with an offence, to injure him and knowing there is no ground for it.
+statute 211 "False charge of offence made with intent to injure" {
+    elements {
+        all_of {
+            /// the aim is to cause injury to a person ("injury" is defined in section 44)
+            mens_rea intent_to_injure := "with intent to cause injury to any person";
+            any_of {
+                /// starting, or getting someone else to start, criminal proceedings against that person
+                actus_reus institutes_proceeding := "institutes or causes to be instituted any criminal proceeding against that person";
+                /// or falsely accusing a person of an offence
+                actus_reus falsely_charges := "falsely charges any person with having committed an offence";
+            }
+            /// the accused knows the proceeding or charge has no proper basis
+            mens_rea knows_no_ground := "knowing that there is no just or lawful ground for such proceeding or charge against that person";
+        }
+    }
+    factors {
+        /// the heavier punishment: proceedings instituted on a false charge of a grave offence
+        false_charge_of_grave_offence := "if such criminal proceeding be instituted on a false charge of an offence punishable with death, or imprisonment for 7 years or upwards";
+    }
+    penalty any_of when not false_charge_of_grave_offence {
+        imprisonment up to 2 years;
+        fine;
+    }
+    penalty when false_charge_of_grave_offence {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "a false police report of a slap to get a rival arrested" {
+        scenario "A wants to harm his rival B. A tells the police that B slapped him, which A knows never happened and for which A knows there is no ground. The offence alleged carries less than 7 years' imprisonment.";
+        given intent_to_injure, falsely_charges, knows_no_ground;
+        without false_charge_of_grave_offence;
+        expect made_out;
+    }
+    test "a private prosecution on a false charge of a grave offence" {
+        scenario "A, meaning to ruin B, institutes a criminal proceeding against B on a false charge of robbery, an offence punishable with more than 7 years' imprisonment. A knows there is no just or lawful ground for the proceeding.";
+        given intent_to_injure, institutes_proceeding, knows_no_ground, false_charge_of_grave_offence;
+        expect made_out;
+    }
+    test "a charge the accuser believes is well founded" {
+        scenario "A dislikes B and wants to cause him injury. A institutes a criminal proceeding against B for theft. A does not know that there is no just or lawful ground for it; he thinks B did it.";
+        given intent_to_injure, institutes_proceeding;
+        without knows_no_ground;
+        expect not_made_out;
+    }
+    test "a groundless charge made with no intent to injure" {
+        scenario "A, as a prank he expects to be laughed off, falsely charges his friend B with an offence, knowing there is no ground for the charge. A does not intend to cause injury to B or anyone else.";
+        given falsely_charges, knows_no_ground;
+        without intent_to_injure;
+        expect not_made_out;
+    }
+}

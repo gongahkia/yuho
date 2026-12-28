@@ -1,0 +1,42 @@
+/// Criminal intimidation made worse by hiding who the threat comes from: a further term on top of the section 506 punishment.
+statute 507 "Criminal intimidation by an anonymous communication" {
+    elements {
+        all_of {
+            /// he commits criminal intimidation, as section 503 defines it
+            actus_reus commits_criminal_intimidation := "commits the offence of criminal intimidation" refers 503;
+            /// how the sender is hidden: either will do
+            any_of {
+                circumstance anonymous_communication := "by an anonymous communication";
+                circumstance precautions_to_conceal := "by having taken precautions to conceal the name or abode of the person from whom the threat comes";
+            }
+        }
+    }
+    /// a further term of imprisonment, added to whatever section 506 provides for the intimidation itself
+    penalty {
+        imprisonment up to 2 years;
+        other "in addition to the punishment provided for the offence by section 506";
+    }
+    test "an unsigned threatening letter" {
+        scenario "A commits criminal intimidation against B by posting him a letter that threatens to break his arms unless he leaves the neighbourhood. The letter is unsigned and gives no sender: it is an anonymous communication.";
+        given commits_criminal_intimidation, anonymous_communication;
+        expect made_out;
+    }
+    test "a threat sent through a false name and a borrowed address" {
+        scenario "A commits criminal intimidation against B by a message threatening to ruin B's reputation. The message is signed, so it is not anonymous, but A signs with an invented name and gives a false return address, having taken precautions to conceal the name and abode of the person the threat comes from.";
+        given commits_criminal_intimidation, precautions_to_conceal;
+        without anonymous_communication;
+        expect made_out;
+    }
+    test "a threat made openly, face to face" {
+        scenario "A commits criminal intimidation against B by threatening him to his face in the street, where B knows exactly who A is. The threat is not made by an anonymous communication, and A takes no precautions to conceal his name or abode.";
+        given commits_criminal_intimidation;
+        without anonymous_communication, precautions_to_conceal;
+        expect not_made_out;
+    }
+    test "an anonymous note that is no criminal intimidation" {
+        scenario "A leaves an unsigned note on B's windscreen, an anonymous communication, complaining about how B parks. The note does not amount to criminal intimidation.";
+        given anonymous_communication;
+        without commits_criminal_intimidation;
+        expect not_made_out;
+    }
+}

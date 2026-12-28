@@ -1,0 +1,40 @@
+statute 380 "Theft in dwelling house, etc." {
+    elements {
+        /// theft as section 378 defines it
+        actus_reus commits_theft := "commits theft" refers 378;
+        /// where the theft is committed
+        circumstance in_building_tent_or_vessel := "in any building, tent or vessel";
+        /// what that place is used for
+        any_of {
+            circumstance used_as_human_dwelling := "which building, tent or vessel is used as a human dwelling";
+            circumstance used_for_custody_of_property := "for the custody of property";
+        }
+    }
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "theft in a building used as a human dwelling" {
+        scenario "A commits theft in a building. The building is used as a human dwelling.";
+        given commits_theft, in_building_tent_or_vessel, used_as_human_dwelling;
+        expect made_out;
+    }
+    test "theft in a vessel used for the custody of property" {
+        scenario "A commits theft in a vessel. The vessel is not used as a human dwelling but is used for the custody of property.";
+        given commits_theft, in_building_tent_or_vessel, used_for_custody_of_property;
+        without used_as_human_dwelling;
+        expect made_out;
+    }
+    test "theft in a building used for neither purpose" {
+        scenario "A commits theft in a building. The building is used neither as a human dwelling nor for the custody of property.";
+        given commits_theft, in_building_tent_or_vessel;
+        without used_as_human_dwelling, used_for_custody_of_property;
+        expect not_made_out;
+    }
+    test "theft outside any building, tent or vessel" {
+        scenario "A commits theft from B in an open field, not in any building, tent or vessel.";
+        given commits_theft;
+        without in_building_tent_or_vessel;
+        expect not_made_out;
+    }
+}

@@ -9,7 +9,7 @@
      SECTION  a provision's number: digits, then capital letters, then bracketed parts,
               such as 300, 304A, 26C(3)(a)
      NUMBER   a SECTION that is digits only
-     MONEY    $ and digits, with commas allowed: $5,000
+     MONEY    a currency sign ($ £ € ₹ ¥) and digits, with commas allowed: $5,000
      WORD     letters, digits and _, not starting with a digit
      NAME     a WORD that is not a word of the language (the list is under "reserved")
      PART     a NAME that is not an OUTCOME
@@ -19,33 +19,49 @@
    before a provision or before anything inside one.
 
    One rule depends on the line: the NAME of a group sits on the same line as its
-   all_of or any_of. *)
+   all_of or any_of. One word is read by its place: "offence" is a name anywhere but
+   straight after refers, or, and, or their not. *)
 
 file          = { provision } ;
 provision     = ( "statute" | "general_exception" ) SECTION STRING "{" { member } "}" ;
-member        = definitions | conditions | effects | penalty
+member        = definitions | roles | conditions | effects | factors | penalty
               | illustration | exception | test ;
 
-definitions   = "definitions" "{" { NAME ":=" STRING [ ";" ] } "}" ;
+definitions   = "definitions" "{" { NAME ":=" words [ ";" ] } "}" ;
+words         = STRING [ "from" SECTION ] ;
+
+(* the other people and things a provision speaks of, each by the Act's words for it *)
+roles         = "roles" "{" { NAME ":=" words [ ";" ] } "}" ;
 
 conditions    = ( "elements" | "conditions" ) "{" { item } "}" ;
 item          = group | element ;
 group         = ( "all_of" | "any_of" ) [ NAME ] "{" { item } "}" ;
-element       = kind NAME ":=" STRING [ "refers" ref { "or" ref } ] [ ";" ] ;
+element       = kind NAME ":=" words [ "refers" ref ( { "or" ref } | { "and" ref } ) ]
+                [ cites ] [ ";" ] ;
 kind          = "actus_reus" | "mens_rea" | "circumstance" | "condition" ;
-ref           = [ "not" ] [ "breach" ] SECTION [ "." NAME ] ;
+ref           = [ "not" ] ( ( [ "breach" ] SECTION [ "." NAME ] | "part" SECTION "." NAME )
+                          [ "of" NAME ]
+                        | "offence" "of" NAME ) ;
+cites         = "cites" cite { "," cite } ;
+cite          = SECTION [ "." NAME ] ;
 
-effects       = "effects" "{" { force NAME ":=" STRING [ ";" ] } "}" ;
+effects       = "effects" "{" { force NAME ":=" words [ ";" ] } "}" ;
 force         = "obligation" | "prohibition" | "permission" | "consequence" ;
 
-penalty       = "penalty" [ combinator ] [ "when" NAME ] "{" { sentence } "}" ;
+factors       = "factors" "{" { NAME ":=" words [ cites ] [ ";" ] } "}" ;
+
+penalty       = "penalty" [ combinator ] [ "otherwise" | "when" selector { "," selector } ]
+                "{" { sentence } "}" ;
+selector      = alternative { "or" alternative } ;
+alternative   = [ "not" ] NAME ;
 combinator    = "all_of" | "any_of" | "one_of" ;
 sentence      = [ "optional" ] ( combinator "{" { sentence } "}" | punishment [ ";" ] ) ;
 punishment    = "imprisonment" ( "for" "life" | term )
               | "fine" [ sum ]
               | "caning" [ strokes ]
               | "death"
-              | "other" STRING ;
+              | "other" STRING
+              | "refers" ( SECTION | "offence" "of" NAME ) ;
 term          = "at" "least" duration [ "up" "to" duration ]
               | "up" "to" duration
               | duration [ "to" duration ] ;
@@ -59,25 +75,28 @@ duration      = NUMBER ( "year" | "years" | "month" | "months"
                        | "week" | "weeks" | "day" | "days" ) ;
 count         = NUMBER ( "stroke" | "strokes" ) ;
 
-illustration  = "illustration" [ WORD ] "{" STRING [ ";" ]
+illustration  = "illustration" [ WORD ] "{" words [ ";" ]
                 [ { stated | assumed } expect ] "}" ;
 exception     = "exception" NAME "{"
-                ( STRING [ ";" ] [ proviso ]
+                ( words [ ";" ] [ proviso ]
                 | item { item } [ proviso { item } ]
                 | proviso item { item } ) "}" ;
 proviso       = "unless" "{" item { item } "}" ;
-test          = "test" STRING "{" { stated } expect "}" ;
+test          = "test" STRING "{" [ "scenario" STRING [ ";" ] ] { stated } expect "}" ;
 
-stated        = ( "given" | "without" ) fact { "," fact } [ ";" ] ;
-assumed       = "assume" [ "not" ] fact { "," [ "not" ] fact } [ ";" ] ;
+(* NAME ":" makes the facts about that person; "as" says which roles the person fills *)
+stated        = ( "given" | "without" ) [ NAME ":" ] fact { "," fact } [ ";" ]
+              | "given" NAME "as" filled { "," filled } [ ";" ] ;
+assumed       = "assume" [ NAME ":" ] [ "not" ] fact { "," [ "not" ] fact } [ ";" ] ;
 fact          = [ SECTION "." ] NAME ;
-expect        = "expect"
+filled        = [ SECTION "." ] NAME [ "of" NAME ] ;
+expect        = "expect" [ NAME ":" ]
                 ( [ SECTION ] outcome
                 | [ "not" ] ( SECTION "." NAME | PART ) ) [ ";" ] ;
 outcome       = "made_out" | "not_made_out" | "applies" | "does_not_apply"
               | "excepted" | "undetermined" | "breached" | "complied" ;
 
-(* reserved: definitions elements conditions effects penalty illustration exception test
+(* reserved: definitions roles elements conditions effects factors penalty illustration exception test
    actus_reus mens_rea circumstance condition obligation prohibition permission
    consequence all_of any_of one_of statute general_exception refers not breach when
-   given without assume expect optional or *)
+   given without assume expect optional or scenario otherwise and from cites as of *)

@@ -1,0 +1,64 @@
+statute 414 "Assisting in concealment or disposal of stolen property" {
+    elements {
+        all_of {
+            /// The accused acts voluntarily.
+            mens_rea voluntarily := "voluntarily";
+            /// He helps to do one of these three things with the property.
+            any_of {
+                actus_reus assists_in_concealing := "assists in concealing";
+                actus_reus assists_in_disposing := "assists in … disposing of";
+                actus_reus assists_in_making_away := "assists in … making away with property";
+            }
+            /// His state of mind about the property: he knows, or has reason to believe.
+            any_of {
+                mens_rea knows := "which he knows";
+                mens_rea has_reason_to_believe := "has reason to believe";
+            }
+            /// What he knows or has reason to believe the property to be. The section's words make this the content of his state of mind.
+            any_of {
+                /// Stolen property, as section 410 defines it. The reference decides this from whether the property is in fact stolen property.
+                mens_rea to_be_stolen_property := "to be stolen property" refers 410;
+                /// Property got, wholly or partly, through a fraud or dishonesty offence.
+                mens_rea to_be_obtained_by_fraud := "property obtained in whole or in part through any criminal offence involving fraud or dishonesty";
+            }
+        }
+    }
+    factors {
+        /// Subsection (2): the property is a motor vehicle or a part of one. This only changes the punishment.
+        motor_vehicle := "If the property mentioned in subsection (1) is a motor vehicle or any component part of a motor vehicle as defined in section 379A(3)";
+    }
+    /// Subsection (1): imprisonment, a fine, or both.
+    penalty any_of when not motor_vehicle {
+        imprisonment up to 5 years;
+        fine;
+    }
+    /// Subsection (2): imprisonment is imposed; the court may add a fine and a driving disqualification.
+    penalty all_of when motor_vehicle {
+        imprisonment up to 5 years;
+        optional fine;
+        optional other "may be disqualified for such period as the court may order from the date of his release from imprisonment from holding or obtaining a driving licence under the Road Traffic Act 1961";
+    }
+    test "hiding a stolen painting for a friend" {
+        scenario "Z asks A to hide a painting in A's attic. A voluntarily helps Z to conceal it there. A knows the painting to be stolen property. It is not a motor vehicle or a part of one.";
+        given voluntarily, assists_in_concealing, knows, to_be_stolen_property;
+        without motor_vehicle;
+        expect made_out;
+    }
+    test "helping to sell off parts of a stolen car" {
+        scenario "A voluntarily helps Z to dispose of the engine of a car by finding a buyer for it. A has reason to believe the engine to be stolen property. The engine is a component part of a motor vehicle.";
+        given voluntarily, assists_in_disposing, has_reason_to_believe, to_be_stolen_property, motor_vehicle;
+        expect made_out;
+    }
+    test "a mover with no knowledge or reason to believe" {
+        scenario "A, a mover, is hired by Z and voluntarily helps him carry boxes away to a lorry. A does not know that the boxes hold stolen property or property obtained through fraud or dishonesty, and has no reason to believe so.";
+        given voluntarily, assists_in_making_away;
+        without knows, has_reason_to_believe;
+        expect not_made_out;
+    }
+    test "knowing the property is stolen but giving no help" {
+        scenario "A knows that the painting in Z's flat is stolen property. A does nothing to assist in concealing it, disposing of it or making away with it.";
+        given knows, to_be_stolen_property;
+        without assists_in_concealing, assists_in_disposing, assists_in_making_away;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,46 @@
+statute 144 "Joining an unlawful assembly armed with any deadly weapon" {
+    elements {
+        all_of {
+            any_of {
+                circumstance armed_with_deadly_weapon := "being armed with any deadly weapon";
+                /// a thing that is not a weapon by nature but is likely to kill if used as one
+                circumstance armed_with_thing_likely_to_cause_death := "with anything which, used as a weapon of offence, is likely to cause death";
+            }
+            /// membership is defined in section 142
+            actus_reus member_of_unlawful_assembly := "is a member of an unlawful assembly" refers 142;
+        }
+    }
+    /// any one of the three, or any combination of them
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+        caning;
+    }
+    /// the illustration only gives an example of such a thing and states no case, so it is quoted and not run
+    illustration {
+        "A wooden pole sharpened at the end is a thing which, used as a weapon of offence, is likely to cause death. This illustration is applicable to sections 148 and 158."
+    }
+    test "a member carrying a sword" {
+        scenario "A is a member of an unlawful assembly and carries a sword, a deadly weapon.";
+        given armed_with_deadly_weapon, member_of_unlawful_assembly;
+        expect made_out;
+    }
+    test "a member carrying a sharpened pole" {
+        scenario "A is a member of an unlawful assembly. A carries no weapon as such, but holds a wooden pole sharpened at the end, a thing likely to cause death if used as a weapon.";
+        given armed_with_thing_likely_to_cause_death, member_of_unlawful_assembly;
+        without armed_with_deadly_weapon;
+        expect made_out;
+    }
+    test "an unarmed member" {
+        scenario "A is a member of an unlawful assembly. A carries no deadly weapon and nothing that is likely to cause death if used as a weapon.";
+        given member_of_unlawful_assembly;
+        without armed_with_deadly_weapon, armed_with_thing_likely_to_cause_death;
+        expect not_made_out;
+    }
+    test "an armed man who is no member" {
+        scenario "A carries a sword, a deadly weapon, past a street where an unlawful assembly has gathered. A is not a member of it.";
+        given armed_with_deadly_weapon;
+        without member_of_unlawful_assembly;
+        expect not_made_out;
+    }
+}

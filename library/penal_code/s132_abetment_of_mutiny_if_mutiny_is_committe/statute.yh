@@ -1,0 +1,37 @@
+statute 132 "Abetment of mutiny, if mutiny is committed in consequence thereof" {
+    elements {
+        all_of {
+            /// abetting is defined in section 107
+            actus_reus abets := "abets" refers 107;
+            /// what he abets is mutiny by a member of the Singapore Armed Forces or of visiting forces lawfully here
+            circumstance mutiny_by_serviceman := "the committing of mutiny by an officer or any serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore";
+            /// the mutiny must actually follow from his abetment. Without this the case falls under section 131
+            circumstance mutiny_committed_in_consequence := "if mutiny be committed in consequence of that abetment";
+        }
+    }
+    /// death, or life imprisonment, or a term of up to 10 years to which a fine may be added
+    penalty one_of {
+        death;
+        imprisonment for life;
+        all_of {
+            imprisonment up to 10 years;
+            optional fine;
+        }
+    }
+    test "a mutiny that follows the urging" {
+        scenario "A abets a mutiny by urging B, a serviceman in the Singapore Armed Forces, and B's platoon to seize their camp. In consequence of A's urging they do.";
+        given abets, mutiny_by_serviceman, mutiny_committed_in_consequence;
+        expect made_out;
+    }
+    test "urging that comes to nothing" {
+        scenario "A abets a mutiny by urging B, a serviceman in the Singapore Armed Forces, to mutiny. B reports A at once and no mutiny is committed.";
+        given abets, mutiny_by_serviceman;
+        without mutiny_committed_in_consequence;
+        expect not_made_out;
+    }
+    test "a mutiny the accused did not abet" {
+        scenario "Servicemen in the Singapore Armed Forces mutiny. A, who lives near the camp, did not abet it in any way.";
+        without abets, mutiny_committed_in_consequence;
+        expect not_made_out;
+    }
+}

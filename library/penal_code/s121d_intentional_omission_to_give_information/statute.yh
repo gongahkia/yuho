@@ -1,0 +1,45 @@
+statute 121D "Intentional omission to give information of offences against section 121, 121A, 121B or 121C by a person bound to inform" {
+    elements {
+        all_of {
+            any_of {
+                /// he knows that one of those offences has been committed
+                mens_rea knows_offence_committed := "knowing … that any offence punishable under section 121, 121A, 121B or 121C has been committed";
+                /// or has reason to believe that it has
+                mens_rea reason_to_believe_offence_committed := "having reason to believe";
+            }
+            /// the keeping back is deliberate
+            mens_rea intentionally := "intentionally";
+            /// he does not give information about that offence
+            actus_reus omits_information := "omits to give any information respecting that offence";
+            /// and the law required him to give it
+            circumstance legally_bound := "which he is legally bound to give";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 10 years;
+        fine;
+    }
+    test "deliberate silence by a person bound to report" {
+        scenario "A knows that B has planned to kill the President, an offence punishable under section 121A. A is legally bound to give information about it to the police and deliberately gives none.";
+        given knows_offence_committed, intentionally, omits_information, legally_bound;
+        expect made_out;
+    }
+    test "reason to believe is enough" {
+        scenario "A has reason to believe that B has waged war against the Government, an offence punishable under section 121. A is legally bound to report it and deliberately says nothing.";
+        given reason_to_believe_offence_committed, intentionally, omits_information, legally_bound;
+        without knows_offence_committed;
+        expect made_out;
+    }
+    test "a person under no legal duty to report" {
+        scenario "A knows that B has planned to depose the President and deliberately tells nobody. A is not legally bound to give that information.";
+        given knows_offence_committed, intentionally, omits_information;
+        without legally_bound;
+        expect not_made_out;
+    }
+    test "an omission that is not intentional" {
+        scenario "A knows that an offence punishable under section 121 has been committed and is legally bound to report it. A means to report it but forgets, so gives no information, and the omission is not intentional.";
+        given knows_offence_committed, omits_information, legally_bound;
+        without intentionally;
+        expect not_made_out;
+    }
+}

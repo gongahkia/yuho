@@ -1,0 +1,46 @@
+statute 407 "Criminal breach of trust of property entrusted for purposes of transportation or storage" {
+    elements {
+        all_of {
+            /// The accused holds the property for one of these two paid purposes.
+            any_of {
+                /// To carry it for payment, as a carrier does.
+                circumstance entrusted_for_transportation := "being entrusted with property for the purpose of transportation for hire";
+                /// To keep it for payment, as a warehouse owner or operator does.
+                circumstance entrusted_for_storage := "being entrusted with property for the purpose of … storage for rent or charge";
+            }
+            /// He commits criminal breach of trust (section 405) of that same property.
+            actus_reus commits_criminal_breach_of_trust := "commits criminal breach of trust in respect of such property" refers 405;
+        }
+    }
+    /// The imprisonment is imposed; the court may add a fine.
+    penalty all_of {
+        imprisonment up to 15 years;
+        optional fine;
+    }
+    /// The illustration gives examples of who is entrusted in each way. It reaches no outcome, so it is quoted only.
+    illustration {
+        "A carrier is an example of a person who is entrusted with property for the purpose of transportation for hire and a warehouse owner or warehouse operator is an example of a person who is entrusted with property for the purpose of storage for rent or charge."
+    }
+    test "a lorry driver sells the cargo he was paid to deliver" {
+        scenario "B pays A, a lorry driver, to carry forty cartons of phones to a shop. A is entrusted with the cartons for the purpose of transportation for hire. A commits criminal breach of trust in respect of the cartons by selling them and keeping the money.";
+        given entrusted_for_transportation, commits_criminal_breach_of_trust;
+        expect made_out;
+    }
+    test "a warehouse operator sells goods stored with him" {
+        scenario "B pays A, a warehouse operator, a monthly charge to store B's furniture. A is entrusted with the furniture for storage for rent or charge. A commits criminal breach of trust in respect of the furniture by selling it.";
+        given entrusted_for_storage, commits_criminal_breach_of_trust;
+        expect made_out;
+    }
+    test "a friend who was lent the property, not paid to carry or store it" {
+        scenario "B lends A his camera for a holiday. A was not entrusted with it for the purpose of transportation for hire or for storage for rent or charge. A commits criminal breach of trust in respect of the camera by pawning it.";
+        given commits_criminal_breach_of_trust;
+        without entrusted_for_transportation, entrusted_for_storage;
+        expect not_made_out;
+    }
+    test "a carrier who delivers the goods" {
+        scenario "B pays A, a lorry driver, to carry forty cartons of phones to a shop. A is entrusted with the cartons for the purpose of transportation for hire and delivers all of them. A commits no criminal breach of trust.";
+        given entrusted_for_transportation;
+        without commits_criminal_breach_of_trust;
+        expect not_made_out;
+    }
+}

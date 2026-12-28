@@ -1,0 +1,35 @@
+general_exception 95 "Act causing slight harm" {
+    conditions {
+        all_of {
+            /// The act is an offence only because of harm: harm it causes, is meant to cause, or is known to be likely to cause.
+            any_of {
+                condition causes_harm := "by reason that it causes … any harm";
+                condition intended_to_cause_harm := "that it is intended to cause";
+                condition known_likely_to_cause_harm := "that it is known to be likely to cause";
+            }
+            /// The harm is trivial, judged by a person of ordinary sense and temper.
+            condition harm_is_slight := "that harm is so slight that no person of ordinary sense and temper would complain of such harm";
+        }
+    }
+    effects {
+        /// When the conditions are met, what was done is not an offence.
+        consequence no_offence := "Nothing is an offence";
+    }
+    test "a trivial harm actually caused" {
+        scenario "A, hurrying through a crowded train, brushes against B's shoulder. The act causes B a moment's discomfort, a harm so slight that no person of ordinary sense and temper would complain of it.";
+        given causes_harm, harm_is_slight;
+        expect applies;
+    }
+    test "a trivial harm that was intended" {
+        scenario "A flicks a drop of water at his colleague B as a joke, intending to cause B a moment's annoyance. The drop misses, so no harm is in fact caused. The harm intended is so slight that no person of ordinary sense and temper would complain of it.";
+        given intended_to_cause_harm, harm_is_slight;
+        without causes_harm;
+        expect applies;
+    }
+    test "a harm that an ordinary person would complain of" {
+        scenario "A punches B in the face and causes B a black eye. A person of ordinary sense and temper would complain of such harm.";
+        given causes_harm;
+        without harm_is_slight;
+        expect does_not_apply;
+    }
+}

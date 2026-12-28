@@ -1,0 +1,174 @@
+/// Subsection (1): when the right to defend property begins.
+statute 104(1) "Commencement of right of private defence of property" {
+    conditions {
+        all_of {
+            /// The defender's belief must be reasonable. The property may be his own or anyone else's.
+            condition reasonable_belief_of_danger := "the defender reasonably believes that there was a danger to property (either his own or that of any other person)";
+            /// The danger comes from one of four property offences, or an attempt at one.
+            /// Not tied to sections 378, 390, 425 and 441: the right turns on what the defender reasonably believes, not on the offence being made out.
+            any_of {
+                condition from_property_offence := "arising from any act which is an offence falling under the definition of theft, robbery, mischief or criminal trespass";
+                condition from_attempt := "which is an attempt to commit such an offence";
+            }
+        }
+    }
+    effects {
+        consequence right_starts := "The right of private defence of property starts when";
+    }
+    test "a thief reaching for a bicycle" {
+        scenario "A sees B cutting the lock on A's bicycle. A reasonably believes there is a danger to his property arising from B's act, which is an attempt to commit theft.";
+        given reasonable_belief_of_danger, from_attempt;
+        expect applies;
+    }
+    test "a trespasser in a neighbour's house" {
+        scenario "A sees B climb through the window of C's house while C is away. A reasonably believes there is a danger to C's property arising from B's act, which is criminal trespass.";
+        given reasonable_belief_of_danger, from_property_offence;
+        expect applies;
+    }
+    test "a danger that comes from no property offence" {
+        scenario "A's fence is about to be knocked down by B's car, which B has parked badly and which is rolling downhill by accident. A reasonably believes his property is in danger, but nothing B did is theft, robbery, mischief or criminal trespass, or an attempt at any of them.";
+        given reasonable_belief_of_danger;
+        without from_property_offence, from_attempt;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): against theft the right lasts until any one of three events.
+/// The language has no "until": each event is written as an exception, so that once one has happened this block no longer applies.
+statute 104(2) "Continuance of right of private defence of property against theft" {
+    conditions {
+        all_of {
+            /// The right must have started under subsection (1).
+            condition right_started := "The right of private defence of property" refers 104(1);
+            /// The offence defended against is theft.
+            condition against_theft := "against theft";
+        }
+    }
+    effects {
+        consequence right_continues := "continues till";
+    }
+    exception offender_retreated {
+        "the offender has effected his retreat with the property"
+    }
+    exception public_authority_assists {
+        "the assistance of a public authority is obtained"
+    }
+    exception property_recovered {
+        "the property has been recovered"
+    }
+    test "the thief is still running with the goods in sight" {
+        scenario "B snatches A's bag and runs. A's right of private defence of property has started, and it is a right against theft. A chases B down the street.";
+        given right_started, against_theft;
+        expect applies;
+    }
+    test "the thief has got away" {
+        scenario "B snatches A's bag and runs. A's right of private defence of property has started, and it is a right against theft. B gets clean away with the bag. A week later A sees B in a café and attacks him.";
+        given right_started, against_theft, offender_retreated;
+        expect excepted;
+    }
+    test "the bag has been recovered" {
+        scenario "B snatches A's bag and runs. A's right of private defence of property has started, and it is a right against theft. A catches B and takes the bag back. A then goes on beating B.";
+        given right_started, against_theft, property_recovered;
+        expect excepted;
+    }
+    test "the right is not one against theft" {
+        scenario "B is smashing the windows of A's car. A's right of private defence of property has started, but it is a right against mischief, not against theft.";
+        given right_started;
+        without against_theft;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (3): against robbery the right lasts while the violence, or the fear of it, lasts.
+statute 104(3) "Continuance of right of private defence of property against robbery" {
+    conditions {
+        all_of {
+            /// The right must have started under subsection (1).
+            condition right_started := "The right of private defence of property" refers 104(1);
+            /// The offence defended against is robbery.
+            condition against_robbery := "against robbery";
+            /// Either is enough. Each is asked as a fact about the moment the defender acts.
+            any_of {
+                condition offender_causes_or_attempts_harm := "as long as the offender causes or attempts to cause to any person death or hurt or wrongful restraint";
+                condition fear_continues := "as long as the fear of instant death or of instant hurt or of instant personal restraint continues";
+            }
+        }
+    }
+    effects {
+        consequence right_continues := "continues";
+    }
+    test "the robber is still holding a victim down" {
+        scenario "B robs a shop and pins the cashier C to the floor while he empties the till. A, a customer, has a right of private defence of property against the robbery, which has started. B is still wrongfully restraining C when A strikes B.";
+        given right_started, against_robbery, offender_causes_or_attempts_harm;
+        expect applies;
+    }
+    test "the violence has stopped but the fear has not" {
+        scenario "B robs a shop at knifepoint. A, the shopkeeper, has a right of private defence of property against the robbery, which has started. B has stopped waving the knife and is no longer causing or attempting to cause harm to anyone, but he is still in the shop with it and A still fears instant hurt.";
+        given right_started, against_robbery, fear_continues;
+        without offender_causes_or_attempts_harm;
+        expect applies;
+    }
+    test "the robber has gone and nobody is in fear" {
+        scenario "B robs a shop at knifepoint and leaves. A, the shopkeeper, had a right of private defence of property against the robbery, which had started. B is no longer causing or attempting to cause harm to anyone, and nobody is any longer in fear of instant death, hurt or restraint.";
+        given right_started, against_robbery;
+        without offender_causes_or_attempts_harm, fear_continues;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (4): against criminal trespass or mischief the right lasts while the offence is being committed.
+statute 104(4) "Continuance of right of private defence of property against criminal trespass or mischief" {
+    conditions {
+        all_of {
+            /// The right must have started under subsection (1).
+            condition right_started := "The right of private defence of property" refers 104(1);
+            /// The offence defended against is criminal trespass or mischief.
+            condition against_trespass_or_mischief := "against criminal trespass or mischief";
+            /// Asked as a fact about the moment the defender acts.
+            condition offender_continues := "as long as the offender continues in the commission of criminal trespass or mischief";
+        }
+    }
+    effects {
+        consequence right_continues := "continues";
+    }
+    test "a trespasser who refuses to leave" {
+        scenario "B walks into A's garden and refuses to leave. A's right of private defence of property has started, and it is a right against criminal trespass. B is still in the garden, continuing the trespass, when A pushes him out.";
+        given right_started, against_trespass_or_mischief, offender_continues;
+        expect applies;
+    }
+    test "the vandal has finished and left" {
+        scenario "B scratches A's car with a key and walks away. A's right of private defence of property had started, and it was a right against mischief. B is no longer committing mischief when A runs after him and hits him.";
+        given right_started, against_trespass_or_mischief;
+        without offender_continues;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (5): against house-breaking the right lasts while the house-breaking lasts.
+/// House-breaking is not named in subsection (1); it is a form of criminal trespass.
+statute 104(5) "Continuance of right of private defence of property against house-breaking" {
+    conditions {
+        all_of {
+            /// The right must have started under subsection (1).
+            condition right_started := "The right of private defence of property" refers 104(1);
+            /// The offence defended against is house-breaking.
+            condition against_house_breaking := "against house‑breaking";
+            /// Asked as a fact about the moment the defender acts.
+            condition house_breaking_continues := "as long as such house‑breaking continues";
+        }
+    }
+    effects {
+        consequence right_continues := "continues";
+    }
+    test "a burglar still inside the house" {
+        scenario "B breaks into A's house at night. A's right of private defence of property has started, and it is a right against house-breaking. B is still inside, and the house-breaking continues, when A strikes him.";
+        given right_started, against_house_breaking, house_breaking_continues;
+        expect applies;
+    }
+    test "the burglar has left" {
+        scenario "B breaks into A's house at night and then leaves. A's right of private defence of property had started, and it was a right against house-breaking. The house-breaking is over when A finds B in the next street and strikes him.";
+        given right_started, against_house_breaking;
+        without house_breaking_continues;
+        expect does_not_apply;
+    }
+}

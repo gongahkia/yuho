@@ -1,0 +1,69 @@
+/// An adult's sexual communication with a person below 16, made for sexual gratification or to humiliate, alarm or distress.
+statute 376EB "Sexual communication with minor below 16" {
+    definitions {
+        /// subsection (2)(a): the offence is complete whether or not B answers
+        reply_immaterial := "it is immaterial … whether B replied or responded to A’s communication mentioned in subsection (1)";
+        /// subsection (2)(b): the communication need not start in Singapore
+        origin_immaterial := "whether such communication originated in Singapore";
+    }
+    elements {
+        all_of {
+            /// the accused is an adult
+            circumstance accused_adult := "Any person of or above 18 years of age (A)";
+            /// one of two purposes
+            any_of {
+                mens_rea purpose_sexual_gratification := "for the purpose of obtaining sexual gratification";
+                mens_rea purpose_humiliation_alarm_distress := "of causing another person (B) humiliation, alarm or distress";
+            }
+            /// the communicating is deliberate
+            mens_rea intentional := "A intentionally";
+            actus_reus communicated_with_b := "communicated with B";
+            circumstance communication_sexual := "the communication is sexual";
+            circumstance b_below_16 := "at the time of the communication, B is below 16 years of age";
+            /// no reasonable belief that B is 16 or older
+            mens_rea no_reasonable_belief_16 := "A does not reasonably believe that B is of or above 16 years of age";
+            /// the proviso to subsection (2)(b): the place of origin does not matter only where one of them was in Singapore
+            circumstance a_or_b_in_singapore := "provided that either A or B was in Singapore at the time of such communication";
+        }
+    }
+    factors {
+        /// both parts are needed for the higher punishment: the victim's age and A's lack of reasonable belief about it
+        victim_below_14 := "in the case where the offence is committed against a victim who is below 14 years of age and A does not reasonably believe that B is of or above that age";
+    }
+    penalty any_of when victim_below_14 {
+        imprisonment up to 3 years;
+        fine;
+    }
+    /// "in any other case"
+    penalty any_of when not victim_below_14 {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// subsection (4): a communication with one's spouse, with that spouse's consent
+    exception spouse_consents {
+        condition with_spouse := "for any communication with his or her spouse";
+        condition spouse_consent := "with the consent of that spouse";
+    }
+    test "sexual communication with a person below 16 for sexual gratification" {
+        scenario "A is of or above 18 years of age. For the purpose of obtaining sexual gratification, A intentionally communicates with B, and the communication is sexual. B is below 16 years of age at the time, A does not reasonably believe that B is of or above 16, and A is in Singapore at the time.";
+        given accused_adult, purpose_sexual_gratification, intentional, communicated_with_b, communication_sexual, b_below_16, no_reasonable_belief_16, a_or_b_in_singapore;
+        expect made_out;
+    }
+    test "A reasonably believes B is of or above 16" {
+        scenario "A is of or above 18 years of age. To cause B distress, A intentionally communicates with B, and the communication is sexual. B is below 16 years of age and both are in Singapore, but A reasonably believes that B is of or above 16.";
+        given accused_adult, purpose_humiliation_alarm_distress, intentional, communicated_with_b, communication_sexual, b_below_16, a_or_b_in_singapore;
+        without no_reasonable_belief_16;
+        expect not_made_out;
+    }
+    test "neither purpose is present" {
+        scenario "A is of or above 18 years of age and in Singapore. A intentionally communicates with B, who is below 16 years of age, and the communication is sexual. A does not reasonably believe that B is of or above 16. A's purpose is neither to obtain sexual gratification nor to cause B humiliation, alarm or distress.";
+        given accused_adult, intentional, communicated_with_b, communication_sexual, b_below_16, no_reasonable_belief_16, a_or_b_in_singapore;
+        without purpose_sexual_gratification, purpose_humiliation_alarm_distress;
+        expect not_made_out;
+    }
+    test "the communication is with A's spouse, who consents" {
+        scenario "A is of or above 18 years of age and in Singapore. For the purpose of obtaining sexual gratification, A intentionally communicates with B, and the communication is sexual. B is below 16 years of age and A does not reasonably believe otherwise. B is A's spouse and consents to the communication.";
+        given accused_adult, purpose_sexual_gratification, intentional, communicated_with_b, communication_sexual, b_below_16, no_reasonable_belief_16, a_or_b_in_singapore, with_spouse, spouse_consent;
+        expect excepted;
+    }
+}

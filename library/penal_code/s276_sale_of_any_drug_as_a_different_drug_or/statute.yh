@@ -1,0 +1,41 @@
+statute 276 "Sale of any drug as a different drug or preparation" {
+    elements {
+        all_of {
+            /// he knows what he is doing
+            mens_rea knowingly := "knowingly";
+            any_of {
+                /// he sells it
+                actus_reus sells := "sells";
+                /// or puts it up or sets it out for sale
+                actus_reus offers_or_exposes_for_sale := "offers or exposes for sale";
+                /// or hands it out from a dispensary for medicinal use
+                actus_reus issues_from_dispensary := "issues from a dispensary for medicinal purposes";
+            }
+            /// the thing is a drug or medical preparation
+            circumstance drug_or_preparation := "any drug or medical preparation";
+            /// and it is passed off as a different one
+            circumstance as_different_drug := "as a different drug or medical preparation";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "selling a cheap painkiller labelled as an antibiotic" {
+        scenario "A, a shopkeeper, sells Z tablets of a common painkiller, a drug, in a box labelled as an antibiotic. A knows the tablets are not what the label says.";
+        given knowingly, sells, drug_or_preparation, as_different_drug;
+        expect made_out;
+    }
+    test "a dispensary hands out one preparation as another on purpose" {
+        scenario "A, a dispenser, runs out of the prescribed ointment. Knowing what he is doing, he issues from the dispensary, for Z's treatment, a different medical preparation in a tube marked with the prescribed ointment's name. Nothing is sold or offered for sale.";
+        given knowingly, issues_from_dispensary, drug_or_preparation, as_different_drug;
+        without sells, offers_or_exposes_for_sale;
+        expect made_out;
+    }
+    test "an honest mix-up of two bottles" {
+        scenario "A, a pharmacist, sells Z a drug from a bottle that a supplier had wrongly labelled as a different drug. A does not know of the mistake.";
+        given sells, drug_or_preparation, as_different_drug;
+        without knowingly;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,62 @@
+statute 352 "Punishment for using criminal force otherwise than on grave and sudden provocation" {
+    definitions {
+        /// the opening of the Explanation: the three cases in the exception's proviso are cases where provocation does not help the offender
+        provocation_not_mitigating := "Grave and sudden provocation will not mitigate the punishment for an offence under this section";
+        /// the last sentence of the Explanation
+        question_of_fact := "Whether the provocation was grave and sudden enough to mitigate the offence, is a question of fact.";
+    }
+    elements {
+        any_of {
+            /// defined in section 351
+            actus_reus assaults := "assaults" refers 351;
+            /// defined in section 350
+            actus_reus uses_criminal_force := "uses criminal force to any person" refers 350;
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 months;
+        fine up to $1,500;
+    }
+    /// "otherwise than": an assault on grave and sudden provocation given by the victim falls outside this section, and section 358 punishes it instead
+    /// the Explanation is the proviso: in any of its three cases the provocation does not count and this section applies after all
+    exception grave_and_sudden_provocation {
+        condition on_provocation := "on grave and sudden provocation given by that person";
+        unless {
+            any_of {
+                /// the offender went looking for the provocation as an excuse
+                condition provocation_sought := "if the provocation is sought or voluntarily provoked by the offender as an excuse for the offence";
+                /// the offender knew, or had reason to believe, that what provoked him was done in obedience to the law or by a public servant lawfully using his powers
+                condition provocation_known_to_be_lawful_act := "if the offender knows or has reason to believe that the provocation is given by anything done in obedience to the law or by a public servant in the lawful exercise of the powers of such public servant";
+                /// what provoked him was done in lawful private defence
+                condition provocation_by_private_defence := "if the provocation is given by anything done in the lawful exercise of the right of private defence";
+            }
+        }
+    }
+    test "a shove with no provocation" {
+        scenario "A uses criminal force to B by shoving him in a queue. B had done nothing to provoke A.";
+        given uses_criminal_force;
+        without on_provocation;
+        expect made_out;
+    }
+    test "a raised fist after a grave and sudden insult" {
+        scenario "B gravely and suddenly provokes A. On that provocation A assaults B by raising his fist at him. A had not sought the provocation, B was not acting under the law or as a public servant, and B was not defending himself.";
+        given assaults, on_provocation;
+        without provocation_sought, provocation_known_to_be_lawful_act, provocation_by_private_defence;
+        expect excepted;
+    }
+    test "a man who goads another into insulting him and then hits him" {
+        scenario "A taunts B so that B will insult him and give A an excuse to hit B. B gravely and suddenly insults A, and on that provocation A uses criminal force to B. A sought the provocation as an excuse for the offence.";
+        given uses_criminal_force, on_provocation, provocation_sought;
+        expect made_out;
+    }
+    test "provocation by a police officer making a lawful arrest" {
+        scenario "B, a police officer, lawfully arrests A's brother, and this gravely and suddenly provokes A. On that provocation A uses criminal force to B. A knows that B is a public servant lawfully exercising his powers.";
+        given uses_criminal_force, on_provocation, provocation_known_to_be_lawful_act;
+        expect made_out;
+    }
+    test "neither an assault nor criminal force" {
+        scenario "A shouts at B from across the road. A neither assaults B nor uses criminal force to him.";
+        without assaults, uses_criminal_force;
+        expect not_made_out;
+    }
+}

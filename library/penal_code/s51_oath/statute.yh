@@ -1,0 +1,46 @@
+/// Widens "oath" to cover affirmations and certain declarations.
+/// The section says "includes", so the list is not closed; the language cannot mark that.
+statute 51 "“Oath”" {
+    definitions {
+        /// the term this section names
+        oath := "The word “oath” includes";
+        /// it makes no difference whether a court is involved
+        court_immaterial := "whether in a court of justice or not";
+    }
+    conditions {
+        any_of {
+            /// an affirmation the law allows in place of an oath
+            condition solemn_affirmation := "a solemn affirmation substituted by law for an oath";
+            /// the "and" adds to the list; each item is enough alone
+            all_of declaration {
+                condition declaration_by_law := "and any declaration required or authorised by law";
+                any_of {
+                    condition before_a_public_servant := "to be made before a public servant";
+                    condition for_purpose_of_proof := "to be used for the purpose of proof";
+                }
+            }
+        }
+    }
+    test "a witness who affirms" {
+        scenario "A, a witness, declines to swear and instead makes the solemn affirmation that the law substitutes for an oath.";
+        given solemn_affirmation;
+        expect applies;
+    }
+    test "a statutory declaration made before a public servant" {
+        scenario "B makes a declaration that a written law requires, and the law requires it to be made before a public servant. B makes no solemn affirmation.";
+        given declaration_by_law, before_a_public_servant;
+        without solemn_affirmation;
+        expect applies;
+    }
+    test "a declaration required by law that is neither before a public servant nor for proof" {
+        scenario "Z fills in a declaration that a law requires members of a club to give to the club secretary. It is not to be made before a public servant and is not to be used for the purpose of proof. Z makes no solemn affirmation.";
+        given declaration_by_law;
+        without before_a_public_servant, for_purpose_of_proof, solemn_affirmation;
+        expect does_not_apply;
+    }
+    test "a casual promise" {
+        scenario "A tells B, on his word of honour, that a story is true. It is not a solemn affirmation substituted by law for an oath, and no law requires or authorises the statement.";
+        without solemn_affirmation, declaration_by_law;
+        expect does_not_apply;
+    }
+}

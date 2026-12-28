@@ -1,0 +1,53 @@
+/// Extends section 376B across the border in three cases: a citizen or permanent resident acting abroad, a person in Singapore dealing with a minor abroad, and a person abroad dealing with a minor in Singapore.
+statute 376C "Commercial sex with minor below 18 years of age outside or partially outside Singapore" {
+    elements {
+        any_of {
+            /// subsection (1)
+            all_of citizen_or_resident_abroad {
+                circumstance citizen_or_permanent_resident := "being a citizen or a permanent resident of Singapore";
+                circumstance acts_outside_singapore := "does, outside Singapore";
+                /// the act meets section 376B but for where it is done
+                actus_reus act_would_be_376b_offence := "any act that would, if done in Singapore, constitute an offence under section 376B" refers 376B;
+            }
+            /// subsection (1A): A is in Singapore and the minor is not
+            all_of minor_outside_singapore {
+                circumstance acts_in_singapore := "does in Singapore";
+                circumstance involves_minor_outside := "any act involving a person below 18 years of age (B) who is outside Singapore";
+                /// the act meets section 376B but for where B is
+                actus_reus would_be_offence_if_b_in_singapore := "that would if B were in Singapore constitute an offence under section 376B" refers 376B;
+            }
+            /// subsection (1B): the minor is in Singapore and the actor is not. No citizenship or residence is required
+            all_of minor_in_singapore {
+                circumstance acts_abroad := "does outside Singapore";
+                circumstance involves_minor_in_singapore := "any act involving a person below 18 years of age who is in Singapore";
+                /// the act meets section 376B but for where it is done
+                actus_reus would_be_offence_if_done_in_singapore := "that would if done in Singapore constitute an offence under section 376B" refers 376B;
+            }
+        }
+    }
+    /// subsection (2): the punishment is whatever section 376B gives for the same act; this section states no figure of its own
+    penalty {
+        other "the same punishment with which he would have been punished had he been convicted of an offence under section 376B";
+    }
+    test "a citizen obtains a minor's sexual services abroad" {
+        scenario "A is a citizen of Singapore. Outside Singapore, A obtains for consideration the sexual services of B, who is below 18 years of age.";
+        given citizen_or_permanent_resident, acts_outside_singapore, 376B.obtains_sexual_services, 376B.person_below_18;
+        expect made_out;
+    }
+    test "a person in Singapore deals with a minor who is abroad" {
+        scenario "A does an act in Singapore involving B, a person below 18 years of age who is outside Singapore. The act would constitute an offence under section 376B if B were in Singapore.";
+        given acts_in_singapore, involves_minor_outside, would_be_offence_if_b_in_singapore;
+        expect made_out;
+    }
+    test "a person abroad who is neither citizen nor permanent resident, minor also abroad" {
+        scenario "A is not a citizen or permanent resident of Singapore. Outside Singapore, A does an act that would be an offence under section 376B if done in Singapore. The act is not done in Singapore and does not involve a person below 18 years of age who is in Singapore.";
+        given acts_outside_singapore, act_would_be_376b_offence;
+        without citizen_or_permanent_resident, acts_in_singapore, involves_minor_in_singapore;
+        expect not_made_out;
+    }
+    test "a person abroad deals with a minor in Singapore" {
+        scenario "A does an act outside Singapore involving a person below 18 years of age who is in Singapore. The act would constitute an offence under section 376B if done in Singapore.";
+        given acts_abroad, involves_minor_in_singapore, would_be_offence_if_done_in_singapore;
+        expect made_out;
+    }
+}

@@ -1,0 +1,35 @@
+/// Changing how currency looks so that it will pass as currency of another kind.
+statute 489G "Altering appearance of currency with intent that it shall pass as currency of different description" {
+    elements {
+        all_of {
+            /// he does something to currency
+            actus_reus performs_operation := "performs on any currency any operation";
+            /// the operation changes how the currency looks
+            actus_reus alters_appearance := "which alters the appearance of that currency";
+            /// he means it to be taken for currency of another kind
+            mens_rea intention_to_pass := "with the intention that that currency will pass as currency of a different description";
+        }
+    }
+    /// imprisonment, to which the court may add a fine
+    penalty {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    test "gilding a silver coin to pass it as gold" {
+        scenario "A coats a silver coin with gilt. The coating is an operation on the coin and changes how it looks. A means the coin to pass as a gold coin of higher value.";
+        given performs_operation, alters_appearance, intention_to_pass;
+        expect made_out;
+    }
+    test "painting a note as a keepsake" {
+        scenario "A draws a cartoon across a banknote as a birthday keepsake for B. The drawing is an operation on the note and changes how it looks. A has no intention that the note will pass as currency of a different description.";
+        given performs_operation, alters_appearance;
+        without intention_to_pass;
+        expect not_made_out;
+    }
+    test "an operation that leaves the appearance as it was" {
+        scenario "A, intending a two-dollar note to pass as a ten-dollar note, presses it flat under a book. The pressing is an operation on the note, but it does not alter the note's appearance.";
+        given performs_operation, intention_to_pass;
+        without alters_appearance;
+        expect not_made_out;
+    }
+}

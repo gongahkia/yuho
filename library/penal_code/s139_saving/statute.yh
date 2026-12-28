@@ -1,0 +1,31 @@
+/// This section takes persons under military law out of the punishments of this Chapter (sections 131 to 140B). The language has no way to attach it to each of those offences from here, so it stands alone.
+statute 139 "Saving" {
+    conditions {
+        all_of {
+            /// a law on the discipline of the Singapore Armed Forces punishes an offence matching one defined in this Chapter
+            condition corresponding_offence_in_service_law := "provision is made in any law relating to the discipline of the Singapore Armed Forces for the punishment of an offence corresponding to an offence defined in this Chapter";
+            /// and the person is subject to that provision
+            condition subject_to_provision := "who is subject to such provision";
+        }
+    }
+    effects {
+        /// such a person is not punished under the Code for the Chapter offence
+        consequence not_punishable_under_code := "no person … shall be subject to punishment under this Code for the offence defined in this Chapter";
+    }
+    test "a serviceman whose conduct service law already punishes" {
+        scenario "A is a serviceman in the Singapore Armed Forces who abets a mutiny. The law on the discipline of the Singapore Armed Forces provides for the punishment of a corresponding offence, and A is subject to that provision.";
+        given corresponding_offence_in_service_law, subject_to_provision;
+        expect applies;
+    }
+    test "a civilian not subject to service law" {
+        scenario "A is a civilian who abets a mutiny. The law on the discipline of the Singapore Armed Forces provides for the punishment of a corresponding offence, but A is not subject to that provision.";
+        given corresponding_offence_in_service_law;
+        without subject_to_provision;
+        expect does_not_apply;
+    }
+    test "no corresponding offence in service law" {
+        scenario "A is a serviceman subject to the law on the discipline of the Singapore Armed Forces. That law makes no provision for punishing any offence corresponding to the Chapter offence A is charged with.";
+        without corresponding_offence_in_service_law;
+        expect does_not_apply;
+    }
+}

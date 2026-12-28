@@ -1,0 +1,72 @@
+/// Sexual penetration between close family relatives who are both 16 or older, with knowledge of the relationship.
+statute 376G "Incest" {
+    definitions {
+        /// subsection (2): who is a close family relative, whether or not the relationship is traced through marriage
+        close_family_relative := "if B is A’s grandchild, child, sibling, half‑sibling, parent or grandparent (whether such relationship is or is not traced through lawful wedlock)";
+        /// subsection (5)(a): B's consent is no part of what must be proved
+        consent_need_not_be_proved := "it is not necessary for the prosecution to prove that B did consent to the act of penetration mentioned in subsection (1)";
+        /// subsection (5)(b): nor does B's consent excuse the act
+        consent_no_defence := "it is not a defence that B did consent to that act";
+    }
+    elements {
+        all_of {
+            circumstance a_16_or_above := "Any person (A) of or above 16 years of age";
+            /// the four acts of subsection (1)(a) to (d)
+            any_of {
+                /// (a): A penetrates B with A's penis
+                actus_reus a_penetrates_b_with_penis := "penetrates, with A’s penis, the vagina, anus or mouth, as the case may be, of a person";
+                /// (b): A penetrates B with another part of the body or a thing
+                actus_reus a_sexually_penetrates_b := "sexually penetrates, with a part of A’s body (other than A’s penis, if A is a man) or anything else, the vagina or anus, as the case may be, of a person";
+                /// (c): A causes or permits B, a man, to penetrate A with B's penis
+                actus_reus b_penetrates_a_with_penis := "causes or permits a man … to penetrate, with B’s penis, the vagina, anus or mouth, as the case may be, of A";
+                /// (d): A causes or permits B to penetrate A with another part of the body or a thing
+                actus_reus b_sexually_penetrates_a := "causes or permits a person … to sexually penetrate, with a part of B’s body (other than B’s penis, if B is a man) or anything else, the vagina or anus, as the case may be, of A";
+            }
+            /// each of the four paragraphs says this of B
+            circumstance b_16_or_above := "of or above 16 years of age who is a close family relative (B)";
+            /// subsection (2) lists the relationships
+            circumstance b_close_family_relative := "B is a close family relative of A";
+            mens_rea knows_close_family_relative := "knowing that B is a close family relative";
+        }
+    }
+    penalty {
+        imprisonment up to 5 years;
+    }
+    /// subsection (4): an act that is rape, sexual assault involving penetration, or exploitative sexual penetration of a minor is left to those sections
+    exception graver_offence {
+        condition act_is_graver_offence := "This section does not apply to an act of penetration mentioned in subsection (1) which would constitute an offence under section 375(1)(a), 375(1A)(a), 376(2) or 376AA(1)" refers 375(1)(a) or 375(1A)(a) or 376 or 376AA;
+    }
+    /// subsection (6): the accused is a person below 18 who is the victim of a section 376AA offence made up of the same acts.
+    /// The reference is met when section 376AA is made out on the facts; the language does not say which person committed it.
+    exception minor_victim {
+        condition accused_below_18 := "A person below 18 years of age";
+        condition victim_of_376aa := "who is a victim of an offence under section 376AA … in respect of the same acts constituting the offence under that section" refers 376AA;
+    }
+    test "A penetrates a sibling of 20 knowing the relationship" {
+        scenario "A is of or above 16 years of age. A penetrates, with A's penis, the vagina of B. B is of or above 16 years of age and is A's sibling, and A knows that B is a close family relative.";
+        given a_16_or_above, a_penetrates_b_with_penis, b_16_or_above, b_close_family_relative, knows_close_family_relative;
+        expect made_out;
+    }
+    test "A does not know B is a close family relative" {
+        scenario "A is of or above 16 years of age. A permits B, a man, to penetrate A's vagina with B's penis. B is of or above 16 years of age and is A's half-sibling. A does not know that B is a close family relative.";
+        given a_16_or_above, b_penetrates_a_with_penis, b_16_or_above, b_close_family_relative;
+        without knows_close_family_relative;
+        expect not_made_out;
+    }
+    test "B is not a close family relative" {
+        scenario "A is of or above 16 years of age. A sexually penetrates B's anus with a part of A's body other than A's penis. B is of or above 16 years of age. B is not A's grandchild, child, sibling, half-sibling, parent or grandparent.";
+        given a_16_or_above, a_sexually_penetrates_b, b_16_or_above;
+        without b_close_family_relative;
+        expect not_made_out;
+    }
+    test "the act would be an offence under one of the sections named in subsection (4)" {
+        scenario "A is of or above 16 years of age. A penetrates, with A's penis, the vagina of B, who is of or above 16 years of age and is A's child, knowing that B is a close family relative. The act of penetration would constitute an offence under section 375(1)(a).";
+        given a_16_or_above, a_penetrates_b_with_penis, b_16_or_above, b_close_family_relative, knows_close_family_relative, act_is_graver_offence;
+        expect excepted;
+    }
+    test "the accused is below 18 and the victim of a section 376AA offence in the same acts" {
+        scenario "A is of or above 16 but below 18 years of age. A permits B, a man of or above 16 years of age who is A's parent, to penetrate A's mouth with B's penis, and A knows that B is a close family relative. A is the victim of an offence under section 376AA made up of the same acts.";
+        given a_16_or_above, b_penetrates_a_with_penis, b_16_or_above, b_close_family_relative, knows_close_family_relative, accused_below_18, victim_of_376aa;
+        expect excepted;
+    }
+}

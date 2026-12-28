@@ -1,0 +1,56 @@
+/// Hiding, desecrating or getting rid of a human corpse so as to hinder its discovery or identification, or the pursuit of an offence.
+statute 308B "Concealment, desecration or disposal of corpse that impedes discovery, identification, criminal investigations or prosecutions" {
+    definitions {
+        /// subsection (3): desecration takes in any act done after death, with these as examples
+        desecrate := "“desecrate”, in relation to a human corpse, includes any act committed after the death of a living person including but not limited to dismemberment, disfigurement, mutilation, burning, or any act committed to cause the human corpse in whole or in part to be devoured, scattered or dissipated";
+    }
+    elements {
+        all_of {
+            /// the state of mind that goes with the act done to the corpse
+            any_of {
+                mens_rea intentionally := "intentionally";
+                mens_rea knowingly := "knowingly";
+            }
+            /// what is done to the corpse
+            any_of {
+                actus_reus conceals := "conceals";
+                actus_reus desecrates := "desecrates";
+                actus_reus disposes := "disposes of a human corpse";
+            }
+            /// the act must in fact hinder or stop one of the things below; the section does not require that this result be intended
+            actus_reus impedes_or_prevents := "by such act impedes or prevents";
+            any_of {
+                /// paragraph (a)
+                circumstance discovery_or_identification := "the discovery or identification of a human corpse";
+                /// paragraph (b)
+                circumstance detection_investigation_or_prosecution := "the detection, investigation or prosecution of an offence under this Code or any other written law";
+            }
+        }
+    }
+    /// subsection (2)
+    penalty {
+        imprisonment up to 7 years;
+    }
+    test "burying a body in the forest so it is not found" {
+        scenario "Z dies in A's flat. A intentionally conceals Z's corpse by burying it in a forest, and by doing so prevents the discovery of the corpse.";
+        given intentionally, conceals, impedes_or_prevents, discovery_or_identification;
+        expect made_out;
+    }
+    test "burning a body, which sets back a murder investigation" {
+        scenario "A knowingly burns the corpse of Z, who had been killed by B. The burning destroys the evidence of how Z died and so impedes the investigation of the offence against Z.";
+        given knowingly, desecrates, impedes_or_prevents, detection_investigation_or_prosecution;
+        expect made_out;
+    }
+    test "an ordinary cremation" {
+        scenario "A, an undertaker, intentionally disposes of Z's corpse by cremating it after the death has been registered. The cremation impedes or prevents nothing.";
+        given intentionally, disposes;
+        without impedes_or_prevents;
+        expect not_made_out;
+    }
+    test "a body moved by accident" {
+        scenario "A tips a skip of rubble into a pit without knowing that Z's corpse lies in the skip. The corpse is buried, which prevents its discovery. A acted neither intentionally nor knowingly as to the corpse.";
+        given conceals, impedes_or_prevents, discovery_or_identification;
+        without intentionally, knowingly;
+        expect not_made_out;
+    }
+}

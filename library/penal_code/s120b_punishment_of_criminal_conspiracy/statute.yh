@@ -1,0 +1,35 @@
+statute 120B "Punishment of criminal conspiracy" {
+    elements {
+        all_of {
+            /// he is a party to a criminal conspiracy, as section 120A defines it
+            actus_reus party_to_conspiracy := "is a party to a criminal conspiracy" refers 120A;
+            /// this section punishes only where the Code does not punish that conspiracy expressly elsewhere
+            circumstance no_express_provision := "where no express provision is made in this Code for the punishment of such a conspiracy";
+        }
+    }
+    /// the punishment is that for abetting the offence conspired at (sections 109 to 116), so it depends on that offence and is quoted, not stated as a figure
+    penalty {
+        other "punished in the same manner as if he had abetted the offence that is the subject of the conspiracy";
+    }
+    test "a party to a conspiracy the Code does not punish expressly" {
+        scenario "A is a party to a criminal conspiracy to cheat a bank. The Code has no provision of its own for punishing a conspiracy of that kind.";
+        given party_to_conspiracy, no_express_provision;
+        expect made_out;
+    }
+    test "an agreement to commit an offence, with no express provision" {
+        scenario "A and B agree that they will steal a car together. The Code has no provision of its own for punishing a conspiracy to steal.";
+        given 120A.agrees_with_another, 120A.agreement_to_commit, no_express_provision;
+        expect made_out;
+    }
+    test "a conspiracy for which the Code makes express provision" {
+        scenario "A is a party to a criminal conspiracy. The Code has a provision of its own that states the punishment for a conspiracy of that kind.";
+        given party_to_conspiracy;
+        without no_express_provision;
+        expect not_made_out;
+    }
+    test "no conspiracy at all" {
+        scenario "A is charged with conspiracy, but A agreed on nothing with anyone and is a party to no criminal conspiracy.";
+        without party_to_conspiracy;
+        expect not_made_out;
+    }
+}

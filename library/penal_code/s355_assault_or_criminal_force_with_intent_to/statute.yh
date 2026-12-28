@@ -1,0 +1,50 @@
+statute 355 "Assault or criminal force with intent to dishonour otherwise than on grave and sudden provocation" {
+    elements {
+        all_of {
+            any_of {
+                /// defined in section 351
+                actus_reus assaults := "assaults" refers 351;
+                /// defined in section 350
+                actus_reus uses_criminal_force := "uses criminal force to any person" refers 350;
+            }
+            /// he means, by the assault or force, to dishonour the victim
+            mens_rea intending_to_dishonour := "intending thereby to dishonour that person";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// "otherwise than": an assault on grave and sudden provocation given by the victim falls outside this section
+    exception grave_and_sudden_provocation {
+        condition on_provocation := "on grave and sudden provocation given by that person";
+        /// the Explanation brings in the Explanation to section 352: the provocation does not count if the offender sought it as an excuse, if he knew or had reason to believe it came from something done in obedience to the law or by a public servant lawfully using his powers, or if it came from lawful private defence
+        /// those three cases are section 352's words and cannot be quoted here, so this one condition is so when any of them is so
+        unless {
+            condition provocation_ruled_out_by_section_352_explanation := "This section is subject to the same explanation as section 352";
+        }
+    }
+    test "a man is slapped in public to shame him" {
+        scenario "A uses criminal force to B by slapping him before a crowd, intending thereby to dishonour B. B had done nothing to provoke A.";
+        given uses_criminal_force, intending_to_dishonour;
+        without on_provocation;
+        expect made_out;
+    }
+    test "the same slap after a grave and sudden insult" {
+        scenario "B gravely and suddenly provokes A. On that provocation A uses criminal force to B by slapping him before a crowd, intending thereby to dishonour B. None of the cases in the Explanation to section 352 is so: A did not seek the provocation, and it did not come from any lawful act or from private defence.";
+        given uses_criminal_force, intending_to_dishonour, on_provocation;
+        without provocation_ruled_out_by_section_352_explanation;
+        expect excepted;
+    }
+    test "a man who sought the insult as his excuse" {
+        scenario "A taunts B so that B will insult him and give A an excuse. B gravely and suddenly insults A, and on that provocation A slaps B before a crowd, intending thereby to dishonour him. Because A sought the provocation as an excuse, the Explanation to section 352 rules it out.";
+        given uses_criminal_force, intending_to_dishonour, on_provocation, provocation_ruled_out_by_section_352_explanation;
+        expect made_out;
+    }
+    test "a shove with no intention to dishonour" {
+        scenario "A uses criminal force to B by shoving him out of the way. A does not intend thereby to dishonour B.";
+        given uses_criminal_force;
+        without intending_to_dishonour;
+        expect not_made_out;
+    }
+}

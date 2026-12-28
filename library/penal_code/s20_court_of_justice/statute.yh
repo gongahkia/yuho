@@ -1,0 +1,48 @@
+/// A "court of justice" is a judge, or a bench of judges, with power to act judicially, while actually doing so.
+statute 20 "“Court of justice”" {
+    definitions {
+        /// the words being defined
+        court_of_justice_term := "The words “court of justice” denote";
+    }
+    conditions {
+        all_of {
+            any_of {
+                /// one judge with power to sit alone
+                all_of single_judge {
+                    /// "judge" is defined in section 19
+                    condition judge := "a judge" refers 19;
+                    condition empowered_to_act_alone := "who is empowered by law to act judicially alone";
+                }
+                /// several judges with power to sit together
+                all_of bench {
+                    condition body_of_judges := "a body of judges";
+                    condition empowered_to_act_as_body := "which is empowered by law to act judicially as a body";
+                }
+            }
+            /// only while sitting judicially, not at other times
+            condition acting_judicially := "when such judge or body of judges is acting judicially";
+        }
+    }
+    test "a District Judge hearing a trial" {
+        scenario "A is a judge who is empowered by law to act judicially alone. A is hearing a criminal trial and is acting judicially.";
+        given judge, empowered_to_act_alone, acting_judicially;
+        expect applies;
+    }
+    test "three judges hearing an appeal" {
+        scenario "A, B and Z are a body of judges that the law empowers to act judicially as a body. They are sitting together to hear an appeal and are acting judicially.";
+        given body_of_judges, empowered_to_act_as_body, acting_judicially;
+        expect applies;
+    }
+    test "a judge at an administrative meeting" {
+        scenario "A is a judge who is empowered by law to act judicially alone. A is chairing a meeting about court staffing and is not acting judicially.";
+        given judge, empowered_to_act_alone;
+        without acting_judicially;
+        expect does_not_apply;
+    }
+    test "one member of a bench sitting by himself" {
+        scenario "B is a judge who may only sit as one of a body of three and is not empowered by law to act judicially alone. B purports to hear a case by himself, with no body of judges present.";
+        given judge, acting_judicially;
+        without empowered_to_act_alone, body_of_judges;
+        expect does_not_apply;
+    }
+}

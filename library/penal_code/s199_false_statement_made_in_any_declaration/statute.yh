@@ -1,0 +1,49 @@
+statute 199 "False statement made in any declaration which is by law receivable as evidence" {
+    elements {
+        all_of {
+            /// the declaration is one he made or signed
+            circumstance own_declaration := "in any declaration made or subscribed by him";
+            /// a court, public servant or other person must or may by law receive the declaration as evidence of a fact
+            circumstance receivable_as_evidence := "which declaration any court of justice, or any public servant or other person, is bound or authorised by law to receive as evidence of any fact";
+            /// he makes a statement in it
+            actus_reus makes_statement := "makes any statement";
+            /// the statement is false
+            circumstance statement_false := "which is false";
+            /// his state of mind about it. Any one of the three is enough
+            any_of {
+                mens_rea knows_false := "he either knows";
+                mens_rea believes_false := "believes to be false";
+                mens_rea does_not_believe_true := "does not believe to be true";
+            }
+            /// the statement goes to a point that matters for what the declaration is made or used for
+            circumstance material_point := "touching any point material to the object for which the declaration is made or used";
+        }
+    }
+    /// the punishment is the one section 193 gives for giving false evidence. The language cannot take a punishment from another section, so the words are quoted.
+    penalty {
+        other "shall be punished in the same manner as if he gave false evidence";
+    }
+    test "a knowingly false statement on a material point in a statutory declaration" {
+        scenario "A signs a declaration that a public servant is authorised by law to receive as evidence of A's income, in support of a grant application. In it A states an income he knows to be false. Income is the point the declaration is made to prove.";
+        given own_declaration, receivable_as_evidence, makes_statement, statement_false, knows_false, material_point;
+        expect made_out;
+    }
+    test "a false statement on a point that does not matter" {
+        scenario "In a declaration he made, which a court is bound by law to receive as evidence, A knowingly misstates his middle name. The declaration is made to prove where he lives, and his middle name is not material to that.";
+        given own_declaration, receivable_as_evidence, makes_statement, statement_false, knows_false;
+        without material_point;
+        expect not_made_out;
+    }
+    test "an honest mistake in a declaration" {
+        scenario "A makes a declaration that a public servant is authorised by law to receive as evidence. He states in it a date that is false and material to its object. A believes the date to be true: he neither knows nor believes it to be false.";
+        given own_declaration, receivable_as_evidence, makes_statement, statement_false, material_point;
+        without knows_false, believes_false, does_not_believe_true;
+        expect not_made_out;
+    }
+    test "a false statement in a paper nobody is bound or authorised to receive as evidence" {
+        scenario "A signs a declaration for his club's newsletter and states in it something material that he knows to be false. No court, public servant or other person is bound or authorised by law to receive that declaration as evidence of any fact.";
+        given own_declaration, makes_statement, statement_false, knows_false, material_point;
+        without receivable_as_evidence;
+        expect not_made_out;
+    }
+}

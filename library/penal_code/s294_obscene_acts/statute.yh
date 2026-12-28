@@ -1,0 +1,47 @@
+statute 294 "Obscene acts" {
+    elements {
+        all_of {
+            /// other people must in fact be annoyed; this applies to both limbs
+            actus_reus annoys_others := "to the annoyance of others";
+            any_of {
+                /// (a): an obscene act, which must be done in a public place
+                all_of obscene_act_limb {
+                    actus_reus does_obscene_act := "does any obscene act";
+                    circumstance in_public_place := "in any public place";
+                }
+                /// (b): obscene words, for which being near a public place is enough
+                all_of obscene_words_limb {
+                    actus_reus utters_obscene_words := "sings, recites or utters any obscene words";
+                    circumstance in_or_near_public_place := "in or near any public place";
+                }
+            }
+        }
+    }
+    /// the section states no mental element
+    penalty any_of {
+        imprisonment up to 3 months;
+        fine;
+    }
+    test "an obscene act in a public park that annoys passers-by" {
+        scenario "A does an obscene act in a public park. B and Z, who are walking past, are annoyed by it.";
+        given annoys_others, does_obscene_act, in_public_place;
+        expect made_out;
+    }
+    test "obscene songs sung from a balcony beside a public street" {
+        scenario "A stands on his own balcony, which is next to a public street, and sings obscene words. People on the street are annoyed by it.";
+        given annoys_others, utters_obscene_words, in_or_near_public_place;
+        expect made_out;
+    }
+    test "an obscene act near, but not in, a public place" {
+        scenario "A does an obscene act inside his own house, which is not a public place though it is near one. His neighbour B sees it and is annoyed. A does not sing, recite or utter any obscene words.";
+        given annoys_others, does_obscene_act;
+        without in_public_place, utters_obscene_words;
+        expect not_made_out;
+    }
+    test "obscene words in public that annoy nobody" {
+        scenario "A recites obscene words on a public beach. Nobody is annoyed by it.";
+        given utters_obscene_words, in_or_near_public_place;
+        without annoys_others;
+        expect not_made_out;
+    }
+}

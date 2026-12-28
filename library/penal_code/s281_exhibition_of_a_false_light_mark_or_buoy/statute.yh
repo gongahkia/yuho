@@ -1,0 +1,35 @@
+statute 281 "Exhibition of a false light, mark or buoy" {
+    elements {
+        all_of {
+            /// he shows a false light, mark or buoy
+            actus_reus exhibits_false_signal := "exhibits any false light, mark or buoy";
+            any_of {
+                /// he means it to mislead a navigator
+                mens_rea intends_to_mislead := "intending";
+                /// or knows it is likely to
+                mens_rea knows_likely_to_mislead := "knowing it to be likely that such exhibition will mislead any navigator";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "a false harbour light set to wreck a ship" {
+        scenario "A sets up a lamp on a headland to look like the harbour light, which it is not. He intends it to mislead the master of an approaching ship onto the rocks.";
+        given exhibits_false_signal, intends_to_mislead;
+        expect made_out;
+    }
+    test "moving a buoy knowing ships are likely to be misled" {
+        scenario "A, wanting more room for his fish farm, moves a channel buoy so that it now marks the wrong place. He does not intend to mislead anyone, but he knows it is likely that the buoy as it now stands will mislead navigators.";
+        given exhibits_false_signal, knows_likely_to_mislead;
+        without intends_to_mislead;
+        expect made_out;
+    }
+    test "a garden lamp that happens to resemble a beacon" {
+        scenario "A puts up a bright lamp in his seafront garden, which from the sea looks like a navigation light and so is a false light. He does not intend to mislead any navigator and does not know that it is likely to.";
+        given exhibits_false_signal;
+        without intends_to_mislead, knows_likely_to_mislead;
+        expect not_made_out;
+    }
+}

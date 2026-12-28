@@ -1,0 +1,47 @@
+/// Pretending to be someone else and, as that person, taking a step in a suit or prosecution.
+statute 205 "False personation for the purpose of any act or proceeding in a suit" {
+    elements {
+        all_of {
+            /// the accused passes himself off as another person
+            actus_reus falsely_personates := "falsely personates another";
+            /// what follows is done as that other person
+            circumstance in_assumed_character := "in such assumed character";
+            /// the step taken
+            any_of {
+                actus_reus makes_admission_or_statement := "makes any admission or statement";
+                actus_reus confesses_judgment := "confesses judgment";
+                actus_reus causes_process := "causes any process to be issued";
+                actus_reus becomes_bail_or_security := "becomes bail or security";
+                actus_reus does_other_act := "does any other act";
+            }
+            /// the step is taken in a civil suit or a criminal prosecution
+            circumstance in_suit_or_prosecution := "in any suit or criminal prosecution";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "posing as the defendant and admitting the claim" {
+        scenario "B is being sued by C. A turns up at court pretending to be B and, as B, admits that the money is owed.";
+        given falsely_personates, in_assumed_character, makes_admission_or_statement, in_suit_or_prosecution;
+        expect made_out;
+    }
+    test "standing bail under another's name" {
+        scenario "A pretends to be his brother B. In that assumed character A becomes bail for an accused person in a criminal prosecution.";
+        given falsely_personates, in_assumed_character, becomes_bail_or_security, in_suit_or_prosecution;
+        expect made_out;
+    }
+    test "personation outside any suit or prosecution" {
+        scenario "A pretends to be B and, as B, makes a statement to a shopkeeper to get goods on credit. No suit or criminal prosecution is involved.";
+        given falsely_personates, in_assumed_character, makes_admission_or_statement;
+        without in_suit_or_prosecution;
+        expect not_made_out;
+    }
+    test "a statement in a suit under his own name" {
+        scenario "A makes a false statement in a civil suit. He makes it in his own name and does not pretend to be anyone else.";
+        given makes_admission_or_statement, in_suit_or_prosecution;
+        without falsely_personates, in_assumed_character;
+        expect not_made_out;
+    }
+}

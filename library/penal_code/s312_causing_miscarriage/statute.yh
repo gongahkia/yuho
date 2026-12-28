@@ -1,0 +1,55 @@
+/// Voluntarily causing a pregnant woman to miscarry, outside what the Termination of Pregnancy Act 1974 allows.
+statute 312 "Causing miscarriage" {
+    definitions {
+        /// Explanation: the woman herself can commit the offence
+        woman_herself := "A woman who causes herself to miscarry is within the meaning of this section";
+    }
+    elements {
+        all_of {
+            mens_rea voluntarily := "voluntarily";
+            actus_reus causes_miscarriage := "causes … to miscarry";
+            /// the woman must be pregnant
+            circumstance woman_with_child := "a woman with child";
+        }
+    }
+    factors {
+        /// the length of the pregnancy only raises the punishment; section 4 of the Termination of Pregnancy Act 1974 says how it is counted
+        more_than_16_weeks := "if the woman’s pregnancy is of more than 16 weeks’ duration as calculated in accordance with section 4 of that Act";
+    }
+    /// the first part of the section, read as the case of a pregnancy of 16 weeks or less
+    penalty any_of when not more_than_16_weeks {
+        imprisonment up to 3 years;
+        fine;
+    }
+    /// a pregnancy of more than 16 weeks: imprisonment, to which a fine may be added
+    penalty all_of when more_than_16_weeks {
+        imprisonment up to 7 years;
+        optional fine;
+    }
+    /// The section gives way to the Termination of Pregnancy Act 1974, which is not encoded here: a termination that Act permits is no offence.
+    exception termination_of_pregnancy_act {
+        "Subject to the provisions of the Termination of Pregnancy Act 1974"
+    }
+    test "pills given to end a pregnancy at ten weeks" {
+        scenario "Z is ten weeks pregnant. A, who is not a doctor, voluntarily gives Z pills that cause her to miscarry.";
+        given voluntarily, causes_miscarriage, woman_with_child;
+        without more_than_16_weeks;
+        expect made_out;
+    }
+    test "a woman who ends her own pregnancy at twenty weeks" {
+        scenario "A is twenty weeks pregnant. A voluntarily takes a drug to cause herself to miscarry, and she miscarries.";
+        given voluntarily, causes_miscarriage, woman_with_child, more_than_16_weeks;
+        expect made_out;
+    }
+    test "a miscarriage caused by accident" {
+        scenario "A, driving carefully, collides with Z, who is pregnant, and Z miscarries. A did not cause the miscarriage voluntarily.";
+        given causes_miscarriage, woman_with_child;
+        without voluntarily;
+        expect not_made_out;
+    }
+    test "a termination carried out under the Termination of Pregnancy Act 1974" {
+        scenario "Z is eight weeks pregnant. A voluntarily causes Z to miscarry by a treatment to terminate pregnancy that the Termination of Pregnancy Act 1974 permits.";
+        given voluntarily, causes_miscarriage, woman_with_child, termination_of_pregnancy_act;
+        expect excepted;
+    }
+}

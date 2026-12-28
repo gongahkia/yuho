@@ -1,0 +1,118 @@
+/// Subsection (1): distributing an image or recording of a person without consent, knowing or having reason to believe it came from a voyeurism offence.
+statute 377BC(1) "Distribution of voyeuristic image or recording" {
+    elements {
+        all_of {
+            mens_rea intentionally_or_knowingly := "intentionally or knowingly";
+            actus_reus distributes := "distributes an image or recording of another person (B)";
+            circumstance without_consent_to_distribution := "without B’s consent to the distribution";
+            /// A's state of mind about where the image or recording came from. This is knowledge or reason to believe, so nothing here refers to section 377BB being made out
+            any_of {
+                mens_rea knows_obtained_by_voyeurism := "knowing … that the image or recording was obtained through the commission of an offence under section 377BB";
+                mens_rea reason_to_believe_obtained_by_voyeurism := "having reason to believe";
+            }
+            /// A's state of mind about the absence of consent
+            any_of {
+                mens_rea knows_no_consent := "knows … that B does not consent to the distribution";
+                mens_rea reason_to_believe_no_consent := "has reason to believe";
+            }
+        }
+    }
+    test "distributing a recording known to come from a section 377BB offence" {
+        scenario "A intentionally distributes a recording of B without B's consent to the distribution. A knows that the recording was obtained through the commission of an offence under section 377BB, and knows that B does not consent to the distribution.";
+        given intentionally_or_knowingly, distributes, without_consent_to_distribution, knows_obtained_by_voyeurism, knows_no_consent;
+        expect made_out;
+    }
+    test "A has no knowledge or reason to believe where the image came from" {
+        scenario "A knowingly distributes an image of B without B's consent to the distribution, and has reason to believe that B does not consent. A does not know, and has no reason to believe, that the image was obtained through the commission of an offence under section 377BB.";
+        given intentionally_or_knowingly, distributes, without_consent_to_distribution, reason_to_believe_no_consent;
+        without knows_obtained_by_voyeurism, reason_to_believe_obtained_by_voyeurism;
+        expect not_made_out;
+    }
+    test "B consents to the distribution" {
+        scenario "A intentionally distributes an image of B, having reason to believe that it was obtained through the commission of an offence under section 377BB. B consents to the distribution.";
+        given intentionally_or_knowingly, distributes, reason_to_believe_obtained_by_voyeurism;
+        without without_consent_to_distribution;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): possessing such an image or recording for the purpose of distributing it without consent.
+statute 377BC(2) "Possession of voyeuristic image or recording for distribution" {
+    elements {
+        all_of {
+            mens_rea intentionally_or_knowingly := "intentionally or knowingly";
+            actus_reus has_in_possession := "has in his possession an image or recording of another person (B)";
+            /// the distribution A has in view is one B does not consent to
+            mens_rea purpose_of_distribution := "for the purpose of distribution without B’s consent to the distribution";
+            /// A's state of mind about where the image or recording came from. This is knowledge or reason to believe, so nothing here refers to section 377BB being made out
+            any_of {
+                mens_rea knows_obtained_by_voyeurism := "knowing … that the image or recording was obtained through the commission of an offence under section 377BB";
+                mens_rea reason_to_believe_obtained_by_voyeurism := "having reason to believe";
+            }
+            /// A's state of mind about the absence of consent
+            any_of {
+                mens_rea knows_no_consent := "knows … that B does not consent to the distribution";
+                mens_rea reason_to_believe_no_consent := "has reason to believe";
+            }
+        }
+    }
+    test "possessing a recording in order to distribute it" {
+        scenario "A knowingly has in his possession a recording of B, for the purpose of distribution without B's consent to the distribution. A has reason to believe that the recording was obtained through the commission of an offence under section 377BB, and knows that B does not consent to the distribution.";
+        given intentionally_or_knowingly, has_in_possession, purpose_of_distribution, reason_to_believe_obtained_by_voyeurism, knows_no_consent;
+        expect made_out;
+    }
+    test "possession with no purpose of distribution" {
+        scenario "A knowingly has in his possession an image of B, knowing that it was obtained through the commission of an offence under section 377BB. A does not have it for the purpose of distribution.";
+        given intentionally_or_knowingly, has_in_possession, knows_obtained_by_voyeurism;
+        without purpose_of_distribution;
+        expect not_made_out;
+    }
+    test "A neither knows nor has reason to believe B does not consent" {
+        scenario "A intentionally has in his possession an image of B for the purpose of distribution without B's consent to the distribution, knowing that it was obtained through the commission of an offence under section 377BB. A does not know, and has no reason to believe, that B does not consent to the distribution.";
+        given intentionally_or_knowingly, has_in_possession, purpose_of_distribution, knows_obtained_by_voyeurism;
+        without knows_no_consent, reason_to_believe_no_consent;
+        expect not_made_out;
+    }
+}
+
+/// Subsections (3) and (4): the punishment for either offence, with the fine or caning made an addition to imprisonment where the person shown is below 14.
+statute 377BC(3) "Punishment for distribution of voyeuristic image or recording" {
+    elements {
+        /// either offence in this section: subsection (1) or (2)
+        circumstance guilty_of_offence := "a person who is guilty of an offence under subsection (1) or (2)" refers 377BC(1) or 377BC(2);
+    }
+    factors {
+        /// subsection (4)
+        person_shown_below_14 := "Where the image or recording in subsection (1) or (2) is of a person below 14 years of age";
+    }
+    /// subsection (3), "Subject to subsection (4)": any one of the three, or any combination
+    penalty any_of when not person_shown_below_14 {
+        imprisonment up to 5 years;
+        fine;
+        caning;
+    }
+    /// subsection (4): imprisonment, to which the court may add either a fine or caning
+    penalty when person_shown_below_14 {
+        imprisonment up to 5 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "an offence under subsection (1), the person shown being an adult" {
+        scenario "A is guilty of an offence under subsection (1). The image is not of a person below 14 years of age.";
+        given guilty_of_offence;
+        without person_shown_below_14;
+        expect made_out;
+    }
+    test "an offence under subsection (2), the person shown being below 14" {
+        scenario "A is guilty of an offence under subsection (2). The recording is of a person below 14 years of age.";
+        given guilty_of_offence, person_shown_below_14;
+        expect made_out;
+    }
+    test "no offence under subsection (1) or (2)" {
+        scenario "A is not guilty of an offence under subsection (1) or (2).";
+        without guilty_of_offence;
+        expect not_made_out;
+    }
+}

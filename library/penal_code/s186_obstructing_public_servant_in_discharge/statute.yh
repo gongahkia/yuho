@@ -1,0 +1,50 @@
+statute 186 "Obstructing public servant in discharge of his public functions" {
+    definitions {
+        /// subsection (2): obstruction need not be physical or by threatening words
+        obstruction_by_other_means := "an obstruction may be caused other than by the use of physical means or threatening language by a person against a public servant";
+    }
+    elements {
+        all_of {
+            /// the obstruction is voluntary, as section 26A defines the word
+            mens_rea voluntarily := "voluntarily" refers 26A;
+            /// the accused obstructs a public servant
+            actus_reus obstructs_public_servant := "obstructs any public servant";
+            /// while the public servant is carrying out his public functions
+            circumstance in_discharge_of_functions := "in the discharge of the public servant’s public functions";
+        }
+    }
+    factors {
+        /// a natural person, as against a company or other body
+        individual := "in the case of an individual";
+    }
+    penalty any_of when individual {
+        imprisonment up to 6 months;
+        fine up to $2,500;
+    }
+    /// "in any other case"
+    penalty when not individual {
+        fine up to $10,000;
+    }
+    illustration {
+        "A group of paramedics from the Singapore Civil Defence Force intends to take the lift to the 30th storey of a block of flats to reach a person suffering from a heart attack. A decides to play a prank on the paramedics by telling them that the lift has broken down, knowing this to be false. The paramedics took the stairs because of what A told them and reached the person 15 minutes later than if they had taken the lift. A has voluntarily obstructed the paramedics in the discharge of their public function."
+        given voluntarily, obstructs_public_servant, in_discharge_of_functions;
+        expect made_out;
+    }
+    test "a man deliberately blocks an officer serving a summons" {
+        scenario "B, a public servant, is serving a summons in the course of his public functions. A stands in the doorway on purpose so that B cannot get in.";
+        given voluntarily, obstructs_public_servant, in_discharge_of_functions;
+        expect made_out;
+    }
+    test "an officer is delayed by something the accused did not cause voluntarily" {
+        scenario "B, a public servant, is carrying out his public functions. A's parked van happens to block B's way and B is obstructed. A did not cause the obstruction voluntarily.";
+        given obstructs_public_servant, in_discharge_of_functions;
+        without voluntarily;
+        expect not_made_out;
+    }
+    test "an off-duty officer is obstructed on a private errand" {
+        scenario "B, a public servant, is out shopping and is not discharging any public function. A voluntarily blocks his way.";
+        given voluntarily, obstructs_public_servant;
+        without in_discharge_of_functions;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,104 @@
+/// A household member is liable for the death of a child, domestic worker or vulnerable person in the same household, either as the one who killed or as one who failed to protect.
+statute 304C "Causing or allowing death of child below 14 years of age, domestic worker or vulnerable person in same household" {
+    definitions {
+        /// subsection (2): the prosecution need not show which alternative of subsection (1)(d) applies
+        either_alternative := "The prosecution does not have to prove whether it is the first alternative element in subsection (1)(d) or the second alternative element (sub‑paragraphs (i), (ii) and (iii) of subsection (1)(d)) that applies";
+        /// subsection (5)(a): a frequent, long-staying visitor counts as a member of the household
+        member := "a person is to be regarded as a “member” of a particular household, even if that person does not live in that household, if that person visits it so often and for such periods of time that it is reasonable to regard him as a member of the particular household";
+        /// subsection (5)(b): where B moved between households, the one B lived in at the time of the fatal act counts
+        same_household := "where B lived in different households at different times, “the same household as B” refers to the household in which B was living at the time of the act that caused B’s death";
+        /// subsection (5)(c): another person's act is unlawful if it is an offence, or would be but for that person's age, unsoundness of mind, intoxication or mistake of fact
+        unlawful := "an “unlawful” act, other than an act by A, is one that constitutes an offence or would constitute an offence but for being the act of";
+        /// subsection (5)(c)(i): a child below the age in section 82
+        below_age_in_82 := "a person below the age specified in section 82";
+        /// subsection (5)(c)(ii): a child of the age in section 83 without enough maturity
+        immature_age_in_83 := "a person of the age specified in section 83 who had not attained sufficient maturity of understanding to judge of the nature and consequence of the act";
+        /// subsection (5)(c)(iii)
+        unsound_mind := "a person entitled to rely on a defence of unsoundness of mind";
+        /// subsection (5)(c)(iv)
+        intoxication := "a person entitled to rely on a defence of intoxication";
+        /// subsection (5)(c)(v)
+        mistake_of_fact := "a person entitled to rely on a defence of mistake of fact";
+        /// subsection (5)(d): these terms take their meaning from sections 73(4) and 74A(5)
+        domestic_worker_and_vulnerable_person := "“domestic worker” and “vulnerable person” have the meanings given by sections 73(4) and 74A(5), respectively";
+        /// subsection (5)(e): A's own history of abuse in the household is among the circumstances that bear on what A could be expected to do
+        circumstances_of_accused := "the circumstances mentioned in subsection (3) include but is not limited to A’s past or present experiences of suffering neglect, hurt, grievous hurt, sexual abuse or any injury to A’s mental health as a result of an unlawful act by any member of the same household as A";
+    }
+    elements {
+        all_of {
+            /// paragraph (a): who the victim, B, is
+            any_of victim {
+                circumstance victim_below_14 := "a person below 14 years of age";
+                circumstance victim_domestic_worker := "a domestic worker";
+                circumstance victim_vulnerable_person := "a vulnerable person (B)";
+            }
+            /// paragraph (a): B dies from someone's unlawful act
+            actus_reus dies_from_unlawful_act := "dies as a result of the unlawful act of a person";
+            /// paragraph (a)(i) and (ii): the person whose act it was belonged to B's household and saw B often
+            circumstance actor_in_same_household := "was a member of the same household as B";
+            circumstance actor_had_frequent_contact := "had frequent contact with B";
+            /// paragraph (b): so did the accused, A, at the time of that act
+            circumstance accused_in_same_household := "A was a member of the same household as B";
+            circumstance accused_had_frequent_contact := "had frequent contact with B at the time of that act";
+            /// paragraph (c): B was then at significant risk of grievous hurt from such a person's unlawful act
+            circumstance significant_risk := "at that time there was a significant risk of grievous hurt being caused to B by the unlawful act of such a person";
+            /// paragraph (d): A either caused the death, or failed to protect B
+            any_of {
+                /// the first alternative
+                actus_reus accused_caused_death := "A was the person whose act caused B’s death";
+                /// the second alternative: all three of sub-paragraphs (i), (ii) and (iii)
+                all_of failed_to_protect {
+                    mens_rea aware_of_risk := "A was, or ought to have been, aware of the significant risk mentioned in paragraph (c)";
+                    actus_reus failed_to_take_steps := "A failed to take such steps as A could reasonably have been expected to take to protect B from the significant risk";
+                    mens_rea foreseeable_circumstances := "the unlawful act occurred in circumstances of the kind that A foresaw or ought to have foreseen";
+                }
+            }
+        }
+    }
+    /// subsection (4): life imprisonment with possible caning, or up to 30 years with a possible fine or caning
+    penalty one_of {
+        all_of {
+            imprisonment for life;
+            optional caning;
+        }
+        all_of {
+            imprisonment up to 30 years;
+            optional one_of {
+                fine;
+                caning;
+            }
+        }
+    }
+    /// subsection (3). The section words it as taking away guilt "under this section", so it is written for the whole offence and not only for the failure-to-protect alternative.
+    exception no_step_could_be_expected {
+        "A is not guilty of an offence under this section if A could not have been expected in A’s circumstances to take any such step as is mentioned in subsection (1)(d)(ii)"
+    }
+    test "a parent who stood by" {
+        scenario "Z, a boy of five, lives with his mother A and her partner B. All three are members of the same household and both adults are with Z daily. B has beaten Z before, so there was a significant risk of grievous hurt to Z, and A knew of it. A did nothing that she could reasonably have been expected to do to protect Z. B beats Z again, in just the kind of circumstances A foresaw, and Z dies. It was not A's act that killed Z.";
+        given victim_below_14, dies_from_unlawful_act, actor_in_same_household, actor_had_frequent_contact, accused_in_same_household, accused_had_frequent_contact, significant_risk, aware_of_risk, failed_to_take_steps, foreseeable_circumstances;
+        without accused_caused_death;
+        expect made_out;
+    }
+    test "the household member whose own act killed" {
+        scenario "Z is a vulnerable person living in the same household as A, who sees Z every day. Z was at significant risk of grievous hurt from A's unlawful acts. Z dies as a result of an unlawful act, and A was the person whose act caused the death.";
+        given victim_vulnerable_person, dies_from_unlawful_act, actor_in_same_household, actor_had_frequent_contact, accused_in_same_household, accused_had_frequent_contact, significant_risk, accused_caused_death;
+        expect made_out;
+    }
+    test "an occasional visitor" {
+        scenario "Z, a girl of six, dies as a result of the unlawful act of her father, who lived with her and saw her daily. A is an aunt who called at the home twice a year. A was not a member of Z's household.";
+        given victim_below_14, dies_from_unlawful_act, actor_in_same_household, actor_had_frequent_contact;
+        without accused_in_same_household;
+        expect not_made_out;
+    }
+    test "a household member who could not have been expected to act" {
+        scenario "Z, a boy of four, lives with A and B in one household, and both see him daily. B's violence put Z at significant risk of grievous hurt, which A knew, and A took no step to protect Z. B kills Z by an unlawful act in circumstances A had foreseen. A had herself long been beaten by B, and in her circumstances could not have been expected to take any step to protect Z.";
+        given victim_below_14, dies_from_unlawful_act, actor_in_same_household, actor_had_frequent_contact, accused_in_same_household, accused_had_frequent_contact, significant_risk, aware_of_risk, failed_to_take_steps, foreseeable_circumstances, no_step_could_be_expected;
+        without accused_caused_death;
+        expect excepted;
+    }
+    test "it is not known which of the two alternatives applies" {
+        scenario "Z, a child of two, lives with A and B in one household, and both see her daily. Z was at significant risk of grievous hurt from an unlawful act of one of them, and dies as a result of such an act. Nothing shows whether A struck the blow or failed to protect Z.";
+        given victim_below_14, dies_from_unlawful_act, actor_in_same_household, actor_had_frequent_contact, accused_in_same_household, accused_had_frequent_contact, significant_risk;
+        expect undetermined;
+    }
+}

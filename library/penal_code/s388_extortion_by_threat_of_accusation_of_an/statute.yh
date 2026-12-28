@@ -1,0 +1,52 @@
+/// In this section “offence” includes a thing punishable under any other written law: section 40(2).
+statute 388 "Extortion by threat of accusation of an offence punishable with death, or imprisonment, etc." {
+    elements {
+        /// extortion as section 383 defines it
+        actus_reus commits_extortion := "commits extortion" refers 383;
+        /// how it is committed: by fear of an accusation, against the person put in fear or anyone else
+        actus_reus by_fear_of_accusation := "by putting any person in fear of an accusation against that person or any other";
+        /// what the accusation is of
+        any_of {
+            circumstance of_having_committed := "of having committed";
+            circumstance of_having_attempted := "attempted to commit";
+            /// “such offence” is an offence of the gravity listed below
+            circumstance of_having_attempted_to_induce := "of having attempted to induce any other person to commit such offence";
+        }
+        /// how grave the offence in the accusation is
+        any_of {
+            circumstance punishable_with_death := "an offence punishable with death";
+            circumstance punishable_with_life := "with imprisonment for life";
+            circumstance punishable_with_10_years := "with imprisonment for a term which may extend to 10 years";
+        }
+    }
+    /// “fine or to caning” is read as one or the other, the section not saying “or both”
+    penalty {
+        imprisonment up to 10 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "fear of an accusation of having committed an offence punishable with death" {
+        scenario "A commits extortion against B. A does so by putting B in fear of an accusation against B of having committed an offence punishable with death.";
+        given commits_extortion, by_fear_of_accusation, of_having_committed, punishable_with_death;
+        expect made_out;
+    }
+    test "fear of an accusation of having attempted to induce another" {
+        scenario "A commits extortion against B by putting B in fear of an accusation against Z. The accusation is of having attempted to induce another person to commit an offence punishable with imprisonment for life.";
+        given commits_extortion, by_fear_of_accusation, of_having_attempted_to_induce, punishable_with_life;
+        expect made_out;
+    }
+    test "the offence in the accusation is a lesser one" {
+        scenario "A commits extortion against B by putting B in fear of an accusation against B of having committed an offence. That offence is not punishable with death, with imprisonment for life or with imprisonment for a term which may extend to 10 years.";
+        given commits_extortion, by_fear_of_accusation, of_having_committed;
+        without punishable_with_death, punishable_with_life, punishable_with_10_years;
+        expect not_made_out;
+    }
+    test "fear of such an accusation without extortion" {
+        scenario "A puts B in fear of an accusation against B of having committed an offence punishable with death. A does not commit extortion.";
+        given by_fear_of_accusation, of_having_committed, punishable_with_death;
+        without commits_extortion;
+        expect not_made_out;
+    }
+}

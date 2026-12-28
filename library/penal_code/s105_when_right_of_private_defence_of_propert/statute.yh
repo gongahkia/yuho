@@ -1,0 +1,125 @@
+/// Subsection (1): when a person defending property may go as far as killing the wrongdoer.
+/// The section turns on what the defender reasonably believes. Robbery, house-breaking, mischief and theft are therefore asked as plain facts and are not decided from the sections that define them: a reasonable but mistaken belief is enough, and those sections would ask whether the offence was in fact made out.
+/// The 6 ways in (b) are decided from subsection (2), because (b) words them as facts about the wrongdoer ("if the wrongdoer — effects his entrance").
+statute 105(1) "When right of private defence of property extends to causing death" {
+    conditions {
+        all_of {
+            /// Section 98: no more harm than is reasonably necessary, and no right where a public authority could reasonably have been turned to. This is asked as a fact: it needs both subsections of section 98 not to apply, and a reference can only say that one or another does not.
+            condition within_section_98 := "under the restrictions mentioned in sections 98";
+            /// Section 106A must not take the right away: it is met when section 106A does not apply.
+            condition within_section_106a := "and 106A" refers not 106A;
+            /// The defender reasonably believes property, his own or another's, was in danger.
+            condition reasonable_belief_of_danger := "the defender reasonably believes that there was a danger to property (either his own or that of any other person) arising from any of the following descriptions";
+            /// The danger must come from one of the four descriptions (a) to (d).
+            any_of descriptions {
+                /// (a) robbery.
+                condition robbery := "robbery";
+                /// (b) house-breaking at night, where the wrongdoer gets in or out in one of the 6 ways of subsection (2).
+                all_of house_breaking_by_night {
+                    condition night_house_breaking := "house-breaking committed after 7 p.m. and before 7 a.m.";
+                    any_of {
+                        /// (b)(i) he gets in by one of the 6 ways.
+                        condition entrance_in_listed_way := "effects his entrance into the house or any part of it in any of the 6 ways described in subsection (2)" refers 105(2);
+                        /// (b)(ii) he is inside to commit an offence, or has committed one there, and gets out by one of the 6 ways.
+                        all_of {
+                            any_of {
+                                condition in_house_to_commit_offence := "being in the house or any part of it for the purpose of committing an offence";
+                                condition committed_offence_in_house := "having committed an offence therein";
+                            }
+                            condition leaves_in_listed_way := "the wrongdoer leaves the house or any part of it in any of these 6 ways" refers 105(2);
+                        }
+                    }
+                }
+                /// (c) fire set to a place where people live or property is kept.
+                all_of mischief_by_fire {
+                    condition fire_on_structure := "mischief by fire committed on any building, tent, container or vessel";
+                    any_of {
+                        condition human_dwelling := "is used as a human dwelling";
+                        condition custody_of_property := "as a place for the custody of property";
+                    }
+                }
+                /// (d) any theft, mischief or house-breaking, where the defender reasonably fears death or grievous hurt if he does not act.
+                all_of other_offence_with_fear {
+                    condition theft_mischief_or_house_breaking := "theft, mischief or house-breaking";
+                    condition belief_of_death_or_grievous_hurt := "under such circumstances where the defender reasonably believes that death or grievous hurt will be the consequence, if such right of private defence is not exercised";
+                }
+            }
+        }
+    }
+    effects {
+        /// The defender may go as far as voluntarily causing the wrongdoer's death.
+        permission cause_death := "The right of private defence of property extends … to the voluntary causing of death to the wrongdoer";
+    }
+    test "a shopkeeper who reasonably believes he is being robbed" {
+        scenario "Z points a knife at A in A's shop and demands the takings. A reasonably believes his property is in danger from a robbery. A uses no more force than he needs, could not have called for help in time, and Z is not a public servant acting under any authority.";
+        given within_section_98, within_section_106a, reasonable_belief_of_danger, robbery;
+        expect applies;
+    }
+    test "a night intruder who came in through a window" {
+        scenario "At 2 a.m. A wakes to find that Z has broken into A's house by climbing through a kitchen window, a passage nobody but Z meant people to enter by. A reasonably believes his property is in danger from this house-breaking. A uses no more force than he needs, has no chance to call the police, and Z is not a public servant acting under any authority.";
+        given within_section_98, within_section_106a, reasonable_belief_of_danger, night_house_breaking, 105(2).passage_not_for_entrance;
+        expect applies;
+    }
+    test "a pickpocket who puts nobody in fear" {
+        scenario "Z slips a wallet out of A's pocket in a crowd and walks off. A reasonably believes his property is in danger from this theft, but nothing leads A to believe that anyone will be killed or badly hurt if he does nothing. It is not a robbery, no house was broken into and nothing was set on fire. A keeps within section 98 and Z is no public servant.";
+        given within_section_98, within_section_106a, reasonable_belief_of_danger, theft_mischief_or_house_breaking;
+        without robbery, night_house_breaking, fire_on_structure, belief_of_death_or_grievous_hurt;
+        expect does_not_apply;
+    }
+    test "a thief whom the defender reasonably believes will kill" {
+        scenario "Z is stealing A's motorcycle and, when A approaches, reaches for a parang. A reasonably believes his property is in danger from the theft and reasonably believes that he will be killed or badly hurt unless he defends himself. A does no more than is needed, has no time to call for help, and Z is not a public servant.";
+        given within_section_98, within_section_106a, reasonable_belief_of_danger, theft_mischief_or_house_breaking, belief_of_death_or_grievous_hurt;
+        expect applies;
+    }
+    test "a police officer seizing goods in good faith" {
+        scenario "Z, a police officer in uniform, enters A's shop by force at night to seize goods, acting in good faith under what appears to be the authority of his office. Nothing Z does leads A to believe that anyone will be killed or badly hurt, and A knows Z is a police officer. A reasonably believes his property is in danger from a house-breaking by night, in which Z opened a lock to get in, and A uses no more force than he needs.";
+        given within_section_98, reasonable_belief_of_danger, night_house_breaking, 105(2).opening_lock, 106A.no_belief_of_death_or_grievous_hurt, 106A.done_by_public_servant, 106A.servant_in_good_faith, 106A.knows_public_servant;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): the 6 ways of getting in or out that make a house-breaking by night fall within subsection (1)(b).
+statute 105(2) "The 6 ways of entry or leaving" {
+    conditions {
+        any_of {
+            /// (a) a passage the wrongdoer or an abettor made for the house-breaking.
+            condition passage_made := "if the wrongdoer enters or leaves through a passage made by the wrongdoer, or by any abettor of the house-breaking in order to commit the house‑breaking";
+            /// (b) a passage not meant for people to enter by, or one reached by scaling or climbing.
+            any_of way_b {
+                condition passage_not_for_entrance := "if the wrongdoer enters or leaves through any passage not intended by any person, other than the wrongdoer or an abettor of the offence, for human entrance";
+                condition passage_by_scaling := "through any passage to which the wrongdoer has obtained access by scaling or climbing over any wall or building";
+            }
+            /// (c) a passage opened in a way the occupier did not intend.
+            condition passage_opened_unintended := "if the wrongdoer enters or leaves through any passage which the wrongdoer or any abettor of the house-breaking has opened, in order to commit the house‑breaking, by any means by which that passage was not intended by the occupier of the house to be opened";
+            /// (d) opening a lock to get in, or to get out afterwards.
+            condition opening_lock := "if the wrongdoer enters or leaves by opening any lock in order to commit the house-breaking, or in order to leave from the house after a house-breaking";
+            /// (e) criminal force, an assault, or a threat of assault.
+            any_of way_e {
+                condition by_criminal_force := "if the wrongdoer effects his entry or leaving by using criminal force" refers 350;
+                condition by_assault := "committing an assault" refers 351;
+                condition by_threat_of_assault := "by threatening any person with assault";
+            }
+            /// (f) a passage he knows was fastened and was unfastened by him or an abettor.
+            condition unfastened_passage := "if the wrongdoer enters or leaves by any passage which he knows to have been fastened against such entry or leaving, and to have been unfastened by himself or by an abettor of the house-breaking";
+        }
+    }
+    effects {
+        /// Each of these is one of the 6 ways subsection (1)(b) speaks of.
+        consequence listed_way := "the 6 ways of entry or leaving by a wrongdoer are as follows";
+    }
+    test "getting in over a wall" {
+        scenario "Z climbs over the back wall of A's house and so reaches an upstairs balcony door. Z goes in through that door.";
+        given passage_by_scaling;
+        expect applies;
+    }
+    test "walking in through an open front door" {
+        scenario "Z walks into A's house through the front door, which A had left wide open. Z made no passage, opened no lock, climbed nothing, forced or threatened nobody, and the door had never been fastened against him.";
+        without passage_made, passage_not_for_entrance, passage_by_scaling, passage_opened_unintended, opening_lock, by_criminal_force, by_assault, by_threat_of_assault, unfastened_passage;
+        expect does_not_apply;
+    }
+    test "picking the lock to get out" {
+        scenario "Z, having taken A's jewellery, finds the back door locked. Z picks the lock and leaves through that door.";
+        given opening_lock;
+        expect applies;
+    }
+}

@@ -1,0 +1,48 @@
+/// Taking a reward for helping someone get back property lost through an offence, without doing everything possible to have the offender caught and convicted.
+statute 215 "Taking gift to help to recover stolen property, etc." {
+    elements {
+        all_of {
+            /// what the accused does about the reward
+            any_of {
+                actus_reus takes := "takes";
+                actus_reus agrees_or_consents_to_take := "agrees or consents to take";
+            }
+            /// the reward
+            circumstance gratification := "any gratification for himself or any other person";
+            /// it is taken for helping, or on the pretence of helping, a person to recover movable property
+            circumstance for_helping_to_recover := "under pretence or on account of helping any person to recover any movable property";
+            /// that person lost the property through an offence under the Code
+            circumstance deprived_by_offence := "of which he has been deprived by any offence punishable under this Code";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// no offence where the accused does all he can to bring the offender to justice
+    exception uses_all_means {
+        "unless he uses all means in his power to cause the offender to be apprehended and convicted of the offence"
+    }
+    test "a go-between paid to get a stolen motorcycle back" {
+        scenario "B's motorcycle has been stolen. A takes $500 from B for helping him recover it.";
+        given takes, gratification, for_helping_to_recover, deprived_by_offence;
+        expect made_out;
+    }
+    test "agreeing a fee on a mere pretence of helping" {
+        scenario "B has been robbed of a necklace. A, who has no idea where it is, agrees to take a fee from B on the pretence of helping her recover it. No money has changed hands yet.";
+        given agrees_or_consents_to_take, gratification, for_helping_to_recover, deprived_by_offence;
+        without takes;
+        expect made_out;
+    }
+    test "property that was lost, not taken by an offence" {
+        scenario "B dropped his wallet in a park; no offence was committed. A takes a reward from B for helping him recover it.";
+        given takes, gratification, for_helping_to_recover;
+        without deprived_by_offence;
+        expect not_made_out;
+    }
+    test "a private investigator who does all he can to have the thief convicted" {
+        scenario "B's stolen painting is recovered with the help of A, who takes a fee for it. A uses every means in his power to have the thief caught and convicted.";
+        given takes, gratification, for_helping_to_recover, deprived_by_offence, uses_all_means;
+        expect excepted;
+    }
+}

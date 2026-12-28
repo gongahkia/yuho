@@ -1,0 +1,68 @@
+/// Subsection (1): when the right to defend the body begins.
+statute 101(1) "Start of right of private defence of the body" {
+    definitions {
+        /// These words widen the right: the offence need not have happened yet. They are not a condition.
+        offence_need_not_be_committed := "though the offence may not have been committed";
+    }
+    conditions {
+        all_of {
+            /// The defender's belief must be reasonable. The body in danger may be his own or anyone else's.
+            condition reasonable_belief_of_danger := "the defender reasonably believes that there is danger to the body (either his own or that of any other person)";
+            /// The danger comes from an offence against the human body, or from an attempt or a threat to commit one.
+            any_of {
+                condition from_offence_against_body := "arising from any act which is an offence against the human body";
+                condition from_attempt := "an attempt … to commit the offence";
+                condition from_threat := "a threat to commit the offence";
+            }
+        }
+    }
+    effects {
+        consequence right_starts := "The right of private defence of the body starts as soon as";
+    }
+    test "a threat with a raised knife" {
+        scenario "B raises a knife and tells A he is going to stab him. B has not yet struck. A reasonably believes there is danger to his own body arising from B's threat to commit an offence against the human body.";
+        given reasonable_belief_of_danger, from_threat;
+        expect applies;
+    }
+    test "an attack on a third person" {
+        scenario "A sees B beating C, a stranger, with a stick. A reasonably believes there is danger to C's body arising from B's act, which is an offence against the human body.";
+        given reasonable_belief_of_danger, from_offence_against_body;
+        expect applies;
+    }
+    test "an unreasonable fear" {
+        scenario "B, a stranger, walks past A in a shopping centre carrying an umbrella. A fears that B will hit him with it, but A does not reasonably believe that there is any danger to anyone's body.";
+        without reasonable_belief_of_danger;
+        expect does_not_apply;
+    }
+}
+
+/// Subsection (2): how long the right lasts.
+statute 101(2) "Continuance of right of private defence of the body" {
+    conditions {
+        all_of {
+            /// The right must have started under subsection (1).
+            condition right_started := "The right of private defence" refers 101(1);
+            /// The language has no notion of time: this is asked as a fact about the moment the defender acts.
+            condition belief_continues := "as long as the belief of danger mentioned in subsection (1) continues";
+        }
+    }
+    effects {
+        consequence right_continues := "continues";
+    }
+    test "the attacker is still advancing" {
+        scenario "B attacks A with a stick, and A's right of private defence of the body starts. B keeps swinging the stick at A, and A's reasonable belief that his body is in danger continues when A strikes back.";
+        given right_started, belief_continues;
+        expect applies;
+    }
+    test "the attacker has fled" {
+        scenario "B attacks A with a stick, and A's right of private defence of the body starts. B then drops the stick and runs away. A no longer believes there is any danger to his body, but chases B and strikes him.";
+        given right_started;
+        without belief_continues;
+        expect does_not_apply;
+    }
+    test "the right never started" {
+        scenario "A strikes B and says he was defending himself. A never reasonably believed there was any danger to anyone's body, and nothing B did was an offence against the human body or an attempt or threat to commit one.";
+        without 101(1).reasonable_belief_of_danger;
+        expect does_not_apply;
+    }
+}

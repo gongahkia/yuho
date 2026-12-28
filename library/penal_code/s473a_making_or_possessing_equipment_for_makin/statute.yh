@@ -1,0 +1,44 @@
+/// Making or keeping equipment that one knows is designed or adapted for making false instruments.
+statute 473A "Making or possessing equipment for making a false instrument" {
+    elements {
+        all_of {
+            any_of {
+                actus_reus makes := "makes";
+                actus_reus has_in_custody := "has in his custody";
+                actus_reus has_under_control := "under his control";
+            }
+            circumstance equipment := "a machine or implement, or paper or other material";
+            /// he knows what the equipment is for
+            mens_rea to_his_knowledge := "which to his knowledge";
+            /// the equipment is, or once was, specially made or changed for making a false instrument
+            circumstance designed_for_false_instrument := "is or has been specifically designed or adapted for the making of any false instrument";
+        }
+    }
+    /// "or with fine, or with both"
+    penalty any_of {
+        imprisonment up to 5 years;
+        fine;
+    }
+    test "a card embosser adapted to make false cards" {
+        scenario "A keeps in his custody a machine that has been specifically adapted for making false payment cards. A knows that this is what it has been adapted for.";
+        given has_in_custody, equipment, to_his_knowledge, designed_for_false_instrument;
+        expect made_out;
+    }
+    test "security paper made by the accused" {
+        scenario "A makes a stock of paper that is specifically designed for making false certificates, and he knows that this is what it is designed for.";
+        given makes, equipment, to_his_knowledge, designed_for_false_instrument;
+        expect made_out;
+    }
+    test "a courier who does not know what he carries" {
+        scenario "A has under his control a sealed crate that B asked him to store. Inside is a machine specifically designed for making false instruments. A does not know what the machine is designed for.";
+        given has_under_control, equipment, designed_for_false_instrument;
+        without to_his_knowledge;
+        expect not_made_out;
+    }
+    test "an ordinary office printer" {
+        scenario "A has in his custody an ordinary office printer. It is not, and has never been, specifically designed or adapted for making any false instrument.";
+        given has_in_custody, equipment;
+        without designed_for_false_instrument;
+        expect not_made_out;
+    }
+}

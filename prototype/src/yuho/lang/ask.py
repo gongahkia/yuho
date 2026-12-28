@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping
 
-from .evaluate import Decision, Key, Question, decide, describe
+from .evaluate import Case, Decision, Key, Question, decide, describe
 from .export import liability
 from .tree import Statute
 
@@ -48,8 +48,17 @@ def summary(decision: Decision) -> str:
                 f"  {'May' if effect.force == 'permission' else 'Then'}: “{effect.text.value}”"
             )
     for penalty, chosen in result.penalties:
-        condition = "" if chosen else f" (if {penalty.when})"
+        condition = "" if chosen else f" ({penalty.condition})"
         lines.append(f"  Penalty{condition}: {describe(penalty)}")
+    for taken in result.taken:
+        role, known = (
+            taken.role.replace("_", " "),
+            "" if taken.follows else " (not yet known)",
+        )
+        lines.append(
+            f"    Section {taken.section}, made out against the {role}{known}: "
+            f"{describe(taken.penalty)}"
+        )
     for other in decision.follow_on:
         lines.append(
             f"  Section {other.section} ({other.statute.title}): {other.wording()}"
@@ -57,7 +66,7 @@ def summary(decision: Decision) -> str:
         if (liable := liability(other)) is not None and other.outcome != "undetermined":
             lines.append(f"    Liability: {liable}")
         for penalty, chosen in other.penalties:
-            condition = "" if chosen else f" (if {penalty.when})"
+            condition = "" if chosen else f" ({penalty.condition})"
             lines.append(f"    Penalty{condition}: {describe(penalty)}")
     if result.open_exceptions:
         lines.append(
@@ -86,12 +95,18 @@ def interview(
     answer: Callable[[str], str | None],
     facts: dict[Key, bool] | None = None,
     weigh: frozenset[str] = frozenset(),
+    case: Case | None = None,
 ) -> Decision:
-    """Ask until nothing unknown can change the answer. `answer` returns None when input ends."""
+    """Ask until nothing unknown can change the answer. `answer` returns None when input ends.
+
+    `case` holds what is already said of other people; the questions are about one person only.
+    """
     facts = dict(facts or {})
     skipped: set[Key] = set()
     while True:
-        decision = decide(provisions, section, facts, frozenset(skipped), True, weigh)
+        decision = decide(
+            provisions, section, facts, frozenset(skipped), True, weigh, case
+        )
         question = decision.next
         if question is None:
             return decision

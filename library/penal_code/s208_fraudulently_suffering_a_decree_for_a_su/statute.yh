@@ -1,0 +1,60 @@
+/// A defendant who by fraud lets a judgment go against himself for what is not owed, or lets a satisfied judgment be enforced against himself.
+statute 208 "Fraudulently suffering a decree for a sum not due" {
+    elements {
+        all_of {
+            /// with intent to defraud (section 25). The section says the word once for each limb; it is needed for both.
+            mens_rea fraudulently := "fraudulently" refers 25;
+            any_of {
+                /// first limb: a decree or order is passed against the accused
+                all_of decree_passed {
+                    actus_reus causes_or_suffers_decree := "causes or suffers a decree or an order to be passed against him at the suit of any person";
+                    /// what the decree or order is for
+                    any_of {
+                        circumstance sum_not_due := "for a sum not due";
+                        circumstance larger_sum := "for a larger sum than is due to such person";
+                        circumstance property_not_entitled := "for any property or interest in property to which such person is not entitled";
+                    }
+                }
+                /// second limb: a decree or order is executed or enforced against the accused
+                all_of decree_enforced {
+                    actus_reus causes_or_suffers_execution := "causes or suffers a decree or an order to be executed or enforced against him";
+                    any_of {
+                        circumstance after_satisfied := "after it has been satisfied";
+                        circumstance for_thing_satisfied := "for anything in respect of which it has been satisfied";
+                    }
+                }
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    illustration a {
+        "A institutes a suit against Z. Z, knowing that A is likely to obtain a decree against him, fraudulently suffers a judgment to pass against him for a larger amount at the suit of B, who has no just claim against him, in order that B, either on his own account or for the benefit of Z, may share in the proceeds of any sale of Z’s property which may be made under A’s decree. Z has committed an offence under this section."
+        given fraudulently, causes_or_suffers_decree, sum_not_due;
+        expect made_out;
+    }
+    test "letting a friend win a suit for money never lent" {
+        scenario "B sues A for $50,000 that A never borrowed. A, intending to defraud his real creditors, does not defend the suit and lets an order be passed against him for that sum.";
+        given fraudulently, causes_or_suffers_decree, sum_not_due;
+        expect made_out;
+    }
+    test "letting a paid judgment be enforced again" {
+        scenario "A has paid in full a judgment that B obtained against him. A then fraudulently lets B enforce the same judgment against him a second time.";
+        given fraudulently, causes_or_suffers_execution, after_satisfied;
+        expect made_out;
+    }
+    test "a decree for exactly what is owed" {
+        scenario "A fraudulently lets B obtain a decree against him. The decree is for a sum that A does owe B, no more, and for no property to which B is not entitled. No decree has been executed or enforced.";
+        given fraudulently, causes_or_suffers_decree;
+        without sum_not_due, larger_sum, property_not_entitled, causes_or_suffers_execution;
+        expect not_made_out;
+    }
+    test "an undefended suit with no fraud" {
+        scenario "B sues A for a sum that is not due. A is abroad, never hears of the suit and so suffers an order to be passed against him. A does not act fraudulently.";
+        given causes_or_suffers_decree, sum_not_due;
+        without fraudulently;
+        expect not_made_out;
+    }
+}

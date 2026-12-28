@@ -1,0 +1,249 @@
+/// Subsection (1): observing a person doing a private act without consent.
+statute 377BB(1) "Voyeurism: observing a private act" {
+    elements {
+        all_of {
+            mens_rea intentional := "intentionally";
+            actus_reus observes_private_act := "observes another person (B) doing a private act";
+            circumstance without_consent := "without B’s consent";
+            /// A's state of mind about the absence of consent
+            any_of {
+                mens_rea knows_no_consent := "knows … that B does not consent to being observed";
+                mens_rea reason_to_believe_no_consent := "has reason to believe";
+            }
+        }
+    }
+    test "observing a private act knowing there is no consent" {
+        scenario "A intentionally observes B doing a private act. B does not consent, and A knows that B does not consent to being observed.";
+        given intentional, observes_private_act, without_consent, knows_no_consent;
+        expect made_out;
+    }
+    test "B consents to being observed" {
+        scenario "A intentionally observes B doing a private act. B consents to being observed.";
+        given intentional, observes_private_act;
+        without without_consent;
+        expect not_made_out;
+    }
+    test "A neither knows nor has reason to believe there is no consent" {
+        scenario "A intentionally observes B doing a private act without B's consent. A does not know, and has no reason to believe, that B does not consent to being observed.";
+        given intentional, observes_private_act, without_consent;
+        without knows_no_consent, reason_to_believe_no_consent;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (2): operating equipment so that someone can observe a person doing a private act without consent.
+statute 377BB(2) "Voyeurism: operating equipment to observe a private act" {
+    elements {
+        all_of {
+            actus_reus operates_equipment := "operates equipment";
+            mens_rea intends_to_enable_observation := "with the intention of enabling A or another person to observe a third person (B) doing a private act";
+            circumstance without_consent := "without B’s consent";
+            /// A's state of mind about the absence of consent. It does not matter whether the private act was recorded
+            any_of {
+                mens_rea knows_no_consent := "knows … that B (whether B’s private act was recorded or not) does not consent to A operating equipment with that intention";
+                mens_rea reason_to_believe_no_consent := "has reason to believe";
+            }
+        }
+    }
+    test "operating equipment to let another person observe" {
+        scenario "A operates equipment with the intention of enabling another person to observe B doing a private act. B does not consent, and A has reason to believe that B does not consent to A operating equipment with that intention.";
+        given operates_equipment, intends_to_enable_observation, without_consent, reason_to_believe_no_consent;
+        expect made_out;
+    }
+    test "equipment operated without that intention" {
+        scenario "A operates equipment. A does not intend to enable A or another person to observe B doing a private act.";
+        given operates_equipment;
+        without intends_to_enable_observation;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (3): recording a person doing a private act without consent.
+statute 377BB(3) "Voyeurism: recording a private act" {
+    elements {
+        all_of {
+            mens_rea intentionally_or_knowingly := "intentionally or knowingly";
+            actus_reus records_private_act := "records another person (B) doing a private act";
+            circumstance without_consent := "without B’s consent";
+            /// A's state of mind about the absence of consent
+            any_of {
+                mens_rea knows_no_consent := "knows … that B does not consent to A recording the act";
+                mens_rea reason_to_believe_no_consent := "has reason to believe";
+            }
+        }
+    }
+    test "recording a private act knowing there is no consent" {
+        scenario "A intentionally records B doing a private act. B does not consent, and A knows that B does not consent to A recording the act.";
+        given intentionally_or_knowingly, records_private_act, without_consent, knows_no_consent;
+        expect made_out;
+    }
+    test "the recording is neither intentional nor knowing" {
+        scenario "A records B doing a private act without B's consent. A does not do so intentionally or knowingly.";
+        given records_private_act, without_consent;
+        without intentionally_or_knowingly;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (4): operating equipment so that someone can observe a person's genital region, breasts or buttocks without consent.
+statute 377BB(4) "Voyeurism: operating equipment to observe genital region, breasts or buttocks" {
+    elements {
+        all_of {
+            actus_reus operates_equipment := "operates equipment";
+            circumstance without_consent := "without another person’s (B) consent";
+            /// breasts count only where B is female. It does not matter whether the part is exposed or covered
+            mens_rea intends_to_enable_observation := "with the intention of enabling A or another person (C) to observe B’s genital region, breasts if B is female, or buttocks (whether exposed or covered)";
+            circumstance not_otherwise_visible := "in circumstances where the genital region, breasts, buttocks or underwear would not otherwise be visible";
+            /// A's state of mind about the absence of consent. It does not matter whether an image was recorded
+            any_of {
+                mens_rea knows_no_consent := "knows … that B (whether B’s image was recorded or not) does not consent to A operating the equipment with that intention";
+                mens_rea reason_to_believe_no_consent := "has reason to believe";
+            }
+        }
+    }
+    test "operating equipment to observe what would not otherwise be visible" {
+        scenario "A operates equipment without B's consent, with the intention of enabling A to observe B's buttocks, in circumstances where they would not otherwise be visible. A knows that B does not consent to A operating the equipment with that intention.";
+        given operates_equipment, without_consent, intends_to_enable_observation, not_otherwise_visible, knows_no_consent;
+        expect made_out;
+    }
+    test "the part would otherwise be visible" {
+        scenario "A operates equipment without B's consent, with the intention of enabling A to observe B's covered buttocks. A knows that B does not consent. The circumstances are not ones where the genital region, breasts, buttocks or underwear would not otherwise be visible.";
+        given operates_equipment, without_consent, intends_to_enable_observation, knows_no_consent;
+        without not_otherwise_visible;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (5): recording an image of a person's genital region, breasts or buttocks without consent.
+statute 377BB(5) "Voyeurism: recording image of genital region, breasts or buttocks" {
+    elements {
+        all_of {
+            mens_rea intentionally_or_knowingly := "intentionally or knowingly";
+            /// breasts count only where B is female. It does not matter whether the part is exposed or covered
+            actus_reus records_image := "records … an image of B’s genital region, breasts if B is female, or buttocks (whether exposed or covered)";
+            circumstance without_consent := "without another person’s (B) consent";
+            circumstance not_otherwise_visible := "in circumstances where the genital region, breasts, buttocks or underwear would not otherwise be visible";
+            /// A's state of mind about the absence of consent
+            any_of {
+                mens_rea knows_no_consent := "knows … that B does not consent to A recording the image";
+                mens_rea reason_to_believe_no_consent := "has reason to believe";
+            }
+        }
+    }
+    test "recording an image of what would not otherwise be visible" {
+        scenario "A knowingly records, without B's consent, an image of B's genital region, in circumstances where it would not otherwise be visible. A has reason to believe that B does not consent to A recording the image.";
+        given intentionally_or_knowingly, records_image, without_consent, not_otherwise_visible, reason_to_believe_no_consent;
+        expect made_out;
+    }
+    test "B consents to the recording" {
+        scenario "A intentionally records an image of B's buttocks, in circumstances where they would not otherwise be visible. B consents to the recording.";
+        given intentionally_or_knowingly, records_image, not_otherwise_visible;
+        without without_consent;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (6): installing equipment, or building or adapting a structure, so that an offence under subsections (1) to (5) can be committed.
+statute 377BB(6) "Voyeurism: installing equipment or adapting a structure" {
+    elements {
+        all_of {
+            any_of {
+                actus_reus installs_equipment := "installs equipment";
+                actus_reus constructs_or_adapts_structure := "constructs or adapts a structure or part of a structure";
+            }
+            /// an intention only: no offence under subsections (1) to (5) need be committed, so nothing here refers to them
+            mens_rea intends_to_enable_offence := "with the intention of enabling A or another person to commit an offence under subsection (1), (2), (3), (4) or (5)";
+        }
+    }
+    test "equipment installed to enable an offence under subsection (3)" {
+        scenario "A installs equipment with the intention of enabling another person to commit an offence under subsection (3). No recording is ever made.";
+        given installs_equipment, intends_to_enable_offence;
+        expect made_out;
+    }
+    test "a structure adapted without that intention" {
+        scenario "A adapts part of a structure. A does not intend to enable A or another person to commit an offence under subsection (1), (2), (3), (4) or (5).";
+        given constructs_or_adapts_structure;
+        without intends_to_enable_offence;
+        expect not_made_out;
+    }
+}
+
+/// Subsections (7) and (8): the punishment for any offence in this section, with the fine or caning made an addition to imprisonment where the victim is below 14.
+statute 377BB(7) "Punishment for voyeurism" {
+    elements {
+        /// any of the six offences in this section
+        circumstance guilty_of_offence := "a person who is guilty of an offence under this section" refers 377BB(1) or 377BB(2) or 377BB(3) or 377BB(4) or 377BB(5) or 377BB(6);
+    }
+    factors {
+        /// subsection (8)
+        victim_below_14 := "A person who commits an offence under this section against a person who is below 14 years of age";
+    }
+    /// subsection (7), "Subject to subsection (8)": any one of the three, or any combination
+    penalty any_of when not victim_below_14 {
+        imprisonment up to 2 years;
+        fine;
+        caning;
+    }
+    /// subsection (8): imprisonment, to which the court may add either a fine or caning
+    penalty when victim_below_14 {
+        imprisonment up to 2 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "an offence under this section against an adult" {
+        scenario "A is guilty of an offence under this section against B. B is not below 14 years of age.";
+        given guilty_of_offence;
+        without victim_below_14;
+        expect made_out;
+    }
+    test "an offence under this section against a person below 14" {
+        scenario "A is guilty of an offence under this section against B. B is below 14 years of age.";
+        given guilty_of_offence, victim_below_14;
+        expect made_out;
+    }
+    test "no offence under this section" {
+        scenario "A is not guilty of an offence under this section.";
+        without guilty_of_offence;
+        expect not_made_out;
+    }
+}
+
+/// Subsection (9): once a recording of the kind described is shown, the absence of B's consent is presumed unless the contrary is proved.
+statute 377BB(9) "Presumption that B did not consent to recording" {
+    conditions {
+        all_of {
+            condition proceedings_under_section := "In any proceedings for an offence under this section";
+            /// what the recording is of
+            any_of {
+                condition recording_of_private_act := "where a person (A) has made a recording of another person (B) doing a private act";
+                all_of recording_of_body {
+                    condition recording_of_body_part := "of B’s genital region, breasts if B is female, or buttocks (whether exposed or covered)";
+                    condition not_otherwise_visible := "in circumstances where the genital region, breasts or buttocks would not otherwise be visible";
+                }
+            }
+        }
+    }
+    effects {
+        /// the language states the presumption as a result; it does not carry it into the consent element of subsections (3) and (5)
+        consequence presumed_no_consent := "it is presumed until the contrary is proved that B did not consent to A making the recording";
+    }
+    test "a recording of a private act, in proceedings under this section" {
+        scenario "A is tried for an offence under this section. A has made a recording of B doing a private act.";
+        given proceedings_under_section, recording_of_private_act;
+        expect applies;
+    }
+    test "a recording of a body part that would otherwise be visible" {
+        scenario "A is tried for an offence under this section. A has made a recording of B's covered buttocks, in circumstances where they would otherwise be visible. A has made no recording of B doing a private act.";
+        given proceedings_under_section, recording_of_body_part;
+        without recording_of_private_act, not_otherwise_visible;
+        expect does_not_apply;
+    }
+    test "no recording was made" {
+        scenario "A is tried for an offence under this section. A has made no recording of B doing a private act, and none of B's genital region, breasts or buttocks.";
+        given proceedings_under_section;
+        without recording_of_private_act, recording_of_body_part;
+        expect does_not_apply;
+    }
+}

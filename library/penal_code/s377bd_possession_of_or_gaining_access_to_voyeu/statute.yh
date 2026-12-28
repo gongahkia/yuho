@@ -1,0 +1,151 @@
+/// Subsection (1): having, or gaining access to, an image or recording of another person with one of two states of mind.
+/// The defences to this offence are in section 377BM(1) and (2). They are encoded there, since this section does not state them.
+statute 377BD(1) "Possession of or gaining access to voyeuristic or intimate image or recording" {
+    definitions {
+        /// subsection (4)(b): examples of gaining access. "may include" leaves the list open
+        ways_of_gaining_access := "the ways in which a person gains access to an image or recording may include — (i) viewing or displaying it by an electronic medium or any other output of the image by an electronic medium; or (ii) communicating, sending, supplying or transmitting the image to himself or herself";
+    }
+    elements {
+        any_of {
+            any_of possession {
+                /// he has it
+                actus_reus has_possession := "has in his possession";
+                /// subsection (4)(a): where it is in electronic form, controlling access to it is possessing it.
+                /// "whether or not he has physical possession" widens this and adds no fact.
+                all_of {
+                    circumstance electronic_form := "a person has in his possession an image or recording of another person that is in electronic form";
+                    actus_reus controls_access := "if he controls access to the electronic image or recording, whether or not he has physical possession of the electronic image or recording";
+                }
+            }
+            /// or he has gained access to it
+            actus_reus gained_access := "has gained access to";
+        }
+        /// what he has or reaches is an image or recording of someone else
+        circumstance image_of_another_person := "an image or recording of another person";
+        any_of {
+            /// paragraph (a): he knows, or has reason to believe, that it came from voyeurism under section 377BB.
+            /// This is a state of mind about section 377BB, so it is not decided by whether that offence is made out.
+            mens_rea knows_obtained_by_voyeurism := "knows or has reason to believe that the image or recording was obtained through the commission of an offence under section 377BB";
+            /// paragraph (b): he knows, or has reason to believe, all three of the following
+            all_of intimate_limb {
+                /// (i) that it is an intimate image or recording within section 377BE(5)
+                mens_rea knows_intimate := "knows or has reason to believe that — (i) the image or recording is an intimate image or recording as defined in section 377BE(5)";
+                /// (ii) that the person depicted did not consent to the possession or access
+                mens_rea knows_without_consent := "the possession of or access to the image or recording was without the consent of the person depicted in the image or recording";
+                /// (iii) that the possession or access will, or is likely to, cause that person humiliation, alarm or distress
+                mens_rea knows_likely_distress := "the possession of or access to the image or recording will or is likely to cause humiliation, alarm or distress to the person depicted in the image or recording";
+            }
+        }
+    }
+    factors {
+        /// subsection (3): the person in the image or recording is below 14
+        person_below_14 := "Where the image or recording mentioned in subsection (1)(a) or (b) is of a person below 14 years of age";
+    }
+    /// subsection (2), which is subject to subsection (3)
+    penalty any_of when not person_below_14 {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// subsection (3): imprisonment, to which the court may add either a fine or caning
+    penalty when person_below_14 {
+        imprisonment up to 2 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "possession with knowledge that the image came from an offence under section 377BB" {
+        scenario "A has in his possession an image of another person, B. A knows that the image was obtained through the commission of an offence under section 377BB.";
+        given has_possession, image_of_another_person, knows_obtained_by_voyeurism;
+        expect made_out;
+    }
+    test "access gained with reason to believe all three matters in paragraph (b)" {
+        scenario "A has gained access to a recording of another person, B. A has reason to believe that it is an intimate recording as defined in section 377BE(5), that the access was without B's consent, and that the access is likely to cause B distress.";
+        given gained_access, image_of_another_person, knows_intimate, knows_without_consent, knows_likely_distress;
+        expect made_out;
+    }
+    test "no knowledge or reason to believe that consent was lacking" {
+        scenario "A has in his possession an image of another person, B. A knows that it is an intimate image as defined in section 377BE(5) and that his possession is likely to cause B distress. A does not know, and has no reason to believe, that his possession was without B's consent or that the image was obtained through an offence under section 377BB.";
+        given has_possession, image_of_another_person, knows_intimate, knows_likely_distress;
+        without knows_without_consent, knows_obtained_by_voyeurism;
+        expect not_made_out;
+    }
+    test "neither possession nor access" {
+        scenario "A knows that an image of another person, B, was obtained through the commission of an offence under section 377BB. A does not have the image in his possession, does not control access to it and has not gained access to it.";
+        given image_of_another_person, knows_obtained_by_voyeurism;
+        without has_possession, controls_access, gained_access;
+        expect not_made_out;
+    }
+    test "control of access to an electronic recording" {
+        scenario "A recording of another person, B, is in electronic form and is stored where A controls access to it. A does not have physical possession of it. A knows that the recording was obtained through the commission of an offence under section 377BB.";
+        given electronic_form, controls_access, image_of_another_person, knows_obtained_by_voyeurism;
+        without has_possession;
+        expect made_out;
+    }
+    test "the person in the image is below 14 years of age" {
+        scenario "A has in his possession an image of another person, B, who is below 14 years of age. A has reason to believe that the image was obtained through the commission of an offence under section 377BB.";
+        given has_possession, image_of_another_person, knows_obtained_by_voyeurism, person_below_14;
+        expect made_out;
+    }
+}
+
+/// Subsection (5): intentionally producing an intimate image or recording of another person.
+/// The defence to this offence is in section 377BM(2). It is encoded there, since this section does not state it.
+statute 377BD(5) "Producing intimate image or recording" {
+    definitions {
+        /// subsection (8): examples of producing. "may include" leaves the list open
+        ways_of_producing := "the ways in which material is produced may include — (a) filming, printing, photographing, recording, writing, drawing or otherwise generating material; (b) altering or manipulating material; or (c) reproducing or copying material";
+    }
+    elements {
+        /// the producing is intentional
+        mens_rea intentionally := "intentionally";
+        /// he produces it
+        actus_reus produces := "produces";
+        /// what is produced is an intimate image or recording of another person B, as section 377BE(5) defines that
+        circumstance intimate_image_of_b := "an intimate image or recording (as defined in section 377BE(5)) of another person (B)" refers 377BE(5);
+        /// B did not consent
+        circumstance without_consent := "without the consent of B";
+        /// he knows, or has reason to believe, that producing it will or is likely to cause B humiliation, alarm or distress
+        mens_rea knows_likely_distress := "knowing or having reason to believe that the production of the image or recording will or is likely to cause humiliation, alarm or distress to B";
+    }
+    factors {
+        /// subsection (7): the person in the image or recording is below 14
+        person_below_14 := "If the intimate image or recording mentioned in subsection (5) is of a person below 14 years of age";
+    }
+    /// subsection (6), which is subject to subsection (7)
+    penalty any_of when not person_below_14 {
+        imprisonment up to 2 years;
+        fine;
+    }
+    /// subsection (7): imprisonment, to which the court may add either a fine or caning
+    penalty when person_below_14 {
+        imprisonment up to 2 years;
+        optional one_of {
+            fine;
+            caning;
+        }
+    }
+    test "intentional production without consent, knowing distress is likely" {
+        scenario "A intentionally produces an intimate image, as defined in section 377BE(5), of another person, B. B does not consent. A knows that producing the image is likely to cause B distress.";
+        given intentionally, produces, intimate_image_of_b, without_consent, knows_likely_distress;
+        expect made_out;
+    }
+    test "B consents to the production" {
+        scenario "A intentionally produces an intimate recording, as defined in section 377BE(5), of another person, B. B consents to it.";
+        given intentionally, produces, intimate_image_of_b;
+        without without_consent;
+        expect not_made_out;
+    }
+    test "no knowledge or reason to believe that distress is likely" {
+        scenario "A intentionally produces an intimate image, as defined in section 377BE(5), of another person, B, without B's consent. A does not know, and has no reason to believe, that producing it will or is likely to cause B humiliation, alarm or distress.";
+        given intentionally, produces, intimate_image_of_b, without_consent;
+        without knows_likely_distress;
+        expect not_made_out;
+    }
+    test "the production is not intentional" {
+        scenario "A produces an intimate image, as defined in section 377BE(5), of another person, B, without B's consent. A does not produce it intentionally.";
+        given produces, intimate_image_of_b, without_consent;
+        without intentionally;
+        expect not_made_out;
+    }
+}

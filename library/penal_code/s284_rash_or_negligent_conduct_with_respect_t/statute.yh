@@ -1,0 +1,78 @@
+statute 284 "Rash or negligent conduct with respect to dangerous or harmful substance" {
+    definitions {
+        /// subsection (4): fire, and anything likely to cause fire, count as a dangerous or harmful substance
+        dangerous_or_harmful_substance := "“dangerous or harmful substance” includes fire or any thing or matter that is likely to cause fire";
+    }
+    elements {
+        all_of {
+            any_of {
+                /// subsection (1): something done with the substance
+                actus_reus does_act := "does, with any dangerous or harmful substance, any act";
+                /// subsection (2): failing to guard a substance in one's possession also counts as an act
+                actus_reus omits_measure := "an omission to take such measure with any dangerous or harmful substance in a person’s possession as is sufficient to guard against any probable danger to human life, grievous hurt or hurt from such substance";
+            }
+            any_of {
+                /// he knew of a real risk and unreasonably took it
+                mens_rea rashly := "rashly";
+                /// or he fell short of what a reasonable person would do
+                mens_rea negligently := "negligently";
+            }
+            /// what the rash or negligent act risks or brings about; each limb has its own punishment
+            any_of {
+                /// (a): harm to someone else is likely, though none need follow
+                circumstance likely_hurt_or_injury := "to be likely to cause hurt or injury to any other person";
+                /// (b): human life is put at risk
+                actus_reus endangers_life := "to endanger human life";
+                /// (c): someone else is in fact hurt
+                actus_reus causes_hurt := "to cause hurt to any other person" refers 319;
+                /// (d): the section's words are "grievous hurt or injury", so this limb is wider than grievous hurt alone
+                actus_reus causes_grievous_hurt_or_injury := "to cause grievous hurt or injury to any other person";
+                /// (e): someone else dies
+                actus_reus causes_death := "to cause the death of any other person";
+            }
+        }
+    }
+    /// subsection (3)(a) covers limbs (a) and (b) alike
+    penalty any_of when likely_hurt_or_injury {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when endangers_life {
+        imprisonment up to 1 year;
+        fine up to $5,000;
+    }
+    penalty any_of when causes_hurt {
+        imprisonment up to 3 years;
+        fine;
+    }
+    penalty any_of when causes_grievous_hurt_or_injury {
+        imprisonment up to 6 years;
+        fine;
+    }
+    penalty any_of when causes_death {
+        imprisonment up to 7 years;
+        fine;
+    }
+    test "acid rashly thrown out of a window where people walk" {
+        scenario "A empties a bucket of acid out of his window onto a busy lane, knowing people may be below and taking that risk without good reason. The acid lands near B and was likely to burn him, though it missed.";
+        given does_act, rashly, likely_hurt_or_injury;
+        expect made_out;
+    }
+    test "a careless omission to store chemicals safely kills a neighbour" {
+        scenario "A keeps drums of a poisonous chemical in his flat and does not seal them, though a careful person would have. Fumes escape and his neighbour B dies from breathing them.";
+        given omits_measure, negligently, causes_death;
+        expect made_out;
+    }
+    test "a careful act with a dangerous substance" {
+        scenario "A decants a corrosive cleaner at work, taking every precaution a reasonable person would take and running no unreasonable risk. A splash still reaches B and stings his hand.";
+        given does_act, causes_hurt;
+        without rashly, negligently;
+        expect not_made_out;
+    }
+    test "a negligent act that risks and harms nobody" {
+        scenario "A carelessly leaves the cap off a bottle of solvent in an empty, locked shed. Nobody is hurt, injured or killed, nobody's life is put at risk, and no harm to anyone was likely.";
+        given does_act, negligently;
+        without likely_hurt_or_injury, endangers_life, causes_hurt, causes_grievous_hurt_or_injury, causes_death;
+        expect not_made_out;
+    }
+}

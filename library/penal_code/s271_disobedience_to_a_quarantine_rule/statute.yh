@@ -1,0 +1,42 @@
+statute 271 "Disobedience to a quarantine rule" {
+    elements {
+        all_of {
+            /// he knows he is breaking the rule
+            mens_rea knowingly := "knowingly";
+            /// he breaks a rule
+            actus_reus disobeys_rule := "disobeys any rule";
+            /// the rule was validly made and published
+            circumstance lawfully_made := "lawfully made and promulgated";
+            /// the rule is of one of three kinds
+            any_of {
+                /// one that puts a vessel in quarantine
+                circumstance quarantine_of_vessel := "for putting any vessel into a state of quarantine";
+                /// one about contact between quarantined vessels and the shore or other vessels
+                circumstance intercourse_of_quarantined_vessels := "for regulating the intercourse of vessels in a state of quarantine with the shore or with other vessels";
+                /// one about contact between places with an infectious disease and other places
+                circumstance intercourse_between_places := "for regulating the intercourse between places where an infectious disease prevails and other places";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "rowing ashore from a quarantined ship" {
+        scenario "A's ship is in quarantine under a rule, lawfully made and promulgated, that forbids contact between quarantined vessels and the shore. A knows of the rule and rows ashore at night in breach of it.";
+        given knowingly, disobeys_rule, lawfully_made, intercourse_of_quarantined_vessels;
+        expect made_out;
+    }
+    test "he did not know he was breaking the rule" {
+        scenario "A rule, lawfully made and promulgated, restricts travel between a district where an infectious disease prevails and other places. A crosses out of the district in breach of it, not knowing that he is disobeying any rule.";
+        given disobeys_rule, lawfully_made, intercourse_between_places;
+        without knowingly;
+        expect not_made_out;
+    }
+    test "a rule that was never lawfully made" {
+        scenario "A harbour official, with no power to do so, announces a rule putting a vessel into quarantine. A knowingly disobeys it. The rule was not lawfully made and promulgated.";
+        given knowingly, disobeys_rule, quarantine_of_vessel;
+        without lawfully_made;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,36 @@
+statute 121C "Abetting offences under section 121A or 121B" {
+    elements {
+        all_of {
+            /// abetting is defined in section 107
+            actus_reus abets := "abets the commission of" refers 107;
+            /// what he abets is an offence under section 121A or 121B. It need not have been committed, so this is a plain fact and not decided from those sections
+            circumstance offence_under_121a_or_121b := "any of the offences punishable by section 121A or 121B";
+        }
+    }
+    /// the punishment is whatever section 121A or 121B gives
+    penalty {
+        other "the punishment provided for those offences";
+    }
+    test "urging another to plan the President's death" {
+        scenario "A urges B to draw up a plan to kill the President, which is an offence punishable by section 121A. A so abets B.";
+        given abets, offence_under_121a_or_121b;
+        expect made_out;
+    }
+    test "instigating a plan to overawe the Government" {
+        scenario "A instigates B to plan to overawe the Government by criminal force, an offence punishable by section 121B.";
+        given 107.instigation, offence_under_121a_or_121b;
+        expect made_out;
+    }
+    test "abetting some other offence" {
+        scenario "A abets B in stealing a bicycle. Theft is not an offence punishable by section 121A or 121B.";
+        given abets;
+        without offence_under_121a_or_121b;
+        expect not_made_out;
+    }
+    test "knowing of the plan but not abetting it" {
+        scenario "B plans to depose the President, an offence punishable by section 121B. A hears of the plan but does not abet it in any way.";
+        given offence_under_121a_or_121b;
+        without abets;
+        expect not_made_out;
+    }
+}

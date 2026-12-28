@@ -1,0 +1,87 @@
+statute 410 "Stolen property" {
+    definitions {
+        /// The term this section gives a meaning to.
+        stolen_property := "is designated as “stolen property”";
+        /// Subsection (2) widens the term to cover proceeds.
+        includes_proceeds := "The expression “stolen property” includes";
+        /// It does not matter whether the offence that tainted the property happened in Singapore or abroad.
+        within_or_without_singapore := "whether the transfer has been made or the misappropriation or breach of trust or cheating has been committed within or without Singapore";
+        /// What the return of the property to a person entitled to it does.
+        ceases_to_be_stolen := "it then ceases to be stolen property";
+        /// Explanation: to show that property is stolen property, the prosecution need not prove the details of the offence that made it so.
+        proof_of_offence_not_needed := "For the purpose of proving whether the whole or any part of any property constitutes “stolen property”, it is not necessary for the prosecution to prove the elements or particulars of any offence that caused or contributed to the designation of the property as stolen property";
+    }
+    roles {
+        /// Whoever committed the offence that tainted the property. The section names the offence and not the person, so these are its words for what that person did.
+        offender := "has been transferred … has been committed";
+    }
+    conditions {
+        any_of {
+            /// Subsection (1): property tainted directly by one of six offences, committed by anyone.
+            any_of tainted_by_offence {
+                /// Possession of it passed by theft (section 378).
+                condition transferred_by_theft := "Property the possession whereof has been transferred by theft" refers 378 of offender;
+                /// Possession of it passed by extortion (section 383).
+                condition transferred_by_extortion := "Property the possession whereof has been transferred … by extortion" refers 383 of offender;
+                /// Possession of it passed by robbery (section 390).
+                condition transferred_by_robbery := "Property the possession whereof has been transferred … by robbery" refers 390 of offender;
+                /// It was criminally misappropriated (section 403).
+                condition criminally_misappropriated := "property which has been criminally misappropriated" refers 403 of offender;
+                /// Criminal breach of trust (section 405) was committed in respect of it.
+                condition criminal_breach_of_trust_committed := "in respect of which criminal breach of trust … has been committed" refers 405 of offender;
+                /// Cheating (section 415) was committed in respect of it.
+                condition cheating_committed := "in respect of which … cheating has been committed" refers 415 of offender;
+            }
+            /// Subsection (2): what stolen property has been turned into, at one remove or more.
+            any_of proceeds {
+                /// Property that stolen property was converted into or exchanged for.
+                condition converted_or_exchanged := "any property into or for which stolen property has been converted or exchanged";
+                /// Anything got by that conversion or exchange, directly or not. The section's "and" lists a second kind of proceeds; either kind is enough.
+                condition acquired_by_conversion := "and anything acquired by such conversion or exchange, whether immediately or otherwise";
+            }
+        }
+    }
+    /// The property stops being stolen property once it reaches someone legally entitled to possess it.
+    /// The sentence stands in subsection (1). It is applied here to the whole section, so to proceeds under subsection (2) as well.
+    exception returned_to_person_entitled {
+        condition comes_to_person_entitled := "if such property subsequently comes into the possession of a person legally entitled to the possession thereof";
+    }
+    test "a stolen bicycle" {
+        scenario "Z takes B's bicycle by theft, so possession of the bicycle has been transferred by theft. The bicycle is now in A's shed.";
+        given transferred_by_theft;
+        expect applies;
+    }
+    test "a car bought with money obtained by cheating" {
+        scenario "Z obtains money from B by cheating and buys a car with it. The car is property into which stolen property has been converted.";
+        given converted_or_exchanged;
+        expect applies;
+    }
+    test "a stolen bicycle that has gone back to its owner" {
+        scenario "Z takes B's bicycle by theft, so possession of it has been transferred by theft. The police recover it and hand it back to B, who is legally entitled to possess it. B then sells it to A.";
+        given transferred_by_theft, comes_to_person_entitled;
+        expect excepted;
+    }
+    test "property touched by none of the offences" {
+        scenario "A buys a new bicycle from a shop. Its possession was never transferred by theft, extortion or robbery, it was never criminally misappropriated, and no criminal breach of trust or cheating was committed in respect of it. It is not the proceeds of any stolen property.";
+        without transferred_by_theft, transferred_by_extortion, transferred_by_robbery, criminally_misappropriated, criminal_breach_of_trust_committed, cheating_committed, converted_or_exchanged, acquired_by_conversion;
+        expect does_not_apply;
+    }
+    test "a theft made out against the taker taints the property" {
+        scenario "Z, intending to take B's bicycle dishonestly out of B's possession without B's consent, wheels it away. The bicycle is now in A's shed.";
+        given Z as offender;
+        given Z: 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect applies;
+    }
+    test "a taker who had consent stole nothing" {
+        scenario "Z wheels B's bicycle away with B's consent and leaves it in A's shed. No other offence is said to have been committed in respect of it.";
+        given Z as offender;
+        given Z: 378.movable_property, 378.in_possession, 378.moves_property;
+        without Z: 378.no_consent;
+        expect not transferred_by_theft;
+    }
+    test "the holder's own acts are not the taker's" {
+        scenario "A, intending to take B's bicycle dishonestly out of B's possession without B's consent, wheels it away. Nothing is said of anyone else.";
+        given 378.dishonest_intention, 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        expect undetermined;
+    }
+}

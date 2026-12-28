@@ -1,0 +1,31 @@
+statute 135 "Abetment of the desertion of an officer or a serviceman" {
+    elements {
+        all_of {
+            /// abetting is defined in section 107
+            actus_reus abets := "abets" refers 107;
+            /// what he abets is desertion by a member of the Singapore Armed Forces or of visiting forces lawfully here. The section does not require that the desertion happens
+            circumstance desertion_of_serviceman := "the desertion of any officer or any serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "helping a serviceman to run away" {
+        scenario "A abets the desertion of B, a serviceman in the Singapore Armed Forces, by buying him a ticket abroad so that he can leave his unit for good.";
+        given abets, desertion_of_serviceman;
+        expect made_out;
+    }
+    test "helping a civilian to leave his job" {
+        scenario "A abets B in walking out of his job at a factory. B is not an officer or serviceman, and what A abets is not desertion from any armed force.";
+        given abets;
+        without desertion_of_serviceman;
+        expect not_made_out;
+    }
+    test "a friend who does not abet" {
+        scenario "B, a serviceman in the Singapore Armed Forces, tells A that he means to desert. A does not abet the desertion in any way.";
+        given desertion_of_serviceman;
+        without abets;
+        expect not_made_out;
+    }
+}

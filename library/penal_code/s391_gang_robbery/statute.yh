@@ -1,0 +1,47 @@
+/// Defines gang-robbery: a robbery, or an attempt at one, in which five or more people take part.
+statute 391 "Gang-robbery" {
+    definitions {
+        /// the term this section names
+        gang_robbery := "is said to commit “gang‑robbery”";
+    }
+    elements {
+        /// how the five are counted
+        any_of {
+            /// five or more together commit or attempt the robbery
+            circumstance five_conjointly := "When 5 or more persons conjointly commit or attempt to commit a robbery";
+            /// or those who do so, together with those present and aiding, number five or more
+            circumstance five_with_those_aiding := "where the whole number of persons conjointly committing or attempting to commit a robbery, and of persons present and aiding such commission or attempt, amount to 5 or more";
+        }
+        /// the accused's own part in it
+        any_of {
+            /// robbery as section 390 defines it
+            actus_reus committing := "every person so committing" refers 390;
+            actus_reus attempting := "attempting";
+            /// “so … aiding” looks back to “persons present and aiding”: the aider is present
+            actus_reus aiding := "aiding";
+        }
+    }
+    test "one of five who commit a robbery together" {
+        scenario "A and four others conjointly commit a robbery on B. A is one of those committing it.";
+        given five_conjointly, committing;
+        expect made_out;
+    }
+    test "one who is present and aiding, counted to make five" {
+        scenario "Three persons conjointly attempt to commit a robbery on B. A and Z are present and aiding the attempt, so the whole number is five, though five persons do not conjointly commit or attempt the robbery. A neither commits nor attempts it.";
+        given five_with_those_aiding, aiding;
+        without five_conjointly, committing, attempting;
+        expect made_out;
+    }
+    test "four persons in all" {
+        scenario "A and two others conjointly commit a robbery on B, with Z present and aiding. The persons committing and aiding number four.";
+        given committing;
+        without five_conjointly, five_with_those_aiding;
+        expect not_made_out;
+    }
+    test "a person who takes no part" {
+        scenario "Five persons conjointly commit a robbery on B. A is not one of them: A does not commit, attempt or aid it.";
+        given five_conjointly;
+        without committing, attempting, aiding;
+        expect not_made_out;
+    }
+}

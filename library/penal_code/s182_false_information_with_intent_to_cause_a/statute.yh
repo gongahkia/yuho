@@ -1,0 +1,73 @@
+statute 182 "False information, with intent to cause a public servant to use his lawful power to the injury of another person" {
+    elements {
+        all_of {
+            /// the accused gives information to a public servant
+            actus_reus gives_information := "gives to any public servant any information";
+            /// he knows the information is false, or believes it is
+            any_of {
+                mens_rea knows_false := "which he knows";
+                mens_rea believes_false := "believes to be false";
+            }
+            /// he means the information to bring about what follows, or knows it is likely to
+            any_of {
+                mens_rea intends_to_cause := "intending thereby to cause";
+                mens_rea knows_likely_to_cause := "knowing it to be likely that he will thereby cause";
+            }
+            /// what he means or expects the public servant to do. It is the aim that matters: the section does not require that the public servant in fact did it
+            any_of aimed_result {
+                /// the public servant uses his lawful power to hurt or annoy someone
+                mens_rea power_used_to_injury_or_annoyance := "such public servant to use the lawful power of such public servant to the injury or annoyance of any person";
+                /// the public servant does or omits something he ought not to, or would not have done or omitted had he known the truth
+                mens_rea does_or_omits_wrongly := "to do or omit anything which such public servant ought not to, or would not, do or omit if the true state of facts respecting which such information is given were known by him";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    illustration a {
+        "A informs a superintendent of police that Z, a police officer subordinate to such superintendent, has been guilty of neglect of duty or misconduct, knowing such information to be false, and knowing it to be likely that the information will cause the superintendent to dismiss Z. A has committed the offence defined in this section."
+        given gives_information, knows_false, knows_likely_to_cause, power_used_to_injury_or_annoyance;
+        expect made_out;
+    }
+    illustration b {
+        "A falsely informs a public servant that Z has contraband opium in a secret place, knowing such information to be false, and knowing that it is likely that the consequence of the information will be a search of Z’s premises, attended with annoyance to Z. A has committed the offence defined in this section."
+        given gives_information, knows_false, knows_likely_to_cause, power_used_to_injury_or_annoyance;
+        expect made_out;
+    }
+    illustration c {
+        "A falsely informs a policeman that he has been assaulted and robbed by a person whose identity he does not know. A also mentions that he often sees that person going in and out of a block of flats, knowing it to be likely that in consequence of this information, the police will make inquiries and institute searches in the block of flats to the annoyance of the flat dwellers or some of them. A has committed an offence under this section."
+        given gives_information, knows_likely_to_cause, power_used_to_injury_or_annoyance;
+        assume knows_false;
+        expect made_out;
+    }
+    illustration d {
+        "A informs a policeman that A does not know the identity of the suspect of a criminal offence, knowing such information to be false, and knowing it to be likely that in consequence of this information, the policeman will expend additional time and resources to identify the suspect which will not be so expended if A had informed the policeman that A knew the identity of the suspect. A has committed an offence under this section."
+        given gives_information, knows_false, knows_likely_to_cause, does_or_omits_wrongly;
+        expect made_out;
+    }
+    test "a false report meant to get a neighbour's home searched" {
+        scenario "A tells B, a police officer, that Z keeps stolen goods at home. A knows this is false. A intends that B will use his power of search against Z, to Z's annoyance.";
+        given gives_information, knows_false, intends_to_cause, power_used_to_injury_or_annoyance;
+        expect made_out;
+    }
+    test "a mistaken report made in the belief that it is true" {
+        scenario "A tells B, a police officer, that Z keeps stolen goods at home, intending B to search Z's home to Z's annoyance. The report is wrong, but A neither knows nor believes it to be false.";
+        given gives_information, intends_to_cause, power_used_to_injury_or_annoyance;
+        without knows_false, believes_false;
+        expect not_made_out;
+    }
+    test "a lie to an officer with no aim or expectation that he will act on it" {
+        scenario "A tells B, a public servant, something A believes to be false. A does not intend that B should do or omit anything because of it, and does not know it to be likely that B will.";
+        given gives_information, believes_false;
+        without intends_to_cause, knows_likely_to_cause;
+        expect not_made_out;
+    }
+    test "a lie likely to make an officer do what he would not do if he knew the truth" {
+        scenario "A gives B, a public servant, information A believes to be false. A knows it is likely that B will, because of it, do something B would not do if B knew the true facts. A does not expect B to use any power to injure or annoy anyone.";
+        given gives_information, believes_false, knows_likely_to_cause, does_or_omits_wrongly;
+        without power_used_to_injury_or_annoyance;
+        expect made_out;
+    }
+}

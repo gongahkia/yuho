@@ -1,0 +1,200 @@
+/// Says when a person "makes a false document or false electronic record". Section 463 builds forgery on it.
+/// This section is a definition, not an offence: making a false document is forgery only with an intent section 463 lists.
+/// Its illustrations conclude "A has committed forgery", so each is run against section 463, which reaches this section for the false document.
+/// Where an illustration does not say which of section 463's intents the maker had, an intent to commit fraud is assumed.
+statute 464 "Making a false document or false electronic record" {
+    definitions {
+        /// the term this section names
+        false_document := "A person is said to make a false document or false electronic record";
+        /// paragraph (b): it does not matter who made the document first, or whether that person is still alive
+        whoever_made_it := "either by himself or by any other person, whether that person is living or dead at the time of the alteration";
+        /// subsection (2)
+        electronic_signature := "“electronic signature” has the same meaning as in the Electronic Transactions Act 2010";
+        /// Explanation 1: signing one's own name can be enough
+        own_signature := "A man’s signature of his own name may amount to forgery";
+        /// Explanation 2: a document in the name of a person who never lived, or who is dead
+        fictitious_or_deceased_person := "The making of a false document in the name of a fictitious person, intending it to be believed that the document was made by a real person, or in the name of a deceased person, intending it to be believed that the document was made by the person in his lifetime, may amount to forgery";
+    }
+    conditions {
+        any_of {
+            /// paragraph (a): making a document that lies about who made it or when
+            all_of false_making {
+                /// state of mind
+                any_of {
+                    condition dishonestly_makes := "dishonestly" refers 24;
+                    condition fraudulently_makes := "fraudulently" refers 25;
+                }
+                /// the act
+                any_of {
+                    condition makes_document := "makes, signs, seals or executes a document or part of a document";
+                    condition makes_electronic_record := "makes any electronic record or part of any electronic record";
+                    condition affixes_electronic_signature := "affixes any electronic signature on any electronic record";
+                    condition makes_mark := "makes any mark denoting the execution of a document or the authenticity of the electronic signature";
+                }
+                /// state of mind: he means others to believe something about how it was made
+                condition intends_belief := "with the intention of causing it to be believed that such document or electronic record or part of a document or electronic record or electronic signature was made, signed, sealed, executed or affixed";
+                /// what he means them to believe, and knows to be untrue
+                any_of {
+                    /// that a person made or authorised it who did not
+                    condition false_author := "by or by the authority of a person by whom or by whose authority he knows that it was not made, signed, sealed, executed or affixed";
+                    /// that it was made at a time when it was not
+                    condition false_time := "at a time at which he knows that it was not made, signed, sealed, executed or affixed";
+                }
+            }
+            /// paragraph (b): altering a document after it was made
+            all_of alteration {
+                condition without_lawful_authority := "without lawful authority";
+                /// state of mind
+                any_of {
+                    condition dishonestly_alters := "dishonestly" refers 24;
+                    condition fraudulently_alters := "fraudulently" refers 25;
+                }
+                /// the act: a change to a part that matters
+                condition alters_material_part := "by cancellation or otherwise, alters a document or an electronic record in any material part thereof";
+                condition after_made := "after it has been made, executed or affixed with an electronic signature";
+            }
+            /// paragraph (c): getting someone who does not know what the document says to sign or alter it
+            all_of causing_another {
+                /// state of mind
+                any_of {
+                    condition dishonestly_causes := "dishonestly" refers 24;
+                    condition fraudulently_causes := "fraudulently" refers 25;
+                }
+                /// the act
+                condition causes_signing := "causes any person to sign, seal, execute or alter a document or an electronic record or to affix his electronic signature on an electronic record";
+                /// state of mind: he knows the other person does not know what is being signed or changed
+                any_of {
+                    /// the other person cannot know the contents, being of unsound mind or intoxicated
+                    condition knows_cannot_know := "knowing that such person by reason of unsoundness of mind or intoxication cannot";
+                    /// the other person has been deceived and so does not know the contents
+                    condition knows_deceived := "that by reason of deception practised upon him he does not, know the contents of the document or electronic record or the nature of the alteration";
+                }
+            }
+        }
+    }
+    /// read as an alteration under paragraph (b): the letter was already written by Z
+    illustration a {
+        "A has a letter of credit upon B for $1,000 written by Z. A, in order to defraud B, adds a cypher to the 1,000, and makes the sum $10,000, intending that it may be believed by B that Z so wrote the letter. A has committed forgery."
+        given fraudulently_alters, alters_material_part, after_made, 463.intent_to_commit_fraud;
+        assume without_lawful_authority;
+        expect 463 made_out;
+    }
+    illustration b {
+        "A, without Z’s authority, affixes Z’s seal to a document, purporting to be a conveyance of an estate from Z to A, with the intention of selling the estate to B, and thereby of obtaining from B the purchase money. A has committed forgery."
+        given makes_document, false_author, 463.intent_to_cause_parting_with_property;
+        assume dishonestly_makes, intends_belief;
+        expect 463 made_out;
+    }
+    illustration c {
+        "A picks up a cheque on a banker signed by B, payable to bearer, but without any sum having been inserted in the cheque. A fraudulently fills up the cheque by inserting the sum of $1,000. A commits forgery."
+        given fraudulently_makes, makes_document;
+        assume intends_belief, false_author, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration d {
+        "A leaves with B, his agent, a cheque on a banker, signed by A, without inserting the sum payable, and authorises B to fill up the cheque by inserting a sum not exceeding $1,000 for the purpose of making certain payments. B fraudulently fills up the cheque by inserting the sum of $10,000. B commits forgery."
+        given fraudulently_makes, makes_document, false_author;
+        assume intends_belief, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration e {
+        "A draws a bill of exchange on himself in the name of B without B’s authority, intending to discount it as a genuine bill with a banker, and intending to take up the bill on its maturity. Here, as A draws the bill with intent to deceive the banker by leading him to suppose that he had the security of B, and thereby to discount the bill, A is guilty of forgery."
+        given fraudulently_makes, makes_document, intends_belief, false_author;
+        assume 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration f {
+        "Z’s will contains these words: “I direct that all my remaining property be equally divided between A, B and C”. A dishonestly scratches out B’s name, intending that it may be believed that the whole was left to himself and C. A has committed forgery."
+        given dishonestly_alters, alters_material_part, after_made;
+        assume without_lawful_authority, 463.intent_to_support_claim_or_title;
+        expect 463 made_out;
+    }
+    illustration g {
+        "A endorses a promissory note and makes it payable to Z, or his order, by writing on the bill the words “Pay to Z or his order”, and signing the endorsement. B dishonestly erases the words “Pay to Z, or his order”, and thereby converts the special endorsement into a blank endorsement. B commits forgery."
+        given dishonestly_alters, alters_material_part, after_made;
+        assume without_lawful_authority, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration h {
+        "A sells and conveys an estate to Z. A afterwards, in order to defraud Z of his estate, executes a conveyance of the same estate to B, dated 6 months earlier than the date of the conveyance to Z, intending it to be believed that he had conveyed the estate to B before he conveyed it to Z. A has committed forgery."
+        given fraudulently_makes, makes_document, intends_belief, false_time, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration i {
+        "Z dictates his will to A. A intentionally writes down a different legatee from the legatee named by Z, and by representing to Z that he has prepared the will according to his instructions, induces Z to sign the will. A has committed forgery."
+        given causes_signing, knows_deceived;
+        assume fraudulently_causes, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration j {
+        "A writes a letter and signs it with B’s name without B’s authority, certifying that A is a man of good character and in distressed circumstances from unforeseen misfortune, intending by means of such letter to obtain alms from Z and other persons. Here, as A made a false document in order to induce Z to part with property, A has committed forgery."
+        given makes_document, false_author, 463.intent_to_cause_parting_with_property;
+        assume fraudulently_makes, intends_belief;
+        expect 463 made_out;
+    }
+    illustration k {
+        "A without B’s authority writes a letter and signs it in B’s name, certifying to A’s character, intending thereby to obtain employment under Z. A has committed forgery, inasmuch as he intended to deceive Z by the forged certificate, and thereby to induce Z to enter into an express or implied contract for service."
+        given fraudulently_makes, makes_document, false_author, 463.intent_to_cause_contract;
+        assume intends_belief;
+        expect 463 made_out;
+    }
+    /// the five illustrations to Explanation 1
+    illustration explanation_1_a {
+        "A signs his own name to a bill of exchange, intending that it may be believed that the bill was drawn by another person of the same name. A has committed forgery."
+        given makes_document, intends_belief, false_author;
+        assume fraudulently_makes, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    /// it also concludes that B is guilty if B draws the bill knowing the fact; only A's case is run
+    illustration explanation_1_b {
+        "A writes the word “accepted” on a piece of paper and signs it with Z’s name, in order that B may afterwards write on the paper a bill of exchange drawn by B upon Z, and negotiate the bill as though it had been accepted by Z. A is guilty of forgery; and if B knowing the fact draws the bill upon the paper pursuant to A’s intention, B is also guilty of forgery."
+        given makes_document, intends_belief, false_author;
+        assume fraudulently_makes, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration explanation_1_c {
+        "A picks up a bill of exchange payable to the order of a different person of the same name. A endorses the bill in his own name, intending to cause it to be believed that it was endorsed by the person to whose order it was payable: here A has committed forgery."
+        given makes_document, intends_belief, false_author;
+        assume fraudulently_makes, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    illustration explanation_1_d {
+        "A purchases an estate sold under execution of a decree against B. B after the seizure of the estate, in collusion with Z, executes a lease of the estate to Z at a nominal rent and for a long period, and dates the lease 6 months prior to the seizure with intent to defraud A, and to cause it to be believed that the lease was granted before the seizure. B, though he executes the lease in his own name, commits forgery by antedating it."
+        given fraudulently_makes, makes_document, intends_belief, false_time, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    /// "under the first head of the definition": paragraph (a)
+    illustration explanation_1_e {
+        "A, a trader, in anticipation of insolvency, lodges effects with B for A’s benefit, and with intent to defraud his creditors, and in order to give a colour to the transaction, writes a promissory note binding himself to pay to B a sum for value received, and antedates the note, intending that it may be believed to have been made before A was on the point of insolvency. A has committed forgery under the first head of the definition."
+        given fraudulently_makes, makes_document, intends_belief, false_time, 463.intent_to_commit_fraud;
+        expect false_making;
+    }
+    /// the illustration to Explanation 2
+    illustration explanation_2 {
+        "A draws a bill of exchange upon a fictitious person, and fraudulently accepts the bill in the name of such fictitious person with intent to negotiate it. A commits forgery."
+        given fraudulently_makes, makes_document;
+        assume intends_belief, false_author, 463.intent_to_commit_fraud;
+        expect 463 made_out;
+    }
+    test "a reference letter signed in another's name" {
+        scenario "A writes a reference letter praising himself and signs it with the name of his former employer B, who never saw it. A does this to deceive Z into hiring him, and means Z to believe that B wrote the letter. A knows B did not.";
+        given fraudulently_makes, makes_document, intends_belief, false_author;
+        expect applies;
+    }
+    test "a figure on a signed receipt changed afterwards" {
+        scenario "B signs a receipt saying he was paid $100 by A. Later A, who has no authority to change it, dishonestly rewrites the figure as $1,000. The amount is a material part of the receipt.";
+        given without_lawful_authority, dishonestly_alters, alters_material_part, after_made;
+        expect applies;
+    }
+    test "a drunk man made to sign a transfer" {
+        scenario "Z is so drunk that he cannot understand what is put before him, and A knows it. A dishonestly gets Z to sign a transfer of Z's car to A.";
+        given dishonestly_causes, causes_signing, knows_cannot_know;
+        expect applies;
+    }
+    test "an honest correction made with authority" {
+        scenario "A, a clerk, signs a letter in his own name and means no one to be misled about who wrote it or when. He later corrects a date in a contract because his employer told him to, acting neither dishonestly nor fraudulently. He gets nobody else to sign or alter anything.";
+        given makes_document;
+        without intends_belief, without_lawful_authority, dishonestly_alters, fraudulently_alters, causes_signing;
+        expect does_not_apply;
+    }
+}

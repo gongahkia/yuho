@@ -1,0 +1,51 @@
+/// Hurt voluntarily caused with a weapon or by one of the listed dangerous means.
+statute 324 "Voluntarily causing hurt by dangerous weapons or means" {
+    elements {
+        all_of {
+            /// defined in section 321
+            actus_reus voluntarily_causes_hurt := "voluntarily causes hurt" refers 321;
+            /// the hurt is caused by any one of these means
+            any_of dangerous_means {
+                actus_reus shooting_stabbing_or_cutting_instrument := "by means of any instrument for shooting, stabbing or cutting";
+                actus_reus weapon_likely_to_cause_death := "any instrument which, used as a weapon of offence, is likely to cause death";
+                actus_reus fire_or_heated_substance := "by means of fire or any heated substance";
+                actus_reus poison_or_corrosive_substance := "by means of any poison or any corrosive substance";
+                actus_reus explosive_substance := "by means of any explosive substance";
+                actus_reus harmful_substance := "by means of any substance which it is harmful to the human body to inhale, to swallow, or to receive into the blood";
+                actus_reus animal := "by means of any animal";
+            }
+        }
+    }
+    /// imprisonment, fine, caning, or any combination
+    penalty any_of {
+        imprisonment up to 7 years;
+        fine;
+        caning;
+    }
+    /// hurt caused on grave and sudden provocation is punished under section 334 and not here
+    exception grave_and_sudden_provocation {
+        condition section_334_case := "except in the case provided for by section 334" refers 334;
+    }
+    test "a cut with a kitchen knife" {
+        scenario "A voluntarily causes hurt to Z by slashing Z's forearm with a kitchen knife, an instrument for cutting.";
+        given voluntarily_causes_hurt, shooting_stabbing_or_cutting_instrument;
+        expect made_out;
+    }
+    test "hot soup thrown in a quarrel" {
+        scenario "A voluntarily causes hurt to Z by throwing a bowl of boiling soup, a heated substance, over Z's arm. No weapon is used.";
+        given voluntarily_causes_hurt, fire_or_heated_substance;
+        without shooting_stabbing_or_cutting_instrument, weapon_likely_to_cause_death;
+        expect made_out;
+    }
+    test "a punch with a bare fist" {
+        scenario "A voluntarily causes hurt to Z by punching Z with a bare fist. A uses no instrument, fire, heated substance, poison, corrosive, explosive or harmful substance, and no animal.";
+        given voluntarily_causes_hurt;
+        without shooting_stabbing_or_cutting_instrument, weapon_likely_to_cause_death, fire_or_heated_substance, poison_or_corrosive_substance, explosive_substance, harmful_substance, animal;
+        expect not_made_out;
+    }
+    test "a stab on grave and sudden provocation" {
+        scenario "Z gravely and suddenly provokes A. A at once voluntarily causes hurt to Z by jabbing Z with a pair of scissors, an instrument for stabbing. The case is one provided for by section 334.";
+        given voluntarily_causes_hurt, shooting_stabbing_or_cutting_instrument, section_334_case;
+        expect excepted;
+    }
+}

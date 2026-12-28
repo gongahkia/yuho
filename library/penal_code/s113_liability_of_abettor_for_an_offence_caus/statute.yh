@@ -1,0 +1,43 @@
+/// A rule of liability, not an offence: where the act causes a different effect from the one the abettor meant, he answers for that effect if he knew the act abetted was likely to cause it.
+statute 113 "Liability of abettor for an offence caused by the act abetted different from that intended by the abettor" {
+    conditions {
+        all_of {
+            /// an act is abetted, in one of the three ways of section 107
+            condition act_abetted := "an act is abetted" refers 107;
+            /// the abettor means the act to cause one particular effect
+            condition intends_particular_effect := "with the intention on the part of the abettor of causing a particular effect";
+            /// an act is done for which the abettor is liable because of the abetment: the act abetted, or one he answers for under section 111
+            condition liable_for_act := "an act for which the abettor is liable in consequence of the abetment";
+            /// that act causes an effect other than the one he meant
+            condition different_effect := "causes a different effect from that intended by the abettor";
+            /// the proviso: he knew the act he abetted was likely to cause the effect that followed
+            condition knew_effect_likely := "he knew that the act abetted was likely to cause that effect";
+        }
+    }
+    effects {
+        /// he is treated as if he had meant the effect that was in fact caused
+        consequence liable_for_effect := "the abettor is liable for the effect caused, in the same manner, and to the same extent, as if he had abetted the act with the intention of causing that effect";
+    }
+    illustration a {
+        "A instigates B to cause grievous hurt to Z. B, in consequence of the instigation, causes grievous hurt to Z. Z dies in consequence. Here, if A knew that the grievous hurt abetted was likely to cause death, A is liable to be punished with the punishment provided for murder."
+        given 107.instigation, intends_particular_effect, liable_for_act, different_effect, knew_effect_likely;
+        expect applies;
+    }
+    test "a beating meant to injure, known to be likely to kill" {
+        scenario "A urges B to break the legs of Z, a frail man of ninety, meaning Z to be badly hurt and no more. B does so because A urged him, so A is liable for that act. Z dies of the injuries, an effect A did not mean. A knew that such a beating was likely to kill Z.";
+        given act_abetted, intends_particular_effect, liable_for_act, different_effect, knew_effect_likely;
+        expect applies;
+    }
+    test "an effect the abettor did not know to be likely" {
+        scenario "A urges B to slap Z, meaning Z to be hurt slightly. B does so because A urged him, so A is liable for that act. Z, who has a rare condition nobody knew of, dies. A did not know that a slap was likely to cause death.";
+        given act_abetted, intends_particular_effect, liable_for_act, different_effect;
+        without knew_effect_likely;
+        expect does_not_apply;
+    }
+    test "the effect caused is the one intended" {
+        scenario "A urges B to slap Z, meaning Z to be hurt slightly. B does so because A urged him, so A is liable for that act. Z is hurt slightly and nothing more follows: the act causes no effect different from the one A meant.";
+        given act_abetted, intends_particular_effect, liable_for_act;
+        without different_effect;
+        expect does_not_apply;
+    }
+}

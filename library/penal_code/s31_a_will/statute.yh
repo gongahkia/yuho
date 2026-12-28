@@ -1,0 +1,21 @@
+/// Defines "a will".
+statute 31 "“A will”" {
+    definitions {
+        /// the term this section names
+        a_will := "The words “a will” denote";
+    }
+    conditions {
+        /// a document that says what is to happen on the maker's death
+        condition testamentary_document := "any testamentary document";
+    }
+    test "a codicil" {
+        scenario "A signs a codicil that changes who is to receive A's house when A dies. A codicil is a testamentary document.";
+        given testamentary_document;
+        expect applies;
+    }
+    test "a contract of sale" {
+        scenario "A signs a contract to sell A's house to B next month. It is not a testamentary document.";
+        without testamentary_document;
+        expect does_not_apply;
+    }
+}

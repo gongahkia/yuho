@@ -1,0 +1,25 @@
+statute 143 "Punishment" {
+    elements {
+        /// membership is defined in section 142
+        actus_reus member_of_unlawful_assembly := "is a member of an unlawful assembly" refers 142;
+    }
+    penalty any_of {
+        imprisonment up to 2 years;
+        fine;
+    }
+    test "a member of an unlawful assembly" {
+        scenario "A is a member of an unlawful assembly that gathers outside a factory. The assembly breaks up an hour later without anything more happening.";
+        given member_of_unlawful_assembly;
+        expect made_out;
+    }
+    test "knowingly joining six men gathered to commit an offence" {
+        scenario "Six men gather with the common object of committing an offence. A, aware of those facts, deliberately joins them.";
+        given 141.five_or_more, 141.common_object, 141.commit_offence, 142.aware_of_facts, 142.intentionally, 142.joins;
+        expect made_out;
+    }
+    test "not a member" {
+        scenario "An unlawful assembly forms in the street. A watches from his window and is not a member of it.";
+        without member_of_unlawful_assembly;
+        expect not_made_out;
+    }
+}

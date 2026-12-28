@@ -1,0 +1,43 @@
+statute 140 "Wearing the dress of a serviceman" {
+    elements {
+        all_of {
+            /// only a person who is not such a serviceman can commit this offence
+            circumstance not_a_serviceman := "not being a serviceman in the Singapore Armed Forces or any visiting forces lawfully present in Singapore";
+            any_of {
+                actus_reus wears_garb := "wears any garb";
+                actus_reus carries_token := "carries any token";
+            }
+            /// the dress or token looks like one that such a serviceman uses
+            circumstance resembles_servicemans := "resembling any garb or token used by such a serviceman";
+            /// he means people to take him for such a serviceman
+            mens_rea intention_to_be_believed := "with the intention that it may be believed that he is such a serviceman";
+        }
+    }
+    penalty any_of {
+        imprisonment up to 6 months;
+        fine up to $2,500;
+    }
+    test "a civilian in army uniform to pass as a soldier" {
+        scenario "A is not a serviceman. A puts on clothing that resembles the uniform of the Singapore Armed Forces and walks into a camp, meaning the guards to believe he is a serviceman.";
+        given not_a_serviceman, wears_garb, resembles_servicemans, intention_to_be_believed;
+        expect made_out;
+    }
+    test "an actor in costume" {
+        scenario "A, who is not a serviceman, wears clothing resembling an army uniform on stage in a play. A has no intention that anyone should believe he is a serviceman.";
+        given not_a_serviceman, wears_garb, resembles_servicemans;
+        without intention_to_be_believed;
+        expect not_made_out;
+    }
+    test "a serviceman in his own uniform" {
+        scenario "A is a serviceman in the Singapore Armed Forces and wears his uniform, intending to be taken for the serviceman he is.";
+        given wears_garb, resembles_servicemans, intention_to_be_believed;
+        without not_a_serviceman;
+        expect not_made_out;
+    }
+    test "a badge that looks nothing like a service token" {
+        scenario "A, who is not a serviceman, carries a home-made badge and hopes people will take him for a soldier. The badge does not resemble any token used by a serviceman, and A wears no such garb.";
+        given not_a_serviceman, carries_token, intention_to_be_believed;
+        without resembles_servicemans;
+        expect not_made_out;
+    }
+}

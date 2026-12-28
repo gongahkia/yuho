@@ -20,7 +20,52 @@ def test_the_library_holds_two_acts_of_different_kinds() -> None:
         and len(found["pdpa"].provisions) >= 12
     )
     for act in found.values():  # where the text came from travels with the Act
-        assert act.info["source"] == "Singapore Statutes Online" and act.info["version"]
+        assert act.info["source"] and act.info["version"] and act.strict
+
+
+def test_a_statute_from_another_jurisdiction_is_encoded_with_the_same_language() -> (
+    None
+):
+    """The Theft Act 1968 has no illustrations, cross-refers its definitions and grades its penalties."""
+    act = acts(LIBRARY)["uk_theft_act"]
+    assert act.info["jurisdiction"] == "England and Wales" and act.info["licence"]
+    provisions = act.provisions
+    assert {"1", "2", "2(1)(c)", "5(1)", "6(1)", "7", "8", "9", "9(2)", "10"} <= set(
+        provisions
+    )
+    taking = {
+        ("1", "dishonestly"): True,
+        ("3", "assumes_rights"): True,
+        ("4", "is_property"): True,
+        ("5(1)", "possession_or_control"): True,
+        ("1", "means_permanent_loss"): True,
+    }
+    theft = decide(provisions, "1", taking)
+    assert theft.result.outcome == "applies"  # each word is decided by its own section
+    assert {r.section: r.outcome for r in theft.follow_on}["7"] == "applies"
+    honest = decide(
+        provisions, "1", {**taking, ("2", "belief_in_consent"): True}
+    ).result
+    assert (honest.outcome, honest.raised) == ("excepted", ["not_dishonest"])
+    entry = {("9", "enters_as_trespasser"): True, ("9(2)", "stealing"): True}
+    burglary = decide(provisions, "9", entry).result
+    assert burglary.outcome == "applies"  # guilt does not wait for the grading facts
+    assert [(describe(p), chosen) for p, chosen in burglary.penalties] == [
+        ("imprisonment for up to 14 years", None),
+        ("imprisonment for up to 10 years", None),
+    ]
+    house = {**entry, ("9", "on_indictment"): True, ("9", "dwelling"): True}
+    assert [
+        describe(p) for p, _ in decide(provisions, "9", house).result.penalties
+    ] == ["imprisonment for up to 14 years"]
+    shop = {**house, ("9", "dwelling"): False}
+    assert [describe(p) for p, _ in decide(provisions, "9", shop).result.penalties] == [
+        "imprisonment for up to 10 years"
+    ]
+    armed = decide(provisions, "10", {**entry, ("10", "has_weapon"): True}).result
+    assert (
+        armed.outcome == "applies" and not armed.general
+    )  # this Act has no general exceptions
 
 
 @pytest.mark.parametrize(
@@ -29,7 +74,11 @@ def test_the_library_holds_two_acts_of_different_kinds() -> None:
 def test_section_quotes_its_statute_and_passes_its_tests(path: Path) -> None:
     checked = check_file(path)
     assert [f.message for f in checked.findings if f.severity == "error"] == []
-    assert len(checked.tests) >= 2 and all(result.passed for result in checked.tests)
+    assert all(result.passed for result in checked.tests)
+    decides = any(statute.elements for statute in checked.statutes)
+    assert (
+        len(checked.tests) >= 2 or not decides
+    )  # a bare definition has nothing to test
 
 
 def test_a_penal_code_outcome_carries_through_to_its_punishment() -> None:
@@ -68,7 +117,8 @@ def test_a_penal_code_outcome_carries_through_to_its_punishment() -> None:
 def test_the_penal_codes_general_exceptions_excuse_the_offence_charged() -> None:
     provisions = acts(LIBRARY)["penal_code"].provisions
     assert [n for n, p in provisions.items() if p.kind == "general_exception"] == [
-        *("79", "80", "81", "82", "83", "84", "85", "87", "88", "94", "96")
+        *("76", "77", "78", "79", "80", "81", "82", "83", "84", "85", "87", "88"),
+        *("89", "92", "93", "94", "95", "96"),
     ]
     theft = {
         ("378", name): True
@@ -83,7 +133,7 @@ def test_the_penal_codes_general_exceptions_excuse_the_offence_charged() -> None
     threat = {("94", "compelled"): True, ("94", "apprehension_of_instant_death"): True}
     duress = {**threat, ("94", "did_not_place_himself"): True}
     plain = decide(provisions, "378", theft).result
-    assert plain.outcome == "applies" and len(plain.general) == 11  # none was raised
+    assert plain.outcome == "applies" and len(plain.general) == 18  # none was raised
     child = decide(provisions, "379", {**theft, ("82", "child_under_ten"): True}).result
     assert (child.outcome, child.raised, liability(child)) == (
         "excepted",

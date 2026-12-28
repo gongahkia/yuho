@@ -1,0 +1,49 @@
+statute 122 "Collecting arms, etc., with the intention of waging war against the Government" {
+    elements {
+        all_of {
+            any_of {
+                /// he gathers men, arms or ammunition
+                actus_reus collects := "collects men, arms or ammunition";
+                /// or gets ready for war in some other way
+                actus_reus otherwise_prepares := "otherwise prepares to wage war";
+            }
+            any_of {
+                /// he means to wage war against the Government
+                mens_rea intends_to_wage_war := "with the intention of either waging";
+                /// or means to be ready to wage it
+                mens_rea intends_to_be_prepared := "being prepared to wage war against the Government";
+            }
+        }
+    }
+    /// life imprisonment, or a term of up to 20 years to which a fine may be added
+    penalty one_of {
+        imprisonment for life;
+        all_of {
+            imprisonment up to 20 years;
+            optional fine;
+        }
+    }
+    test "stockpiling rifles for a rising" {
+        scenario "A buys and hides several hundred rifles. A means to use them to wage war against the Government.";
+        given collects, intends_to_wage_war;
+        expect made_out;
+    }
+    test "preparing in another way so as to be ready" {
+        scenario "A collects no men, arms or ammunition himself but prepares for war by mapping army posts and drawing up plans of attack. A means to be prepared to wage war against the Government should the chance come.";
+        given otherwise_prepares, intends_to_be_prepared;
+        without collects;
+        expect made_out;
+    }
+    test "a collector of antique weapons" {
+        scenario "A collects old swords and muskets as a hobby. A has no intention of waging war against the Government or of being prepared to wage it.";
+        given collects;
+        without intends_to_wage_war, intends_to_be_prepared;
+        expect not_made_out;
+    }
+    test "the intention alone" {
+        scenario "A intends to wage war against the Government one day. A has collected no men, arms or ammunition and has made no other preparation.";
+        given intends_to_wage_war;
+        without collects, otherwise_prepares;
+        expect not_made_out;
+    }
+}

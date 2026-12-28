@@ -1,0 +1,50 @@
+statute 120A "Definition of criminal conspiracy" {
+    definitions {
+        /// subsection (1) gives the agreement its name
+        criminal_conspiracy := "such an agreement is designated a criminal conspiracy";
+        /// subsection (2): facts he does not know of, which make the offence impossible, are no bar
+        impossibility := "A person may be a party to a criminal conspiracy despite the existence of facts of which he is unaware which make the commission of the offence impossible.";
+        /// subsection (3): it does not matter that the other party never meant to carry the agreement out
+        other_party_not_intending := "A person may be a party to a criminal conspiracy even though any other person who agrees to commit the offence that is the subject of the conspiracy or to cause that offence to be committed does not intend to carry out that agreement.";
+        /// subsection (4): an agreement made in Singapore to commit abroad what would be an offence here
+        offence_outside_singapore := "A person may be a party to a criminal conspiracy in Singapore to commit an offence outside Singapore, which would constitute an offence if committed in Singapore.";
+        /// subsection (5): the acts making up the conspiracy may be done abroad
+        acts_outside_singapore := "A person may be a party to a criminal conspiracy to commit an offence in Singapore even though all or any of the acts constituting the criminal conspiracy were done outside Singapore.";
+        /// Explanation: the offence need not be the final aim of the agreement
+        incidental_object := "It is immaterial whether the offence is the ultimate object of such agreement, or is merely incidental to that object.";
+    }
+    elements {
+        all_of {
+            /// there is an agreement between at least two persons
+            actus_reus agrees_with_another := "a person agrees with another person";
+            any_of {
+                /// what is agreed is that an offence be committed
+                actus_reus agreement_to_commit := "to commit an offence";
+                /// or that someone be made to commit one
+                actus_reus agreement_to_cause := "cause an offence to be committed";
+            }
+        }
+    }
+    test "two persons agree to commit an offence" {
+        scenario "A and B meet and agree that the two of them will break into a shop that night and take the goods in it.";
+        given agrees_with_another, agreement_to_commit;
+        expect made_out;
+    }
+    test "two persons agree to get a third to commit an offence" {
+        scenario "A and B agree that they will get C to set fire to a rival's warehouse. Neither A nor B is to light the fire.";
+        given agrees_with_another, agreement_to_cause;
+        without agreement_to_commit;
+        expect made_out;
+    }
+    test "a proposal that the other person turns down" {
+        scenario "A proposes to B that they rob a shop together. B refuses and walks away, and A agrees on nothing with anyone else.";
+        without agrees_with_another;
+        expect not_made_out;
+    }
+    test "an agreement whose object is no offence" {
+        scenario "A and B agree to open a stall together. Nothing they agree on involves committing an offence or getting anyone else to commit one.";
+        given agrees_with_another;
+        without agreement_to_commit, agreement_to_cause;
+        expect not_made_out;
+    }
+}

@@ -1,0 +1,22 @@
+/// Borrows the meaning of "electronic record" from another Act.
+/// The language can refer only to sections of the same Act, so the Electronic Transactions Act 2010 is quoted, not followed.
+statute 29B "“Electronic record”" {
+    definitions {
+        /// the term this section names
+        electronic_record := "The expression “electronic record”";
+    }
+    conditions {
+        /// the thing is an electronic record as that other Act defines it
+        condition within_electronic_transactions_act := "has the same meaning as in the Electronic Transactions Act 2010";
+    }
+    test "a record within the other Act's meaning" {
+        scenario "A sends B an invoice as an email attachment. The attachment is an electronic record within the meaning of the Electronic Transactions Act 2010.";
+        given within_electronic_transactions_act;
+        expect applies;
+    }
+    test "a paper record" {
+        scenario "A hands B a handwritten receipt on paper. It is not an electronic record within the meaning of the Electronic Transactions Act 2010.";
+        without within_electronic_transactions_act;
+        expect does_not_apply;
+    }
+}

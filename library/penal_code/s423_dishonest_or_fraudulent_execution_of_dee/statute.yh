@@ -1,0 +1,54 @@
+/// Signing or joining in a deed that transfers or charges property and lies about the price or about who it is really for.
+statute 423 "Dishonest or fraudulent execution of deed of transfer containing a false statement of consideration" {
+    elements {
+        all_of {
+            /// the state of mind in which the act is done (sections 24 and 25)
+            any_of {
+                mens_rea dishonestly := "dishonestly" refers 24;
+                mens_rea fraudulently := "fraudulently" refers 25;
+            }
+            /// what he does with the deed or instrument
+            any_of {
+                actus_reus signs := "signs";
+                actus_reus executes := "executes";
+                actus_reus becomes_party := "becomes a party to";
+            }
+            /// the document claims to transfer property or an interest in it, or to put a charge on it
+            circumstance deed_of_transfer_or_charge := "any deed or instrument which purports to transfer or subject to any charge any property, or any interest therein";
+            /// the falsehood the document contains
+            any_of {
+                /// about what was given for the transfer or charge
+                circumstance false_as_to_consideration := "which contains any false statement relating to the consideration for such transfer or charge";
+                /// about who is really meant to benefit
+                circumstance false_as_to_beneficiary := "relating to the person or persons for whose use or benefit it is really intended to operate";
+            }
+        }
+    }
+    penalty any_of {
+        imprisonment up to 3 years;
+        fine;
+    }
+    test "a deed that overstates the price" {
+        scenario "A fraudulently signs a deed that purports to transfer his flat to B. The deed says B paid $500,000 for the transfer. That statement is false: B paid nothing.";
+        given fraudulently, signs, deed_of_transfer_or_charge, false_as_to_consideration;
+        expect made_out;
+    }
+    test "a charge that hides who it is for" {
+        scenario "A dishonestly becomes a party to an instrument that purports to charge B's land in favour of Z. The instrument falsely states that it is for Z's benefit, when it is really intended to operate for B's own benefit. What it says about the consideration is true.";
+        given dishonestly, becomes_party, deed_of_transfer_or_charge, false_as_to_beneficiary;
+        without false_as_to_consideration;
+        expect made_out;
+    }
+    test "a truthful deed" {
+        scenario "A dishonestly executes a deed that purports to transfer his car to B. Everything the deed says about the consideration and about the person it is meant to benefit is true.";
+        given dishonestly, executes, deed_of_transfer_or_charge;
+        without false_as_to_consideration, false_as_to_beneficiary;
+        expect not_made_out;
+    }
+    test "a false price stated by honest mistake" {
+        scenario "A signs a deed that purports to transfer his shop to B. The deed misstates the consideration for the transfer because of a typing error that A did not notice. A acts neither dishonestly nor fraudulently.";
+        given signs, deed_of_transfer_or_charge, false_as_to_consideration;
+        without dishonestly, fraudulently;
+        expect not_made_out;
+    }
+}
