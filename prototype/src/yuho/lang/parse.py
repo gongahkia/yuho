@@ -62,7 +62,7 @@ RESERVED = frozenset(  # words a name may not be; punishment words stay free for
         "not",
     )
     + ("breach", "when", "given", "without", "assume", "expect", "optional", "or")
-    + ("scenario", "otherwise", "and", "from", "cites", "as", "of")
+    + ("scenario", "otherwise", "and", "from", "cites", "as", "of", "includes")
 )
 _DURATIONS = {"year": "years", "month": "months", "week": "weeks", "day": "days"}
 _TOKEN = re.compile(
@@ -424,7 +424,10 @@ class _Parser:
         text = self.quotation("the section's words for this element", True)
         refers: list[Ref] = []
         joined = "or"
-        if self.is_word("refers"):
+        includes = self.is_word(
+            "includes"
+        )  # one way: it can show the element, not rule it out
+        if self.is_word("refers", "includes"):
             refers.append(self.refers())
             if self.is_word("or", "and"):
                 joined = self.now.value
@@ -448,6 +451,7 @@ class _Parser:
             _join(word.span, ending),
             joined,
             cites,
+            includes,
         )
 
     def refers(self) -> Ref:

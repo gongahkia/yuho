@@ -37,8 +37,10 @@ def _fold(text: str) -> str:
 
 def _is_leaf(act: Act, element: Element) -> bool:
     """A condition whose value is a fact, not another provision's result."""
-    return not element.refers or any(
-        r.section not in act or r.of for r in element.refers
+    return (
+        not element.refers
+        or element.includes  # what it includes can show it, and it is still a fact of its own
+        or any(r.section not in act or r.of for r in element.refers)
     )  # one decided for another person is asked as a fact of this one
 
 
@@ -193,6 +195,10 @@ def _random_act(rng: random.Random) -> dict[str, Statute]:
         elif len(names) > 1 and rng.random() < 0.15:  # a part of this very provision
             earlier = rng.choice(names[:-1])
             refers = f" refers {rng.choice(('', 'not '))}part {section}.{earlier}"
+        if (
+            refers and rng.random() < 0.25
+        ):  # one way: it can show the condition, not rule it out
+            refers = refers.replace(" refers ", " includes ", 1)
         if made and rng.random() < 0.2:  # a link that decides nothing
             refers += f" cites {rng.choice(made)[0]}"
         return f'{rng.choice(kinds)} {name} := "words"{refers};\n'
@@ -471,7 +477,15 @@ def test_law_3_more_facts_only_add_to_an_outcome_unless_they_raise_a_defence(
     act: Act,
 ) -> None:
     rng, keys, raising = random.Random(3), leaves(act), defences(act)
-    plain = [key for key in keys if key not in raising]
+    shown = {  # a fact stated wins, so "not so" can take back what an `includes` showed
+        (s, e.name)
+        for s, statute in act.items()
+        for e in elements_of(
+            (*statute.elements, *(m for x in statute.exceptions for m in x.trees))
+        )
+        if e.includes
+    }
+    plain = [key for key in keys if key not in raising and key not in shown]
     for _ in range(40):
         facts = _some(rng, keys, rng.choice((0.2, 0.5, 0.8)))
         more = {**_some(rng, plain, rng.choice((0.3, 1.0))), **facts}
@@ -576,6 +590,62 @@ def test_law_10_a_citation_and_borrowed_words_decide_nothing(act: Act) -> None:
             assert [(describe(p), so) for p, so in cited.penalties] == [
                 (describe(p), so) for p, so in without.penalties
             ]
+
+
+SHOWN: dict[int, int] = {}
+
+
+@EVERY
+def test_law_12_includes_only_shows_a_condition_and_never_rules_it_out(
+    act: Act,
+) -> None:
+    written = unparse_file(tuple(act.values()))
+    plain = re.sub(r'("(?: from [0-9][^ ;]*)?) includes ', r"\1 refers ", written)
+    if plain == written:
+        return  # this Act has no `includes`
+    two_way = {s.section: s for s in parse(plain)[0]}
+    assert list(two_way) == list(act)
+    one_way = [
+        (section, e.name)
+        for section, statute in act.items()
+        for e in elements_of(
+            (*statute.elements, *(m for x in statute.exceptions for m in x.trees))
+        )
+        if e.includes
+    ]
+    assert one_way
+    rng, keys = random.Random(12), leaves(act)
+    shown = 0
+    for _ in range(40 if len(act) < 20 else 12):
+        facts = _some(rng, keys, rng.choice((0.3, 0.6, 0.9)))
+        settled = True
+        for section, name in one_way:  # never not so, unless a fact says so
+            # the reference evaluator values every part, where the evaluator stops early
+            value = reference.provision(act, section, facts)[1].get(name)
+            met = decide(act, section, facts).result.values.get(name)
+            assert met is None or met is value
+            assert value is not False or facts.get((section, name)) is False
+            settled &= value is True or (section, name) in facts
+        if not settled:
+            continue  # some reference is not so: there the two words differ
+        shown += 1
+        for section in act:  # each one stated or shown: `includes` is then `refers`
+            with_it = decide(act, section, facts).result
+            as_refers = decide(two_way, section, facts).result
+            assert (with_it.outcome, with_it.values) == (
+                as_refers.outcome,
+                as_refers.values,
+            )
+            assert [q.key for q in with_it.questions] == [
+                q.key for q in as_refers.questions
+            ]
+    SHOWN[id(act)] = shown
+
+
+def test_some_condition_was_shown_by_what_it_includes() -> None:
+    """Run after the test above: an `includes` that never shows anything tests nothing."""
+    if SHOWN:
+        assert sum(SHOWN.values()) > 20
 
 
 @EVERY

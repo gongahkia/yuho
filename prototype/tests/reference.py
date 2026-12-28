@@ -49,6 +49,7 @@ def built_on(act: Act, section: str, target: str) -> bool:
         for element in elements_of(act[section].elements)
         for ref in element.refers
         if ref.section in act
+        and not element.includes
         and not ref.negated
         and not ref.breach
         and not ref.part
@@ -158,6 +159,8 @@ def provision(
                 found = [refers(ref) for ref in node.refers]
                 join = k_and if node.joined == "and" else k_or
                 value = None if LOOP in found else join(found)
+                if node.includes and value is not True:
+                    value = None  # `includes` can show the condition, never rule it out
             if keep:
                 values[node.name] = value
             return value

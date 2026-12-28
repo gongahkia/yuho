@@ -21,7 +21,7 @@ SPARE += ("refers", "or", "unless", "all_of", "test", "300", "alpha", '"words"')
 SPARE += ("made_out", "$5", "breach", "when", "optional", "to", "up", "life", "years")
 SPARE += ("illustration", "exception", "penalty", "fine", "one_of", "9", "least")
 SPARE += ("factors", "£5", "scenario", "otherwise", "and", "from", "cites", "part")
-SPARE += (":", "as", "of", "roles", "offence")
+SPARE += (":", "as", "of", "roles", "offence", "includes")
 
 
 def bare(node: object) -> object:

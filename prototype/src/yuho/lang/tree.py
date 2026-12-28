@@ -87,6 +87,9 @@ class Element:
     span: Span
     joined: str = "or"  # how several references combine: "or" or "and"
     cites: tuple[Cite, ...] = ()
+    includes: bool = (
+        False  # written `includes`: the reference can show it, never rule it out
+    )
 
 
 @dataclass(frozen=True, slots=True)

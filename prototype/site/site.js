@@ -20,7 +20,7 @@ const KINDS = {
   structure: "statute general_exception definitions roles elements conditions effects factors penalty illustration exception test unless",
   role: "actus_reus mens_rea circumstance condition",
   force: "obligation prohibition permission consequence",
-  logic: "all_of any_of one_of not or and refers cites from part breach when otherwise optional of as",
+  logic: "all_of any_of one_of not or and refers includes cites from part breach when otherwise optional of as",
   facts: "given without assume expect scenario",
   outcome: "made_out not_made_out applies does_not_apply excepted undetermined breached complied",
   sentence: "imprisonment fine caning death other",
@@ -355,7 +355,7 @@ function rung(node) {
   const named = (r) => `${r.negated ? "not " : ""}${r.breach ? "breach of " : ""}${r.part ? "part " : ""}${r.section === "offence" ? "any offence" : `s ${r.section}`}${r.name ? `.${r.name}` : ""}${r.of ? ` for the ${r.of.replace(/_/g, " ")}` : ""}`;
   const refers = (node.refers_all_of ?? node.refers_any_of)?.map(named).join(node.refers_all_of ? " and " : " or ");
   const cites = node.cites?.map(named).join(", ");
-  const see = [refers && `decided by ${refers}`, cites && `see ${cites}`, node.from && `words of s ${node.from}`].filter(Boolean).join("; ");
+  const see = [refers && `${node.includes ? "shown by" : "decided by"} ${refers}`, cites && `see ${cites}`, node.from && `words of s ${node.from}`].filter(Boolean).join("; ");
   return box(ROLE[node.kind] ?? node.kind, `role-${node.kind}`, node.name, node.quote ?? node.text, node.note, see);
 }
 

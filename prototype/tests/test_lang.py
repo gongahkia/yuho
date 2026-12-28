@@ -2131,3 +2131,60 @@ def test_a_wrong_role_or_person_is_reported(
         (f.code, f.message) for f in checked.findings if f.severity == "error"
     ]
     assert not checked.ok
+
+
+def test_includes_shows_a_condition_and_never_rules_it_out() -> None:
+    from yuho.lang.evaluate import Case
+    from yuho.lang.fmt import unparse_file
+
+    narrow = 'committed := "the act abetted is committed" refers offence of principal;'
+    wide = ABET.replace(narrow, narrow.replace(" refers ", " includes "))
+    assert wide != ABET
+    statutes, problems = parse(wide)
+    assert not problems and unparse_file(statutes) == wide
+    acts = {s.section: s for s in statutes}
+    exact = {s.section: s for s in parse(ABET)[0]}
+    told = {("30", "instigates"): True}
+    filled = {("", "30", "principal"): "A"}
+
+    # an offence made out against the person abetted shows the act was committed
+    stole = Case({"A": {("10", "moves"): True, ("10", "dishonest"): True}}, filled)
+    assert decide(acts, "30", told, case=stole).result.outcome == "applies"
+
+    # A moved it with no guilty mind and did nothing else: no offence of A's is made out
+    honest = {("10", "moves"): True, ("10", "dishonest"): False}
+    agent = Case(
+        {"A": {**honest, ("30", "instigates"): False, ("40", "receives"): False}},
+        filled,
+    )
+    assert decide(exact, "30", told, case=agent).result.outcome == "does_not_apply"
+    # with `includes` the act may still have been committed, and that is asked
+    open_ = decide(acts, "30", told, case=agent)
+    assert open_.result.outcome == "undetermined"
+    assert open_.result.values["committed"] is None
+    assert [q.key for q in open_.questions] == [("30", "committed")]
+    for answer, outcome in ((True, "applies"), (False, "does_not_apply")):
+        facts = {**told, ("30", "committed"): answer}
+        assert decide(acts, "30", facts, case=agent).result.outcome == outcome
+
+    # every output says it is one way
+    checked = _check(wide, None, strict=False)
+    # the fixture's own test of that case now fails, and nothing else does
+    (failed,) = [f for f in checked.findings if f.severity == "error"]
+    assert failed.code == "TEST_FAILED" and "A committed no offence" in failed.message
+    assert "these facts give undetermined" in failed.message
+    abetment = next(g for g in checked.groundings if g.statute.section == "30")
+    assert (
+        "(so where an offence is made out against the principal; "
+        "it may be so otherwise, as a fact of its own)"
+    ) in english(abetment.statute)
+    committed = statute_data(abetment)["conditions"]["all_of"][1]
+    assert committed["includes"] is True and committed["refers_any_of"]
+    plain = statute_data(
+        next(
+            g
+            for g in _check(ABET, None, strict=False).groundings
+            if g.statute.section == "30"
+        )
+    )
+    assert "includes" not in plain["conditions"]["all_of"][1]

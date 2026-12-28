@@ -361,7 +361,8 @@ class Evaluator:
             self._reaches(ref.section, target, seen | {section})
             for element in elements_of(statute.elements)
             for ref in element.refers
-            if not ref.negated
+            if not element.includes  # it may be so without that provision
+            and not ref.negated
             and not ref.breach  # a named part needs the whole to hold too
             and not ref.part  # unless it is asked for alone
             and not ref.of  # another person's offence is not this one's
@@ -541,9 +542,15 @@ class Evaluator:
             value, settled, questions = stated, True, []
         elif referred is not None:
             value, settled, questions = referred
+            if element.includes and value is not True:
+                value = None  # `includes` shows the condition when it is so, and otherwise leaves it open
             if (
                 value is None
-                and (len(element.refers) > 1 or any(r.of for r in element.refers))
+                and (
+                    element.includes
+                    or len(element.refers) > 1
+                    or any(r.of for r in element.refers)
+                )
             ):  # ask the condition itself, not every provision behind it or another's facts
                 settled = key in self.skipped
                 questions = (

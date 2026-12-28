@@ -62,7 +62,8 @@ def _member(member: Member, depth: int) -> list[str]:
     pad = _PAD * depth
     if isinstance(member, Element):
         refers = (
-            " refers " + f" {member.joined} ".join(_ref(r) for r in member.refers)
+            (" includes " if member.includes else " refers ")
+            + f" {member.joined} ".join(_ref(r) for r in member.refers)
             if member.refers
             else ""
         )

@@ -5,8 +5,8 @@ statute 34 "Each of several persons liable for an act done by all, in like manne
     }
     conditions {
         all_of {
-            /// a criminal act is done: the whole unified act, which may be made up of several persons' acts. With the doer named, it is an offence made out against that person. Where the acts of several only together make the offence, state this condition itself.
-            condition criminal_act := "a criminal act is done" refers offence of doer;
+            /// a criminal act is done: the whole unified act, which may be made up of several persons' acts. An offence made out against the doer shows it. It is `includes` because the acts of several may only together make the offence, with none made out against any one of them: then state this condition itself.
+            condition criminal_act := "a criminal act is done" includes offence of doer;
             /// the person took part in it with others; the courts read these words as requiring participation
             condition participation := "by several persons";
             /// the act is done in furtherance of a common intention shared by all of them

@@ -12,7 +12,7 @@ The Penal Code is the proof that Yuho's criminal vocabulary works: `actus_reus`,
 
 ## Status
 
-- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 617 provisions and 2,248 tests in the source files.
+- Every section passes `yuho check`, and the test suite fails if one stops passing. There are 617 provisions and 2,250 tests in the source files.
 - 269 of the Code's 283 illustrations are run against the encoding on every check, and all 269 agree with it. 134 run on the facts the illustration states alone; the others also need a fact it leaves unsaid, written on an `assume` line.
 - **Two tiers.** The 41 sections named under "The audit" below were drafted by Claude Sonnet through `yuho draft` (section 415 by hand), read against their text, corrected and audited. The other 482 were drafted by twenty Claude agents in batches and have only passed the check and their own tests. Nobody has read them against their sections.
 - The split between stated and assumed facts was made by Claude agents, who were not equally strict. Read an `assume` line as a prompt to check the illustration, not as settled.
@@ -52,7 +52,7 @@ Fifteen sections turn on what someone else did, and say so with `roles`:
 - Section 109's tests show the point of section 108: a child of 8 who takes the watch is excepted, and the abettor is still liable. Section 335A(3) says the same in words: an act that would be an offence but for the actor's age or unsoundness of mind is still unlawful.
 - The penalties of sections 109 and 150 are `refers offence of …`: with the other person named, the answer gives the punishment of each offence made out against that person, such as section 379's for a theft.
 - Each section keeps tests that state the condition directly, with nobody named.
-- **A named person's facts are taken as the whole story.** Where the Act says "act" and not "offence" (sections 34 and 109), the act may be done without being an offence of the doer: an agent with no guilty mind, or acts of several that only together make the offence. Name nobody in that case and state the condition itself; with a person named whose facts make out no offence, the condition is not so.
+- **"Act" is wider than "offence".** Sections 34 and 109 say "act": it may be done without being an offence of the doer, as by an agent with no guilty mind, or by several whose acts only together make the offence. Their conditions use `includes`, not `refers`: an offence made out against the person named shows the condition, and nothing about that person rules it out. Where it is not shown, state the condition itself. The other thirteen sections say "offence", "riot", "assault" or "murder", and use `refers`.
 - **Left as plain facts, on purpose.**
   - Sections 110 to 114 speak of the "act" done by the person abetted, with an intention or effect that differs from the abettor's. That act need not be an offence of that person, so no section decides it.
   - Sections 115 and 116 need the offence *not* to be committed in consequence. "No offence at all" cannot be shown from one person's facts.

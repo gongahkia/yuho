@@ -90,6 +90,8 @@ Not formal: `JOINED_OTHERWISE` and the count of words left unquoted (`NOT_ENCODE
 2. Otherwise, if it `refers` to provisions that are all encoded, and every reference `of` a role can be followed (4.8): joined by `or`, so if any one reference is so (`any_of` over them); joined by `and`, so if every one is (`all_of`).
 3. Otherwise unknown.
 
+A condition may say `includes` where rule 2 says `refers`. The references are joined and valued in the same way, and then: if the value is so, the condition is so; if it is not so or unknown, the condition is unknown. `includes` can show a condition and never rule it out, for words wider than the provisions named: "the act abetted is committed" is so where an offence is made out against the person abetted, and may be so where none is. An unknown condition with `includes` is asked as a fact of its own. Rule 1 still comes first: a fact stated for the condition wins, even "not so" against what its references show.
+
 `cites` and `from` take no part: a condition with only a citation is a plain fact.
 
 ### 4.3 The value of a reference
@@ -106,7 +108,7 @@ Decide the provision referred to for the same person, without the Act's general 
 
 `refers part` may name a part of the provision it stands in. The part is then decided on the same facts by 4.2, as if it stood alone.
 
-One case differs. Inside a general exception, a reference to a whole offence (`refers not 300`, "except murder") asks about the charge: it is so when the offence charged is that offence, or is built on it through a reference that has neither `not` nor `breach`.
+One case differs. Inside a general exception, a reference to a whole offence (`refers not 300`, "except murder") asks about the charge: it is so when the offence charged is that offence, or is built on it through a `refers` that has neither `not` nor `breach`. An `includes` builds nothing: the condition may be so without that offence.
 
 ### 4.4 Exceptions
 
@@ -218,7 +220,7 @@ Each holds for every provision of every encoded Act and of forty Acts made at ra
 |---|---|
 | 1 | **Total.** Any facts give exactly one outcome, the same each time. No penalty is reported unless the provision has effect. A fact already stated is never asked for |
 | 2 | **Complete.** With every fact stated, no outcome is `undetermined` |
-| 3 | **Stable.** More facts only add to an outcome, unless they raise or decide a defence: `undetermined` may become anything, `applies` may become `breached` or `complied`, `excepted` may become `does_not_apply`, and nothing else changes. Once decided, whether the provision has effect never flips |
+| 3 | **Stable.** More facts only add to an outcome, unless they raise or decide a defence, or state a condition that an `includes` had shown: `undetermined` may become anything, `applies` may become `breached` or `complied`, `excepted` may become `does_not_apply`, and nothing else changes. Once decided, whether the provision has effect never flips |
 | 4 | **A raised defence blocks.** While an exception is raised and undecided, the provision has no effect. Where an exception's value is so, the outcome is `excepted` or `does_not_apply` |
 | 5 | **The interview ends.** Answering each question asked, in any way, reaches an outcome that is not `undetermined`, and no question is asked twice |
 | 6 | **General exceptions excuse only offences.** Only a provision that is an offence is excepted by one |
@@ -227,8 +229,9 @@ Each holds for every provision of every encoded Act and of forty Acts made at ra
 | 9 | **A factor only grades.** Stating a factor either way changes no outcome and no value of any part. It changes only which penalties are reported: so reports a penalty `when` it and rules out one `when not` it |
 | 10 | **A citation decides nothing.** Taking every `cites` and every `from` out of an Act changes no outcome, no value of any part, no question and no penalty |
 | 11 | **People are separate.** Facts about a person no role leads to change nothing. What people are called changes nothing. Deciding for one person asks only that person's facts. With no role filled, nobody else's facts are read, and the interview of law 5 still ends |
+| 12 | **`includes` only shows.** A condition with `includes` is never not so unless a fact says so. On facts where each such condition is stated or its references are so, writing `refers` for every `includes` changes no outcome, no value of any part and no question |
 
-Laws 1 to 10 are held on one person's facts, where a condition with a reference `of` a role is a plain fact. Law 11 and the comparison in 4.8 hold what happens with several people.
+Laws 1 to 10 and 12 are held on one person's facts, where a condition with a reference `of` a role is a plain fact. Law 11 and the comparison in 4.8 hold what happens with several people.
 
 Law 3 is the reason an exception must be raised to count. If an unraised exception blocked, no outcome could be reached without first denying every defence in the Act.
 

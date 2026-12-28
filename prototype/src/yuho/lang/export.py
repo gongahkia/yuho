@@ -40,6 +40,9 @@ KEYWORDS = {
     "part": "After `refers`: only the named part of the section is asked about, not whether the "
     "section applies. It may name a part of this very provision.",
     "and": "Between sections an element refers to: every one of them is needed.",
+    "includes": "Like `refers`, but one way: where the section named applies, this element is so; "
+    "where it does not, the element is still open and is asked as a fact of its own. For words "
+    'wider than the section named: `"the act abetted is committed" includes offence of principal`.',
     "cites": "The section that says what these words mean: `cites 23` or `cites 23.name`. "
     "It is a link for the reader and decides nothing; the fact is still stated.",
     "from": 'After a quotation: the words are another section\'s, `"words" from 255`. '
@@ -124,6 +127,7 @@ def _tree(grounding: Grounding, member: Member) -> dict[str, object]:
             if member.refers
             else {}
         ),
+        **({"includes": True} if member.includes else {}),
         **_cited(member.cites),
     }
 

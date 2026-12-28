@@ -19,7 +19,7 @@ _SEVERITY = {
     "info": types.DiagnosticSeverity.Information,
 }
 _REFERS = re.compile(
-    r"\b(?:refers|or|and|cites|from|,)\s+(?:not\s+)?(?:breach\s+|part\s+)?(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)"
+    r"\b(?:refers|includes|or|and|cites|from|,)\s+(?:not\s+)?(?:breach\s+|part\s+)?(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)"
 )
 _checked: dict[str, Checked] = {}
 
@@ -241,7 +241,8 @@ def completion(
                 for name in (*named(statute), *limbs(statute))
             ]
     elif re.search(
-        r"\b(?:refers|or|and|cites|from)\s+(?:not\s+)?(?:breach\s+|part\s+)?$", line
+        r"\b(?:refers|includes|or|and|cites|from)\s+(?:not\s+)?(?:breach\s+|part\s+)?$",
+        line,
     ):
         items = [
             types.CompletionItem(

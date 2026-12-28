@@ -106,6 +106,22 @@ actus_reus commits_theft := "commits theft" refers 378;
 
 **Whole section or part alone.** `refers 300.name` needs section 300 to apply as well. Use `refers part` where the Act points at a description and not at the offence: "a document of the description mentioned in section 466" does not need forgery under section 466 to be made out. Within one provision it lets a condition reuse a group: "except immovable property" is `refers not part 22.immovable`. A condition cannot be decided by a part it sits inside.
 
+### Words wider than the section named
+
+`refers` is two-way: where section 378 is not made out, a condition that `refers 378` is not so. Sometimes the Act's words cover that section and more. Section 109 punishes the abettor "if the act abetted is committed", and section 108 says the person abetted need not have any guilty mind: the act may be committed though no offence is made out against that person. Write `includes` for such a condition:
+
+```
+circumstance act_committed := "if the act abetted is committed" includes offence of principal;
+```
+
+| What the reference gives | `refers` | `includes` |
+|---|---|---|
+| So | the condition is so | the condition is so |
+| Not so | the condition is not so | the condition is open, and is asked as a fact of its own |
+| Unknown | the condition is unknown | the same |
+
+`includes` takes everything `refers` takes (`not`, `part`, `breach`, `or`, `and`, `of` a role). A fact stated for the condition still wins. Use `refers` where the Act's word is the section's own ("commits theft", "a riot is committed"), and `includes` where it is wider ("act", "wrongful act", "harm").
+
 ### Citing a section that decides nothing
 
 Often a section names another only to say what its words mean, and the other section's outcome must not decide the condition:

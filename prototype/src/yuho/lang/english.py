@@ -64,7 +64,7 @@ def _cited(cites: tuple[Cite, ...]) -> str:
     return f" (see {' and '.join(one(c) for c in cites)})" if cites else ""
 
 
-def _refer(refs: tuple[Ref, ...], joined: str = "or") -> str:
+def _refer(refs: tuple[Ref, ...], joined: str = "or", includes: bool = False) -> str:
     def one(ref: Ref) -> str:
         where = f"section {ref.section}"
         whom = f", for the {ref.of.replace('_', ' ')}" if ref.of else ""
@@ -82,9 +82,12 @@ def _refer(refs: tuple[Ref, ...], joined: str = "or") -> str:
         said += whom
         return f"it is not the case that {said}" if ref.negated else said
 
-    return (
-        f" (decided where {f' {joined} '.join(one(r) for r in refs)})" if refs else ""
-    )
+    if not refs:
+        return ""
+    said = f" {joined} ".join(one(r) for r in refs)
+    if includes:  # one way only
+        return f" (so where {said}; it may be so otherwise, as a fact of its own)"
+    return f" (decided where {said})"
 
 
 def _members(members: tuple[Member, ...], depth: int, lines: list[str]) -> None:
@@ -102,7 +105,7 @@ def _members(members: tuple[Member, ...], depth: int, lines: list[str]) -> None:
 def _element(element: Element, pad: str, lines: list[str]) -> None:
     lines.append(
         f"{pad}- {_KIND[element.kind]}: {_words(element.text)}"
-        f"{_refer(element.refers, element.joined)}{_cited(element.cites)}"
+        f"{_refer(element.refers, element.joined, element.includes)}{_cited(element.cites)}"
     )
     if element.note:
         lines.append(f"{pad}  That is: {element.note}")

@@ -20,7 +20,7 @@
 
    One rule depends on the line: the NAME of a group sits on the same line as its
    all_of or any_of. One word is read by its place: "offence" is a name anywhere but
-   straight after refers, or, and, or their not. *)
+   straight after refers, includes, or, and, or their not. *)
 
 file          = { provision } ;
 provision     = ( "statute" | "general_exception" ) SECTION STRING "{" { member } "}" ;
@@ -36,7 +36,7 @@ roles         = "roles" "{" { NAME ":=" words [ ";" ] } "}" ;
 conditions    = ( "elements" | "conditions" ) "{" { item } "}" ;
 item          = group | element ;
 group         = ( "all_of" | "any_of" ) [ NAME ] "{" { item } "}" ;
-element       = kind NAME ":=" words [ "refers" ref ( { "or" ref } | { "and" ref } ) ]
+element       = kind NAME ":=" words [ ( "refers" | "includes" ) ref ( { "or" ref } | { "and" ref } ) ]
                 [ cites ] [ ";" ] ;
 kind          = "actus_reus" | "mens_rea" | "circumstance" | "condition" ;
 ref           = [ "not" ] ( ( [ "breach" ] SECTION [ "." NAME ] | "part" SECTION "." NAME )
@@ -99,4 +99,4 @@ outcome       = "made_out" | "not_made_out" | "applies" | "does_not_apply"
 (* reserved: definitions roles elements conditions effects factors penalty illustration exception test
    actus_reus mens_rea circumstance condition obligation prohibition permission
    consequence all_of any_of one_of statute general_exception refers not breach when
-   given without assume expect optional or scenario otherwise and from cites as of *)
+   given without assume expect optional or scenario otherwise and from cites as of includes *)

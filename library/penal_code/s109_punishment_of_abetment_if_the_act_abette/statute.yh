@@ -12,8 +12,8 @@ statute 109 "Punishment of abetment if the act abetted is committed in consequen
         all_of {
             /// he abets an offence, as sections 108, 108A and 108B define that
             actus_reus abets_offence := "abets any offence" refers 108 or 108A or 108B;
-            /// the act abetted is done by the person abetted. Decided on that person's facts, without the general exceptions: under section 108 it is no answer that the person abetted is a child.
-            circumstance act_committed := "if the act abetted is committed" refers offence of principal;
+            /// the act abetted is done by the person abetted. An offence made out against that person shows it, without the general exceptions: under section 108 it is no answer that the person abetted is a child. The word is "act", so `includes`: the act may be committed where no offence of that person's is made out, as where he has no guilty mind (section 108, explanation 3).
+            circumstance act_committed := "if the act abetted is committed" includes offence of principal;
             /// and it is done because of the abetment
             circumstance in_consequence := "in consequence of the abetment";
             /// the Code has no provision of its own punishing this abetment
@@ -92,5 +92,21 @@ statute 109 "Punishment of abetment if the act abetted is committed in consequen
         given no_express_provision;
         without abets_offence;
         expect not_made_out;
+    }
+    test "an agent with no guilty mind: his facts do not settle whether the act was committed" {
+        scenario "A, meaning to cause a theft, tells B that Z's watch is A's own and asks B to fetch it. B, believing this in good faith and with no dishonest intention, takes the watch out of Z's possession without Z's consent. The Code has no separate provision in point.";
+        given B as principal;
+        given abets_offence, in_consequence, no_express_provision;
+        given B: 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        without B: 378.dishonest_intention;
+        expect undetermined;
+    }
+    test "and with the act itself stated, the abettor is liable" {
+        scenario "A, meaning to cause a theft, tells B that Z's watch is A's own and asks B to fetch it. B, believing this in good faith and with no dishonest intention, takes the watch out of Z's possession without Z's consent: the act abetted is committed. The Code has no separate provision in point.";
+        given B as principal;
+        given abets_offence, act_committed, in_consequence, no_express_provision;
+        given B: 378.movable_property, 378.in_possession, 378.no_consent, 378.moves_property;
+        without B: 378.dishonest_intention;
+        expect made_out;
     }
 }
