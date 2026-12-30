@@ -2,7 +2,7 @@
 
 A `.yh` file encodes provisions of a statute. A provision says: **when these conditions are met, this follows.** What follows may be a duty, a ban, a power, a legal result or a punishment.
 
-The language is built for criminal statutes: an offence is its elements, its exceptions, its punishment and the examples the Act gives. Three Acts are encoded with it as proof: Singapore's Penal Code and Personal Data Protection Act, and the Theft Act 1968 of England and Wales.
+The language is built for criminal statutes: an offence is its elements, its exceptions, its punishment and the examples the Act gives. Three Acts are encoded with it, to show what it can say and where it falls short: Singapore's Penal Code and Personal Data Protection Act, and the Theft Act 1968 of England and Wales.
 
 ## Two layers of checking
 
@@ -466,7 +466,10 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | Code | Severity | Meaning |
 |---|---|---|
 | `SYNTAX` | error | The file does not parse. The message says what was expected |
-| `DUPLICATE_NAME` | error | Two things in one provision share a name |
+| `DUPLICATE_SECTION` | error | Two provisions of a file, or two files of an Act, have the same number |
+| `DUPLICATE_NAME` | error | Two things in one provision share a name. A named group counts |
+| `GENERAL_EXCEPTION_SHAPE` | error | A general exception with an `actus_reus` or `mens_rea` element, a factor or a penalty |
+| `PENALTY_RANGE` | error | A punishment whose least is more than its most, or an amount of 0 |
 | `PENALTY_WHEN` | error | `when` names no element, named group or factor, or `penalty otherwise` stands with no `when` penalty beside it |
 | `NO_SOURCE` | info, or error when strict | No Act text beside the file, or none for the section a `from` names, so the wording is compared with none |
 | `NOT_IN_STATUTE` | warning, or error when strict | A string is not the section's wording |
@@ -477,7 +480,8 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `REF_ROLE` | error | A reference, in a condition or a penalty, is `of` a role the provision does not declare |
 | `REF_NOT_ENCODED` | info | The section referred to is not encoded yet |
 | `TEST_NAME` | error | A test or illustration names a fact, a part, a role or a section that is not there, fills one role with two people, or states a permission or consequence as a fact |
-| `TEST_FAILED` | error | A test's expected outcome is not what the facts give |
+| `TEST_FAILED` | error | A test's expected outcome is not what the facts give. Where they give undetermined, the message names the facts still unknown |
+| `TEST_CONTRADICTS` | error | A test states a condition one way while the provision it refers to gives it the other way on the test's own facts |
 | `ILLUSTRATION_FAILED` | error | The section's own illustration reaches one outcome and the encoding another |
 | `ILLUSTRATION_NOT_RUN` | info | Illustrations that are quoted but carry no facts |
 | `NOT_ENCODED` | warning | Operative words of the section that nothing quotes |
@@ -515,20 +519,29 @@ uv run python tools/build_site.py out/site
 python3 -m http.server --directory out/site 8788
 ```
 
-- **Docs** are this guide, one page a section, with the specification and the grammar.
+- **The first page** sets section 378 of the Penal Code beside its encoding. Press a phrase of the Act to say whether it is so, not so or not stated, and the outcome follows.
+- **Guide** is this guide, one page a section, with the specification and the grammar.
 - **Practice** sets exercises from the library: each illustration of an Act, and each test that has a `scenario`. A reader marks which parts of the section the facts show, picks the outcome, and sees how the rules decide it.
-- **Playground** holds a `.yh` file and the section's words. As you type it shows the check, the tests and illustrations, plain English, the ladder, JSON, Mermaid text and the standard layout.
+- **Playground** holds a `.yh` file and the section's words. As you type it shows the check, the tests and illustrations, plain English, the ladder, JSON and the Mermaid diagram, drawn in the page with its text beside it.
 - **Examples** are the encoded sections in `library/`.
 
-The compiler runs in the page, as Python on WebAssembly ([Pyodide](https://pyodide.org)). The build fetches one pinned Pyodide release, checks each file against a known SHA-256 and serves it from the site itself, so the page loads nothing from another origin and sends what you type nowhere.
+The compiler runs in the page, as Python on WebAssembly ([Pyodide](https://pyodide.org)), and [Mermaid](https://mermaid.js.org) draws its diagram in a frame of its own. The build fetches one pinned release of each, checks each file against a known SHA-256 and serves it from the site itself, so the page loads nothing from another origin and sends what you type nowhere.
 
 ## Editor
 
 The language server gives diagnostics as you type, the statute's words on hover, completion of names and section numbers, an outline, and go-to-definition from `refers 300` to the file that encodes section 300.
 
+Neovim 0.11 or later:
+
+```lua
+vim.filetype.add({ extension = { yh = "yuho" } })
+vim.lsp.config("yuho", { cmd = { "uv", "run", "--project", "/path/to/yuho/prototype", "--locked", "--extra", "lsp", "yuho", "lsp" }, filetypes = { "yuho" }, root_markers = { "act.toml", "source.txt" } })
+vim.lsp.enable("yuho")
+```
+
 ## For AI agents
 
-Yuho splits the work with an assistant: the assistant reads a story and says which facts it states, and the rules decide what follows. The assistant never decides liability, and a fact nobody stated stays unknown.
+Yuho splits the work with an assistant: the assistant reads a story and says which facts it states, and the rules decide what follows. The rules decide whether a section is made out on the facts the assistant states, so a wrong fact gives a wrong answer; a fact nobody stated stays unknown.
 
 The MCP server exposes six tools.
 
@@ -543,6 +556,12 @@ The MCP server exposes six tools.
 
 An agent calls `decide_section`, asks the user `next_question` in the statute's words, adds the answer to `given` or `without`, and calls again until `settled` is true. Where a section speaks of someone else, `get_section` lists its `roles`, and the agent passes that person in `others`: `{"A": {"as": ["principal"], "given": ["378.moves_property"]}}`. To start from a story with no section in mind, it calls `assess_facts` with the facts it can name.
 
+Any MCP client can start it with this entry:
+
+```json
+{ "mcpServers": { "yuho": { "command": "uv", "args": ["run", "--project", "/path/to/yuho/prototype", "--locked", "--extra", "mcp", "yuho", "mcp", "--library", "/path/to/yuho/library"] } } }
+```
+
 To add the server to Claude Code, from the repository:
 
 ```
@@ -553,7 +572,7 @@ The site also serves [`llms.txt`](https://gabrielongzm.com/yuho/llms.txt): this 
 
 ## Beside L4
 
-Yuho takes its shape from [L4](https://legalese.com/l4), the rules-as-code language from Legalese and the Centre for Computational Law. The L4 column is from L4's reference pages and the `l4-ide` README as read on 25 December 2026. Neither tool was run against the other.
+[L4](https://legalese.com/l4), the rules-as-code language from Legalese and the Centre for Computational Law, is Yuho's reference point for what such a language should offer. The shape is criminal law's own, so the two differ where contracts and offences do. The L4 column is from L4's reference pages and the `l4-ide` README as read on 25 December 2026. Neither tool was run against the other.
 
 | | L4 | Yuho |
 |---|---|---|

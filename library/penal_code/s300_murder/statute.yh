@@ -181,7 +181,7 @@ statute 300 "Murder" {
         expect made_out;
     }
     test "no culpable homicide, so no murder" {
-        given act_causing_death, intention_to_kill;
+        given intention_to_kill;
         without 299.causes_death;
         expect not_made_out;
     }

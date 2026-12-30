@@ -23,6 +23,9 @@ every embedded quotation. Public redistribution requires a separate review or
 exclusion of material that cannot be redistributed.
 
 Python dependencies, Mermaid and browser test tools retain their own terms.
+The built site serves two of them from its own files: Pyodide with the wheels the
+compiler needs, and Mermaid 11.12.2 (MIT), whose licence file is served beside it
+at `mermaid/LICENSE`.
 The same applies to the research edition's Cabal dependencies, GHC, Lean/Elan
 and test tools. Neither research edition source artifact bundled those
 binaries or caches. A future binary distribution requires a dependency-license

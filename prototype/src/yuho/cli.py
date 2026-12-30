@@ -271,11 +271,17 @@ def _artifact_bytes(artifact: Artifact | EnrichedArtifact) -> bytes:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="yuho", description="Inspect and diagram source grounded semantic ASTs."
+        prog="yuho",
+        description="Write a section of a statute as a .yh file, then check it, "
+        "decide fact patterns with it and draw it.",
+        epilog="The commands from experiment onwards belong to the older compiler, which "
+        "reads statutory English without a .yh file: see docs/operations.md.",
     )
-    commands = parser.add_subparsers(dest="command", required=True)
-    experiment.add_command(commands)
+    commands = parser.add_subparsers(
+        dest="command", required=True, metavar="COMMAND", title="commands"
+    )
     lang_cli.register(commands)
+    experiment.add_command(commands)
     review = commands.add_parser("parse", help="parse indented IF/THEN review notation")
     review.add_argument("input", help="review notation in a UTF-8 file or - for stdin")
     compiler = commands.add_parser(

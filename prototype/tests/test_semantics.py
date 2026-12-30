@@ -40,7 +40,8 @@ def _is_leaf(act: Act, element: Element) -> bool:
     return (
         not element.refers
         or element.includes  # what it includes can show it, and it is still a fact of its own
-        or any(r.section not in act or r.of for r in element.refers)
+        or any(r.of for r in element.refers)
+        or all(r.section not in act for r in element.refers)
     )  # one decided for another person is asked as a fact of this one
 
 

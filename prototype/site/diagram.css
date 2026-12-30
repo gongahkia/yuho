@@ -1,0 +1,7 @@
+/* the page inside the playground's Mermaid frame: Mermaid styles its drawing inline, so it lives apart from the site's own strict policy */
+html { color: #2b0a3d; font: 0.9375rem/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; overflow-x: auto; scrollbar-color: #2b0a3d transparent; }
+figure { margin: 0 0 1.5rem; }
+figcaption { margin: 0 0 0.6rem; font-weight: 600; }
+figure svg { display: block; }
+.failed { color: #8f2f08; }

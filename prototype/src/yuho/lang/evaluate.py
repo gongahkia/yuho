@@ -294,8 +294,11 @@ class Evaluator:
     def result(self, section: str) -> Result | None:
         """The provision's result, or None if it is not encoded or refers back to itself."""
         statute = self.provisions.get(section)
-        charge = (
+        charging = (
             self.charging
+        )  # set while a general exception is weighed for a charge
+        charge = (
+            charging
             if statute is not None and statute.kind == "general_exception"
             else None
         )  # a general exception can come out differently for each offence charged
@@ -307,7 +310,7 @@ class Evaluator:
         if me in shared.active:  # it comes back to what is still being decided
             shared.loops += 1
             return None
-        if charge is None and section in self.done:
+        if charging is None and section in self.done:
             # kept only while nothing it was decided by is being decided now: then deciding
             # it again here would go the same way
             if self.looked[section].isdisjoint(shared.active):
@@ -318,7 +321,9 @@ class Evaluator:
         result, clean, looked = self._fresh(statute, me)
         if clean and charge is not None:
             self.weighed[section, charge] = result
-        if clean and (charge is None or section not in self.done):
+        if (
+            clean and charging is None
+        ):  # what is decided for a charge is kept for it alone
             self.done[section], self.looked[section] = result, looked
         return result
 
@@ -375,9 +380,15 @@ class Evaluator:
     ) -> tuple[Truth, bool, list[Question]] | None:
         """Joined by `or`, any one of the provisions referred to is enough; by `and`, each is needed."""
         parts = [self._one(ref, result) for ref in element.refers]
-        if not parts or None in parts:
+        absent = [
+            ref.section not in self.provisions and ref.section != ANY_OFFENCE
+            for ref in element.refers
+        ]  # not encoded: unknown, and the others still count
+        if all(part is None for part in parts) or any(
+            part is None and not gone for part, gone in zip(parts, absent, strict=True)
+        ):
             return None
-        found = [part for part in parts if part is not None]
+        found = [(None, False, []) if part is None else part for part in parts]
         closing = element.joined == "or"  # the value that settles it on its own
         if any(value is closing and settled for value, settled, _ in found):
             return closing, True, []
@@ -454,11 +465,7 @@ class Evaluator:
                 return None
             value = target.values[ref.name]
         elif ref.breach:
-            value = (
-                True if target.outcome == "breached"
-                else None if target.outcome in {"applies", "undetermined"}
-                else False
-            )  # fmt: skip
+            value = broken(target, ref.name)
         else:
             value = None if target.outcome == "undetermined" else target.holds
             if ref.name is not None:
@@ -489,13 +496,9 @@ class Evaluator:
                 result.unresolved.append(ref.section)
             return None
         if ref.breach:
-            value: Truth = (
-                True if target.outcome == "breached"
-                else None if target.outcome in {"applies", "undetermined"}
-                else False
-            )  # fmt: skip
+            value: Truth = broken(target, ref.name)
             questions = (
-                [] if target.outcome == "breached" else target.questions
+                [] if value is not None else target.questions
             )  # one broken duty settles it
         else:
             value = None if target.outcome == "undetermined" else target.holds
@@ -812,6 +815,13 @@ class Evaluator:
             value = _and([own, _not(lost)])
             if value is None and own:  # only the proviso can still change it
                 questions = questions + asked_of
+        elif (
+            exception.unless
+        ):  # not reached, yet another provision may name a part of it
+            aside = Result(result.statute)
+            self._group("all_of", exception.unless, 2, "exception", aside)
+            for name, found in aside.values.items():
+                result.values.setdefault(name, found)
         result.values[exception.label] = value
         result.steps.insert(
             at, Step(0, f"EXCEPTION {exception.label}", value, exception.label)
@@ -858,6 +868,20 @@ class Evaluator:
             if statuses == {"complied"}
             else "applies"
         )
+
+
+def broken(target: Result, name: str | None) -> Truth:
+    """`refers breach N`: a duty of it is broken. With a name, that duty and no other."""
+    if name is None:
+        return (
+            True if target.outcome == "breached"
+            else None if target.outcome in {"applies", "undetermined"}
+            else False
+        )  # fmt: skip
+    if target.outcome not in {"applies", "breached", "complied"}:
+        return None if target.outcome == "undetermined" else False  # no duty arises
+    status = next((d.status for d in target.duties if d.effect.name == name), "unknown")
+    return None if status == "unknown" else status == "breached"
 
 
 def followers(provisions: Mapping[str, Statute], section: str) -> list[str]:

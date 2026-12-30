@@ -17,7 +17,10 @@ from .parse import parse
 from .tree import (
     ANY_OFFENCE,
     OUTCOMES,
+    Effect,
+    Element,
     Expect,
+    Factor,
     Illustration,
     Member,
     Statute,
@@ -85,6 +88,103 @@ def _within(statute: Statute, name: str, seen: frozenset[str]) -> set[str]:
 def _nameable(statute: Statute) -> list[str]:
     """What a reference or citation may name in a provision: a fact or a named group."""
     return [*named(statute), *limbs(statute)]
+
+
+def _duties(statute: Statute) -> list[str]:
+    return [e.name for e in statute.effects if e.force in {"obligation", "prohibition"}]
+
+
+def _shape(statute: Statute) -> list[Finding]:
+    """A general exception is conditions and what follows: it charges nothing itself."""
+    if statute.kind != "general_exception":
+        return []
+    wrong = [
+        f"{e.kind} {e.name}"
+        for e in elements_of(statute.elements)
+        if e.kind in {"actus_reus", "mens_rea"}
+    ]
+    wrong += ["a penalty"] * bool(statute.penalties)
+    wrong += [f"factor {f.name}" for f in statute.factors]
+    if not wrong:
+        return []
+    return [
+        Finding(
+            "error",
+            "GENERAL_EXCEPTION_SHAPE",
+            f"Section {statute.section} is a general exception, so it has no elements of "
+            f"an offence, no factors and no penalty: write {', '.join(wrong)} as a "
+            "condition, or make the provision a statute.",
+            statute.span,
+        )
+    ]
+
+
+_DAYS = {"years": 365, "months": 30, "weeks": 7, "days": 1}
+
+
+def _ranges(statute: Statute) -> list[Finding]:
+    """A punishment's least is no more than its most, and neither is nothing."""
+    findings: list[Finding] = []
+    for penalty in statute.penalties:
+        for punishment in punishments_of(penalty.members):
+            low, high = punishment.low, punishment.high
+            sizes = [a.value * _DAYS.get(a.unit, 1) for a in (low, high) if a]
+            if 0 in sizes:
+                message = (
+                    "A punishment of nothing is no punishment: write an amount above "
+                    "0, or leave the punishment out."
+                )
+            elif low and high and sizes[0] > sizes[1]:
+                message = (
+                    f"The least ({low.value} {low.unit}) is more than the most "
+                    f"({high.value} {high.unit}). Write the smaller one first."
+                )
+            else:
+                continue
+            findings.append(Finding("error", "PENALTY_RANGE", message, punishment.span))
+    return findings
+
+
+def _contradicted(
+    test: Test,
+    statute: Statute,
+    provisions: Mapping[str, Statute],
+    facts: Mapping[tuple[str, str], bool],
+    case: Case,
+) -> list[Finding]:
+    """A fact stated against what the provision it refers to gives on the same facts.
+
+    What is stated wins over a reference, so such a test decides nothing the Act would.
+    """
+    findings: list[Finding] = []
+    for (section, name), stated in facts.items():
+        owner = provisions.get(section)
+        part = named(owner).get(name) if owner else None
+        if not isinstance(part, Element) or not part.refers:
+            continue
+        rest = {key: value for key, value in facts.items() if key != (section, name)}
+        given = decide(provisions, section, rest, follow=False, case=case).result
+        value = given.values.get(name)
+        if value is None or value is stated:
+            continue
+        where = name if section == statute.section else f"{section}.{name}"
+        behind = (
+            " or ".join(
+                dict.fromkeys(f"section {r.section}" for r in part.refers if not r.of)
+            )
+            or "the provision it refers to"
+        )
+        findings.append(
+            Finding(
+                "error",
+                "TEST_CONTRADICTS",
+                f"Test “{test.name}” states {where} {_TRUTH[stated]}, but on its "
+                f"other facts {behind} gives it {_TRUTH[value]}. What is stated wins, "
+                "so the test no longer follows the Act: state one or the other.",
+                test.span,
+            )
+        )
+    return findings
 
 
 def _references(statute: Statute, provisions: Mapping[str, Statute]) -> list[Finding]:
@@ -215,7 +315,12 @@ def _references(statute: Statute, provisions: Mapping[str, Statute]) -> list[Fin
                 Finding(
                     "info",
                     "REF_NOT_ENCODED",
-                    f"Section {ref.section} is not encoded here, so “{element.name}” is asked as a plain fact.",
+                    f"Section {ref.section} is not encoded here, so "
+                    + (
+                        f"it counts as not known in “{element.name}”."
+                        if len(element.refers) > 1
+                        else f"“{element.name}” is asked as a plain fact."
+                    ),
                     ref.span,
                 )
             )
@@ -226,6 +331,33 @@ def _references(statute: Statute, provisions: Mapping[str, Statute]) -> list[Fin
                     "REF_NAME",
                     f"Section {ref.section} has nothing named “{ref.name}”. "
                     f"It has: {', '.join(_nameable(target))}.",
+                    ref.span,
+                )
+            )
+        elif ref.breach and ref.name is not None and ref.name not in _duties(target):
+            have = ", ".join(_duties(target)) or "none"
+            findings.append(
+                Finding(
+                    "error",
+                    "REF_BREACH",
+                    f"Section {ref.section} has no obligation or prohibition named "
+                    f"“{ref.name}” to breach. Its duties are: {have}.",
+                    ref.span,
+                )
+            )
+        elif not ref.breach and isinstance(
+            named(target).get(str(ref.name)), Factor | Effect
+        ):
+            factor = isinstance(named(target)[str(ref.name)], Factor)
+            findings.append(
+                Finding(
+                    "error",
+                    "REF_NAME",
+                    f"“{ref.name}” is a factor of section {ref.section}: it grades the "
+                    "penalty and decides nothing, so no condition can depend on it."
+                    if factor
+                    else f"“{ref.name}” is a duty of section {ref.section}. To ask whether "
+                    f"it was broken, write `refers breach {ref.section}.{ref.name}`.",
                     ref.span,
                 )
             )
@@ -405,6 +537,21 @@ def run_tests(
                     f"{where} names no roles, so nobody can be “{bind.role}” of it."
                 )
             problems.append(Finding("error", "TEST_NAME", message, bind.span))
+        people = {bind.who for bind in test.binds}
+        strangers = {f.who: f.span for f in (*test.given, *test.without) if f.who}
+        if test.expect.who:
+            strangers.setdefault(test.expect.who, test.expect.span)
+        for who, span in strangers.items():
+            if who not in people:
+                problems.append(
+                    Finding(
+                        "error",
+                        "TEST_NAME",
+                        f"Nobody named {who} fills a role in this test, so nothing is "
+                        f"decided for {who}. Say who it is: `given {who} as role;`.",
+                        span,
+                    )
+                )
         keys = [(f.who, f.section or statute.section, f.name) for f in test.given]
         for fact in test.without:
             if (fact.who, fact.section or statute.section, fact.name) in keys:
@@ -424,6 +571,13 @@ def run_tests(
         case = case_of(statute.section, test.given, test.without, test.binds)
         decision = decide(provisions, statute.section, facts, case=case)
         passed, got = _met(test.expect, decision, provisions, facts, case)
+        findings += _contradicted(test, statute, provisions, facts, case)
+        still = [
+            q.name if q.section == statute.section else f"{q.section}.{q.name}"
+            for q in decision.result.questions
+        ]
+        if "undetermined" in got and still:
+            got += f" (still unknown: {', '.join(dict.fromkeys(still))})"
         if not passed and own:
             findings.append(
                 Finding(
@@ -486,6 +640,21 @@ def check_text(
         Finding("error", "SYNTAX", p.message, p.span) for p in problems
     ]
     checked.provisions = {**(others or {}), **{s.section: s for s in checked.statutes}}
+    first: dict[str, Statute] = {}
+    for statute in checked.statutes:
+        if statute.section in first:
+            checked.findings.append(
+                Finding(
+                    "error",
+                    "DUPLICATE_SECTION",
+                    f"Section {statute.section} is already written on line "
+                    f"{first[statute.section].span.line} of this file. Give each provision "
+                    "its own number.",
+                    statute.span,
+                )
+            )
+        first.setdefault(statute.section, statute)
+        checked.findings += _shape(statute) + _ranges(statute)
     source: Source | None = None
     if statute_text is None:
         checked.findings.append(
@@ -524,7 +693,7 @@ def check_file(
     """`strict` defaults to what the file's Act says in act.toml (`strict = true`)."""
     source = source or find_source(path)
     act = load(root) if (root := root_of(path)) else None
-    return check_text(
+    checked = check_text(
         path.read_text(encoding="utf-8"),
         str(path),
         source.read_bytes() if source else None,
@@ -532,6 +701,24 @@ def check_file(
         (act is not None and act.strict) if strict is None else strict,
         act.words if act else None,
     )
+    clashes = act.clashes if act else {}
+    for statute in checked.statutes:
+        others = [
+            f"{other.parent.name}/{other.name}"
+            for other in clashes.get(statute.section, [])
+            if other.resolve() != path.resolve()
+        ]
+        if others:
+            checked.findings.append(
+                Finding(
+                    "error",
+                    "DUPLICATE_SECTION",
+                    f"Section {statute.section} is also encoded in {', '.join(others)}. "
+                    "One Act has one provision of each number.",
+                    statute.span,
+                )
+            )
+    return checked
 
 
 BUNDLE_VERSION = (

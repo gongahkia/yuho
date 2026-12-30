@@ -153,3 +153,8 @@ Sections 97, 99 and 100 describe the right of private defence and are ordinary p
 - About 85% of the operative words of the Code are quoted by an encoding. `yuho check` lists the rest for each file.
 
 Singapore legislation is subject to copyright of the Singapore Government. See [NOTICE](../../NOTICE).
+
+## What drafting the Code showed about the language
+
+- **It needed seven additions, none tied to a section.** References joined by `and`; a reference to a named part alone (`refers part`); a link that decides nothing (`cites`); words quoted from another section (`from`); a punishment that is another section's (`refers` in a penalty); other people (`roles`, `refers … of role`), for liability that turns on what someone else did; and a one-way reference (`includes`), for words wider than the section they point at. Fifteen sections name another person, among them 34, 109, 149, 394, 396 and 410. Each was added because several unrelated sections needed it, and each is in the grammar, the specification and the random-Act tests.
+- **What it could not say** is listed under [what the specification does not cover](../../prototype/docs/specification.md#7-what-this-does-not-cover).

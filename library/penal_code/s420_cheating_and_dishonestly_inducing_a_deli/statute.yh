@@ -67,7 +67,7 @@ statute 420(2) "Cheating by remote communication" {
         expect made_out;
     }
     test "remote communication but no deception" {
-        given by_remote_communication, dishonest_inducement, induced_act;
+        given by_remote_communication, dishonest_inducement;
         without 415.deception;
         expect not_made_out;
     }

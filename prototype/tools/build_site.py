@@ -28,6 +28,11 @@ CORE = f"https://github.com/pyodide/pyodide/releases/download/{PYODIDE}/pyodide-
 CORE_SHA256 = "ff3e5f9d9bc8e98ff30b99515535fc24d375994f47a978c61975d653e162ca37"
 WHEELS = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE}/full/"
 NEEDS = ("pydantic",)  # what the compiler imports beyond the standard library
+MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.12.2/"  # as tests/browser pins it
+MERMAID_FILES = {  # MIT: the licence travels with the script
+    "dist/mermaid.min.js": "d0830a6c05546e9edb8fe20a8f545f3e0dc7c4c3134d584bad9c13a99d7a71e0",
+    "LICENSE": "ec9fb67dcb25eccc416ed56e1aab819222c805a2a4bfe4cb19e7556bf2ffde80",
+}
 RUNTIME = (
     "pyodide.mjs",
     "pyodide.asm.mjs",
@@ -73,6 +78,15 @@ def pyodide(target: Path, cache: Path) -> None:
     for package in wanted.values():
         wheel = fetch(WHEELS + package["file_name"], package["sha256"], cache)
         (target / package["file_name"]).write_bytes(wheel)
+
+
+def mermaid(target: Path, cache: Path) -> None:
+    """Mermaid, which draws the playground's diagram inside a frame of its own."""
+    target.mkdir(parents=True)
+    for name, sha256 in MERMAID_FILES.items():
+        (target / name.rsplit("/", 1)[-1]).write_bytes(
+            fetch(MERMAID + name, sha256, cache)
+        )
 
 
 def compiler(target: Path) -> None:
@@ -241,7 +255,10 @@ def main() -> None:
     cache = ROOT / "out" / "site-cache"
     cache.mkdir(parents=True, exist_ok=True)
     args.output.mkdir(parents=True)
-    for name in ("index.html", "site.css", "site.js", "worker.mjs"):
+    frame = ("diagram.html", "diagram.css", "diagram.js")  # where Mermaid draws
+    pages = ("index.html", "site.css", "site.js", "worker.mjs", *frame)
+    drawings = sorted(path.name for path in (ROOT / "site").glob("*.png"))
+    for name in (*pages, *drawings):  # the drawings: the mascot's layers, the tab icon
         shutil.copyfile(ROOT / "site" / name, args.output / name)
     (args.output / ".nojekyll").write_text(
         ""
@@ -260,6 +277,7 @@ def main() -> None:
         )
     agents(args.output, library)
     pyodide(args.output / "pyodide", cache)
+    mermaid(args.output / "mermaid", cache)
     compiler(args.output / "yuho.zip")
     size = sum(path.stat().st_size for path in args.output.rglob("*") if path.is_file())
     sys.stdout.write(f"{args.output}: {size / 1e6:.1f} MB\n")

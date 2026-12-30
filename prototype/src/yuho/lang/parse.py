@@ -66,10 +66,10 @@ RESERVED = frozenset(  # words a name may not be; punishment words stay free for
 )
 _DURATIONS = {"year": "years", "month": "months", "week": "weeks", "day": "days"}
 _TOKEN = re.compile(
-    r"""(?P<space>\s+)
+    r"""(?P<space>[\s\ufeff]+)
       | (?P<doc>///[^\n]*)
       | (?P<comment>//[^\n]*|/\*.*?\*/)
-      | (?P<string>"(?:[^"\\\n]|\\.)*")
+      | (?P<string>"(?:[^"\\\n]|\\[^\n])*")
       | (?P<open_string>"[^\n]*)
       | (?P<money>[$£€₹¥]\d[\d,]*(?:\.\d+)?)
       | (?P<section>\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)
@@ -122,6 +122,38 @@ def tokens(text: str) -> tuple[list[Token], list[SyntaxProblem]]:
                 SyntaxProblem(f"“{value}” does not belong in a .yh file.", span)
             )
         elif kind not in {"space", "comment"}:
+            if kind == "string" and (wrong := re.search(r'\\[^"\\]', value)):
+                problems.append(
+                    SyntaxProblem(
+                        f"“{wrong.group()}” means nothing in a quotation. A backslash goes "
+                        'only before a " or another backslash: write \\" for a quotation '
+                        "mark inside the words.",
+                        span,
+                    )
+                )
+            if kind == "money" and not re.fullmatch(r"\d{1,3}(,\d{3})+|\d+", value[1:]):
+                problems.append(
+                    SyntaxProblem(
+                        f"“{value}” is not a whole amount. Write it as {value[0]}5000 or "
+                        f"{value[0]}5,000, with no cents.",
+                        span,
+                    )
+                )
+            before = found[-1] if found else None
+            if (
+                kind == "word"
+                and before is not None
+                and before.kind in {"section", "money"}
+                and before.span.end == start
+            ):  # 3years, 300a
+                problems.append(
+                    SyntaxProblem(
+                        f"“{before.value}{value}” runs a number into a word. Put a space "
+                        f"between {before.value} and {value}; a section's letter is a "
+                        "capital, as in 304A.",
+                        span,
+                    )
+                )
             found.append(Token(kind, value, span, line != last_line))
             last_line = end_line
         line, line_start = end_line, end_start
@@ -621,7 +653,8 @@ class _Parser:
                 )
             self.take()
             unit = CURRENCIES[token.value[0]]
-            return Amount(int(float(token.value[1:].replace(",", ""))), unit)
+            whole = token.value[1:].replace(",", "").partition(".")[0]
+            return Amount(int(whole), unit)  # a malformed amount is already reported
         if token.kind != "section" or not token.value.isdigit():
             raise _Stop(
                 f"Expected a number, {example}, but found {self.found()}.", token.span

@@ -27,6 +27,9 @@ class Act:
     info: dict[str, object] = field(default_factory=dict)
     provisions: dict[str, Statute] = field(default_factory=dict)
     files: dict[str, Path] = field(default_factory=dict)  # section -> its .yh file
+    clashes: dict[str, list[Path]] = field(
+        default_factory=dict
+    )  # a section encoded in more than one file, and every file that has it
 
     @property
     def strict(self) -> bool:
@@ -76,6 +79,9 @@ def load(root: Path) -> Act:
     found: dict[str, tuple[Statute, Path]] = {}
     for path in sorted(root.glob("*/*.yh")):
         for statute in read(path)[0]:
+            if statute.section in found and found[statute.section][1] != path:
+                first = found[statute.section][1]
+                act.clashes.setdefault(statute.section, [first]).append(path)
             found.setdefault(statute.section, (statute, path))
     for section in sorted(found, key=_order):  # 34 before 100, 304 before 304A
         act.provisions[section], act.files[section] = found[section]

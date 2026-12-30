@@ -377,7 +377,7 @@ def ground(
                 exception, "exception", exception.label, exception.text, exception.note
             )
         members(exception.trees)
-    owners: list[Element | Effect | Exception_ | Factor | Role] = [
+    owners: list[Element | Effect | Exception_ | Factor | Role | Group] = [
         *elements_of(statute.elements),
         *statute.effects,
         *statute.factors,
@@ -387,8 +387,15 @@ def ground(
     owners += [
         e for exception in statute.exceptions for e in elements_of(exception.trees)
     ]
+    owners += [
+        g
+        for g in groups_of(
+            (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
+        )
+        if g.name
+    ]  # a reference or an expectation may name a group, so its name is one of them
     for owner in owners:
-        name = owner.label if isinstance(owner, Exception_) else owner.name
+        name = str(owner.label if isinstance(owner, Exception_) else owner.name)
         if name in seen:
             grounding.findings.append(
                 Finding(

@@ -40,6 +40,18 @@ def k_or(values: list[Truth]) -> Truth:
     return True if True in values else None if None in values else False
 
 
+def broken(statute: Statute, outcome: str, parts: Mapping[str, Truth], name) -> Truth:
+    """Whether a duty of the provision is broken; with a name, that duty and no other."""
+    if name is None:
+        unknown = outcome in {"applies", "undetermined"}
+        return True if outcome == "breached" else None if unknown else False
+    if outcome not in HOLDS:
+        return None if outcome == "undetermined" else False  # no duty arises
+    force = next(e.force for e in statute.effects if e.name == name)
+    done = parts.get(name)
+    return None if done is None else done != (force == "obligation")
+
+
 def built_on(act: Act, section: str, target: str) -> bool:
     """Whether a provision is the target, or refers to it without `not` or `breach`."""
     if section == target:
@@ -100,8 +112,7 @@ def provision(
             if ref.part:
                 value = parts.get(ref.name)
             elif ref.breach:
-                unknown = made in {"applies", "undetermined"}
-                value = True if made == "breached" else None if unknown else False
+                value = broken(act[ref.section], made, parts, ref.name)
             else:
                 value = None if made == "undetermined" else made in HOLDS
                 if ref.name is not None:
@@ -143,8 +154,7 @@ def provision(
                 act, ref.section, unnamed, charge, case, who, here
             )
             if ref.breach:
-                unknown = outcome in {"applies", "undetermined"}
-                value = True if outcome == "breached" else None if unknown else False
+                value = broken(target, outcome, parts, ref.name)
             else:
                 value = None if outcome == "undetermined" else outcome in HOLDS
                 if ref.name is not None:
@@ -154,9 +164,12 @@ def provision(
     def member(node: Member, keep: bool = True) -> Truth:
         if isinstance(node, Element):
             value = facts.get((section, node.name))
-            encoded = all(r.section in (*act, ANY_OFFENCE) for r in node.refers)
-            if value is None and node.refers and encoded:
-                found = [refers(ref) for ref in node.refers]
+            known = [r.section in (*act, ANY_OFFENCE) for r in node.refers]
+            if value is None and True in known:  # one not encoded is unknown
+                found = [
+                    refers(ref) if there else None
+                    for ref, there in zip(node.refers, known, strict=True)
+                ]
                 join = k_and if node.joined == "and" else k_or
                 value = None if LOOP in found else join(found)
                 if node.includes and value is not True:
@@ -181,12 +194,13 @@ def provision(
         if (section, exception.label) in facts:
             own = facts[section, exception.label]
         value = own
-        if (
-            exception.unless and own is not False
-        ):  # the proviso takes the exception away
-            value = k_and(
-                [own, k_not(k_and([member(node) for node in exception.unless]))]
-            )
+        lost = (
+            k_and([member(node) for node in exception.unless])
+            if exception.unless
+            else False
+        )  # its parts are valued whatever becomes of the exception
+        if own is not False:  # the proviso takes the exception away
+            value = k_and([own, k_not(lost)])
         values[exception.label] = value
         names = {exception.label, *(e.name for e in elements_of(exception.trees))}
         raised = own is True or any((section, name) in facts for name in names)

@@ -265,17 +265,23 @@ def _check_folder(folder: Path, strict: bool | None = None) -> int:
     for checked in results:
         if not checked.ok:
             _show(checked)
+    tests, shown = _tally(results, False), _tally(results, True)
     total = {
         "folder": str(folder),
         "files": len(results),
         "ok": sum(c.ok for c in results),
         "failing": [c.path for c in results if not c.ok],
-        "tests": _tally(results, False),
-        "illustrations": _tally(results, True),
+        "tests": tests,
+        "illustrations": shown,
         "operative_words": sum(c.groundings[0].words for c in results if c.groundings),
         "quoted_words": sum(c.groundings[0].covered for c in results if c.groundings),
     }
     sys.stdout.write(json.dumps(total, indent=2) + "\n")
+    sys.stderr.write(
+        f"{folder}: {sum(c.ok for c in results)} of {len(results)} files pass. "
+        f"{tests['passed']} of {tests['total']} tests and {shown['passed']} of "
+        f"{shown['run']} illustrations give what they expect.\n"
+    )
     return 0 if results and all(c.ok for c in results) else 1
 
 
@@ -313,6 +319,12 @@ def run(args) -> int:
                 f"{'PASS' if result.passed else 'FAIL'}  {result.test.name}\n{trace}\n\n"
             )
         sys.stdout.write(json.dumps(_summary(checked), indent=2) + "\n")
+        tests, shown = _tally([checked], False), _tally([checked], True)
+        sys.stderr.write(
+            f"{checked.path}: {'passes' if checked.ok else 'does not pass'}. "
+            f"{tests['passed']} of {tests['total']} tests and {shown['passed']} of "
+            f"{shown['run']} illustrations give what they expect.\n"
+        )
         return 0 if checked.ok else 1
     if not checked.statutes or any(f.code == "SYNTAX" for f in checked.findings):
         _show(checked)
@@ -328,6 +340,12 @@ def run(args) -> int:
         return 2
     given = [name for name in args.given.split(",") if name]
     without = [name for name in args.without.split(",") if name]
+    if both := sorted(set(given) & set(without)):
+        sys.stderr.write(
+            f"{checked.path}: error TEST_NAME: {', '.join(both)} is both given and "
+            "withheld. A fact is so or not so.\n"
+        )
+        return 2
     facts = stated(statute, given, without)
     for section, name in facts:
         if section not in checked.provisions or name not in named(

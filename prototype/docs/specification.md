@@ -10,14 +10,15 @@ A file is UTF-8 text, read as tokens:
 
 | Token | Form |
 |---|---|
-| `STRING` | Words in `"quotation marks"`, on one line. `\"` and `\\` stand for `"` and `\` |
+| `STRING` | Words in `"quotation marks"`, on one line. `\"` and `\\` stand for `"` and `\`; a backslash before anything else is an error |
 | `SECTION` | Digits, then capital letters, then bracketed parts: `300`, `304A`, `26C(3)(a)` |
 | `NUMBER` | A `SECTION` that is digits only |
-| `MONEY` | `$` and digits, with commas allowed: `$5,000` |
+| `MONEY` | A currency sign and a whole amount, with commas only between groups of three digits: `$5000`, `$5,000`. No cents |
 | `WORD` | Letters, digits and `_`, not starting with a digit |
 | marks | `{` `}` `;` `,` `.` `:` `:=` |
 
-- Spaces, line breaks, `//` comments and `/* comments */` separate tokens and mean nothing.
+- Spaces, line breaks, `//` comments and `/* comments */` separate tokens and mean nothing. So does a byte-order mark.
+- A number is not run into a word: `3 years`, not `3years`. A section's letter is a capital, so `300a` is an error and `300A` is a section.
 - A line starting `///` is a **note** on whatever follows it.
 - A `NAME` is a `WORD` that is not one of the language's own words. The list is at the end of [yuho.ebnf](yuho.ebnf).
 
@@ -40,15 +41,20 @@ The rules are in two layers. The **language's rules** always apply and need no A
 
 | Rule | Finding |
 |---|---|
-| A name is used once in a provision | `DUPLICATE_NAME` |
+| A provision's number is used once in a file, and once in an Act | `DUPLICATE_SECTION` |
+| A name is used once in a provision, whether it names a condition, a group, an exception, a duty, a factor or a role | `DUPLICATE_NAME` |
+| A general exception has no `actus_reus` or `mens_rea` element, no factor and no penalty | `GENERAL_EXCEPTION_SHAPE` |
+| A punishment's least is no more than its most, and neither is nothing | `PENALTY_RANGE` |
 | A penalty's `when` names conditions, named groups or factors of the provision; `penalty otherwise` stands beside a penalty with a `when` | `PENALTY_WHEN` |
 | A reference names an encoded provision and a part of it, not itself, with no cycle. Only `refers part` may name the provision itself, and then not a part the condition is inside | `REF_NOT_ENCODED`, `REF_NAME`, `REF_SELF`, `REF_CYCLE` |
 | A citation names an encoded provision and a part of it | `REF_NOT_ENCODED`, `REF_NAME` |
 | A penalty's `refers` names another provision that has a penalty | `REF_NOT_ENCODED`, `REF_PENALTY` |
-| `breach` refers to a provision that imposes a duty | `REF_BREACH` |
+| A reference never names a factor, and names a duty only with `breach` | `REF_NAME` |
+| `breach` refers to a provision that imposes a duty, and with a name to a duty of it | `REF_BREACH` |
 | A reference `of` a role, in a condition or a penalty, names a role the provision declares in `roles`. Such a reference may name the provision itself, and is not counted as a cycle (4.8 says what a loop gives) | `REF_ROLE` |
 | A test or illustration names facts and parts that exist, and none both so and not so of one person | `TEST_NAME` |
-| A test or illustration fills roles that exist, each with one person | `TEST_NAME` |
+| A test or illustration fills roles that exist, each with one person, and says nothing of a person who fills none | `TEST_NAME` |
+| A test or illustration states no condition against what its own reference gives on the other facts stated (4.2 rule 1 lets a stated fact win, so such a test no longer follows the Act) | `TEST_CONTRADICTS` |
 | A test or illustration gives what it expects | `TEST_FAILED`, `ILLUSTRATION_FAILED` |
 
 The **wording rules** compare the file with the section's text. They are errors only where the Act is strict (`strict = true` in its `act.toml`, or `--strict`); otherwise they are warnings, and a file with no text beside it is not compared at all.
@@ -87,7 +93,7 @@ Not formal: `JOINED_OTHERWISE` and the count of words left unquoted (`NOT_ENCODE
 ### 4.2 The value of a condition
 
 1. If a fact is stated for it, that fact.
-2. Otherwise, if it `refers` to provisions that are all encoded, and every reference `of` a role can be followed (4.8): joined by `or`, so if any one reference is so (`any_of` over them); joined by `and`, so if every one is (`all_of`).
+2. Otherwise, if it `refers` to at least one encoded provision, and every reference `of` a role can be followed (4.8): joined by `or`, so if any one reference is so (`any_of` over them); joined by `and`, so if every one is (`all_of`). A reference to a provision that is not encoded is unknown.
 3. Otherwise unknown.
 
 A condition may say `includes` where rule 2 says `refers`. The references are joined and valued in the same way, and then: if the value is so, the condition is so; if it is not so or unknown, the condition is unknown. `includes` can show a condition and never rule it out, for words wider than the provisions named: "the act abetted is committed" is so where an offence is made out against the person abetted, and may be so where none is. An unknown condition with `includes` is asked as a fact of its own. Rule 1 still comes first: a fact stated for the condition wins, even "not so" against what its references show.
@@ -104,9 +110,12 @@ Decide the provision referred to for the same person, without the Act's general 
 | `refers 300.part` | as above, and the part is so (`all_of` of the two) | | |
 | `refers part 300.part` | the part is so, whatever the outcome of 300 | the part is not so | the part is unknown |
 | `refers breach 24` | 24 is breached | 24 does not apply, is excepted or is complied with | 24 applies or is undetermined |
+| `refers breach 24.duty` | 24 has effect and that duty was broken | 24 does not apply or is excepted, or that duty was kept | 24 is undetermined, or whether that duty was kept is unknown |
 | `refers not …` | the `not` of the value above | | |
 
 `refers part` may name a part of the provision it stands in. The part is then decided on the same facts by 4.2, as if it stood alone.
+
+A part has its value whatever becomes of the provision: a condition of a proviso is valued even where its exception is never reached.
 
 One case differs. Inside a general exception, a reference to a whole offence (`refers not 300`, "except murder") asks about the charge: it is so when the offence charged is that offence, or is built on it through a `refers` that has neither `not` nor `breach`. An `includes` builds nothing: the condition may be so without that offence.
 
@@ -140,7 +149,9 @@ Let *met* be `all_of` the provision's conditions. The first rule that fits gives
 
 They are weighed only for the provision being decided (the **charge**), only when it is an offence, and only when rules 1 and 2 did not fit.
 
-A general exception is weighed when a fact of its section is stated, or it is raised by name (`--raise`). Each one weighed is decided as a provision, with the charge known to it (4.3). Then:
+A provision is an **offence** when it is not a general exception and has an `actus_reus` or `mens_rea` element, or a penalty. Nothing in a file declares it; section 7 says why that is a limit.
+
+A general exception is weighed when a fact of its section is stated, or it is raised by name (`--raise`). Each one weighed is decided as a provision, with the charge known to it (4.3). What it comes to for one charge is not carried to another, or to a provision that refers to it outside any charge. Then:
 
 | When | Outcome |
 |---|---|
@@ -220,7 +231,7 @@ Each holds for every provision of every encoded Act and of forty Acts made at ra
 |---|---|
 | 1 | **Total.** Any facts give exactly one outcome, the same each time. No penalty is reported unless the provision has effect. A fact already stated is never asked for |
 | 2 | **Complete.** With every fact stated, no outcome is `undetermined` |
-| 3 | **Stable.** More facts only add to an outcome, unless they raise or decide a defence, or state a condition that an `includes` had shown: `undetermined` may become anything, `applies` may become `breached` or `complied`, `excepted` may become `does_not_apply`, and nothing else changes. Once decided, whether the provision has effect never flips |
+| 3 | **Stable.** More facts of conditions that have no reference only add to an outcome, unless they raise or decide a defence: `undetermined` may become anything, `applies` may become `breached` or `complied`, `excepted` may become `does_not_apply`, and nothing else changes. Once decided, whether the provision has effect never flips |
 | 4 | **A raised defence blocks.** While an exception is raised and undecided, the provision has no effect. Where an exception's value is so, the outcome is `excepted` or `does_not_apply` |
 | 5 | **The interview ends.** Answering each question asked, in any way, reaches an outcome that is not `undetermined`, and no question is asked twice |
 | 6 | **General exceptions excuse only offences.** Only a provision that is an offence is excepted by one |
@@ -235,6 +246,8 @@ Laws 1 to 10 and 12 are held on one person's facts, where a condition with a ref
 
 Law 3 is the reason an exception must be raised to count. If an unraised exception blocked, no outcome could be reached without first denying every defence in the Act.
 
+Law 3 is about facts that have no reference behind them. A fact stated for a condition that `refers` or `includes` wins over what the reference gives (4.2 rule 1), so stating one can change any outcome. A test that states one against its own reference is refused (`TEST_CONTRADICTS`); the command line and the interview accept it.
+
 ## 7. What this does not cover
 
 - Whether an encoding is the right reading of the Act. The laws are about the language, not the law.
@@ -244,6 +257,12 @@ Law 3 is the reason an exception must be raised to count. If an unraised excepti
 - Which of a person's offences is the one abetted. `refers offence of role` takes the penalty of every offence made out against that person on the facts stated.
 - A state of mind "in respect of" one circumstance and not another. A condition is so or not so of a person; it has no object.
 - That no offence at all was committed by someone. `refers offence of role` is not so only when every offence of the Act is not so for that person, which facts rarely show. State the condition itself instead.
+- What is stated and what is derived are not kept apart. A condition with a reference can also be stated outright, and the statement wins. Only a test is checked for stating one against its reference.
+- Whether a provision is an offence is worked out from its parts (4.6), not declared. A definition written with `actus_reus` counts as an offence, and an offence written with `condition` alone and no penalty does not.
+- One provision giving way to another: "except in the case provided for by section 334", "subject to", "despite". An exception belongs to one provision and is decided on its own conditions.
+- The kinds of defence. A justification, an excuse and an exemption are all an exception, and each is personal to the one who raises it.
+- Order between punishments. Where two penalty blocks both fit, both are reported.
+- A test's expectation of a punishment. `expect` names one outcome or one part.
 - Presumptions and the burden of proof. "Presumed until the contrary is proved" and "if he proves" are stated as ordinary facts.
 - Time and order between facts ("at the time of the act").
 - Meanings taken from another Act.

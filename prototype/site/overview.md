@@ -1,4 +1,4 @@
-# Yuho
+# Overview
 
 Yuho is a domain-specific language providing a programmatic representation of Singapore Criminal Law. It seeks to *help law students* better understand statutes. By allowing users to decide how to represent statutory provisions in `.yh` code, the hope is that the statute's key elements and its underlying conditional relationships surface themselves. A section is written in the terms a student already uses (elements, actus reus, mens rea, exceptions, penalties and the Act's own illustrations) and the computer can check, test and explain it. [L4](https://github.com/smucclaw/l4-ide) is its reference point.
 
