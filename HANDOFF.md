@@ -83,14 +83,14 @@ env -u OPENAI_API_KEY -u YUHO_ENABLE_LIVE uv run --locked --extra openai --extra
 ## Open work, most important first
 
 1. **The 482 unread drafts.** 41 sections were read and audited; reading them found 11 that passed their checks and were still wrong. The other 482 have only passed the check and their own tests. Known faults are listed in the library README: uneven style, `refers 410` where `cites` fits in sections 411, 413 and 414, a stale illustration in section 118, and new constructs used in only a few sections.
-2. **Real use is not demonstrated.** The Practice page exists and loads; no user has tried it. Teaching first, the MCP server second.
+2. **Real use is not demonstrated.** The Practice page works on the live site (2,270 exercises, all from the Penal Code, because an exercise needs a story and the other Acts' tests have none); no user has tried it. Teaching first, the MCP server second.
 3. **Language limits**, all in section 7 of the specification. The ones with a known shape:
    - A presumption on one condition inside a group. The only real new concept; deferred until a section needs it.
    - A reference to another Act. Needs an Act qualifier on `cites` and `from`.
    - Several people in one role, counting, a share of another punishment, a state of mind about one circumstance, time and order, the burden of proof.
 4. **Not verified.**
    - The language server's completion after `includes`.
-   - A Practice exercise worked through after the latest changes.
+   - The site on a phone-sized screen.
    - In the playground a `from` quotation is compared with nothing, because the other section's text is not loaded there.
    - No draft has been made with the drafting prompt since `cites`, `from`, roles and `includes` were added to it.
 5. **Small.** The ladder's penalty box puts quotation marks round a description that is not the Act's words.
