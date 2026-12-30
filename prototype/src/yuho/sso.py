@@ -29,9 +29,68 @@ from .source import (
     SourceMetadata,
     SourceProvenance,
 )
-from .validate import MAX_ARTIFACT_BYTES, decode_document_json
 
 MAX_HTML_BYTES = 16 * 1024 * 1024
+MAX_ARTIFACT_BYTES = 1024 * 1024
+MAX_JSON_DEPTH = 16
+
+
+class _DuplicateKey(ValueError):
+    pass
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateKey(f"Duplicate JSON field {key!r}.")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str) -> object:
+    raise ValueError(f"Nonstandard JSON constant {value}.")
+
+
+def decode_document_json(data: bytes) -> object:
+    if len(data) > MAX_ARTIFACT_BYTES:
+        raise CompilerError(Diagnostic("RESOURCE_LIMIT", "Artifact exceeds 1 MiB."))
+    try:
+        text = data.decode("utf-8")
+        fields = json.loads(
+            text, object_pairs_hook=_unique_object, parse_constant=_reject_constant
+        )
+    except UnicodeDecodeError:
+        raise CompilerError(
+            Diagnostic("ARTIFACT_UTF8", "Artifact JSON must be valid UTF-8.")
+        ) from None
+    except _DuplicateKey as error:
+        raise CompilerError(Diagnostic("DUPLICATE_FIELD", str(error))) from None
+    except RecursionError:
+        raise CompilerError(
+            Diagnostic("RESOURCE_LIMIT", "Artifact JSON nesting is too deep.")
+        ) from None
+    except ValueError as error:
+        raise CompilerError(Diagnostic("JSON_INVALID", str(error))) from None
+    _check_json_depth(fields)
+    return fields
+
+
+def _check_json_depth(fields: object) -> None:
+    pending = [(fields, 1)]
+    while pending:
+        value, depth = pending.pop()
+        if isinstance(value, (dict, list)):
+            if depth > MAX_JSON_DEPTH:
+                raise CompilerError(
+                    Diagnostic(
+                        "RESOURCE_LIMIT", "Artifact JSON nesting exceeds 16 levels."
+                    )
+                )
+            children = value.values() if isinstance(value, dict) else value
+            pending.extend((child, depth + 1) for child in children)
+
+
 _MAX_DEPTH = 96
 _VOID = frozenset(
     "area base br col embed hr img input link meta param source track wbr".split()

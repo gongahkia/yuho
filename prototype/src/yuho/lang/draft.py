@@ -6,17 +6,44 @@ Whether the structure is right is for a person to decide: a draft is never marke
 
 import json
 import re
+import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib.resources import files
 
-from ..proposers import _run
+from ..diagnostics import CompilerError, Diagnostic
 from .compile import Checked, check_text
 from .tree import Statute
 
 DRAFT_PROMPT_VERSION = "yuho.draft-prompt/v5"
 _FENCE = re.compile(r"^```\w*\n(.*?)\n```\s*$", re.S)
 Drafter = Callable[[str, str], str]  # instructions, input -> the model's reply
+MAX_OUTPUT_BYTES = 256 * 1024
+
+
+def _error(code: str, reason: str) -> CompilerError:
+    return CompilerError(Diagnostic(code, reason))
+
+
+def _run(argv: tuple[str, ...], payload: str, timeout: float) -> bytes:
+    try:
+        done = subprocess.run(  # the caller names the program
+            argv, input=payload.encode("utf-8"), capture_output=True, timeout=timeout
+        )
+    except FileNotFoundError:
+        raise _error("PROPOSER_MISSING", f"“{argv[0]}” is not installed.") from None
+    except subprocess.TimeoutExpired:
+        raise _error(
+            "PROVIDER_TIMEOUT", f"“{argv[0]}” gave no draft in {timeout:.0f} s."
+        ) from None
+    if done.returncode:
+        detail = done.stderr.decode("utf-8", "replace").strip()[-300:]
+        raise _error(
+            "PROVIDER_ERROR", f"“{argv[0]}” exited {done.returncode}. {detail}"
+        )
+    if len(done.stdout) > MAX_OUTPUT_BYTES:
+        raise _error("RESOURCE_LIMIT", f"“{argv[0]}” wrote more than 256 KiB.")
+    return done.stdout
 
 
 @dataclass(frozen=True, slots=True)

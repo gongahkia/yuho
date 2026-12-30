@@ -51,4 +51,4 @@ excluded them. Only the four mascot files remain in the current source tree.
 Research judgment/speech quotations require their own assessment;
 legislation permission is not an automatic grant for them. No deletion,
 replacement, history rewrite or definitive exclusion boundary is authorised by
-these notices. See [distribution boundaries](distribution-boundaries.md).
+these notices. See the research edition's [distribution boundaries](https://github.com/gongahkia/yuho/blob/60d1969da909005fa1e0eb64f3a6ce40fc32cbe2/docs/distribution-boundaries.md).

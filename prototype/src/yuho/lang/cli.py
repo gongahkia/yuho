@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..graph import source_map
 from .ask import interview, summary
-from .compile import Checked, bundle, check_file, stated
+from .compile import Checked, check_file, stated
 from .draft import claude, command, draft
 from .english import english
 from .evaluate import decide
@@ -416,15 +416,12 @@ def run(args) -> int:
         grounding, decided.result if decided else None, checked.provisions
     )
     map_path = Path(f"{args.output}.map.json")
-    view_path = Path(f"{args.output}.workbench.json")  # open this in `yuho serve`
-    view = bundle(args.file, args.source, given, without, args.strict)
     for path, text in (
         (args.output, diagram),
         (map_path, json.dumps(source_map(graph), indent=2) + "\n"),
-        (view_path, json.dumps(view, indent=2, ensure_ascii=False) + "\n"),
     ):
         with path.open("x", encoding="utf-8") as handle:
             handle.write(text)
-    written = {"output": args.output, "source_map": map_path, "workbench": view_path}
+    written = {"output": args.output, "source_map": map_path}
     sys.stdout.write(json.dumps({k: str(v) for k, v in written.items()}) + "\n")
     return 0

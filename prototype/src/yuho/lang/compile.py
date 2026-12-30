@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from difflib import get_close_matches
 from pathlib import Path
 
-from ..diagnostics import CompilerError, Diagnostic
+from ..diagnostics import CompilerError
 from ..source import Source, ingest_source
 from .evaluate import CANON, Case, Decision, case_of, decide, facts_of
 from .ground import Finding, Grounding, coverage, ground
@@ -725,36 +725,6 @@ def check_file(
     return checked
 
 
-BUNDLE_VERSION = (
-    "yuho.statute/v2"  # a .yh file with its statute text, for the workbench
-)
-
-
-def bundle(
-    path: Path,
-    source: Path | None,
-    given: list[str],
-    without: list[str],
-    strict: bool | None = None,
-) -> dict[str, object]:
-    source = source or find_source(path)
-    act = load(root) if (root := root_of(path)) else None
-    others = {
-        section: file.read_text(encoding="utf-8")
-        for section, file in (act.files.items() if act else ())
-        if file.resolve() != path.resolve()
-    }
-    return {
-        "schema_version": BUNDLE_VERSION,
-        "yh": path.read_text(encoding="utf-8"),
-        "source": source.read_text(encoding="utf-8") if source else None,
-        "given": given,
-        "without": without,
-        "strict": (act is not None and act.strict) if strict is None else strict,
-        "others": others,  # provisions this one may refer to
-    }
-
-
 def stated(
     statute: Statute, given: list[str], without: list[str]
 ) -> dict[tuple[str, str], bool]:
@@ -765,50 +735,3 @@ def stated(
             section, _, own = name.rpartition(".")
             facts[(section or statute.section, own)] = value
     return facts
-
-
-def open_bundle(document: dict[str, object]) -> dict[str, object]:
-    """The workbench's view of a bundle: the ladder, its source map and the statute text."""
-    from ..graph import source_map
-    from .ladder import ladder
-
-    yh, text, others = (
-        document.get("yh"),
-        document.get("source"),
-        document.get("others") or {},
-    )
-    given, without = document.get("given") or [], document.get("without") or []
-    shaped = isinstance(yh, str) and isinstance(text, str) and isinstance(others, dict)
-    if not shaped or not isinstance(given, list) or not isinstance(without, list):
-        raise CompilerError(Diagnostic("BUNDLE", "This is not a Yuho statute bundle."))
-    assert isinstance(yh, str) and isinstance(text, str) and isinstance(others, dict)
-    provisions = {
-        s.section: s for other in others.values() for s in parse(str(other))[0]
-    }
-    strict = document.get("strict") is not False  # older bundles were always strict
-    checked = check_text(yh, "statute.yh", text.encode(), provisions, strict)
-    if not checked.ok or not checked.groundings:
-        raise CompilerError(
-            *(
-                Diagnostic(f.code, f.message)
-                for f in checked.findings
-                if f.severity == "error"
-            )
-        )
-    grounding = checked.groundings[0]
-    facts = stated(grounding.statute, list(map(str, given)), list(map(str, without)))
-    decision = (
-        decide(checked.provisions, grounding.statute.section, facts) if facts else None
-    )
-    graph, diagram = ladder(
-        grounding, decision.result if decision else None, checked.provisions
-    )
-    return {
-        "status": "interpreted",
-        "diagram": diagram,
-        "source_map": source_map(graph),
-        "illustrations": None,
-        "sources": {grounding.source.id: grounding.source.text},
-        "unresolved_references": 0,
-        "issues": [],
-    }

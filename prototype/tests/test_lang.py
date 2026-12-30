@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 from yuho import cli
-from yuho.diagnostics import CompilerError
 from yuho.graph import source_map
 from yuho.lang.ask import interview, summary
 from yuho.lang.compile import check_file, check_text
@@ -20,7 +19,6 @@ from yuho.lang.export import decision_data, statute_data
 from yuho.lang.ground import locate
 from yuho.lang.ladder import ladder
 from yuho.lang.parse import parse
-from yuho.workbench import _inspect_reading
 
 TEXT = (
     "Whoever, being the keeper of a stall, knowingly sells stale bread or sour milk, "
@@ -1121,17 +1119,11 @@ def test_cli_checks_tests_traces_asks_and_draws(
     assert cli.main(["ladder", str(offence), "--output", str(output), *argv[2:]]) == 0
     assert output.read_text().startswith("flowchart LR")
     assert json.loads((tmp_path / "stall.mmd.map.json").read_text())["nodes"]
-    view = (tmp_path / "stall.mmd.workbench.json").read_bytes()
-    reading = _inspect_reading(view)  # what the workbench draws when the file is opened
-    assert reading["sources"] == {"selection": OFFENCE_TEXT} and reading["issues"] == []
-    assert (
-        reading["diagram"] == output.read_text()
-        and "class n_penalty_1" in reading["diagram"]
-    )
-    with pytest.raises(
-        CompilerError
-    ):  # a bundle whose statute no longer checks is refused
-        _inspect_reading(view.replace(b"Any stallholder", b"Any hawker", 1))
+    assert "class n_penalty_1" in output.read_text()
+    assert sorted(p.name for p in tmp_path.glob("stall.mmd*")) == [
+        "stall.mmd",
+        "stall.mmd.map.json",
+    ]
     section.write_text(YH.replace("sour milk", "spoilt milk"))
     assert cli.main(["check", str(section)]) == 1
     assert "NOT_IN_STATUTE" in capsys.readouterr().err

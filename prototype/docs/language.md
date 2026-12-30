@@ -510,7 +510,7 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `yuho test FILE.yh` | Run the tests and print each trace |
 | `yuho trace FILE.yh --given a,b --without c` | Decide one fact pattern: trace, outcome, penalty |
 | `yuho ask FILE.yh` | Answer questions about the facts, then get the answer |
-| `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram, its source map and a file the workbench opens |
+| `yuho ladder FILE.yh --output out.mmd` | Write the ladder diagram and its source map |
 | `yuho transpile FILE.yh --to english` | Write the provision in plain English, with the Act's words in quotation marks |
 | `yuho transpile FILE.yh --to json` | Write the provision as data, each quotation with its place in the statute |
 | `yuho transpile FILE.yh --to mermaid` | Write the ladder diagram as Mermaid text |
@@ -615,4 +615,4 @@ L4 is the larger language: it computes, models time and can prove a property for
 4. Draft `statute.yh` by hand or with `yuho draft --act FOLDER`, then read it against the section.
 5. Run `yuho check FOLDER`.
 
-The text is Singapore Government copyright and its reproduction carries conditions: see [the legislation notice](./legislation-notice.md).
+The text is Singapore Government copyright and its reproduction carries conditions: see [the legislation notice](../../docs/legislation-notice.md).

@@ -141,7 +141,7 @@ The notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./
 * [Specification and grammar](./prototype/docs/specification.md)
 * [What Yuho does not model](./prototype/docs/limits.md)
 * Library notes: [Penal Code](./library/penal_code/README.md), [PDPA](./library/pdpa/README.md)
-* [The older compiler](./prototype/docs/verifier.md), which reads statutory English without a `.yh` file
+* [Earlier editions](./docs/README.md#earlier-editions), kept at their last revisions
 
 ## Licence
 

@@ -32,7 +32,8 @@ Direction, set by the owner:
 | `library/penal_code` | The whole Code: 523 sections, 617 provisions, 2,250 tests, 269 of 283 illustrations run |
 | `library/pdpa` | 18 sections, 60 provisions, 157 tests |
 | `library/uk_theft_act` | 10 sections, 52 tests. A generality test |
-| `TODO.md` | The older handoff, for the compiler that reads statutory English. Superseded for the language, but its rules on private material still hold |
+| `docs/README.md` | The index of every document: the language, rights notices, earlier editions |
+| `prototype/src/yuho/` outside `lang/` | What the language uses: `source` and `diagnostics` (an Act's text), `graph` (a diagram's nodes), and `sso`, `layout`, `citations`, `archive` for `yuho import-sso` |
 
 Each library folder has a README with its status and known faults. Read `library/penal_code/README.md` before touching the Code.
 
@@ -55,19 +56,19 @@ uvx ruff@0.15.14 format src tests tools && uvx ruff@0.15.14 check src tests tool
 ```
 
 ```bash
-uv run --locked --extra openai --extra lsp --extra mcp --with mypy --python 3.12 mypy src/yuho
+uv run --locked --extra lsp --extra mcp --with mypy --python 3.12 mypy src/yuho
 ```
 
 ```bash
-env -u OPENAI_API_KEY -u YUHO_ENABLE_LIVE uv run --locked --extra openai --extra lsp --extra mcp --python 3.12 python -m pytest -q tests -p no:cacheprovider
+uv run --locked --extra lsp --extra mcp --python 3.12 python -m pytest -q tests -p no:cacheprovider
 ```
 
 ```bash
 .venv/bin/yuho check ../library/penal_code
 ```
 
-- The full suite takes ten to sixteen minutes: run it in the background, and do not edit source, library or docs while it runs.
-- Last full run, at `6af5d8f5`: 4,383 passed, 22 skipped.
+- The full suite takes about six minutes (`make verify` from the repository root runs it as CI does): run it in the background, and do not edit source, library or docs while it runs.
+- Last full run, 30 December 2026, after the older compiler was removed: 1,753 passed, none skipped.
 - Site: `uv run --locked --python 3.12 python tools/build_site.py OUT` (OUT must not exist), then `node tools/site_smoke.mjs OUT`.
 - A new heading in `language.md` must also be added to `GROUPS` and `EXAMPLES` in `tools/build_site.py`.
 
@@ -76,11 +77,14 @@ env -u OPENAI_API_KEY -u YUHO_ENABLE_LIVE uv run --locked --extra openai --extra
 - Commit, push and deploy only when the owner asks. A push to `main` runs CI and redeploys the site.
 - `library/` holds statute text: Singapore Government copyright under the SSO terms, and Crown copyright under the Open Government Licence for the UK sections (`NOTICE`). A push republishes it; say so when asked to push.
 - Singapore Statutes Online refuses automated requests. Do not work around that. Raw captures stay under the git-ignored `prototype/out/intake/`.
-- No live model-provider calls without the owner's approval. The OpenAI adapter has never run live. Drafting so far used the local `claude` CLI and Claude Code subagents.
+- No live model-provider calls without the owner's approval. Drafting so far used the local `claude` CLI and Claude Code subagents.
+- Private material (saved captures, review kits, evaluation sets, credentials) stays under the git-ignored `prototype/out/`.
 - Keep the site's content security policy strict: nothing inline, nothing from another origin.
 - A change to the language goes through all of: parser, tree, evaluator, `tests/reference.py`, grammar, specification (with a law where one can be stated), formatter, English, JSON, ladder, language server, site, guide, drafting prompt.
 
 ## Open work, most important first
+
+   **The older compiler is gone (30 December 2026, the owner's decision).** The compiler that read statutory English, with its workbench, review notation, model-reading checks, about 100 test files and eight documents, was removed. Its last revision is `40083803` (https://github.com/gongahkia/yuho/tree/400838036add3d50c6dd38c0c8ae6018f4816a2c). `yuho ladder` no longer writes a workbench file. Still to consider: `source.py` is the only reason the site loads pydantic.
 
 0. **What three outside reviews found (30 December 2026).** A language designer, a legal rules-as-code researcher and a first-time author each reviewed the language. Their wrong answers and silent passes are fixed and held by `prototype/tests/test_lang_review.py`. Four model questions were put to the owner and are open until they answer; do not decide them alone:
    - **Declaring an offence.** It is inferred (specification 4.6), so a definition written with `actus_reus` counts as one: abetting section 319 "hurt" is "abetting an offence". The proposal is a head keyword, `offence 378 "Theft" { … }`, and a scripted rewrite of the library.

@@ -3,11 +3,10 @@ from hashlib import sha256
 from zipfile import ZipFile
 
 import pytest
-from yuho.analysis import analyze
 from yuho.cli import main
 from yuho.diagnostics import CompilerError
-from yuho.sso import parse_capture
-from yuho.validate import load_artifact
+from yuho.layout import schedule_entries
+from yuho.sso import load_capture_selection, parse_capture
 
 CAPTURE = """
 <!-- saved from url=(0042)https://sso.agc.gov.sg/Act/Fictional -->
@@ -93,72 +92,7 @@ def test_saved_html_preserves_table_roles_ranges_and_schedule(tmp_path):
         assert blank["start"] == blank["end"]
 
 
-def test_analysis_uses_verified_capture_context_distinct_from_source_bytes(tmp_path):
-    source = tmp_path / "saved.html"
-    source.write_bytes(CAPTURE)
-    outputs = {}
-    for captured_on, in_force_on in (
-        ("2026-11-25", "2026-11-22"),
-        ("2026-11-25", "2026-11-23"),
-    ):
-        capture = tmp_path / f"capture-{in_force_on}.zip"
-        report = tmp_path / f"report-{in_force_on}.zip"
-        assert (
-            main(
-                [
-                    "import-sso",
-                    str(source),
-                    "--captured-on",
-                    captured_on,
-                    "--in-force-on",
-                    in_force_on,
-                    "--output",
-                    str(capture),
-                ]
-            )
-            == 0
-        )
-        assert (
-            main(
-                [
-                    "analyze",
-                    str(capture),
-                    "--sso-selection",
-                    "s9A",
-                    "--output",
-                    str(report),
-                ]
-            )
-            == 0
-        )
-        with ZipFile(report) as bundle:
-            (selection,) = load_artifact(bundle.read("ast.json")).artifact.sources
-            identity = selection.metadata
-            assert identity.statute == "Fictional Act"
-            assert identity.jurisdiction == "SG"
-            assert identity.url == "https://sso.agc.gov.sg/Act/Fictional#pr9A-"
-            assert identity.provision == "9A"
-            assert identity.provenance.model_dump() == {
-                "version_label": "Saved version",
-                "generated_label": "HTML created on: 22 Nov 2026",
-                "captured_on": captured_on,
-                "in_force_on": in_force_on,
-                "capture_sha256": sha256(CAPTURE).hexdigest(),
-                "selection_id": "s9A",
-            }
-            assert selection.original_bytes() == bundle.read("source.txt")
-            assert selection.original_bytes() == parse_capture(CAPTURE).sections[0].data
-            info = json.loads(bundle.read("manifest.json"))
-            outputs[in_force_on] = (
-                selection.sha256,
-                info["interpretation_input_sha256"],
-            )
-    first, second = outputs.values()
-    assert first[0] == second[0]
-    assert first[1] != second[1]
-
-
-def test_capture_selection_rejects_changed_bytes_and_ambiguous_context(tmp_path):
+def test_a_selection_is_read_back_whole_and_changed_bytes_are_refused(tmp_path):
     source = tmp_path / "saved.html"
     source.write_bytes(CAPTURE)
     capture = tmp_path / "capture.zip"
@@ -173,17 +107,15 @@ def test_capture_selection_rejects_changed_bytes_and_ambiguous_context(tmp_path)
                 if name == "selections/s9A.txt"
                 else data,
             )
-    output = tmp_path / "unused.zip"
-    for archive, options in (
-        (tampered, ["--sso-selection", "s9A"]),
-        (capture, ["--sso-selection", "s9A", "--statute", "Other Act"]),
-        (capture, ["--sso-selection", "s15"]),
-    ):
-        assert main(["analyze", str(archive), "--output", str(output), *options]) == 1
-        assert not output.exists()
+    data, metadata = load_capture_selection(capture, "s9A")
+    assert data.endswith(b"The registrar may issue a replacement.")
+    assert metadata.statute == "Fictional Act"
+    for archive, selection in ((tampered, "s9A"), (capture, "s15")):
+        with pytest.raises(CompilerError):
+            load_capture_selection(archive, selection)
 
 
-def test_labelled_schedule_rows_index_the_same_cell_bytes_as_the_diagram(tmp_path):
+def test_labelled_schedule_rows_index_their_own_bytes(tmp_path):
     raw = CAPTURE.replace(
         b"<td>1.</td><td>Approved permits</td>",
         (
@@ -199,16 +131,10 @@ def test_labelled_schedule_rows_index_the_same_cell_bytes_as_the_diagram(tmp_pat
         (record,) = json.loads(bundle.read("manifest.json"))["schedules"]
         data = bundle.read(record["path"])
     assert data == "THE SCHEDULE\n1. Café permits.\n2. Other licences.".encode()
-    result = analyze(data)
-    assert result.validated.artifact.status == "unsupported"
-    assert "Schedule entry 1. Café permits." in result.diagram
-    assert result.validated.artifact.sources[0].original_bytes() == data
-    _, first, second = result.source_map["nodes"]
-    for row, node in zip(record["entries"], (first, second), strict=True):
-        assert [(anchor["start"], anchor["end"]) for anchor in node["anchors"]] == [
-            (row["start"], row["number_end"]),
-            (row["body_start"], row["end"]),
-        ]
+    assert [
+        (data[row["start"] : row["number_end"]], data[row["body_start"] : row["end"]])
+        for row in record["entries"]
+    ] == [(b"1.", "Café permits.".encode()), (b"2.", b"Other licences.")]
 
 
 @pytest.mark.parametrize(
@@ -220,7 +146,7 @@ def test_labelled_schedule_rows_index_the_same_cell_bytes_as_the_diagram(tmp_pat
     ],
 )
 def test_schedule_layout_abstains_without_complete_consecutive_rows(text):
-    assert "Schedule entry" not in analyze(text.encode()).diagram
+    assert not schedule_entries(text)
 
 
 @pytest.mark.parametrize(

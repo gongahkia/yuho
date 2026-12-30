@@ -5,7 +5,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
-from ..generic_evidence import _FUNCTION
 from ..source import Anchor, Source, ingest_source
 from .tree import (
     SYMBOLS,
@@ -44,6 +43,22 @@ _ANNEX = re.compile(
 _CONDITION_KINDS = {"actus_reus", "mens_rea", "circumstance", "condition"}
 WORDING = frozenset(  # findings about the Act's words, not about the language
     {"NOT_IN_STATUTE", "JOINED_OTHERWISE", "PENALTY_NOT_IN_SECTION", "PENALTY_FIGURE"}
+)
+# Closed-class words: they join, point or subordinate, and none names a condition.
+_FUNCTION = frozenset(
+    """
+    a an the this that these those such any each every either both all some other another same
+    he she it they him her them his its their who whom whose which what whoever whichever whatever there
+    of in to for with on at by from under over into upon within as about against between through
+    during before after above below since until till towards toward per than out off up down
+    along across behind beyond among amongst throughout onto via
+    and or but if unless whether while whilst although though because where wherever when
+    whenever once so lest then else provided except excepting save despite notwithstanding
+    is are was were be been being has have had having do does did
+    only also even
+    case cases event extent fact far long soon respect regard relation accordance pursuant
+    subject following namely insofar
+    """.split()
 )
 _BLANK = ingest_source("selection", b"")  # stands in where a file has no Act text
 

@@ -11,7 +11,6 @@ license = "Apache-2.0"
 dependencies = ["pydantic>=2.11,<3"]
 
 [project.optional-dependencies]
-openai = ["openai>=2.54,<3"]
 lsp = ["pygls>=2,<3"]
 mcp = ["mcp>=1.9,<2"]
 
@@ -25,4 +24,4 @@ dev = ["pytest>=8.4,<10"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-yuho = ["*.txt", "experiment_mermaid.mjs", "workbench/*.html", "workbench/*.css", "workbench/*.js"]
+yuho = ["*.txt"]

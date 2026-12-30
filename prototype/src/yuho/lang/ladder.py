@@ -1,13 +1,36 @@
 """Draw a provision as a ladder diagram: every box quotes the statute and opens its words."""
 
+import unicodedata
 from collections.abc import Mapping
 from textwrap import wrap
 
 from ..graph import DiagramGraph, GraphEdge, GraphNode
-from ..mermaid import escape_label
 from .evaluate import Result, describe, is_offence
 from .ground import Grounding
 from .tree import ANY_OFFENCE, Element, Member, Ref, Statute
+
+
+def escape_label(text: str) -> str:
+    parts: list[str] = []
+    literal_currency = "$$" not in text
+    for char in text.replace("\r\n", "\n"):
+        if char == "\n" or char == "\r":
+            parts.append(" ⏎ ")
+        elif char in "\t\u00a0\u202f":
+            parts.append(" ")
+        elif unicodedata.category(char).startswith("C"):
+            parts.append("�")
+        elif (
+            char.isalnum()
+            or char in " ,.-:()'’…–—‑"
+            or (char == "$" and literal_currency)
+        ):
+            parts.append(char)
+        else:
+            # Mermaid flowcharts support decimal entity codes inside quoted labels.
+            parts.append(f"#{ord(char)};")
+    return "".join(parts)
+
 
 _ROLE = {
     "actus_reus": "ACTUS REUS",
