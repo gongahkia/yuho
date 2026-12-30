@@ -15,8 +15,9 @@
      PART     a NAME that is not an OUTCOME
 
    Between tokens: spaces and line breaks, // comments to the end of the line, and
-   /* comments */. A line starting /// is a note on whatever follows it, and may stand
-   before a provision or before anything inside one.
+   /* comments */. A line starting /// is a note on what follows it, and may stand
+   before a provision, definition, role, factor, element, group, effect, penalty,
+   punishment, exception, illustration or test. Anywhere else it is an error.
 
    One rule depends on the line: the NAME of a group sits on the same line as its
    all_of or any_of. One word is read by its place: "offence" is a name anywhere but

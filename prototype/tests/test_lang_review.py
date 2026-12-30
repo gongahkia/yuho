@@ -266,3 +266,168 @@ def test_the_lexer_reads_what_is_well_formed() -> None:
     statutes, problems = parse(text)
     assert not problems
     assert statutes[0].elements[0].text.value == 'he said "no" \\'
+
+
+# ---- the tools around the language: notes, syntax errors, an Act's settings, the editor
+
+NOTED = """/// what the provision is for
+statute 9 "Vending" {
+    elements {
+        /// why the keeper matters
+        circumstance keeper := "being the keeper of a stall";
+    }
+    penalty any_of {
+        /// raised from one year
+        imprisonment up to 2 years;
+        fine up to $3,000;
+    }
+    /// the Act never says the keeper knew
+    illustration a {
+        "A, the keeper of a stall, sells stale bread."
+        given keeper;
+        expect made_out;
+    }
+}
+"""
+
+
+def test_the_formatter_keeps_every_note_the_file_may_hold() -> None:
+    from yuho.lang.fmt import unparse_file
+
+    statutes, problems = parse(NOTED)
+    assert not problems
+    written = unparse_file(statutes)
+    notes = [line.strip() for line in NOTED.splitlines() if "///" in line]
+    assert [line.strip() for line in written.splitlines() if "///" in line] == notes
+    assert unparse_file(parse(written)[0]) == written
+
+
+@pytest.mark.parametrize(
+    "before",
+    ["given keeper;", "expect made_out;", '"A, the keeper', "}\n}"],
+)
+def test_a_note_that_explains_nothing_is_an_error_and_never_dropped(
+    before: str,
+) -> None:
+    text = NOTED.replace(before, "/// a note with nothing to explain\n" + before, 1)
+    (problem,) = parse(text)[1]
+    assert problem.message.startswith("A /// note explains what follows it")
+    assert (
+        text.splitlines()[problem.span.line - 1].strip().startswith("/// a note with")
+    )
+
+
+BROKEN = """statute 9 "Vending" {
+    elements {
+        all_of {
+            circumstance keeper := "being the keeper of a stall";
+            mens_rae knowingly := "knowingly";
+        }
+    }
+    penalty { fine; }
+    test "the keeper knew" { given keeper, knowingly; expect made_out; }
+}
+"""
+
+
+def test_one_mistake_is_reported_once_and_nothing_is_built_on_it() -> None:
+    checked = _check(BROKEN)
+    assert [(f.code, f.span.line) for f in checked.findings] == [("SYNTAX", 5)]
+    unclosed = BROKEN.replace('"being the keeper of a stall"', '"being the keeper')
+    assert [f.span.line for f in _check(unclosed).findings] == [4]
+
+
+def test_a_mistake_in_each_of_two_provisions_is_two_reports() -> None:
+    second = BROKEN.replace("statute 9", "statute 10").replace("fine;", "fien;")
+    found = _check(BROKEN + second.replace("mens_rae", "mens_rea")).findings
+    assert [(f.code, f.span.line) for f in found] == [("SYNTAX", 5), ("SYNTAX", 18)]
+
+
+@pytest.mark.parametrize(
+    "settings, said",
+    [
+        ('strict = "yes\n', "this is not valid TOML"),
+        ('strict = "yes"\n', "strict must be true or false"),
+        ("title = 3\n", "title is the Act's name"),
+        ("stirct = true\n", "Did you mean “strict”"),
+        ('saved_on = "25 Dec 2026"\n', "saved_on is a date written year-month-day"),
+        ('language = "99"\n', "this compiler reads version 1"),
+    ],
+)
+def test_a_mistake_in_an_act_file_is_said_plainly(
+    tmp_path: Path, settings: str, said: str
+) -> None:
+    from yuho.cli import main
+    from yuho.lang.library import ActError, load
+
+    (tmp_path / "s9").mkdir()
+    (tmp_path / "s9" / "statute.yh").write_text(NOTED)
+    (tmp_path / "act.toml").write_text(settings)
+    with pytest.raises(ActError, match=said):
+        load(tmp_path)
+    assert main(["check", str(tmp_path / "s9" / "statute.yh")]) == 2
+
+
+def test_an_act_file_keeps_its_own_information_and_reads_a_bare_date(
+    tmp_path: Path,
+) -> None:
+    from yuho.lang.library import load
+
+    (tmp_path / "act.toml").write_text(
+        'title = "T"\nlanguage = "1"\nsaved_on = 2026-12-25\nreviewer = "a student"\n'
+    )
+    info = load(tmp_path).info
+    assert info["saved_on"] == "2026-12-25" and info["reviewer"] == "a student"
+
+
+def test_the_json_says_which_version_of_the_language_it_was_read_as() -> None:
+    from yuho.lang.playground import run
+    from yuho.lang.tree import LANGUAGE
+
+    assert LANGUAGE == "1" and f'"language": "{LANGUAGE}"' in run(NOTED, "", None)
+
+
+EDITED = """statute 5 "Offence" {
+    elements {
+        // refers 4 is not code here
+        circumstance stallholder := "see also refers 4";
+        actus_reus contravenes := "contravenes"
+            refers breach
+            4;
+    }
+    test "hidden" {
+        given stallholder,
+            4.sells_food;
+        expect made_out;
+    }
+}
+statute 4 "Display" {
+    conditions { condition sells_food := "sells food"; }
+    effects { obligation display := "must display"; }
+}
+"""
+
+
+def test_the_editor_reads_the_tree_and_not_the_line() -> None:
+    pytest.importorskip("pygls")
+    from lsprotocol.types import Position
+    from yuho.lang.lsp import _offered, _referred
+
+    checked, lines = _check(EDITED), EDITED.splitlines()
+
+    def at(line: int, word: str) -> Position:
+        return Position(line, lines[line].index(word) + len(word) - 1)
+
+    assert _referred(checked, EDITED, at(2, "refers 4")) is None  # a comment
+    assert _referred(checked, EDITED, at(3, "refers 4")) is None  # a quotation
+    assert _referred(checked, EDITED, at(6, "4")) == "4"  # two lines below `refers`
+    assert _referred(checked, EDITED, at(10, "4")) == "4"  # a fact of section 4
+
+    def offered(line: int, upto: str) -> list[str]:
+        cut = "\n".join(lines[:line] + [lines[line][: lines[line].index(upto)]])
+        return [item.label for item in _offered(checked, EDITED, cut)]
+
+    assert offered(2, "is not") == [] and offered(3, "also") == []
+    assert offered(10, "sells_food") == ["sells_food", "display"]  # after `4.`
+    assert offered(10, "4.") == ["stallholder", "contravenes", "sells_food", "display"]
+    assert offered(6, "4;") == ["5", "4"]  # the statement began two lines up

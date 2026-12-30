@@ -131,12 +131,15 @@ The notes for the [Penal Code](./library/penal_code/README.md) and the [PDPA](./
 
 - **Not legal advice.** "Made out" means the elements are met on the facts you state and no exception was raised. `Yuho` does not weigh evidence.
 - **The check proves the words, not the structure.** A condition in the wrong group quotes the Act perfectly and still passes. A person has to read every encoding.
-- **What the language cannot say yet.** It does no arithmetic on amounts, dates or sentences, and has no burden of proof or presumptions. [The specification](./prototype/docs/specification.md) lists the rest.
+- **Defences are decided one provision at a time.** A justification, an excuse and an exemption are all written as an exception. Nothing ranks one provision over another, so where two offences fit the facts, both are reported.
+- **Stated and derived facts look the same.** A condition that another section defines can also be stated outright in a case, and the statement wins. This does not change what is decided.
+- **What else the language cannot say.** It does no arithmetic on amounts, dates or sentences, has no burden of proof or presumptions, and works out whether a provision is an offence instead of having it declared. [What Yuho does not model](./prototype/docs/limits.md) explains each of these, and [the specification](./prototype/docs/specification.md) lists the rest.
 
 ## Documentation
 
 * [Language guide](./prototype/docs/language.md)
 * [Specification and grammar](./prototype/docs/specification.md)
+* [What Yuho does not model](./prototype/docs/limits.md)
 * Library notes: [Penal Code](./library/penal_code/README.md), [PDPA](./library/pdpa/README.md)
 * [The older compiler](./prototype/docs/verifier.md), which reads statutory English without a `.yh` file
 

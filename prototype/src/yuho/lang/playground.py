@@ -19,7 +19,16 @@ from .ground import Grounding
 from .ladder import ladder
 from .library import SOURCE_NAME, acts
 from .parse import parse
-from .tree import Effect, Element, Exception_, Fact, Statute, elements_of, named
+from .tree import (
+    LANGUAGE,
+    Effect,
+    Element,
+    Exception_,
+    Fact,
+    Statute,
+    elements_of,
+    named,
+)
 
 LIBRARY_VERSION = "yuho.site-library/v1"
 PRACTICE_VERSION = "yuho.site-practice/v1"
@@ -145,6 +154,7 @@ def show(
     ran = [t for t in checked.tests if t.illustration]
     return {
         "schema": TRANSPILE_VERSION,
+        "language": LANGUAGE,
         "ok": checked.ok,
         "strict": strict,
         "findings": findings_data(checked),

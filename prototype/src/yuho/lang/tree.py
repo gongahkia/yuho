@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+LANGUAGE = "1"  # the version of the language this compiler reads: see the specification
 ELEMENT_KINDS = ("actus_reus", "mens_rea", "circumstance", "condition")
 FORCES = ("obligation", "prohibition", "permission", "consequence")
 COMBINATORS = ("all_of", "any_of")
@@ -171,6 +172,7 @@ class Punishment:
     optional: bool = False  # "shall also be liable to": the court may add it
     section: str | None = None  # for `refers`: the section whose punishment this is
     of: str | None = None  # for `refers offence of role`: the role whose offence it is
+    note: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,6 +315,7 @@ class Illustration:
     assume: "tuple[Fact, ...]" = ()
     assume_not: "tuple[Fact, ...]" = ()
     binds: "tuple[Bind, ...]" = ()
+    note: str | None = None
 
     @property
     def stated(self) -> bool:

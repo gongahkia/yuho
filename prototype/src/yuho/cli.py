@@ -5,6 +5,7 @@ import shlex
 import sys
 from dataclasses import asdict, dataclass
 from datetime import date
+from importlib.metadata import version
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -17,6 +18,8 @@ from .ast import Artifact, EnrichedArtifact
 from .extract import MAX_PROPOSAL_BYTES, ReplayExtractor, Selection, extract
 from .graph import project, source_map
 from .lang import cli as lang_cli
+from .lang.library import ActError
+from .lang.tree import LANGUAGE
 from .proposers import ClaudeProposer, CommandProposer
 from .repair import Attempt, Proposer, Refusal, propose_and_verify
 from .review_compiler import compile_review
@@ -277,6 +280,11 @@ def main(argv: list[str] | None = None) -> int:
         epilog="The commands from experiment onwards belong to the older compiler, which "
         "reads statutory English without a .yh file: see docs/operations.md.",
     )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"yuho {version('yuho-prototype')}, language version {LANGUAGE}",
+    )
     commands = parser.add_subparsers(
         dest="command", required=True, metavar="COMMAND", title="commands"
     )
@@ -401,7 +409,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command in lang_cli.COMMANDS:
-            return lang_cli.run(args)
+            try:
+                return lang_cli.run(args)
+            except ActError as error:
+                sys.stderr.write(f"error ACT_FILE: {error}\n")
+                return 2
         if args.command == "import-sso":
             with args.input.open("rb") as stream:
                 statutory_capture = parse_capture(stream.read(MAX_HTML_BYTES + 1))

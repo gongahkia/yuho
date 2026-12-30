@@ -4,6 +4,8 @@ This document says exactly what a `.yh` file is and how it is decided. [language
 
 Each part names the test that holds the code to it. Where something is not formal, it says so.
 
+This is **version 1** of the language. `yuho --version` gives the version a compiler reads, the JSON output carries it as `language`, and an Act may ask for one with `language = "1"` in its `act.toml`: a compiler that reads another version refuses the Act and says so.
+
 ## 1. Text
 
 A file is UTF-8 text, read as tokens:
@@ -19,7 +21,8 @@ A file is UTF-8 text, read as tokens:
 
 - Spaces, line breaks, `//` comments and `/* comments */` separate tokens and mean nothing. So does a byte-order mark.
 - A number is not run into a word: `3 years`, not `3years`. A section's letter is a capital, so `300a` is an error and `300A` is a section.
-- A line starting `///` is a **note** on whatever follows it.
+- A line starting `///` is a **note** on what follows it: a provision, definition, role, factor, element, group, effect, penalty, punishment, exception, illustration or test. A note above a block is its first entry's. Anywhere else a note is an error, so the formatter never loses one.
+- Each mistake in a file that cannot be read is one `SYNTAX` error. An error that only follows from an earlier mistake in the same provision (a block closed early, a brace never closed, anything after an unclosed quotation) is left out, and nothing else is checked until the file can be read.
 - A `NAME` is a `WORD` that is not one of the language's own words. The list is at the end of [yuho.ebnf](yuho.ebnf).
 
 ## 2. Grammar

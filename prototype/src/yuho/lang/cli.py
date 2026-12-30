@@ -22,7 +22,7 @@ from .export import (
 from .fmt import unparse
 from .ladder import ladder
 from .library import ACT_FILE, load
-from .tree import named
+from .tree import LANGUAGE, named
 
 COMMANDS = (
     "check",
@@ -221,6 +221,7 @@ def _transpile(args: argparse.Namespace, checked: Checked) -> int:
     else:
         document = {
             "schema": TRANSPILE_VERSION,
+            "language": LANGUAGE,
             "checked_against_statute": checked.ok,
             "provisions": [statute_data(g) for g in chosen],
         }

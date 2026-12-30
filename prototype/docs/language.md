@@ -29,6 +29,18 @@ library/
       source.txt                  the section's words, as saved
 ```
 
+`act.toml` holds the Act's settings. A mistake in it is an error, not a silent default.
+
+| Setting | Value |
+|---|---|
+| `title` | The Act's name |
+| `strict` | `true` or `false`: whether every string must be the Act's own wording |
+| `language` | The version of the language the files are written in, such as `"1"`. Optional |
+| `source`, `url`, `version`, `saved_on` | Where the text was read, which version it is, and the day it was saved, as `"2026-12-25"` |
+| `jurisdiction`, `licence` | Where the Act is law, and the licence its text is reused under |
+
+Any other name is kept as the Act's own information, unless it is a misspelling of one of these.
+
 A folder with `act.toml` is one Act. Provisions in the same Act can refer to each other. A `.yh` file outside such a folder is checked on its own against `source.txt` beside it, or the file given with `--source`.
 
 ## A provision
@@ -465,7 +477,8 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 
 | Code | Severity | Meaning |
 |---|---|---|
-| `SYNTAX` | error | The file does not parse. The message says what was expected |
+| `SYNTAX` | error | The file does not parse. The message says what was expected. An error that only follows from an earlier mistake in the same provision is left out, and nothing else is checked until the file can be read |
+| `ACT_FILE` | error | The Act's `act.toml` is not valid TOML, misspells a setting, gives one the wrong kind of value, or asks for another version of the language |
 | `DUPLICATE_SECTION` | error | Two provisions of a file, or two files of an Act, have the same number |
 | `DUPLICATE_NAME` | error | Two things in one provision share a name. A named group counts |
 | `GENERAL_EXCEPTION_SHAPE` | error | A general exception with an `actus_reus` or `mens_rea` element, a factor or a penalty |
@@ -501,7 +514,8 @@ For an offence, `applies` is reported as "made out" with liability "liable". Lia
 | `yuho transpile FILE.yh --to english` | Write the provision in plain English, with the Act's words in quotation marks |
 | `yuho transpile FILE.yh --to json` | Write the provision as data, each quotation with its place in the statute |
 | `yuho transpile FILE.yh --to mermaid` | Write the ladder diagram as Mermaid text |
-| `yuho transpile FILE.yh --to yh` | Write the file back out in the standard layout |
+| `yuho transpile FILE.yh --to yh` | Write the file back out in the standard layout. Every `///` note is kept; plain `//` comments are not |
+| `yuho --version` | The compiler's version and the version of the language it reads |
 | `yuho draft source.txt --section N --title T --output FILE.yh --proposer claude` | Have a model draft a section. This sends the text to the model |
 | `yuho lsp` | Language server on stdio |
 | `yuho mcp --library library` | MCP server on stdio |
@@ -522,14 +536,14 @@ python3 -m http.server --directory out/site 8788
 - **The first page** sets section 378 of the Penal Code beside its encoding. Press a phrase of the Act to say whether it is so, not so or not stated, and the outcome follows.
 - **Guide** is this guide, one page a section, with the specification and the grammar.
 - **Practice** sets exercises from the library: each illustration of an Act, and each test that has a `scenario`. A reader marks which parts of the section the facts show, picks the outcome, and sees how the rules decide it.
-- **Playground** holds a `.yh` file and the section's words. As you type it shows the check, the tests and illustrations, plain English, the ladder, JSON and the Mermaid diagram, drawn in the page with its text beside it.
+- **Playground** holds a `.yh` file and the section's words. As you type it shows the check, the tests and illustrations, plain English, the ladder, the Mermaid diagram (drawn in the page, top to bottom, with its text beside it) and JSON.
 - **Examples** are the encoded sections in `library/`.
 
 The compiler runs in the page, as Python on WebAssembly ([Pyodide](https://pyodide.org)), and [Mermaid](https://mermaid.js.org) draws its diagram in a frame of its own. The build fetches one pinned release of each, checks each file against a known SHA-256 and serves it from the site itself, so the page loads nothing from another origin and sends what you type nowhere.
 
 ## Editor
 
-The language server gives diagnostics as you type, the statute's words on hover, completion of names and section numbers, an outline, and go-to-definition from `refers 300` to the file that encodes section 300.
+The language server gives diagnostics as you type, the statute's words on hover, completion of names and section numbers, an outline, and go-to-definition from `refers 300` to the file that encodes section 300. It reads the file's syntax tree and tokens, so a section number inside a quotation or a comment is not a reference, and a statement may run over several lines.
 
 Neovim 0.11 or later:
 

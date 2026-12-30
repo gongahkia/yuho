@@ -92,11 +92,14 @@ class Token:
 class SyntaxProblem:
     message: str
     span: Span
+    # "breaks": what comes after it in the provision cannot be read aright;
+    # "follows": the parser lost its place, which an earlier mistake usually explains
+    cause: str = ""
 
 
 class _Stop(Exception):
-    def __init__(self, message: str, span: Span) -> None:
-        self.problem = SyntaxProblem(message, span)
+    def __init__(self, message: str, span: Span, cause: str = "") -> None:
+        self.problem = SyntaxProblem(message, span, cause)
 
 
 def tokens(text: str) -> tuple[list[Token], list[SyntaxProblem]]:
@@ -114,7 +117,9 @@ def tokens(text: str) -> tuple[list[Token], list[SyntaxProblem]]:
         if kind == "open_string":
             problems.append(
                 SyntaxProblem(
-                    'This quotation is never closed. Add a " at its end.', span
+                    'This quotation is never closed. Add a " at its end.',
+                    span,
+                    "breaks",
                 )
             )
         elif kind == "bad":
@@ -188,21 +193,37 @@ class _Parser:
     def __init__(self, text: str) -> None:
         self.tokens, self.problems = tokens(text)
         self.at = 0
-        self.notes: list[str] = []
+        self.notes: list[Token] = []
+        self.heads: list[int] = []  # where each provision that could be opened begins
 
     # --- reading tokens
 
     @property
     def now(self) -> Token:
         while self.tokens[self.at].kind == "doc":  # a /// line explains what follows it
-            self.notes.append(self.tokens[self.at].value[3:].strip())
+            self.notes.append(self.tokens[self.at])
             self.at += 1
         return self.tokens[self.at]
 
     def note(self) -> str | None:
         _ = self.now
-        text, self.notes = " ".join(self.notes) or None, []
-        return text
+        said = " ".join(token.value[3:].strip() for token in self.notes)
+        self.notes = []
+        return said or None
+
+    def stray(self) -> None:
+        """A note with nothing after it to explain is said so, never quietly lost."""
+        for token in self.notes:
+            self.problems.append(
+                SyntaxProblem(
+                    "A /// note explains what follows it, and nothing after this one "
+                    "carries a note. Put it above a provision, definition, role, factor, "
+                    "element, group, effect, penalty, punishment, exception, illustration "
+                    "or test, or write it as a // comment.",
+                    token.span,
+                )
+            )
+        self.notes = []
 
     def take(self) -> Token:
         token = self.now
@@ -289,11 +310,12 @@ class _Parser:
 
     def closing(self, opened: Token) -> Token:
         if self.now.value == "}":
-            self.notes = []
+            self.stray()
             return self.take()
         raise _Stop(
             f"The {{ on line {opened.span.line} is never closed: expected “}}” but found {self.found()}.",
             self.now.span,
+            "follows",
         )
 
     # --- the grammar
@@ -307,11 +329,13 @@ class _Parser:
                         f"A file is a list of statutes: expected “statute” but found {self.found()}."
                         + _suggest(self.now.value, KINDS),
                         self.now.span,
+                        "follows",
                     )
                 statutes.append(self.statute())
             except _Stop as stop:
                 self.problems.append(stop.problem)
                 self.recover(KINDS)
+        self.stray()
         return tuple(statutes)
 
     def recover(self, words: tuple[str, ...], close: int = 0) -> None:
@@ -330,6 +354,7 @@ class _Parser:
         section = self.section(f"a section number after “{first.value}”")
         title = self.quotation("the section's marginal note")
         opened = self.expect("{", "to open the statute")
+        self.heads.append(first.span.start)
         parts: dict[str, list] = {key: [] for key in MEMBERS}
         while (
             self.now.value != "}"
@@ -366,6 +391,7 @@ class _Parser:
                 f"A statute contains {', '.join(MEMBERS[:-1])} or {MEMBERS[-1]}, but found {self.found()}."
                 + _suggest(word.value, MEMBERS),
                 word.span,
+                "follows",
             )
         if word.value == "definitions":
             parts["definitions"] += self.block(self.definition)
@@ -571,7 +597,8 @@ class _Parser:
                     )
                 )
             else:
-                members.append(replace(self.punishment(), optional=optional))
+                note = self.note()  # one above a group waits for its first punishment
+                members.append(replace(self.punishment(), optional=optional, note=note))
                 self.accept(";")
         return members
 
@@ -678,8 +705,7 @@ class _Parser:
         return Amount(int(token.value), _DURATIONS[word.value.removesuffix("s")])
 
     def illustration(self) -> Illustration:
-        self.note()
-        first = self.take()
+        note, first = self.note(), self.take()
         label = self.take().value if self.now.kind == "word" else None
         opened = self.expect("{", "to open the illustration")
         text = self.quotation("the illustration, as the section gives it", True)
@@ -693,7 +719,7 @@ class _Parser:
         last = self.closing(opened)
         span = _join(first.span, last.span)
         return Illustration(
-            label, text, span, given, without, expect, assume, assume_not, binds
+            label, text, span, given, without, expect, assume, assume_not, binds, note
         )
 
     def exception(self) -> Exception_:
@@ -912,4 +938,15 @@ def parse(text: str) -> tuple[tuple[Statute, ...], list[SyntaxProblem]]:
     """Every statute that could be read, and every problem met on the way."""
     parser = _Parser(text)
     statutes = parser.file()
-    return statutes, sorted(parser.problems, key=lambda problem: problem.span.start)
+    kept: list[SyntaxProblem] = []
+    for problem in sorted(parser.problems, key=lambda problem: problem.span.start):
+        # earlier mistakes of the same provision: no provision was opened in between
+        earlier = [
+            k
+            for k in kept
+            if not any(k.span.start < h <= problem.span.start for h in parser.heads)
+        ]
+        lost = problem.cause == "follows" and earlier
+        if not lost and not any(k.cause == "breaks" for k in earlier):
+            kept.append(problem)  # a mistake of its own, not the echo of another
+    return statutes, kept

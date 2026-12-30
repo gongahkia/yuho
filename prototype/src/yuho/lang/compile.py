@@ -684,6 +684,10 @@ def check_text(
         results, failed = run_tests(statute, checked.provisions)
         checked.tests += results
         checked.findings += failed
+    if (
+        problems
+    ):  # a file that cannot be read is wrong about everything else by accident
+        checked.findings = [f for f in checked.findings if f.code == "SYNTAX"]
     return checked
 
 

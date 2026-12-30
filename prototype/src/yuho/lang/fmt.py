@@ -113,7 +113,7 @@ def _punishment(member: Punishment | PunishmentGroup, depth: int) -> list[str]:
         said = " for life"
     else:
         said = _range(member.low, member.high)
-    return [f"{pad}{member.kind}{said};"]
+    return [*_note(member.note, depth), f"{pad}{member.kind}{said};"]
 
 
 def _penalty(penalty: Penalty) -> list[str]:
@@ -158,6 +158,7 @@ def _binds(binds: tuple[Bind, ...]) -> list[str]:
 def _illustration(illustration: Illustration) -> list[str]:
     label = f" {illustration.label}" if illustration.label else ""
     lines = [
+        *_note(illustration.note, 1),
         f"{_PAD}illustration{label} {{",
         f"{_PAD * 2}{_said(illustration.text)}",
     ]

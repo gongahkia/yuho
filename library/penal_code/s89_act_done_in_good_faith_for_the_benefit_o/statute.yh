@@ -54,11 +54,11 @@ general_exception 89 "Act done in good faith for the benefit of child or person 
         condition abets_offence := "the abetment of any offence" refers 107;
         condition offence_outside_exception := "to the committing of which offence it would not extend";
     }
+    /// The assumption: an attempt to cause death needs the intention the illustration rules out.
     illustration a {
         "A, in good faith, for the benefit of his child, being below 12 years of age, without his child’s consent, has his child cut for the stone by a surgeon, knowing it to be likely that the operation will cause the child’s death, but not intending to cause the child’s death. A is within the exception, inasmuch as his object was the cure of the child."
         given good_faith, for_benefit, below_12, done_by_consent_of_guardian, knows_likely_to_cause_death;
         without intentional_causing_of_death, other_purpose;
-        /// An attempt to cause death needs the intention the illustration rules out.
         assume offence_by_reason_of_harm, not attempt_to_cause_death;
         expect applies;
     }

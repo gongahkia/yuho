@@ -1,6 +1,9 @@
-"""Language server for `.yh` files: diagnostics, hover, completion, outline and go-to-section."""
+"""Language server for `.yh` files: diagnostics, hover, completion, outline and go-to-section.
 
-import re
+It reads the file as the compiler does: the syntax tree says what the cursor is on, and the
+lexer's tokens say what is being typed. Words in a quotation or a comment are never code.
+"""
+
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -9,8 +12,24 @@ from pygls.lsp.server import LanguageServer
 
 from .compile import Checked, check_text, find_source
 from .export import KEYWORDS
-from .library import Act, load, root_of
-from .tree import OUTCOMES, Element, Group, Member, Span, limbs, named
+from .ground import Finding
+from .library import Act, ActError, load, root_of
+from .parse import RESERVED, Token, tokens
+from .tree import (
+    ANY_OFFENCE,
+    OUTCOMES,
+    Element,
+    Group,
+    Illustration,
+    Member,
+    Span,
+    Statute,
+    Test,
+    elements_of,
+    limbs,
+    named,
+    punishments_of,
+)
 
 server = LanguageServer("yuho", "0.2.0")
 _SEVERITY = {
@@ -18,9 +37,6 @@ _SEVERITY = {
     "warning": types.DiagnosticSeverity.Warning,
     "info": types.DiagnosticSeverity.Information,
 }
-_REFERS = re.compile(
-    r"\b(?:refers|includes|or|and|cites|from|,)\s+(?:not\s+)?(?:breach\s+|part\s+)?(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)"
-)
 _checked: dict[str, Checked] = {}
 
 
@@ -40,7 +56,11 @@ def _act(uri: str) -> Act | None:
 
 def _check(uri: str, text: str) -> Checked:
     path = Path(unquote(urlparse(uri).path))
-    source, act = find_source(path), _act(uri)
+    source, wrong = find_source(path), None
+    try:
+        act = _act(uri)
+    except ActError as error:  # shown in the file, since that is where the author is
+        act, wrong = None, str(error)
     others = (
         {
             n: s
@@ -58,6 +78,8 @@ def _check(uri: str, text: str) -> Checked:
         act is not None and act.strict,
         act.words if act else None,
     )
+    if wrong:
+        checked.findings.insert(0, Finding("error", "ACT_FILE", wrong))
     _checked[uri] = checked
     return checked
 
@@ -94,20 +116,6 @@ def did_save(ls: LanguageServer, params: types.DidSaveTextDocumentParams) -> Non
     _publish(ls, params.text_document.uri)
 
 
-def _line(ls: LanguageServer, uri: str, position: types.Position) -> str:
-    lines = ls.workspace.get_text_document(uri).source.splitlines()
-    return lines[position.line] if position.line < len(lines) else ""
-
-
-def _word(line: str, column: int) -> str:
-    start = end = min(column, len(line))
-    while start and (line[start - 1].isalnum() or line[start - 1] == "_"):
-        start -= 1
-    while end < len(line) and (line[end].isalnum() or line[end] == "_"):
-        end += 1
-    return line[start:end]
-
-
 def _inside(span: Span | None, position: types.Position) -> bool:
     if span is None:
         return False
@@ -115,11 +123,53 @@ def _inside(span: Span | None, position: types.Position) -> bool:
     return (span.line, span.col) <= at <= (span.end_line, span.end_col)
 
 
-def _referred(line: str, column: int) -> str | None:
-    """The section a `refers` on this line names, when the cursor is on it."""
-    for match in _REFERS.finditer(line):
-        if match.start() <= column <= match.end():
-            return match.group(1)
+def _under(text: str, position: types.Position) -> tuple[Token | None, Token | None]:
+    """The token the cursor is on and the one before it. In a comment there is none."""
+    at, before = (position.line + 1, position.character + 1), None
+    for token in tokens(text)[0]:
+        if token.kind == "end" or (token.span.line, token.span.col) > at:
+            break
+        if _inside(token.span, position):
+            return token, before
+        before = token
+    return None, before
+
+
+def _mentions(statute: Statute) -> list[tuple[Span, str]]:
+    """Every place a provision names another section, read from its syntax tree."""
+    found: list[tuple[Span, str]] = []
+    trees = (*statute.elements, *(m for e in statute.exceptions for m in e.trees))
+    for element in elements_of(trees):
+        found += [(r.span, r.section) for r in element.refers]
+        found += [(c.span, c.section) for c in element.cites]
+    for factor in statute.factors:
+        found += [(c.span, c.section) for c in factor.cites]
+    for penalty in statute.penalties:
+        found += [
+            (p.span, p.section) for p in punishments_of(penalty.members) if p.section
+        ]
+    runs: tuple[Test | Illustration, ...] = (*statute.tests, *statute.illustrations)
+    for run in runs:
+        facts = [*run.given, *run.without]
+        facts += [*getattr(run, "assume", ()), *getattr(run, "assume_not", ())]
+        found += [(f.span, f.section) for f in facts if f.section]
+        found += [(b.span, b.section) for b in run.binds if b.section]
+        if run.expect is not None and run.expect.section:
+            found.append((run.expect.span, run.expect.section))
+    return [(span, section) for span, section in found if section != ANY_OFFENCE]
+
+
+def _referred(checked: Checked, text: str, position: types.Position) -> str | None:
+    """The section named where the cursor is, or None."""
+    token, before = _under(text, position)
+    if token is None or token.kind == "string":
+        return None
+    if token.kind == "section" and before is not None and before.value == "from":
+        return token.value  # "words" from 255
+    for statute in checked.statutes:
+        for span, section in _mentions(statute):
+            if _inside(span, position):
+                return section
     return None
 
 
@@ -135,9 +185,12 @@ def hover(ls: LanguageServer, params: types.HoverParams) -> types.Hover | None:
     checked = _checked.get(uri) or _check(
         uri, ls.workspace.get_text_document(uri).source
     )
-    line = _line(ls, uri, params.position)
-    word = _word(line, params.position.character)
-    if (section := _referred(line, params.position.character)) is not None:
+    text = ls.workspace.get_text_document(uri).source
+    token, _ = _under(text, params.position)
+    if token is None:
+        return None
+    word = token.value if token.kind == "word" else ""
+    if (section := _referred(checked, text, params.position)) is not None:
         target = checked.provisions.get(section)
         if target is None:
             return _markdown(
@@ -148,11 +201,14 @@ def hover(ls: LanguageServer, params: types.HoverParams) -> types.Hover | None:
             f"It names: {', '.join(named(target))}",
         )
     for grounding in checked.groundings:
+        if not _inside(grounding.statute.span, params.position):
+            continue  # a name means what its own provision says it means
         best = None
         for (
             quote
         ) in grounding.quotes.values():  # the smallest quoted item under the cursor
-            if _inside(quote.span, params.position) or quote.name == word:
+            named_here = word not in RESERVED and quote.name == word
+            if _inside(quote.span, params.position) or named_here:
                 size = (quote.span.end_line - quote.span.line) if quote.span else 0
                 if best is None or size < best[0]:
                     best = (size, quote)
@@ -181,8 +237,13 @@ def definition(
 ) -> types.Location | None:
     """Jump from `refers 300` to the file that encodes section 300."""
     uri = params.text_document.uri
-    section = _referred(_line(ls, uri, params.position), params.position.character)
-    act = _act(uri) if section else None
+    text = ls.workspace.get_text_document(uri).source
+    checked = _checked.get(uri) or _check(uri, text)
+    section = _referred(checked, text, params.position)
+    try:
+        act = _act(uri) if section else None
+    except ActError:
+        return None
     if act is None or section not in act.files:
         return None
     return types.Location(
@@ -202,34 +263,61 @@ def completion(
     checked = _checked.get(uri) or _check(
         uri, ls.workspace.get_text_document(uri).source
     )
-    line = _line(ls, uri, params.position)[: params.position.character]
-    words = line.split()
-    first = words[0] if words else ""
-    items: list[types.CompletionItem] = []
-    dotted = re.search(r"(\d+[A-Z]*(?:\([0-9A-Za-z]+\))*)\.\w*$", line)
-    if dotted and dotted.group(1) in checked.provisions:  # names of another section
-        other = checked.provisions[dotted.group(1)]
-        filling = re.search(r"\bas\s+[^;]*$", line)  # `given A as 107.` wants a role
+    text = ls.workspace.get_text_document(uri).source
+    lines = text.split("\n")[: params.position.line + 1]
+    lines[-1] = lines[-1][: params.position.character]
+    return types.CompletionList(
+        is_incomplete=False, items=_offered(checked, text, "\n".join(lines))
+    )
+
+
+def _offered(checked: Checked, text: str, typed: str) -> list[types.CompletionItem]:
+    """What may come next, from the tokens typed so far. Nothing in a quotation or a comment."""
+    read = [t for t in tokens(typed)[0] if t.kind != "end"]
+    after = typed[read[-1].span.end :] if read else typed
+    whole = next(
+        (t for t in tokens(text)[0] if t.span.start < len(typed) < t.span.end), None
+    )
+    if "//" in after or "/*" in after or (whole and whole.kind in {"string", "doc"}):
+        return []
+    if read and read[-1].kind == "doc" and "\n" not in after:
+        return []  # still on the note's line
+    read = [t for t in read if t.kind != "doc"]
+    if (
+        read
+        and read[-1].kind in {"word", "section"}
+        and read[-1].span.end == len(typed)
+    ):
+        read.pop()  # the word being typed
+    start = max(
+        (i + 1 for i, t in enumerate(read) if t.kind == "punct" and t.value in "{};"),
+        default=0,
+    )
+    statement = [t.value for t in read[start:]]
+    first, last = (statement[0] if statement else ""), (read[-1] if read else None)
+    variable, items = types.CompletionItemKind.Variable, []
+    naming = list(statement)
+    while naming and naming[-1] in {"breach", "part"}:
+        naming.pop()
+    if naming and naming[-1] == "not":
+        naming.pop()
+    dotted = len(read) > 1 and read[-1].value == "." and read[-2].kind == "section"
+    if dotted and read[-2].value in checked.provisions:  # names of another section
+        other = checked.provisions[read[-2].value]
+        filling = "as" in statement  # `given A as 107.` wants a role
         items = [
-            types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
+            types.CompletionItem(name, kind=variable)
             for name in ([r.name for r in other.roles] if filling else named(other))
         ]
-    elif re.search(r"\b(?:of|as)\s+\w*$", line):  # a role: whose facts, or who fills it
-        for statute in checked.statutes:
+    elif last is not None and last.kind == "word" and last.value in {"of", "as"}:
+        for statute in checked.statutes:  # a role: whose facts, or who fills it
             items += [
-                types.CompletionItem(
-                    role.name,
-                    kind=types.CompletionItemKind.Variable,
-                    detail=role.text.value,
-                )
+                types.CompletionItem(role.name, kind=variable, detail=role.text.value)
                 for role in statute.roles
             ]
     elif first in {"given", "without", "assume"}:  # offer the names this file defines
         for statute in checked.statutes:
-            items += [
-                types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
-                for name in named(statute)
-            ]
+            items += [types.CompletionItem(n, kind=variable) for n in named(statute)]
     elif first == "expect":  # an outcome, or a part of this file to expect so or not so
         items = [
             types.CompletionItem(o, kind=types.CompletionItemKind.EnumMember)
@@ -237,13 +325,10 @@ def completion(
         ]
         for statute in checked.statutes:
             items += [
-                types.CompletionItem(name, kind=types.CompletionItemKind.Variable)
+                types.CompletionItem(name, kind=variable)
                 for name in (*named(statute), *limbs(statute))
             ]
-    elif re.search(
-        r"\b(?:refers|includes|or|and|cites|from)\s+(?:not\s+)?(?:breach\s+|part\s+)?$",
-        line,
-    ):
+    elif naming and naming[-1] in {"refers", "includes", "or", "and", "cites", "from"}:
         items = [
             types.CompletionItem(
                 number, kind=types.CompletionItemKind.Reference, detail=other.title
@@ -257,7 +342,7 @@ def completion(
             )
             for w, t in KEYWORDS.items()
         ]
-    return types.CompletionList(is_incomplete=False, items=items)
+    return items
 
 
 @server.feature(types.TEXT_DOCUMENT_DOCUMENT_SYMBOL)

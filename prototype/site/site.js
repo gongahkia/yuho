@@ -217,7 +217,7 @@ function showExamples() {
 
 // ---------------------------------------------------------------- the playground
 
-const TABS = [["check", "Check"], ["english", "Plain English"], ["ladder", "Ladder"], ["json", "JSON"], ["mermaid", "Mermaid"]];
+const TABS = [["check", "Check"], ["english", "Plain English"], ["ladder", "Ladder"], ["mermaid", "Mermaid"], ["json", "JSON"]];
 const state = { act: null, file: null, tab: "check", result: null, picked: null, editingSource: false, loadedKey: undefined };
 let worker = null;
 let engine = "off"; // off, loading, ready or failed
@@ -414,7 +414,7 @@ function viewLadder(result) {
     return ladder;
   });
   if (!drawn.length) return [el("p", { class: "empty" }, "Nothing to draw yet: the file needs a provision and the section's words.")];
-  return [el("p", { class: "hint" }, "Follow the line. Boxes on the line are all needed; boxes stacked between rails are alternatives. Press a box to find its words in the section."), ...drawn];
+  return drawn;
 }
 
 // Lays each ladder out as rungs that fit the pane: a rung that goes on runs to the right edge, turns back and starts the next.
@@ -469,9 +469,7 @@ function viewMermaid(result) {
     diagram.frame = el("iframe", { class: "diagram", src: "diagram.html", title: "The provision drawn by Mermaid" });
     diagram.frame.addEventListener("load", () => { diagram.loaded = true; sendDiagrams(); });
     diagram.text = el("div", {});
-    diagram.box = el("div", { class: "drawn" },
-      el("p", { class: "hint" }, "Drawn here by Mermaid, top to bottom to fit the pane. The text it is drawn from is below, to paste into any other Mermaid tool."),
-      diagram.frame, el("details", {}, el("summary", {}, "The Mermaid text"), diagram.text));
+    diagram.box = el("div", { class: "drawn" }, diagram.frame, el("details", {}, el("summary", {}, "The Mermaid text"), diagram.text));
   }
   diagram.sent = drawn.map((p) => ({ title: `Section ${p.section}: ${p.title}`, text: p.mermaid }));
   diagram.text.replaceChildren(...copyable(drawn.map((p) => `%% Section ${p.section}: ${p.title}\n${p.mermaid}`).join("\n")));

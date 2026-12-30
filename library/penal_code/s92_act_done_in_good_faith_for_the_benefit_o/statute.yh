@@ -52,11 +52,11 @@ general_exception 92 "Act done in good faith for the benefit of a person without
         condition abets_offence := "the abetment of any offence" refers 107;
         condition offence_outside_exception := "to the committing of which offence it would not extend";
     }
+    /// The assumption: an attempt to cause death needs the intention the illustration rules out.
     illustration a {
         "Z is thrown from his horse, and is insensible. A, a surgeon, finds that Z requires to be trepanned. A, not intending Z’s death, but in good faith, for Z’s benefit, performs the trepan before Z recovers his power of judging for himself. A has committed no offence."
         given for_benefit, good_faith, impossible_to_signify_consent;
         without intentional_causing_of_death;
-        /// An attempt to cause death needs the intention the illustration rules out.
         assume offence_by_reason_of_harm, not attempt_to_cause_death;
         expect applies;
     }
@@ -66,11 +66,11 @@ general_exception 92 "Act done in good faith for the benefit of a person without
         assume offence_by_reason_of_harm, incapable_of_consent;
         expect applies;
     }
+    /// The assumptions: the illustration does not say in words that A's purpose was to save the child from the fire, or that no guardian could be asked.
     illustration d {
         "A is in a house which is on fire, with Z, a child. People below hold out a blanket. A drops the child from the house‑top, knowing it to be likely that the fall may kill the child, but not intending to kill the child, and intending in good faith, the child’s benefit. Here, even if the child is killed by the fall, A has committed no offence."
         given for_benefit, good_faith, knows_likely_to_cause_death;
         without intentional_causing_of_death;
-        /// The illustration does not say in words that A's purpose was to save the child from the fire, or that no guardian could be asked.
         assume offence_by_reason_of_harm, incapable_of_consent, no_guardian_in_time, not attempt_to_cause_death, not death_risk_other_purpose;
         expect applies;
     }
