@@ -207,8 +207,10 @@ def agents(output: Path, library: dict[str, Any]) -> None:
     grammar = (ROOT / "docs" / "yuho.ebnf").read_text(encoding="utf-8")
     (output / "llms.txt").write_text(
         "# Yuho\n\n"
-        "> Yuho is a small language for writing a criminal statute as rules a compiler can check, "
-        "test and run: elements, exceptions, penalties and the Act's own illustrations. "
+        "> Yuho is a domain-specific language providing a programmatic representation of "
+        "Singapore Criminal Law, to help law students better understand statutes. A section is "
+        "written as code a compiler can check, test and run: elements, exceptions, penalties and "
+        "the Act's own illustrations. "
         "A provision is decided as applies, does not apply, excepted or undetermined; a fact "
         "left out stays unknown.\n\n"
         "An encoding is one reading of a section. Most were drafted by a language model and none "

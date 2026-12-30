@@ -1,6 +1,6 @@
 # Yuho
 
-Yuho is a small language for writing a section of a statute as rules a computer can check, test and explain. It is built for criminal law: elements, actus reus, mens rea, exceptions, penalties and the Act's own illustrations. [L4](https://github.com/smucclaw/l4-ide) is its reference point.
+Yuho is a domain-specific language providing a programmatic representation of Singapore Criminal Law. It seeks to help law students better understand statutes: a section is written as code a computer can check, test and explain, in the terms a student already uses: elements, actus reus, mens rea, exceptions, penalties and the Act's own illustrations. [L4](https://github.com/smucclaw/l4-ide) is its reference point.
 
 A `.yh` file says: **when these conditions are met, this follows.** The compiler always applies the language's own rules and runs the file's tests. Where an Act is strict, every quoted string must also be the Act's own wording, and a file that paraphrases is refused.
 

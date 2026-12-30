@@ -2,7 +2,7 @@
 
 <p align="center"><img src="./assets/logo/yuho_mascot.png" width="40%" height="40%" alt="Yuho mascot"></p>
 
-<p align="center"><em>A language for criminal statutes: write a section as rules, then check, test and run it</em></p>
+<p align="center"><em>A domain-specific language providing a programmatic representation of Singapore Criminal Law</em></p>
 
 <p align="center"><a href="https://gabrielongzm.com/yuho/"><strong>Documentation, playground and practice</strong></a>: read the language and try it in your browser</p>
 
@@ -13,9 +13,11 @@
 
 ## What is Yuho?
 
-`Yuho` is a small language for writing a statute as rules: **when these conditions are met, this follows.** What follows can be a duty, a ban, a power, a legal result or a punishment.
+`Yuho` is a domain-specific language providing a programmatic representation of Singapore Criminal Law.
 
-It is built for criminal law. An offence is written as a student is taught to read one: its elements (actus reus, mens rea, circumstances), its exceptions and their provisos, the general exceptions of its Act, its punishment and the facts that grade it, and the illustrations the Act itself gives. [L4](https://legalese.com/l4) is its reference point for what a rules-as-code language should offer; the shape is criminal law's own.
+It seeks to help law students better understand statutes. By writing a provision in `.yh` code, the hope is that its key elements and the conditional relationships between them surface themselves.
+
+An offence is written as a student is taught to read one: its elements (actus reus, mens rea, circumstances), its exceptions and their provisos, the general exceptions of its Act, its punishment and the facts that grade it, and the illustrations the Act itself gives. Underneath, every provision is a rule: **when these conditions are met, this follows.** What follows can be a punishment, a duty, a ban, a power or a legal result. [L4](https://legalese.com/l4) is the reference point for what a rules-as-code language should offer; the shape is criminal law's own.
 
 The compiler checks a file in two layers:
 
@@ -113,7 +115,7 @@ Green is established by the stated facts, red is not so, dashed is unknown. This
 
 ## Who it is for
 
-- **Law students and their teachers.** Work the Act's own illustrations as exercises, or break a section into its elements, exceptions and punishment yourself and test your reading against fact patterns. In a strict Act the check stops you writing what the section does not say.
+- **Law students and their teachers.** Draft a section yourself: break it into its elements, exceptions and punishment, and test your reading against fact patterns. Or work the Act's own illustrations as exercises. In a strict Act the check stops you writing what the section does not say.
 - **Lawyers and legal-tech builders.** Give facts and get every offence they bear on, which elements are met, which are missing and which defence is open, each step tied to the words of the Act. Use it as a checklist behind an intake form or an assistant, not as advice.
 - **People who must apply an Act.** Answer a few questions and see which duty applies, whether it was kept, and what follows.
 - **Developers and AI agents.** Use the encoded rules through the command line, JSON or MCP, instead of asking a model to read legislation unaided.

@@ -8,14 +8,14 @@ You are continuing work on Yuho in this repository. Read this, then verify it ag
 
 ## What Yuho is
 
-A small language (`.yh`) for writing a section of a statute as conditions and what follows, with a compiler that checks a file against the language's own rules, runs the tests and illustrations written inside it, and decides a fact pattern as so, not so or unknown. Outputs: plain English, a ladder diagram, a trace, JSON, a language server and an MCP server.
+A domain-specific language (`.yh`) providing a programmatic representation of Singapore Criminal Law: a section of a statute is written as conditions and what follows, with a compiler that checks a file against the language's own rules, runs the tests and illustrations written inside it, and decides a fact pattern as so, not so or unknown. Outputs: plain English, a ladder diagram, a trace, JSON, a language server and an MCP server.
 
 Direction, set by the owner:
 
 - Language design comes first. The Penal Code, the PDPA and the UK Theft Act sections are proof that the language is sufficient. Do not fit the language to one Act; a new construct must be general.
 - L4 is a reference point, not a template. Criminal law may need a different model.
 - The compiler runs the language's own logic. Matching the Act's words is an optional second layer.
-- Users are lawyers, legal-tech builders and law students. The teaching use comes first, then rules served to AI agents over MCP.
+- It is first for law students, to help them better understand statutes by drafting them as code. Lawyers and legal-tech builders come after. The teaching use comes first, then rules served to AI agents over MCP. Introductions use the owner's 2024 sentence above, in a plain voice, and do not lead with how much of the Penal Code is encoded.
 - The owner is a law student and will vet legal accuracy. No section has been reviewed by a lawyer.
 
 ## Where things are
